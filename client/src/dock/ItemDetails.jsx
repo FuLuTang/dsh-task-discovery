@@ -86,7 +86,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
             aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}
           >
             {hint ? <span className="tdx-not-interested-hint" aria-hidden="true">{t('card.notInterested')}</span> : null}
-            <ThumbsDownGlyph size={16} />
+            <ThumbsDownGlyph size={14} />
           </button>
         ) : null}
       </div>
