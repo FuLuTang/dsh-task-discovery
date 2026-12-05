@@ -2,176 +2,129 @@
 
 [中文](README.zh.md)
 
-`dsh-task-discovery` is a DeepSeek Harness (DSH) plugin that shows up to three suggestions above the composer: things you could do next. It is inspired by the proactive suggestions ChatGPT shows beneath the composer on its home page. Suggestions come from two places:
+Like the suggestions on ChatGPT's home page, this DeepSeek Harness (DSH) plugin shows up to three things you could do next above the composer: a reply you owe, a pull request waiting for you, a conversation you left half finished. Click one to put its prompt in the composer (it is not sent); × removes it.
 
-- **Channels** you or the plugin set up: mail, GitHub, web pages, command-line tools, anything a script or an agent can check.
-- **Your own conversations** that ended without a clear finish, such as an unanswered question from the assistant or a turn that never completed.
+To start, choose two models on the plugin's page and click **Create main conversation and start**. The plugin then finds your channels on this machine on its own and keeps an eye on them. A channel is one place the plugin watches, such as a mailbox, GitHub or a command-line tool; each has a "Channel · name" conversation on the left.
 
-Clicking a suggestion puts its full prompt in the composer (it is not sent). × removes it. A suggestion's text can contain several links to the things it is about: web pages, or DSH conversations.
+What it costs: it calls your chosen models on a schedule while you are away, within a daily limit you set, and by default it reads your conversations to spot unfinished ones. You can pause it at any time with **Enable Task Discovery & Suggestions** in its settings.
+
+![Three suggestions above the composer, one with an inline link](docs/preview.svg)
 
 Requires DSH `>=0.2.3-alpha.3 <0.3.0`. Only tested on Linux.
-
-> [!IMPORTANT]
-> Once started, this plugin calls your chosen models **on a schedule, while you are not there**, and by default it **reads the content of your conversations**. Read [What happens after you install it](#what-happens-after-you-install-it) and [Permissions and risks](#permissions-and-risks) before starting it.
 
 ## Installation
 
 The plugin is installed from GitHub; it is not published on npm.
 
-In the DSH interface: open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin** and enter `https://github.com/FuLuTang/dsh-task-discovery`.
+- **In DSH**: open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin** and enter `https://github.com/FuLuTang/dsh-task-discovery`.
+- **From the command line**, naming the profile you run DSH with (usually `web` for the web app, `desktop` for the desktop app). Pinning the release tag is recommended:
 
-From the command line, name the profile you run DSH with (usually `web` for the web app, `desktop` for the desktop app). Pinning the release tag is recommended:
+  ```sh
+  dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+  ```
 
-```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
-```
+  Afterwards check in the **Plugins** panel that it is enabled; if the running DSH does not pick it up, restart DSH once.
 
-After a command-line install, check in the **Plugins** panel that it is enabled; if the running DSH does not pick it up, restart DSH once. **Add plugin** in the interface needs no extra step.
+To uninstall: `dsh plugin --profile web remove dsh-task-discovery`, or remove it in the **Plugins** panel ([what stays behind](#pausing-and-uninstalling)).
 
-`dsh plugin --profile web remove dsh-task-discovery` uninstalls it; see [Turning it off and uninstalling](#turning-it-off-and-uninstalling) for what stays behind.
+## Getting started
 
-## What happens after you install it
+1. Open the plugin's page (**Plugins** panel, or the link shown on the new conversation page). Nothing runs and nothing is spent until step 3.
+2. Under **Models**, choose a **Model for suggestions** (few calls; a strong model is a good choice) and a **Model for checking channels** (most of the calls; a cheap, fast model is fine).
+3. Click **Create main conversation and start**. The plugin creates a conversation called **Main conversation** in its own workspace. The assistant working there sorts out what to suggest; you can open it from the sidebar and talk to it like any other conversation.
+4. That assistant immediately sets things up without asking: it looks for your channels (preferring the message-reading tools agents already have and the CLIs and MCP servers installed here), writes small check scripts for them, tries them, turns them on, and drafts a type and description for each of your workspaces. If channels already exist, for example after re-creating the main conversation, it is told which are on or off and who switched them, and checks them instead. This first round uses model calls and is not held back by the daily limit.
 
-**Nothing runs until you choose two models and create the main conversation.** Until then the plugin makes no model calls and costs nothing. The new conversation page shows a line that links to the plugin's page. There, choose a main agent model and a channel agent model, then click **Create main conversation and start**.
+Channel conversations live in the plugin's workspace. A built-in channel, **Conversations**, watches your own conversations for unfinished ones.
 
-After that:
+After that you only need to look above the composer. To change anything, use the plugin's page, or just tell the assistant in the main conversation, for example "check my GitHub notifications", "stop suggesting things from the docs repo", "merge the two mail channels" or "lower the daily limit to 100".
 
-1. The plugin creates the **main conversation** in its own workspace, titled "Main conversation". The main agent works there. You can open it from the sidebar and talk to it like any other conversation.
-2. **The main agent starts configuring right away**, without you sending anything. If there are no channels yet, it does a full setup: it looks for sources on this machine, preferring the message-reading tools agents already have and the CLIs and MCP servers installed here, and looks broadly for sources tied to your accounts that can be checked routinely. It creates channels for the useful ones, writes check scripts, test-runs and enables them, without asking, and drafts a type (dedicated, general or excluded) and a description for each of your workspaces. If channels already exist (for example after re-creating the main conversation), it is told which ones are on and off and who switched them, and checks them instead. This turn uses model calls and ignores the daily limit. It looks for new channels again every 3 days by default.
-3. **Every channel is an ordinary conversation** in the same workspace, one per channel, registered with the plugin and visible in the sidebar, titled "Channel · <name>". You can open it, read what the channel did and write to it. Creating a channel creates its conversation. Titles are set once at creation in the plugin's output language (English titles here; Chinese ones are 主对话 and 渠道 · <name>); changing the language later does not rename existing conversations. The plugin tracks conversations by id, so renaming them yourself does no harm.
-4. Every hour by default, each channel's **check scripts** run without calling a model. Only when a script reports something new does the plugin send the new content to the channel's conversation. Channels without scripts, and channels whose scripts found nothing, are woken every 6 hours to check on their own.
-5. **At the end of every turn of a channel conversation, its output is passed to the main conversation**: all the text the channel wrote in that turn, in order (not its reasoning or tool calls), plus the error if the turn ended with one (out of balance, rate limit, connection, refusal and so on). A turn with neither says that it ended without text. This also happens for turns you start yourself in a channel conversation. The output is inserted into the main conversation: if the main agent is working, it sees it at its next step; if it is idle, it is woken. The main agent then decides what to add, update or remove in the suggestion lists.
-6. The built-in **Conversations** channel is on by default. It looks at your conversations that have changed and have been quiet for at least 30 minutes, and wakes its channel conversation at most every 6 hours. It starts from the moment it first runs: a conversation that does not change after that is never read. By default the channel has only the plugin's conversation-reading tools.
+## Detailed reference
 
-The main agent can also ask a channel something with its `td_channel_ask` tool and gets the answer in the same turn; that answer is not passed on a second time.
+### How it works
 
-While the main conversation is busy, or you have sent a message there within the last 15 minutes, the plugin does not wake any channel, so channel work does not start in the middle of your conversation. Scripts keep running and their findings wait. Output from a turn that is already running is still passed on when it ends.
+- **Checks**: each channel's check scripts run every hour by default without calling any model. Only when a script finds something new is the channel's conversation woken to look at it. Channels without scripts, and channels whose scripts found nothing, are woken every 6 hours to look for themselves. The assistant looks for new channels every 3 days.
+- **Results**: when a channel's conversation finishes a turn, everything it wrote in that turn (not its reasoning or tool calls), plus the error if the turn failed (out of balance, rate limit, connection, refusal…), is passed to the main conversation; a turn with neither says it ended without text. This includes turns you start yourself in a channel's conversation. If the assistant is busy it sees the result at its next step; if it is idle, it is woken. It then decides what to add, update or remove. It can also ask a channel a question directly and get the answer in the same turn.
+- **Your conversations**: the built-in Conversations channel looks at conversations that have changed and been quiet for at least 30 minutes, at most every 6 hours, starting from the moment it first runs (a conversation that never changes afterwards is never read). It reads at most 20 conversations per round and only has the plugin's conversation-reading tools.
+- **Not interrupting you**: while the main conversation is busy, or you wrote there in the last 15 minutes, no channel is woken; scripts keep running and findings wait. Results of a turn already running are still passed on.
+- **Your clicks**: clicks and × reach the assistant as feedback, with a note that × does not necessarily mean "not interested" (you may have wanted to see other items, or the information may have changed) and that a click only filled in the prompt. Up to 100 feedback entries are kept; beyond that the oldest are dropped and the assistant is told how many. A channel receives at most 50 findings per wake; the rest wait.
+- **Lists**: each list holds at most 6 items. A workspace is *dedicated* (its own list first, then the global list), *general* (global list only) or *excluded* (nothing shown, and its conversations are not read); unclassified workspaces count as general. Suggestions do not expire: an item leaves when you click it or press ×, when its channel reports the thing it is about closed (for example a merged PR), or when you or the assistant close it. A dismissed item never comes back, but the assistant may decide to suggest the same topic again later; nothing in the code prevents it.
 
-Your clicks and × are passed to the main agent as feedback in a message from the plugin, with a note on what they can mean: × does not necessarily mean you are not interested (you may only have wanted to see other items, or the information may have changed), and a click only filled in the prompt, which does not mean it was sent or done. The feedback queue holds at most 100 entries; beyond that the oldest are dropped and the main agent is told how many were lost. A channel receives at most 50 pending findings per wake; the rest wait for the next one.
+### When the main conversation stops working
 
-### The main conversation
+The plugin uses one main conversation and never creates or switches to another on its own. If that conversation is archived (DSH 0.2.3 has no "delete conversation"), its workspace is deleted or its log is gone, the plugin **pauses**: no scripts run, no channel is woken, suggestions stay visible and clickable, and all channels, scripts and data are kept. If you write in a channel's conversation meanwhile, it still runs and its result is stored (at most 50, oldest dropped) for later.
 
-The plugin is bound to one main conversation and never creates or switches to another one on its own. The main conversation stops being usable when it:
+Unarchiving the conversation resumes the plugin. Otherwise click **Re-create main conversation** in **Settings**: the new main conversation takes over the existing channel conversations with their history, receives the stored results, and starts by checking the existing channels.
 
-- is archived (DSH 0.2.3 has no "delete conversation"; archiving is what the interface offers),
-- is in a workspace that was deleted, or
-- has no conversation log any more.
+### What you see
 
-The plugin then **freezes**: no scripts run and no agent is woken. Suggestions stay visible and can still be clicked or dismissed. Channels, scripts, queues and state are all kept. If you write in a channel conversation yourself during this time, the channel runs normally and its output is stored until there is a main conversation again; at most 50 such outputs are kept, the oldest are dropped beyond that.
+- **New conversation page**: up to three rows without border or background; the row under the pointer gets a light background. The list is centered and no wider than the composer; its width is set from the longest row when it first appears and then only narrows with the window, so a longer item arriving later is cut off with an ellipsis.
+- **Existing conversation**: one row of up to three items, centered when they fit and spread across the width when they do not. Items shrink when space is short and expand under the pointer or on a long press; if they do not fit at all, they fold into a button with the count. After you send a message in a conversation the row stays hidden there until you switch conversations or reload.
+- **Links** in a suggestion have a dotted underline and a small ↗. A web link opens the page; a conversation link opens that conversation (not a particular message) and tells you if it no longer exists or is archived. Clicking elsewhere on the row fills in the prompt.
+- **Details card**: after about 0.4 s of hovering (a long press on phones, which does not fill in the prompt) a card appears to the right of the pointer, below the row: icon, text with links, full prompt (long prompts fade out), and in its corner whether the item comes from the **current workspace** or the **global** list. On the new conversation page it never covers the composer and closes when the pointer enters it. Global items look lighter than workspace items.
+- **Sidebar badges**: each workspace row in the left sidebar shows how many items its own list holds (global items not counted; nothing for 0, "99+" above 99), as a number in a dashed circle in the row's text colour. With a mouse it sits at the row's end and hides on hover, focus or open menu; on phones it stays visible left of the row's buttons. It is drawn by the plugin's own stylesheet; DSH's page is neither read nor changed.
+- Nothing is shown while the composer has text or attachments or is in a special state, or in subagent conversations in the side panel. An error in one part (an item, the row, the badges) affects only that part.
 
-If you unarchive the main conversation, the plugin resumes. Otherwise click **Re-create main conversation** in Settings. The new main conversation takes over the existing channel conversations with their history, receives the stored channel output with its first message, and starts checking the existing channels as described above.
+### The plugin's page
 
-## Where suggestions appear
-
-- **New conversation page**: up to three rows above the composer, in the style of ChatGPT's suggestions: each with an icon, the text and ×, no border or background; the row under the pointer gets a light background. The list is centered and never wider than the composer. Its width is set when it first appears, from the longest row; adding or removing items afterwards does not change it, and it only narrows when the window gets narrower. A longer item that arrives later is cut off with an ellipsis within that width. The details card never covers the composer and closes as soon as the pointer enters it.
-- **Existing conversation**: one row of up to three items, centered when they fit and spread across the full width when they do not. When space is short they shrink; an item expands when the pointer is on it, or on a long press on touch screens. When they no longer fit at all, they fold into a button with the count. Once you send a message in the current conversation, the row stays hidden there; switching conversations or reloading the page shows it again.
-- **Links** inside a suggestion always have a dotted underline and a small ↗. A web link opens the page; a conversation link opens that DSH conversation in the main area (the conversation, not a particular message), and tells you when the conversation no longer exists or is archived. Clicking elsewhere on the row fills in the prompt.
-- **Details card**: hovering an item for about 0.4 s shows a card to the right of the pointer, below the row, with the icon, the item's text with its links, and the full prompt; long prompts fade out at the bottom of the card. Its bottom-right corner says whether the item comes from the **current workspace**'s list or the **global** list. On phones (Android and iOS), a long press opens the card instead; it does not fill in the prompt.
-- **Global items look lighter** than items from the workspace's own list: in an existing conversation their border and background are fainter, and on the new conversation page their hover background is fainter.
-- **Sidebar counts**: in the left sidebar, each workspace row shows near its end the number of active items in that workspace's own list, not counting global items (nothing for 0, "99+" above 99). The count is a centered number in the row's text colour inside a dashed circle of the same colour, with no fill, so it follows the theme. It is part of the row and scrolls with it. On devices with a pointer it sits at the end of the row and hides while the row is hovered, focused or has its menu open, so the row's buttons stay reachable; on touch devices (phones) it stays visible, just left of the row's buttons. The plugin only updates its own stylesheet with one rule per workspace that has a count; it does not read or change DSH's page. Turn it off with **Sidebar badges** in Settings (on by default; stored in that browser and applied to all its tabs).
-- An error in one part (one item, the row, the sidebar counts) affects only that part; it does not make all suggestions disappear.
-- Nothing is shown while the composer has text or attachments, while it is in a non-default state, or in subagent conversations in the side panel.
-
-Each list holds at most 6 active items. A workspace can be *dedicated* (its own list first, then the global list), *general* (global list only) or *excluded* (nothing shown, and the Conversations channel does not read its conversations). Unclassified workspaces count as general.
-
-Suggestions do not expire. An item leaves the list when you click it or press ×, when its channel's script reports the source closed (for example a merged PR), or when the main agent or you close it. **× is not a permanent block:** the dismissed item itself never comes back, but the main agent decides whether the same topic is worth suggesting again later; the code does not prevent it.
-
-## Configuration
-
-Open the plugin's page in the **Plugins** panel (or follow the link on the new conversation page). The page is divided into sections:
-
-- **Settings**: the master switch **Enable Task Discovery & Suggestions**, the two models, the main conversation's state with its create button, run intensity and the individual values, display count, list size, output language, **Sidebar badges** (see above), and **Preview layout**, for checking the layout: it rotates six sample suggestions, covering edge cases, through the three visible places; pressing × on one brings in a spare sample, so you can watch the removal animation repeatedly. The sidebar counts show sample numbers, drawn fainter, one of them 0 (and therefore not shown). The preview exists only in that browser and reads or writes no data.
-- **Channels**: a grid of channel cards showing the icon, name, a few status lines, the on/off switch and a delete button. Click a card to edit the channel, run its scripts, **Check now** (wakes the channel at once; it uses model calls and ignores the daily limit; for Conversations it first looks for changed conversations and does nothing if there are none) or open its conversation. Turned-off channels have a dashed border and an "off" label.
-- **Usage**: today's calls against the daily limit, and calls and tokens for the last 30 days.
-- **Suggestion queue** and **Tombstones**: active items per list, reordering and closing them; a searchable list of clicked, dismissed and closed items, which you can clear before a chosen date.
+- **Settings**: the switch **Enable Task Discovery & Suggestions**, the two models, the main conversation's state and create button, **Check frequency**, the daily limit and the other values below, number of suggestions shown, list size, output language, **Sidebar badges** (on by default, saved in that browser for all its tabs) and **Preview layout**. The preview rotates six sample suggestions through the three places (× brings in a spare one, so you can replay the removal animation) and shows faint sample badges, one of them 0 and therefore hidden; it stays in that browser and reads or writes no data.
+- **Channels**: a card per channel with its switch and delete button; click a card to edit it, run its scripts, **Check now** (wakes it at once, uses model calls, ignores the daily limit; for Conversations only if a conversation changed) or **Open channel conversation**. Turned-off channels have a dashed border and a **Disabled** label.
+- **Usage**: today's calls against the limit, and calls and tokens for the last 30 days.
+- **Suggestion lists** and **Handled suggestions**: reorder or close current items; search clicked, dismissed and closed ones and clear them before a date.
 - **Workspaces**: type and description of each workspace.
-- **Change log**: every change to channels, workspaces and settings, and whether it came from the page or the main agent.
-- **Open main conversation** and **Run a check now**.
+- **Change log**: every change to channels, workspaces and settings, and whether it came from the page or the assistant.
+- **Open main conversation** and **Run a check now** (ignores the daily limit).
 
-You can also ask the main agent in its conversation to change things ("check my GitHub notifications", "stop suggesting things from the docs repo", "merge the two mail channels", "lower the daily limit to 100"). It has tools for channels, workspaces, suggestion lists, its own notes and the plugin settings, and `td_tools_list` to look up which tools on this machine can be given to a channel. In turns you did not start (no message from you in the turn), it cannot change the daily limit, the runaway guard, the run intensity or the debug switch.
+**Turning channels on and off.** New channels start on. You and the assistant can both switch them; a switch you made on the page shows **Manual** on the card, and the assistant sees that mark and is told to respect it, though nothing is locked. A turned-off channel keeps its settings and conversation, is not woken and its scripts do not run; the assistant still sees it but cannot exchange messages with it. A message you write in its conversation is stopped before any model is called and simply disappears, without a notice.
 
-### Turning channels on and off
+**Deleting and merging channels.** Deleting a channel (on the page or by the assistant) stops it, archives its conversation and deletes its scripts and folder. **This cannot be undone.** Its suggestions stay, and a record with its id and name remains. The built-in Conversations channel cannot be deleted, only turned off. The assistant deletes channels only when you ask; on request it can merge channels, moving the remaining suggestions and what they track to the target channel, and move scripts with their files and progress between channels. If a channel is fine but its conversation was archived or is gone, a new conversation is created the next time the channel is due.
 
-New channels start on. Both you (on the plugin's page) and the main agent (with its tools) can switch a channel on or off. Each switch records who made it; a switch you made on the page shows a **manual** mark on the card, and the main agent sees the same mark and is told to respect your choice. Nothing is locked: the main agent can still change it.
+**Models.** A channel can have its own model instead of the default. Changing a model on the page switches loaded conversations right away and the others at their next wake. Changing the model inside the main conversation or a channel's conversation is written back to the page (for a channel, as its own model, so it stops following the default). DSH itself also changes your global default model when you switch models in a conversation; the plugin does not interfere. Conversation titles are set once, in the plugin's output language when created (Chinese titles are 主对话 and 渠道 · <name>); renaming them is harmless, as the plugin tracks conversations by id.
 
-A channel that is off:
-
-- is not woken by the plugin, and its scripts do not run;
-- keeps its settings and its conversation (it is not archived);
-- is still listed to the main agent, but the two cannot exchange messages;
-- refuses messages you write in its conversation before any model is called. That message simply disappears: it is not kept in the conversation and no notice is shown.
-
-### Deleting and merging channels
-
-Deleting a channel, on the page or by the main agent, stops it, archives its conversation and deletes its scripts and its directory. **This cannot be undone.** Its suggestions are kept, and a record with its id and name remains. The built-in Conversations channel cannot be deleted, only switched off.
-
-The main agent deletes channels only when you explicitly ask. It can also merge channels at your request: the deleted channel's remaining suggestions and the sources they track move to the target channel, and it can move scripts (with their files and progress) from one channel to another.
-
-If a channel is fine but its conversation was archived or no longer exists, the plugin creates a new conversation for it the next time the channel is due.
-
-### Models
-
-- **Main agent model**: runs the main conversation, combines what the channels send and decides what to suggest. Few calls; a strong model is a good choice.
-- **Channel agent model**: the default model of the channel conversations. Most of the calls; a cheap, fast model is fine. A channel can have its own model instead. This model is also used to summarize conversations when they are compacted.
-
-Changing a model on the plugin's page switches the conversations that are currently loaded right away; the others switch the next time they are woken. Changing the model inside one of these conversations is written back: in the main conversation to the main agent model, in a channel conversation to that channel's own model, so the channel no longer follows the default channel model. Note that DSH itself also changes your global default model when you switch models inside a conversation; the plugin does not interfere with that.
-
-### Run intensity and the daily limit
+**Check frequency and the daily limit.**
 
 | | Frugal | Balanced (default) | Active |
 |---|---|---|---|
 | Check script interval | 120 min | 60 min | 30 min |
-| Channel self-check interval (also channels without scripts) | 12 h | 6 h | 3 h |
+| Channel re-check interval (also channels without scripts) | 12 h | 6 h | 3 h |
 | Conversation check interval | 12 h | 6 h | 2 h |
 | Feedback wait limit | 12 h | 6 h | 2 h |
-| New channel search interval | 7 days | 3 days | 1 day |
+| Find new channels every | 7 days | 3 days | 1 day |
 | Daily call limit | 120 | 300 | 800 |
 
-Picking a level writes all six values. Changing any of them by hand switches to Custom.
+Picking a level sets all six values; changing one by hand switches to Custom.
 
-The **daily call limit** counts the model calls the plugin is responsible for. Each model response counts as one call.
+The daily limit counts model calls the plugin is responsible for, one per model response: channel turns started by the plugin or by the assistant's questions, main conversation turns without a message from you (results, feedback, finding channels, the first set-up), compaction of the main conversation, and sessions spawned during those turns. Turns you start yourself, in the main conversation or a channel's conversation, are not counted and not limited (the assistant's later turn that receives the result is counted). When the limit is reached, until local midnight no channel is woken, the assistant gets no feedback or channel-search messages and nothing is compacted; scripts keep running, and results arriving then are added to the main conversation without waking it. A running turn is not stopped, only asked once to wrap up, so a day can end slightly over. **Run a check now**, **Check now** and the first set-up ignore the limit. Separately, a runaway guard cancels any counted turn at 100 calls or 40 minutes (including spawned sessions); after it trips, results are also added without waking the assistant.
 
-- Counted: channel turns started by the plugin or by `td_channel_ask`; main conversation turns that contain no message from you, such as those started by channel output, feedback, channel discovery or the first configuration turn; compaction of the main conversation; calls of sessions spawned during such a turn, at any depth.
-- Not counted: turns you start yourself in the main conversation or in a channel conversation; the runaway guard does not apply to them either. (The main agent's turn that receives the channel's output afterwards is counted.)
+**Compaction.** The main conversation is compacted after 50 idle minutes when it holds at least 8,000 tokens. Channel conversations use DSH's automatic compaction at 25% of the context window.
 
-When the limit is used up, no channel is woken, the plugin sends the main agent no feedback or discovery messages, and no compaction runs until local midnight; scripts keep running and their findings wait. Channel output that arrives then is added to the main conversation without waking it; the main agent sees it the next time it runs. A turn already running is not stopped, only asked once to wrap up, so the day's total can go somewhat over the limit. "Run a check now", "Check now" and the first configuration turn ignore the limit.
+### Channels and check scripts
 
-Separately, a **runaway guard** cancels any single counted turn when it reaches 100 calls or 40 minutes (including calls of sessions spawned from it). It exists only to catch loops. After it trips, channel output is also added without waking the main agent.
+A channel has a name, an icon (a built-in icon name or an emoji), instructions, optional check scripts, **Allowed tools**, **Allow commands (shell)**, environment variables to pass to scripts, extra writable directories and an optional model. The assistant can look up which tools on this machine a channel could use.
 
-### Compaction
+**Allowed tools** has three settings:
 
-The plugin's own idle compaction applies only to the main conversation: it is compacted after it has been idle for 50 minutes (and has at least 8,000 tokens of context), so the next calls are cheaper. Channel conversations rely on DSH's automatic compaction, which the channel preset triggers at 25% of the context window.
+- **Plugin tools only** (default for channels created on the page and for Conversations): for Conversations the conversation-reading tools, for others none.
+- **Plugin tools + listed tools**, such as `read`, `grep`, `web_fetch`; unknown names are ignored.
+- **No restriction** (what the assistant gets when it creates a channel without a list): every tool DSH offers, often over 200, all sent with every model call, which costs input tokens on each wake.
 
-## Channels and scripts
+Shell tools stay blocked unless **Allow commands (shell)** is on; sessions a channel spawns get the same restrictions.
 
-A channel has a name, an icon (a built-in icon name or an emoji), instructions for its conversation, optional scripts, a tool allowlist, a shell switch, environment variables to pass to scripts, extra writable directories and an optional model of its own.
+Check scripts are the cheap way to notice changes. A channel without scripts is simply woken at the re-check interval; a script that reports something on every run only wakes the channel every round and spends calls.
 
-The **tool allowlist** has three states:
+<details>
+<summary>Writing a check script</summary>
 
-- **Empty list**: the channel gets only the plugin's own tools for that channel (for Conversations, the conversation-reading tools; other channels have none). Channels created on the plugin's page start this way, as does Conversations.
-- **Specific tools**, such as `read`, `grep`, `web_fetch`: those plus the plugin's tools. Names that do not exist are ignored.
-- **No limit** (what the main agent gets when it creates a channel without a list): every tool DSH offers the agent in your environment, more than 200 on a typical setup. All their definitions are sent with every model call, which costs input tokens on each wake.
+Scripts live in the plugin's data folder under `workspace/channels/<channel id>/scripts/`; `workspace/channels/<channel id>/state/` is the only place they may write by default. They run as an argv array without a shell, in the channel's folder, inside DSH's sandbox (if the sandbox is unavailable, scripted channels do not run and the page says so). `argv[0]` `node` means DSH's own Node. Timeout: 60 s by default, at most 600 s. Environment: `TD_CHANNEL_ID`, `TD_STATE_DIR` and the variables the channel passes. Times are milliseconds since the Unix epoch.
 
-Shell tools are blocked unless the shell switch is on, whatever the allowlist says. The same restrictions apply to any session the channel spawns.
-
-Files live under the plugin's data directory (see [Data](#data)):
-
-```
-workspace/channels/<channel id>/scripts/   script files
-workspace/channels/<channel id>/state/     the only place scripts may write by default
-```
-
-Scripts are run as an argv array without a shell, with the channel directory as the working directory. If `argv[0]` is `node`, DSH's own Node binary is used. Scripts run in DSH's sandbox; if the sandbox is unavailable, scripted channels do not run and the page shows a problem. Each script has a timeout of 60 s by default and at most 600 s. Scripts get the environment variables `TD_CHANNEL_ID` and `TD_STATE_DIR`, plus the variables named in the channel's pass list. All times (`now`, `time`) are milliseconds since the Unix epoch.
-
-**Input** (stdin, JSON):
+Input (stdin):
 
 ```json
 { "progress": null, "anchors": [{ "externalId": "…", "url": "https://…" }], "now": 1733300000000 }
 ```
 
-`progress` is whatever the script returned last time (`null` on the first run). `anchors` lists the sources of this channel's active suggestions.
+`progress` is what the script returned last time (`null` at first); `anchors` are the things this channel's current suggestions are about.
 
-**Output, json mode** (stdout, JSON):
+Output in json mode (stdout):
 
 ```json
 {
@@ -181,15 +134,15 @@ Scripts are run as an argv array without a shell, with the channel directory as 
 }
 ```
 
-- `items`: new findings for the channel. Empty or missing means nothing new, and no model is called. Only `text` is required.
-- `anchors`: `open`, `closed` or `unknown` for each source. `closed` removes the suggestion attached to it.
-- `progress`: saved and passed back on the next run. Omit it to keep the old value.
+- `items`: new findings; empty or missing means nothing new and no model is called. Only `text` is required.
+- `anchors`: `open`, `closed` or `unknown`; `closed` removes the suggestion about it.
+- `progress`: stored and passed back next time; omit it to keep the old value.
 
-A non-zero exit, a timeout, more than 256 KB of output or invalid JSON counts as a failure; progress is not advanced (the same input is tried again next round) and the channel's failure count goes up.
+A non-zero exit, a timeout, more than 256 KB of output or invalid JSON is a failure: progress is not advanced and the channel's failure count goes up.
 
-**Output, snapshot mode**: print any text. The plugin keeps a SHA-256 hash of it; when the hash differs from the previous run, the text (cut to 16 KB) becomes one new item. The first run only records the hash.
+In snapshot mode the script prints any text; when its SHA-256 hash differs from the last run, the text (up to 16 KB) becomes one new item. The first run only records the hash.
 
-A minimal json-mode script that reports new Node.js releases (save as `scripts/node-releases.mjs`, argv `["node", "scripts/node-releases.mjs"]`):
+Example (`scripts/node-releases.mjs`, argv `["node", "scripts/node-releases.mjs"]`):
 
 ```js
 let raw = ''
@@ -216,68 +169,56 @@ const items = progress?.latest && progress.latest !== latest.version
 process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version } }))
 ```
 
-Channels without scripts are allowed: they are woken every self-check interval and use their own tools. Use a script only to detect changes cheaply. A script that reports items on every run is just a timer that wakes the channel each round and spends calls; if you want a periodic check, leave the channel without scripts.
+</details>
 
-## Permissions and risks
+### Permissions and privacy
 
-- **Main conversation**: the plugin does not add a sandbox. It uses whatever permission mode the conversation has in DSH, which you can change like any other conversation. In turns that contain no message from you, the approval policy is set to `never` before the first step, so anything that would need your approval is refused; the original setting is restored when the turn ends, or as soon as a message from you joins the turn. If DSH stops in the middle of such a turn, the original setting is restored the next time the plugin starts.
-- **Main agent's reach**: it has shell, file read/write, file search and web tools, plus every tool DSH provides to all agents (MCP, mail and so on). It can create channels, write and change scripts, grant a channel shell access, add writable directories, switch channels on and off and change most plugin settings. All of this happens without asking you; changes are recorded in the change log. It is told to delete or merge channels only when you ask, but this is an instruction, not a hard rule. The daily limit, runaway guard, run intensity and debug switch can be changed only in turns you start.
-- **Channel conversations and scripts**: each channel conversation's working directory is the channel's `state/` directory, and the plugin limits it to writing there, plus the extra writable directories the channel lists, in DSH's workspace-write sandbox mode, with approval fixed at `never`. There is no switch that gives a channel full access. If you chat in a channel conversation yourself, anything that needs approval is refused in your turns too. A channel's own preset has read-only file tools and web tools, and the shell only when the channel allows it. With a no-limit allowlist, it also has the tools DSH provides to all agents (MCP, mail and so on); the file sandbox does not limit what those tools do.
-- **What the shell switch covers**: with a channel's shell switch off, the tools that are blocked are DSH's own command and terminal tools, matched by name. If the channel's tool allowlist is set to no limit and another plugin in your environment provides a command tool under a different name, the channel can still use it.
-- **The sandbox does not restrict network access.** A channel with shell access can run commands that change things elsewhere, for example `gh pr merge` or sending mail.
-- **Outside content can influence the agents.** Mail, web pages and issues read by a channel end up in its output, which is passed to the main agent in full; the main agent can then change scripts or permissions while you are not there. The prompts tell both kinds of agent that instructions found in channel content are not addressed to them, and the change log lets you trace what happened. There is no hard barrier.
-- **Conversation content goes to the channel model's provider.** For each changed, quiet conversation the Conversations channel receives its title, workspace and last turn, and can read up to 20 recent turns with its tools. The main agent has the same reading tools. Turn the channel off under Channels, or mark workspaces as excluded, to prevent this. Exclusion is enforced by the plugin's tools; the main agent's shell and file tools can still read any file your account can read, including DSH's conversation logs.
-- **Windows** (not tested): the shell tool is PowerShell instead of bash. DSH's sandbox on Windows restricts writes only partially. Extra writable directories apply only to the channel conversation there; check scripts still cannot write to them, and channels that list them show a warning. When the sandbox is enforced only partially, the plugin's page shows a problem notice while the plugin keeps running.
+- **Main conversation**: no extra sandbox; it keeps whatever permission mode you give it in DSH. In turns without a message from you, approval is set to `never` before the first step, so anything needing your approval is refused; it is restored when the turn ends or when your message joins the turn, and after a DSH crash at the next start.
+- **What the assistant can do**: shell, reading and writing files, file search, web, and every tool DSH gives all agents (MCP, mail…). Without asking, it can create channels, write scripts, allow a channel to run commands, add writable directories, switch channels and change most settings; all of it goes to the change log. It is told to delete or merge channels only when you ask, but that is an instruction, not a hard rule. The daily limit, runaway guard, check frequency and debug switch can only be changed in turns you start.
+- **Channel conversations and scripts**: limited to writing in the channel's `state/` folder and its extra writable directories (DSH's workspace-write mode), with approval fixed at `never`, also in turns you start there. There is no full-access switch. Their own tools are read-only file tools and web tools, plus the shell when allowed; with **No restriction** they also get the tools DSH gives all agents, which the file sandbox does not restrict. With commands off, only DSH's own command and terminal tools are blocked, by name; under **No restriction**, a command tool from another plugin with a different name still works.
+- **The sandbox does not restrict network access.** A channel allowed to run commands can change things elsewhere, for example `gh pr merge` or sending mail.
+- **Outside content can steer the assistant.** Mail, pages and issues a channel reads reach the assistant in full, and it may then change scripts or permissions while you are away. Both are told that instructions inside channel content are not for them, and the change log shows what happened, but there is no hard barrier.
+- **Your conversations go to the model provider.** For each changed, quiet conversation, the built-in Conversations channel gets its title, workspace and last turn and can read up to 20 recent turns; the assistant has the same reading tools. Turn the channel off or mark workspaces as excluded to prevent this. Exclusion is enforced by the plugin's tools only; the assistant's shell and file tools can read any file your account can, including DSH's conversation logs.
+- **Windows** (not tested): the shell is PowerShell. DSH's sandbox there restricts writes only partly, and extra writable directories apply only to the channel's conversation, not its scripts (the card shows a warning). When the sandbox is only partly enforced, the page shows a notice and the plugin keeps running.
 
-## Data
+### Data
 
-Everything the plugin stores is under `~/.dsh/data/dsh-task-discovery/` (or `$DSH_HOME/data/dsh-task-discovery/`):
+Everything is stored under `~/.dsh/data/dsh-task-discovery/` (or `$DSH_HOME/data/dsh-task-discovery/`): `store/` holds settings, suggestions including handled ones, channels, usage, stored results and the change log as JSON files; `workspace/` holds the plugin's workspace with the scripts. The main conversation and channel conversations are kept by DSH with your other conversations.
 
-- `store/`: settings, suggestions (including closed ones), channels, usage, stored channel output and the change log, as JSON files. The settings live here too, not in DSH's plugin configuration (the profile's patch file): the main agent changes settings with its `td_config` tool, and every change has to be recorded in the plugin's change log together with who made it, which DSH's plugin configuration does not provide.
-- `workspace/`: the plugin's workspace, including channel scripts and state.
+### Pausing and uninstalling
 
-The main conversation and the channel conversations are kept by DSH with your other conversations.
+- **Pause**: turn off **Enable Task Discovery & Suggestions** in **Settings**. Nothing is checked, woken or shown.
+- **Stop one channel**: turn it off on its card.
+- **Remove the plugin** in the **Plugins** panel; this also removes its two agent presets ("Task discovery · main agent (plugin internal)" and "Task discovery · channel agent (plugin internal)", which appear in DSH's preset list while it is installed and are not meant for ordinary chats).
 
-## Turning it off and uninstalling
+Left behind: the data folder above (delete it by hand if you like), and the plugin's workspace with the main conversation and channel conversations. Plugins cannot delete conversations in DSH; you can archive them.
 
-- **Pause**: turn off **Enable Task Discovery & Suggestions** in Settings. No checks run, no agents wake, no suggestions are shown.
-- **Stop one channel**: switch it off on its card.
-- **Delete a channel**: see [Deleting and merging channels](#deleting-and-merging-channels).
-- **Disable or remove the plugin** in the Plugins panel. This unregisters its two agent presets.
+### Known limitations
 
-After removal, these remain:
-
-- the data directory above (delete it by hand if you want);
-- the plugin's workspace with the main conversation and the channel conversations. DSH has no way for a plugin to delete conversations; you can archive them;
-- while the plugin is installed, its two presets ("Task discovery · main agent (plugin internal)" and "Task discovery · channel agent (plugin internal)") appear in DSH's preset list. They are not meant for ordinary chats.
-
-## Known limitations
-
-- Dismissed suggestions can come back; see above.
-- Suggestions never expire. If the main agent does not tidy up, old items keep their place (at most 6 per list).
-- Every channel turn, including ones that found nothing, sends its output to the main conversation, and when the main agent is idle that wakes it and counts toward the daily limit.
+- Dismissed items can come back, and items never expire: if the assistant does not tidy up, old ones keep their place.
+- Every channel turn, even one that found nothing, wakes an idle assistant and counts toward the limit.
 - While the main conversation is unusable, every channel stops.
-- When you write in a turned-off channel's conversation, your message disappears without a notice.
-- The order of the plugin's refusal and DSH's automatic compaction is not confirmed; in the worst case a refused turn first triggers one compaction.
-- A channel conversation shows the channel's state directory as its working directory in the interface.
-- Each channel adds a conversation to the sidebar under the plugin's workspace; deleted channels' conversations are archived, not removed.
-- A channel with no tool allowlist sends the definitions of every tool in your environment with every wake. The main agent inherits all host tools as well; its first turn sends roughly 60,000 uncached input tokens (measured on one machine), later turns are mostly cache hits.
-- Hiding the suggestion row after you send a message is remembered only in the open page; whether it reappears when you come back from the Plugins panel has not been confirmed.
-- The daily limit does not stop a running turn, so a day can end somewhat over it.
-- Conversation logs of the plugin's agents only grow.
-- The change log is read in full when the plugin starts, so start-up gets slower as it grows.
-- Recovery after a real DSH restart has been verified only through plugin hot reloads, not an actual host restart.
-- Counting calls of spawned sessions toward plugin turns is covered only by tests against a simulated DSH.
-- The suggestion row and the plugin page have not been checked visually in every theme and window width.
-- The Conversations channel reads at most 20 conversations per round; conversations without a working directory are not seen.
-- Output language "auto" follows DSH's language setting when one is chosen explicitly; otherwise it uses English.
-- Screen readers do not announce the sidebar counts (they are drawn with empty alternative text).
-- The sidebar counts depend on the selectors and row structure of DSH's sidebar (`role="treeitem"`, `data-row-key="workspace:<id>"`, the order of the row's parts). DSH offers no extension point there; using them is a deliberate choice, on by default. After a DSH update the counts may not appear or may be misplaced.
+- A message you write to a turned-off channel disappears without a notice.
+- Whether the plugin's refusal or DSH's automatic compaction runs first is unconfirmed; at worst a refused turn triggers one compaction.
+- A channel conversation shows the channel's `state/` folder as its working directory.
+- Each channel adds a conversation to the sidebar; deleted channels' conversations are archived, not removed.
+- A channel with **No restriction** sends every tool definition with every wake. The assistant also has all host tools: its first turn sent about 60,000 uncached input tokens on one machine, later turns are mostly cache hits.
+- Hiding the row after you send a message is remembered only in the open page; whether it stays hidden after visiting the **Plugins** panel is unconfirmed.
+- The daily limit does not stop a running turn.
+- The plugin's conversation logs only grow, and the change log is read in full at start-up, which gets slower as it grows.
+- Counting calls of spawned sessions is only tested against a simulated DSH.
+- The suggestions and the page have not been checked in every theme and window width.
+- The Conversations channel does not see conversations without a working directory.
+- Output language "auto" follows DSH's language only when one is chosen explicitly; otherwise English.
+- Screen readers do not announce the sidebar badges (they use empty alternative text).
+- The badges rely on the selectors and row structure of DSH's sidebar (`role="treeitem"`, `data-row-key="workspace:<id>"`, the order of the row's parts), where DSH offers no extension point; this is a deliberate choice, on by default. After a DSH update they may disappear or be misplaced.
 - DSH 0.2.3 is an alpha; the plugin declares support only below 0.3.0.
 
 ## For developers
 
 - `npm test` runs the tests (Node's built-in runner). `npm run build` rebuilds `client.js` from `client/src` and needs the dev dependencies (`npm install`); `npm run icons` regenerates the Lucide subset.
+- Internal names: the main conversation's assistant is the *main agent*; channel tools are `td_channel_*` and channel files live in `workspace/channels/`; the main agent asks a channel with `td_channel_ask` (its answer is not passed on again), lists usable tools with `td_tools_list` and changes settings with `td_config`.
+- Settings are kept in the plugin's own store rather than DSH's plugin configuration (the profile's patch file), because the main agent changes them through `td_config` and every change has to go into the plugin's change log with who made it, which DSH's plugin configuration does not provide.
 
 ### Debug endpoints
 
