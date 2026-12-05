@@ -510,3 +510,18 @@ test('icon routes without data answer 404', async (t) => {
   assert.equal((await call('GET', '/brand-icon/github')).status, 404)
   assert.equal((await call('GET', '/icon/1f4c5')).status, 404)
 })
+
+test('skip with a reason: no body or "skip" is a plain skip; "not-interested" is recorded on the tombstone and the feedback; anything else is 400', async (t) => {
+  const { call, store } = await setup(t)
+  for (const title of ['A', 'B', 'C']) assert.equal((await devEvent(call, { title, channelId: 'conversation' })).status, 200)
+  const idOf = (title) => store.listEvents().find((e) => e.title === title).id
+  const [a, b, c] = ['A', 'B', 'C'].map(idOf)
+  assert.equal((await call('POST', `/items/${c}/skip`, { reason: 'bored' })).status, 400)
+  assert.equal((await call('POST', `/items/${a}/skip`)).status, 200)
+  assert.equal((await call('POST', `/items/${b}/skip`, { reason: 'not-interested' })).status, 200)
+  assert.equal((await call('POST', `/items/${c}/skip`, { reason: 'skip' })).status, 200)
+  assert.equal(store.getEvent(a).statusReason, null)
+  assert.equal(store.getEvent(b).statusReason, 'not-interested')
+  assert.equal(store.getEvent(b).status, 'skipped')
+  assert.deepEqual(store.getState().feedbackQueue.map((f) => [f.eventId, f.kind, f.reason]), [[a, 'skipped', 'skip'], [b, 'skipped', 'not-interested'], [c, 'skipped', 'skip']])
+})

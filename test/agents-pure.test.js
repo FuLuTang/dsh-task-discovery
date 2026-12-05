@@ -303,3 +303,8 @@ test('channel reports carry the content itself, not only conclusions or dates; l
   assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
   assert.match(MAIN_ROLE_SECTION, /You never see a source yourself: channel reports and answers are what you know of it, and they carry the content/)
 })
+
+test('feedback facts: skipped = moved away this time; not-interested = does not want suggestions like it', () => {
+  assert.match(MAIN_ROLE_SECTION, /skipped means the user moved the item away this time, not-interested means the user said they do not want suggestions like it/)
+  assert.doesNotMatch(MAIN_ROLE_SECTION, /dismissed it with x/)
+})

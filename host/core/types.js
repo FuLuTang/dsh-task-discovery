@@ -2,7 +2,7 @@
 // change them only together with the contract.
 
 /** @typedef {'active'|'skipped'|'clicked'|'invalid'} EventStatus */
-/** @typedef {'anchor-closed'|'closed-by-agent'|'closed-by-user'|'workspace-removed'|null} StatusReason */
+/** @typedef {'anchor-closed'|'closed-by-agent'|'closed-by-user'|'workspace-removed'|'not-interested'|null} StatusReason ('not-interested' only on skipped) */
 
 /**
  * @typedef {object} TdAnchor
@@ -119,6 +119,7 @@
  * @typedef {object} TdFeedback
  * @property {number} at
  * @property {'clicked'|'skipped'} kind
+ * @property {'skip'|'not-interested'} [reason] for skipped: skipped this time, or not interested in this kind of suggestion (missing = skip)
  * @property {string} eventId
  * @property {string} title
  * @property {string} scope 'global' or workspace id the event was listed in

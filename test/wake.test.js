@@ -112,3 +112,20 @@ test('wake notice explains what clicks and dismissals can mean, only when presen
   assert.ok(!clickOnly.includes(FEEDBACK_NOTE.skipped))
   assert.ok(!make([]).includes(FEEDBACK_NOTE.clicked))
 })
+
+test('feedback notice: skipped and not-interested are told apart, each with one plain fact', async () => {
+  const { renderWakeNotice, FEEDBACK_NOTE } = await import('../host/core/wake.js')
+  const base = { now: 10_000, workspaceLists: {}, feedback: [
+    { at: 1000, kind: 'skipped', reason: 'skip', eventId: 'ev_a', title: 'A', scope: 'global', workspaceId: null },
+    { at: 2000, kind: 'skipped', reason: 'not-interested', eventId: 'ev_b', title: 'B', scope: 'global', workspaceId: null },
+    { at: 3000, kind: 'skipped', eventId: 'ev_c', title: 'C (old record)', scope: 'global', workspaceId: null },
+  ] }
+  const text = renderWakeNotice(base, 0)
+  assert.match(text, /skipped ev_a/)
+  assert.match(text, /not-interested ev_b/)
+  assert.match(text, /skipped ev_c/, 'records without a reason are plain skips')
+  assert.ok(text.includes(FEEDBACK_NOTE.skipped) && text.includes(FEEDBACK_NOTE.notInterested))
+  assert.doesNotMatch(text, /may mean the user does not care/)
+  const onlySkip = renderWakeNotice({ ...base, feedback: base.feedback.slice(0, 1) }, 0)
+  assert.ok(!onlySkip.includes(FEEDBACK_NOTE.notInterested))
+})

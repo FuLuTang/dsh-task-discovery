@@ -104,7 +104,7 @@ export function normalizeEvent(raw) {
     firstShownAt: rest.firstShownAt ?? null,
     lastShownAt: rest.lastShownAt ?? null,
     shownDays: typeof rest.shownDays === 'number' ? rest.shownDays : 0,
-    statusReason: rest.status === 'active' ? null : (INVALID_REASONS.includes(rest.statusReason) ? rest.statusReason : rest.status === 'invalid' ? 'closed-by-agent' : null),
+    statusReason: rest.status === 'active' ? null : rest.status === 'skipped' ? (rest.statusReason === 'not-interested' ? 'not-interested' : null) : (INVALID_REASONS.includes(rest.statusReason) ? rest.statusReason : rest.status === 'invalid' ? 'closed-by-agent' : null),
   }
 }
 
@@ -282,7 +282,7 @@ export function updateEvent(event, patch, now) {
 /** Allowed transitions out of 'active' and the reasons each accepts. */
 const TRANSITIONS = /** @type {const} */ ({
   clicked: [null],
-  skipped: [null],
+  skipped: [null, 'not-interested'],
   invalid: INVALID_REASONS,
 })
 
@@ -309,11 +309,11 @@ export function transitionEvent({ event, to, reason = null, lists, now }) {
 
 /**
  * Feedback record for a click / skip (CONTRACT TdFeedback).
- * @param {{event:TdEvent, kind:'clicked'|'skipped', scope:string|null, workspaceId:string|null, now:number}} args
+ * @param {{event:TdEvent, kind:'clicked'|'skipped', scope:string|null, workspaceId:string|null, now:number, notInterested?:boolean}} args
  * @returns {TdFeedback}
  */
-export function makeFeedback({ event, kind, scope, workspaceId, now }) {
-  return { at: now, kind, eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
+export function makeFeedback({ event, kind, scope, workspaceId, now, notInterested = false }) {
+  return { at: now, kind, ...(kind === 'skipped' ? { reason: notInterested ? 'not-interested' : 'skip' } : {}), eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
 }
 
 /**

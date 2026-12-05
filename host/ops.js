@@ -73,7 +73,7 @@ export function transitionEventOp(store, { id, to, reason = null, workspaceId = 
       state.lists = res.lists
       if (to === 'invalid') tx.log({ actor, turnSource, target: 'event', targetId: id, action: 'close', summary: `${reason}: ${ev.title}` })
       else {
-        state.feedbackQueue.push(makeFeedback({ event: ev, kind: to, scope: res.scope, workspaceId, now: tx.now }))
+        state.feedbackQueue.push(makeFeedback({ event: ev, kind: to, scope: res.scope, workspaceId, now: tx.now, notInterested: reason === 'not-interested' }))
         const over = state.feedbackQueue.length - FEEDBACK_QUEUE_MAX
         if (over > 0) {
           state.feedbackQueue.splice(0, over)

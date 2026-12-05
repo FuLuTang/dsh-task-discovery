@@ -577,3 +577,11 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 
 - 主对话创建时自动置顶：`doCreateMain`（首次「创建主对话并开始」和重新创建）在改名之后调用 `workspaceRegistry.pinSession(sid)` 一次，和删除渠道时调用 archiveSession 用的是同一个服务（DSH 的 workspace-controller 的 pinSession 也是调这个）。失败或服务不可用时只记一条 warn，不影响创建流程。之后用户取消置顶，插件不会改回去，启动时也不检查。渠道对话不置顶。
 - 渠道回传的篇幅：提示词要求回传带上内容本身（谁说了什么、要求、条件、数字、原文摘录、链接和 ID），篇幅随内容而定，不为节省 token 压短。沿用已有的上限，不另加新上限：单次回传 RELAY_TEXT_MAX = 16,000 字符（relay.js，超出部分截断，并注明全文在渠道对话里）；td_channel_ask 的回答 TOOL_RESULT_MAX = 24,000 字符；主对话的一条回传消息合并上限 RELAY_BATCH_CHARS = 32,000。这几个上限同时写进了渠道提示词，让渠道知道多长会被截断。理由：16k 字符约合 4–5k token，足够放下几封邮件或一份文档的关键段落；再长通常就是原文照搬，应该交给 td_channel_ask 按需追问。
+
+## 13. 两种跳过：临时跳过与不感兴趣（2026-12-05）
+
+- 接口：`POST /task-discovery/api/items/:id/skip`（就是原来的 ×），新增可选 JSON body `{ "reason": "skip" | "not-interested" }`。不带 body、body 为空、或 `reason` 为 `"skip"`，都按临时跳过处理（旧前端照常可用）；`"not-interested"` 表示不感兴趣；其他值回 400 `invalid-input`。`?sessionId=` 照旧。两种都和原来一样：条目移出所有列表、留下墓碑、反馈进队列，重复调用幂等。
+- 墓碑：`status` 都是 `skipped`。不感兴趣的墓碑 `statusReason` 为 `'not-interested'`，临时跳过的为 `null`。管理页的墓碑列表（`GET /tombstones` 等返回的 `statusReason`）可以据此区分，例如显示成「临时跳过」/「不感兴趣」。
+- 反馈记录（TdFeedback）：`kind: 'skipped'` 的记录新增 `reason: 'skip' | 'not-interested'`；旧记录没有这个字段，按 `skip` 处理。
+- 发给主对话的反馈行：临时跳过显示为 `skipped`，不感兴趣显示为 `not-interested`。对应的说明只写事实：skipped = 用户这次把它移开了；not-interested = 用户明确表示不想看这类推荐。原来「× 不一定是不感兴趣……」的解释已去掉；点击的说明保留。主 Agent 的墓碑查询结果里，不感兴趣的会带 `reason: "not-interested"`。
+- 变更日志：点击和跳过本来就不写变更日志（只有关闭条目才写），所以不用改。

@@ -400,10 +400,17 @@ export function createApiHandler(deps) {
     ...['click', 'skip'].map((action) => ({
       method: 'POST',
       path: new RegExp(`^/items/([^/]+)/${action}$`),
-      async handle(/** @type {RouteCtx} */ { params, url, store }) {
+      async handle(/** @type {RouteCtx} */ { params, url, store, body }) {
         const id = decodeParam(params[0])
         const workspaceId = await sessionWorkspace(url)
-        const res = await ops.transitionEventOp(store, { id, to: action === 'click' ? 'clicked' : 'skipped', workspaceId, actor: 'ui' })
+        // skip: reason 'skip' (default, also with no body) or 'not-interested'.
+        let reason = null
+        if (action === 'skip') {
+          const b = asObject(await body())
+          if (b.reason !== undefined && b.reason !== 'skip' && b.reason !== 'not-interested') throw new HttpError(400, 'invalid-input', 'reason must be "skip" or "not-interested"')
+          if (b.reason === 'not-interested') reason = 'not-interested'
+        }
+        const res = await ops.transitionEventOp(store, { id, to: action === 'click' ? 'clicked' : 'skipped', reason, workspaceId, actor: 'ui' })
         if (!res.ok) throw opError(res)
         return { ok: true }
       },

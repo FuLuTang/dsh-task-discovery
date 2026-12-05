@@ -199,7 +199,8 @@ const q = (v) => `"${escapeAttr(v)}"`
 
 /** What a click or a dismissal can and cannot tell, appended to wakes that carry such feedback. */
 export const FEEDBACK_NOTE = Object.freeze({
-  skipped: 'A dismissal (x) may mean the user does not care about this item or about similar ones (one dismissal alone is not enough to be sure), or that its information has changed (check it), or only that the user wanted to skip it to see other items in the queue that were not shown.',
+  skipped: 'skipped: the user moved this item away this time.',
+  notInterested: 'not-interested: the user said they do not want suggestions like this one.',
   clicked: 'A click only pasted the prompt into the input; it does not mean the prompt was actually sent or run (the user may have deleted it again). Re-check the information and reconsider whether the item needs to be suggested again.',
 })
 
@@ -220,8 +221,10 @@ export function renderWakeNotice(ctx, _tz) {
   if (ctx.feedback.length) {
     const shown = ctx.feedback.slice(-RENDER_LIMITS.feedback)
     lines.push(`User feedback (${ctx.feedback.length}${shown.length < ctx.feedback.length ? `, newest ${shown.length} shown` : ''}):`)
-    for (const f of shown) lines.push(`- ${ago(f.at)} ${f.kind} ${f.eventId} title=${q(f.title)} list=${f.scope}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
-    if (shown.some(f => f.kind === 'skipped')) lines.push(FEEDBACK_NOTE.skipped)
+    const label = (/** @type {any} */ f) => (f.kind === 'skipped' && f.reason === 'not-interested' ? 'not-interested' : f.kind)
+    for (const f of shown) lines.push(`- ${ago(f.at)} ${label(f)} ${f.eventId} title=${q(f.title)} list=${f.scope}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
+    if (shown.some(f => label(f) === 'skipped')) lines.push(FEEDBACK_NOTE.skipped)
+    if (shown.some(f => label(f) === 'not-interested')) lines.push(FEEDBACK_NOTE.notInterested)
     if (shown.some(f => f.kind === 'clicked')) lines.push(FEEDBACK_NOTE.clicked)
   }
   for (const [id, list] of Object.entries(ctx.workspaceLists)) {
