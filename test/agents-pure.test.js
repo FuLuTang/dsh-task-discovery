@@ -242,3 +242,10 @@ test('configuration request wording: built-in channel named, approval fact inste
   const wake = renderMainWakeMessage({ source: 'discovery', wakeContext: null, firstDiscovery: false, kickoff: { mode: 'init', channels: [] }, tz: 0 })
   assert.match(wake, /^\[task-discovery\] Plugin wake \(configuration\)\./)
 })
+
+test('discovery and channel role ask for read-only probing of user accounts', async () => {
+  const m = await import('../host/prompts.js')
+  assert.ok(m.DISCOVERY_REACH.includes(m.READ_ONLY_PROBING))
+  assert.ok(m.CHANNEL_ROLE_SECTION.includes(m.READ_ONLY_PROBING))
+  assert.match(m.READ_ONLY_PROBING, /read\/unread/)
+})
