@@ -50,9 +50,12 @@ test('rules: text-colour dashed outline, no fill; hidden on hover devices while 
   assert.match(css, /> span:last-child \{ order: 2; \}/, 'the action strip stays last, the badge sits before it')
   assert.match(css, /order: 1;/)
   // Digits centred: flex centring, circle for one digit, pill padding only for two or more.
-  assert.match(css, /display: inline-flex;[\s\S]*align-items: center;[\s\S]*justify-content: center;/)
+  // Block container: text-box trimming does not apply to flex containers (measured: digits sat
+  // up to 1.7px off vertically with inline-flex).
+  assert.match(css, /display: block;\n  align-content: center;\n  text-align: center;/)
+  assert.doesNotMatch(css, /inline-flex/)
   assert.match(css, /min-width: 14px;\n  height: 14px;/)
-  assert.match(css, /line-height: 1;/)
+  assert.match(css, /line-height: 12px;/, 'inner height (14px - 2 x 1px border): a centred line without align-content')
   assert.match(css, /box-sizing: border-box/)
   assert.match(css, /text-box: trim-both cap alphabetic/)
   const two = badgeRules(new Map([['w', 12], ['v', 3]]))

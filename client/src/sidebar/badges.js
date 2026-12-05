@@ -92,10 +92,14 @@ export function badgeRules(counts) {
     `${after} {`,
     '  flex: none;',
     '  order: 1;',
-    // A flex box centring the digits both ways; height = min-width so one digit is a circle.
-    '  display: inline-flex;',
-    '  align-items: center;',
-    '  justify-content: center;',
+    // A block container (not flex): text-box trimming below only applies to block containers and
+    // inline boxes, so on the former inline-flex it did nothing and the digits sat on the line
+    // box's baseline, up to 1.7px off vertically depending on the font (measured in headless
+    // Chromium at DPR 1/1.25/1.5/2). align-content centres the trimmed line; line-height = inner
+    // height keeps it centred as a plain line where neither is supported.
+    '  display: block;',
+    '  align-content: center;',
+    '  text-align: center;',
     '  box-sizing: border-box;',
     '  min-width: 14px;',
     '  height: 14px;',
@@ -111,12 +115,13 @@ export function badgeRules(counts) {
     '  font-weight: 600;',
     '  font-variant-numeric: tabular-nums;',
     '  letter-spacing: 0;',
-    '  line-height: 1;',
+    '  line-height: 12px;',
     '  vertical-align: middle;',
     '  white-space: nowrap;',
     '  pointer-events: none;',
     '}',
-    // Where supported, trim the line box to the digits (cap height to baseline) for exact centring.
+    // Where supported (Chrome/Edge 133+, Safari 18.2+), trim the line box to the digits (cap height
+    // to baseline) so the ink, not the font's ascent/descent, is what gets centred.
     '@supports (text-box: trim-both cap alphabetic) {',
     `  ${after} { text-box: trim-both cap alphabetic; }`,
     '}',
