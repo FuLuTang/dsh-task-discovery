@@ -4,21 +4,21 @@
 
 It keeps an eye on your mail, calendar, team chat and similar places in the background, and shows what you could do next right above the DSH composer: at most three ideas, each one a click away from a ready-made prompt that you choose whether to send.
 
-![Three suggestions above the composer on the new conversation page](docs/media/suggestions-new-en.gif)
+![New conversation page: a tip on a link, the details card on hover, and a click that fills in the prompt](docs/media/suggestions-new-en.gif)
 
-Open a new conversation and your suggestions are right above the composer. Hover to see the details; click and the prompt goes into the composer (it is not sent). Delete the text and the suggestions come back. On a touch screen, long-press for details and tap to fill in.
+Open a new conversation and your suggestions are right above the composer. Hover to see the details card: the full prompt, where it came from and when it was checked, and a 👎 for "not for me". Click and the prompt goes into the composer (it is not sent). Delete the text and the suggestions come back. On a touch screen, long-press for details and tap to fill in.
 
 ## What it does
 
-It connects clues from several places. For example: your year-end review is due Thursday and your manager's email asks for a budget slide that is still empty in the shared deck; a reviewer has waited two days on a pull request, and you already worked out their question in last week's conversation; a bug-fix conversation stopped halfway, and a customer just emailed support about the same bug. Each suggestion links to where it came from, and × removes it.
+It connects clues from several places. For example: your year-end review is due Thursday and your manager's email asks for a budget slide that is still empty in the shared deck; a reviewer has waited two days on a pull request, and you already worked out their question in last week's conversation; a bug-fix conversation stopped halfway, and a customer just emailed support about the same bug. Each suggestion links to where it came from; hover a link to see where it goes. The colour icon in front shows what kind of thing it is, and when the source is clear it is that service's logo (GitHub, for example).
 
-**In every conversation.** In an existing conversation the suggestions sit in one row above the composer. When space is short they shrink, and expand when you hover or long-press.
+**In every conversation.** In an existing conversation the suggestions sit in one row above the composer. When space is short they shrink, and expand when you hover or long-press. Hover for details; × skips one for now, and 👎 tells the assistant you don't want suggestions like it.
 
-![One row of suggestions above the composer in an existing conversation](docs/media/suggestions-row-en.gif)
+![Existing conversation: a suggestion expands, its details card, the "Skip" tip on ×, and a click that fills in the prompt](docs/media/suggestions-row-en.gif)
 
-**Out of your way.** As soon as you start typing or send a message, the suggestions step aside. Go back to the new conversation page or switch conversations and they reappear.
+**Out of your way.** As soon as you start typing or send a message, the suggestions fold away. Go back to the new conversation page or switch conversations and they slide back in.
 
-![Suggestions hide once you start typing](docs/media/suggestions-quiet-en.gif)
+![Suggestions fold away when you type or send, and come back on the new conversation page and after switching conversations](docs/media/suggestions-quiet-en.gif)
 
 ## How it works
 
@@ -44,9 +44,9 @@ The **main conversation** ties the channels together. It keeps track of your pro
 
 You do not set up channels yourself: the main conversation looks for sources this machine can reach, writes the check scripts, tries them and turns them on. A built-in channel, **Conversations**, looks for your own unfinished conversations.
 
-<img src="docs/media/channels-en.png" width="860" alt="The channels panel on the plugin's page, one card per channel">
+<img src="docs/media/channels-en.png" width="860" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each">
 
-The channels panel on the plugin's page: one card per channel, which you can switch on and off, edit, or ask to check right away.
+The channels panel on the plugin's page: one card per channel, showing how its last check went; you can switch it on and off, edit it, or ask it to check right away.
 
 ## Getting started
 
@@ -79,8 +79,8 @@ To change anything, use the plugin's page, or just tell the main conversation, f
 - **Your conversations**: the built-in Conversations channel looks at conversations that have changed and been quiet for at least 30 minutes, at most every 6 hours, starting from the moment it first runs (a conversation that never changes afterwards is never read). It reads at most 20 conversations per round and only has the plugin's conversation-reading tools.
 - **Deadline reminders**: for deadlines it tracks, the assistant can set one-time reminders with DSH's own scheduled tasks. They are delivered only to the main conversation and show up in DSH's list of scheduled tasks, where you can see and delete them. Once the main conversation is archived, its reminders no longer take effect.
 - **Not interrupting you**: channels are woken even while the main conversation is busy or you are writing there; their results are added at its next step. The plugin's own messages to the main conversation (your feedback, the periodic search for new channels) still wait while it is busy or you wrote there in the last 15 minutes. At most two channels run at a time, and the daily limit and the runaway guard apply as before.
-- **Your clicks**: clicks and × reach the assistant as feedback, with a note that × does not necessarily mean "not interested" (you may have wanted to see other items, or the information may have changed) and that a click only filled in the prompt. Up to 100 feedback entries are kept; beyond that the oldest are dropped and the assistant is told how many. A channel receives at most 50 findings per wake; the rest wait.
-- **Lists**: each list holds at most 6 items. A workspace is *dedicated* (its own list first, then the global list), *general* (global list only) or *excluded* (nothing shown, and its conversations are not read); unclassified workspaces count as general. Suggestions do not expire: an item leaves when you click it or press ×, when its channel reports the thing it is about closed (for example a merged PR), or when you or the assistant close it. A dismissed item never comes back, but the assistant may decide to suggest the same topic again later; nothing in the code prevents it.
+- **Your clicks**: clicks, × and 👎 reach the assistant as feedback, with a note on each: × means "skip this one for now" and not necessarily "not interested" (you may have wanted to see other items, or the information may have changed); 👎 means "not for me", you don't want suggestions like this, though one such signal does not show whether it is the topic, the source, the kind of task or the timing, so it does not rule out a whole direction; a click only filled in the prompt. Up to 100 feedback entries are kept; beyond that the oldest are dropped and the assistant is told how many. A channel receives at most 50 findings per wake; the rest wait.
+- **Lists**: each list holds at most 6 items. A workspace is *dedicated* (its own list first, then the global list), *general* (global list only) or *excluded* (nothing shown, and its conversations are not read); unclassified workspaces count as general. Suggestions do not expire: an item leaves when you click it or press × or 👎, when its channel reports the thing it is about closed (for example a merged PR), or when you or the assistant close it. A dismissed item never comes back, but the assistant may decide to suggest the same topic again later; nothing in the code prevents it.
 
 ### When the main conversation stops working
 
@@ -92,8 +92,11 @@ Unarchiving the conversation resumes the plugin. Otherwise click **Re-create mai
 
 - **New conversation page**: up to three rows without border or background; the row under the pointer gets a light background. The list is centered and no wider than the composer; its width is set from the longest row when it first appears and then only narrows with the window, so a longer item arriving later is cut off with an ellipsis.
 - **Existing conversation**: one row of up to three items, centered when they fit and spread across the width when they do not. Items shrink when space is short and expand under the pointer or on a long press; if they do not fit at all, they fold into a button with the count. After you send a message in a conversation the row stays hidden there until you switch conversations or reload.
-- **Links** in a suggestion have a dotted underline and a small ↗. A web link opens the page; a conversation link opens that conversation (not a particular message) and tells you if it no longer exists or is archived. Clicking elsewhere on the row fills in the prompt.
-- **Details card**: after about 0.4 s of hovering (a long press on phones, which does not fill in the prompt) a card appears to the right of the pointer, below the row: icon, text with links, full prompt (long prompts fade out), and in its corner whether the item comes from the **current workspace** or the **global** list. On the new conversation page it never covers the composer and closes when the pointer enters it. Global items look lighter than workspace items.
+- **Showing and hiding**: the suggestions fold away and grow back with a short animation (about 0.2 s), and on the new conversation page the title and composer glide instead of jumping. With "reduce motion" set in your system they switch at once.
+- **Icons**: each suggestion has a colour icon in front. The assistant can use an emoji (drawn as a Twemoji colour icon), a common icon name such as calendar or mail (drawn in colour where a matching one exists), or `brand:<name>` for the logo of the service it came from (46 of them, such as GitHub, Gmail and Notion, in their brand colours; near-black or near-white logos use the text colour so they stay visible in both themes). Colour icons are fetched from the plugin when needed; a line icon shows until they arrive.
+- **Links** in a suggestion have a dotted underline and a small ↗ (a small conversation icon for conversation links). Rest the pointer on a link for about 0.3 s and a small tip says where it goes ("Go to github.com", "Open conversation …"), instead of the details card. A web link opens the page; a conversation link opens that conversation (not a particular message) and tells you if it no longer exists or is archived. Clicking elsewhere on the row fills in the prompt.
+- **× and 👎**: × shows when the pointer is on the row (always on phones), with the tip **Skip**: not now, the assistant may bring it up again. The 👎 at the bottom right of the details card means **Not for me**: quiet grey until you point at it, then red with a tip; on phones a tap acts at once, and the first time a long press opens a card the words appear next to it once. Both remove the item; they only tell the assistant different things.
+- **Details card**: after about 0.4 s of hovering (a long press on phones, which does not fill in the prompt) a card appears next to the pointer, below the row (above it when there is no room below), never covering the row or its ×: the icon and the text with links at the top, the full prompt in the middle, and one line at the bottom with a **Workspace** or **Global** tag, the source (cut off with an ellipsis when long), the date it was checked and the 👎. The card has a fixed height; a long prompt scrolls inside it with a thin scrollbar and fades at the bottom while there is more. On the new conversation page it never covers the composer and closes when the pointer enters it. Global items look lighter than workspace items.
 - **Sidebar badges**: each workspace row in the left sidebar shows how many items its own list holds (global items not counted; nothing for 0, "99+" above 99), as a number in a dashed circle in the row's text colour. With a mouse it sits at the row's end and hides on hover, focus or open menu; on phones it stays visible left of the row's buttons. It is drawn by the plugin's own stylesheet; DSH's page is neither read nor changed.
 - Nothing is shown while the composer has text or attachments or is in a special state, or in subagent conversations in the side panel. An error in one part (an item, the row, the badges) affects only that part.
 
@@ -102,7 +105,7 @@ Unarchiving the conversation resumes the plugin. Otherwise click **Re-create mai
 - **Settings**: the switch **Enable Task Discovery & Suggestions**, the two models, the main conversation's state and create button, **Check frequency**, the daily limit and the other values below, number of suggestions shown, list size, output language, **Sidebar badges** (on by default, saved in that browser for all its tabs) and **Preview layout**. The preview rotates six sample suggestions through the three places (× brings in a spare one, so you can replay the removal animation) and shows faint sample badges, one of them 0 and therefore hidden; it stays in that browser and reads or writes no data.
 - **Channels**: a card per channel with its switch and delete button; click a card to edit it, run its scripts, **Check now** (wakes it at once, uses model calls, ignores the daily limit; for Conversations only if a conversation changed) or **Open channel conversation**. Turned-off channels have a dashed border and a **Disabled** label.
 - **Usage**: today's calls against the limit, and calls and tokens for the last 30 days.
-- **Suggestion lists** and **Handled suggestions**: reorder or close current items; search clicked, dismissed and closed ones and clear them before a date.
+- **Suggestion lists** and **Handled suggestions**: reorder or close current items; search clicked, skipped, not-interested and closed ones and clear them before a date.
 - **Workspaces**: type and description of each workspace.
 - **Change log**: every change to channels, workspaces and settings, and whether it came from the page or the assistant.
 - **Open main conversation** and **Run a check now** (ignores the daily limit).
@@ -132,7 +135,7 @@ The daily limit counts model calls the plugin is responsible for, one per model 
 
 ### Channels and check scripts
 
-A channel has a name, an icon (a built-in icon name or an emoji), instructions, optional check scripts, **Allowed tools**, **Allow commands (shell)**, environment variables to pass to scripts, extra writable directories and an optional model. The assistant can look up which tools on this machine a channel could use.
+A channel has a name, an icon (a built-in icon name, an emoji, or `brand:<name>` for a service's logo), instructions, optional check scripts, **Allowed tools**, **Allow commands (shell)**, environment variables to pass to scripts, extra writable directories and an optional model. The assistant can look up which tools on this machine a channel could use.
 
 **Allowed tools** has three settings:
 
@@ -231,7 +234,7 @@ Left behind: the data folder above (delete it by hand if you like), and the plug
 
 ### Known limitations
 
-- Dismissed items can come back, and items never expire: if the assistant does not tidy up, old ones keep their place.
+- Skipped items can come back, and 👎 only tells the assistant your taste (the code does not block similar suggestions); items never expire either: if the assistant does not tidy up, old ones keep their place.
 - Every channel turn, even one that found nothing, wakes an idle assistant and counts toward the limit.
 - While the main conversation is unusable, every channel stops.
 - A message you write to a turned-off channel disappears without a notice.
