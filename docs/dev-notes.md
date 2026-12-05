@@ -85,3 +85,14 @@
 - **事故**：
   - 临时主对话的 flash 主 Agent 在 02:27 覆写了共享的主 Agent 笔记。已从用户主对话日志里最后一次 `td_notes_write` 的参数原样写回（1060 字）。
   - 第一次 `temp-main` 失败时，模型切换已经同步到了用户主对话（写入了一对 flash/opus 的 `model/selection`），随即改回 Opus，没有产生调用。
+
+## DSH 冷重启恢复实测（2026-12-05）
+
+用户在 DSH 外执行 `systemctl restart dsh-web`（04:22:20 UTC 生效）。重启前后对照（插件 HTTP 接口快照 + 存储文件 + 主对话日志）：
+
+- `/status` 仍为 ok、未冻结、无 problems；主对话绑定不变；5 个渠道仍各自绑定原渠道对话（状态 ok），没有新建对话。
+- 配置、队列、墓碑、`/items` 与重启前逐字节一致；用量记录未丢。
+- 定时：下一轮脚本原定 04:23:20，重启后在 04:23:39 只跑了一轮，`nextScriptRoundAt` 顺延一小时，没有重复补跑。
+- 端到端：该轮 GitHub 脚本出新条目 → 唤醒渠道对话 → 回合结束自动回传，以插话方式唤醒主对话（04:23:48）；主对话在无人值守回合里审批切为 never，回合结束（04:24:52）立即恢复为 ask，`approvalRestore` 清空；`pendingRelays`、`kickoffPending` 为空，无丢失或重复。
+- 重启后主对话按新预设加载，日志中没有 send_message / list_agents / wait_agent 的任何引用。
+- 主对话空闲 50 分钟的插件压缩在重启前（03:24）正常执行过一次。
