@@ -1,17 +1,16 @@
 // GIF 3 — "suggestions stay out of your way" (mouse only, one loop):
 //   1. existing conversation (ROW_PAGE row above the composer): click the composer, type
 //      TYPING.sendInConversation → the row hides as soon as the draft is non-empty; send → the
-//      message appears (plus a "working" indicator), the row stays hidden (sentHere).
+//      message appears, the row stays hidden (sentHere).
 //   2. sidebar → New conversation: the new-conversation page shows NEW_PAGE (stack).
 //   3. type TYPING.newPageDraft → the stack hides. 4. pause.
-//   5. sidebar → back to CURRENT_CONVERSATION: the Dock mounts again for that session; more than
+//   5. sidebar → back to CURRENT_CONVERSATION, shown as at the start (the sent message is not
+//      kept, __demo.resetConversation): the Dock mounts again for that session; more than
 //      REMOUNT_GRACE_MS (1.5 s) after it unmounted, so its baseline already holds the earlier
 //      request id and the row shows again (client/src/dock/Dock.jsx sentRef, visibility.js).
 //   6. the pointer returns to where it started; render.mjs cross-fades into the first frame.
 //
-// Uses the shared toolchain (../lib) and shell (../shell, ../dock-demo) unchanged. The only
-// addition is a text-free "assistant is working" indicator (three pulsing dots) appended to the
-// shell's message column from here — content.js has no assistant reply copy for GIF 3.
+// Uses the shared toolchain (../lib) and shell (../shell, ../dock-demo).
 
 import { buildDemo } from '../lib/build.mjs'
 import { demoConfig, loadContent } from '../lib/config.mjs'
@@ -53,30 +52,6 @@ async function holdUntil(rec, fn, maxMs, arg) {
 const dockGone = () => !document.querySelector('.tdx-dock')
 const rowShown = () => document.querySelectorAll('.tdx-row [data-chip-index]').length > 0
 const stackShown = () => document.querySelectorAll('.tdx-stack-item').length > 0
-
-/** Three pulsing dots after the last message: the assistant has started on the reply. */
-function addWorkingIndicator() {
-  if (!document.getElementById('quiet-pending-style')) {
-    const style = document.createElement('style')
-    style.id = 'quiet-pending-style'
-    style.textContent = `
-      .quiet-pending { display: flex; gap: 6px; align-items: center; height: 24px; }
-      .quiet-pending i { width: 7px; height: 7px; border-radius: 50%; background: var(--dsw-alias-label-tertiary, #9a9ca5);
-        animation: quiet-pulse 1.2s ease-in-out infinite; }
-      .quiet-pending i:nth-child(2) { animation-delay: 0.2s; }
-      .quiet-pending i:nth-child(3) { animation-delay: 0.4s; }
-      @keyframes quiet-pulse { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); } 40% { opacity: 1; transform: scale(1); } }`
-    document.head.appendChild(style)
-  }
-  const column = document.querySelector('[data-shell-region="messages"]')
-  if (!column || column.querySelector('.quiet-pending')) return
-  const el = document.createElement('div')
-  el.className = 'sh-assistant quiet-pending'
-  el.innerHTML = '<i></i><i></i><i></i>'
-  column.appendChild(el)
-  const scroller = document.querySelector('.sh-scroll-body')
-  if (scroller) scroller.scrollTop = scroller.scrollHeight
-}
 
 /** Type `text` one character at a time (insertText: no IME candidate window). */
 async function typeText(rec, text, perChar) {
@@ -140,7 +115,6 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   await glideTo(rec, SEL.send, T.glide)
   await rec.click()
   await check((await demo.draft(rec.page)) === '', 'send did not clear the draft')
-  await rec.page.evaluate(addWorkingIndicator)
   await rec.hold(T.afterSend)
   await check(await rec.page.evaluate(dockGone), 'row came back after sending')
   await kf('sent-row-stays-hidden')
@@ -171,9 +145,11 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   await kf('pointer-on-conversation')
   const away = (await rec.now()) - leftRowAt
   await check(away > REMOUNT_GRACE_MS, `returned after ${away} ms, within the ${REMOUNT_GRACE_MS} ms remount grace`)
+  // The conversation comes back exactly as the GIF opened (the message sent in step 1 is not
+  // shown), so the take reads as one loop; reset while the new-conversation page is on screen.
+  await rec.page.evaluate(() => window.__demo.resetConversation())
   await rec.click()
   await holdUntil(rec, rowShown, 600)
-  await rec.page.evaluate(addWorkingIndicator) // the reply is still being written
   await rec.hold(T.backInRow)
   await check((await demo.page(rec.page)) === 'row', 'not back in the conversation')
   await kf('row-back-after-switch')

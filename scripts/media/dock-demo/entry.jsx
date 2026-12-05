@@ -5,7 +5,7 @@
 //   { lang, hover, sidebarWidth, strings, fish, wordmark, sidebar, initialPage,
 //     pages: { new: {workspaceKey, items}, row: {workspaceKey, title, messages, items} } }
 // window.__demo (page API, see lib/page.mjs for the Node side):
-//   page() / goto(page) / draft() / setDraft(text) / submit() / focusInput()
+//   page() / goto(page) / draft() / setDraft(text) / submit() / resetConversation() / focusInput()
 
 import { createElement, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -156,6 +156,8 @@ window.__demo = {
   draft: () => inputs[app.get().page].get().draft,
   setDraft: text => inputs[app.get().page].set({ draft: text }),
   submit,
+  // GIF 3: the conversation as it was at the start (messages sent during the take removed).
+  resetConversation: () => app.set({ messages: config.pages.row.messages }),
   focusInput,
   ready: false,
 }
