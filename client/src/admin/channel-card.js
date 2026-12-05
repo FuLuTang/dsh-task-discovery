@@ -1,16 +1,19 @@
 // What a channel card shows (REVISION-4). Pure: covered by test/client-channel-card.test.js.
 
+import { channelDisplayName } from '../i18n/channel-name.js'
+
 const SESSION_STATES = new Set(['ok', 'archived', 'missing', 'none'])
 
 /**
  * @param {object} channel - channel view from GET /channels.
+ * @param {((key:string) => string)|null} [t] - to translate the built-in channel's default name.
  * @returns {{
  *   enabled: boolean, manual: boolean, canDelete: boolean, builtin: boolean,
  *   sessionState: 'ok'|'archived'|'missing'|'none'|'unknown', failing: 'none'|'once'|'streak',
  *   title: string,
  * }}
  */
-export function channelCard(channel) {
+export function channelCard(channel, t = null) {
   const raw = channel?.session?.state
   const sessionState = SESSION_STATES.has(raw) ? raw : 'unknown'
   const streak = Number(channel?.failStreak) || 0
@@ -23,7 +26,8 @@ export function channelCard(channel) {
     builtin,
     sessionState,
     failing: streak >= 2 ? 'streak' : streak === 1 ? 'once' : 'none',
-    title: String(channel?.name || channel?.title || channel?.id || ''),
+    // The built-in conversation channel's default English name follows the interface language.
+    title: String((t ? channelDisplayName(channel, t) : channel?.name) || channel?.title || channel?.id || ''),
   }
 }
 

@@ -7,6 +7,7 @@ import { formatDate } from '../i18n/index.js'
 import { Icon } from '../ui/Icon.jsx'
 import { RichTitle } from './RichTitle.jsx'
 import { promptOverflows } from './inline-links.js'
+import { itemChannelName } from '../i18n/channel-name.js'
 
 export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
   const date = formatDate(item.verifiedAt, localeId)
@@ -41,7 +42,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
         <div className="tdx-card-prompt-text">{item.prompt}</div>
       </div>
       <div className="tdx-card-meta">
-        {item.channelName ? <span>{t('card.source', { channel: item.channelName })}</span> : null}
+        {item.channelName ? <span>{t('card.source', { channel: itemChannelName(item.channelName, t) })}</span> : null}
         {date ? <span>{t('card.verified', { date })}</span> : null}
         {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
       </div>

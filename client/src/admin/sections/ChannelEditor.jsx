@@ -7,6 +7,7 @@ import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
 import { channelOpenTarget } from '../channel-open.js'
+import { channelDisplayName } from '../../i18n/channel-name.js'
 import { notStartedKey } from '../reasons.js'
 import { useExternalChange, useNow, useResource, useSaveState } from '../hooks.js'
 import {
@@ -58,7 +59,7 @@ export function ChannelEditor({ channel, patchLocal, removeLocal }) {
   const setShell = async (shell) => {
     if (shell) {
       const ok = await confirm({
-        title: t('ch.shellConfirm.title', { name: channel.name || channel.id }),
+        title: t('ch.shellConfirm.title', { name: channelDisplayName(channel, t) || channel.id }),
         body: t('ch.shellConfirm.body'),
         confirm: t('ch.shellConfirm.ok'),
         cancel: t('common.cancel'),

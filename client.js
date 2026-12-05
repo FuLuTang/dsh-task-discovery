@@ -979,7 +979,8 @@ var en_default = {
   "dock.openingSession": "Opening conversation…",
   "dock.openSessionArchived": "This conversation is archived; find it under Archived on the left and unarchive it.",
   "card.scope.workspace": "Current workspace",
-  "card.scope.global": "Global"
+  "card.scope.global": "Global",
+  "channel.builtin.conversation": "Conversations"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1475,7 +1476,8 @@ var zh_default = {
   "dock.openingSession": "正在打开对话…",
   "dock.openSessionArchived": "这个对话已归档，可以在左侧的已归档里找到并取消归档。",
   "card.scope.workspace": "当前工作区",
-  "card.scope.global": "全局"
+  "card.scope.global": "全局",
+  "channel.builtin.conversation": "对话"
 };
 
 // client/src/i18n/index.js
@@ -4482,6 +4484,21 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
   ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "aria-hidden": hideText ? "true" : void 0, children: segment.text }, index)) });
 }
 
+// client/src/i18n/channel-name.js
+var CONVERSATION_CHANNEL_ID = "conversation";
+var DEFAULT_CONVERSATION_NAME = "Conversations";
+var CONVERSATION_NAME_KEY = "channel.builtin.conversation";
+var isDefault = (name2) => typeof name2 !== "string" || name2.trim() === "" || name2.trim() === DEFAULT_CONVERSATION_NAME;
+function channelDisplayName(channel, t) {
+  const builtin = channel?.builtin === "conversation" || channel?.id === CONVERSATION_CHANNEL_ID;
+  if (builtin && isDefault(channel?.name)) return t(CONVERSATION_NAME_KEY);
+  return typeof channel?.name === "string" ? channel.name : "";
+}
+function itemChannelName(name2, t) {
+  if (typeof name2 !== "string" || name2 === "") return "";
+  return name2.trim() === DEFAULT_CONVERSATION_NAME ? t(CONVERSATION_NAME_KEY) : name2;
+}
+
 // client/src/dock/ItemDetails.jsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
 function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
@@ -4516,7 +4533,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
       }
     ),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-meta", children: [
-      item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.source", { channel: item.channelName }) }) : null,
+      item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.source", { channel: itemChannelName(item.channelName, t) }) }) : null,
       date ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.verified", { date }) }) : null,
       item.scope ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null
     ] })
@@ -6112,7 +6129,7 @@ function newScriptId(random = Math.random) {
 
 // client/src/admin/channel-card.js
 var SESSION_STATES = /* @__PURE__ */ new Set(["ok", "archived", "missing", "none"]);
-function channelCard(channel) {
+function channelCard(channel, t = null) {
   const raw = channel?.session?.state;
   const sessionState = SESSION_STATES.has(raw) ? raw : "unknown";
   const streak = Number(channel?.failStreak) || 0;
@@ -6125,7 +6142,8 @@ function channelCard(channel) {
     builtin,
     sessionState,
     failing: streak >= 2 ? "streak" : streak === 1 ? "once" : "none",
-    title: String(channel?.name || channel?.title || channel?.id || "")
+    // The built-in conversation channel's default English name follows the interface language.
+    title: String((t ? channelDisplayName(channel, t) : channel?.name) || channel?.title || channel?.id || "")
   };
 }
 var DELETE_CONSEQUENCES = Object.freeze([
@@ -6942,7 +6960,7 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
   const setShell = async (shell) => {
     if (shell) {
       const ok = await confirm({
-        title: t("ch.shellConfirm.title", { name: channel.name || channel.id }),
+        title: t("ch.shellConfirm.title", { name: channelDisplayName(channel, t) || channel.id }),
         body: t("ch.shellConfirm.body"),
         confirm: t("ch.shellConfirm.ok"),
         cancel: t("common.cancel"),
@@ -7362,7 +7380,7 @@ function ChannelList() {
       Dialog,
       {
         Portal,
-        title: t("ch.editTitle", { name: channelCard(current).title }),
+        title: t("ch.editTitle", { name: channelCard(current, t).title }),
         closeLabel: t("common.close"),
         onClose: () => setEditing(null),
         returnFocus: () => cardButtons.current.get(current.id) ?? newButton.current,
@@ -7382,7 +7400,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   const now = useNow();
   const [save, run] = useSaveState();
   const [removing, runRemove] = useSaveState();
-  const card = channelCard(channel);
+  const card = channelCard(channel, t);
   const latest = lastRun(channel);
   const scriptCount = channel.scripts?.length ?? 0;
   const setEnabled = (enabled) => run(async () => {

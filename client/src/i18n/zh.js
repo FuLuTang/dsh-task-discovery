@@ -39,4 +39,5 @@ export default {
   'dock.openSessionArchived': '这个对话已归档，可以在左侧的已归档里找到并取消归档。',
   'card.scope.workspace': '当前工作区',
   'card.scope.global': '全局',
+  'channel.builtin.conversation': '对话',
 }

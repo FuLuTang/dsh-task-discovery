@@ -40,4 +40,5 @@ export default {
   'dock.openSessionArchived': 'This conversation is archived; find it under Archived on the left and unarchive it.',
   'card.scope.workspace': 'Current workspace',
   'card.scope.global': 'Global',
+  'channel.builtin.conversation': 'Conversations',
 }

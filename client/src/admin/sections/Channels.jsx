@@ -106,7 +106,7 @@ function ChannelList() {
       {current ? (
         <Dialog
           Portal={Portal}
-          title={t('ch.editTitle', { name: channelCard(current).title })}
+          title={t('ch.editTitle', { name: channelCard(current, t).title })}
           closeLabel={t('common.close')}
           onClose={() => setEditing(null)}
           returnFocus={() => cardButtons.current.get(current.id) ?? newButton.current}
@@ -128,7 +128,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   const now = useNow()
   const [save, run] = useSaveState()
   const [removing, runRemove] = useSaveState()
-  const card = channelCard(channel)
+  const card = channelCard(channel, t)
   const latest = lastRun(channel)
   const scriptCount = channel.scripts?.length ?? 0
 
