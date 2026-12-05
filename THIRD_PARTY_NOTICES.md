@@ -5,11 +5,11 @@ This package redistributes the following third-party artwork in `assets/`, gener
 
 ## Twemoji
 
-- Used for: colour icons of common emoji (`assets/color-icons.json`).
+- Used for: colour icons of emoji (`assets/color-icons.json`).
 - Authors: Twitter (2014–2021) and Jason Sofonia & Justine De Caires (2022–present), https://github.com/jdecked/twemoji
 - Graphics licence: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
 - Obtained through the `@iconify-json/twemoji` package (https://github.com/iconify/icon-sets).
-- Changes: the SVG markup was optimised by Iconify (no change to the artwork); this package keeps only the inner markup of 200 icons and re-keys them by Unicode code point. No changes were made to the drawings.
+- Changes: the SVG markup was optimised by Iconify (no change to the artwork); this package keeps the inner markup of every icon except the skin-tone variants and re-keys them by Unicode code point. No changes were made to the drawings.
 
 ## Simple Icons
 

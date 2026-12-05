@@ -231,7 +231,7 @@ test('a dock remounted right after a send stays hidden; coming back later shows 
 
 import { RECHECK_MOVE_PX, expansionRecheck } from '../client/src/dock/row-layout.js'
 import { openSessionResult, sessionAvailability } from '../client/src/session-open.js'
-import { createPendingSet, promptOverflows } from '../client/src/dock/inline-links.js'
+import { createPendingSet, moreBelow, promptOverflows } from '../client/src/dock/inline-links.js'
 import { shouldRefocusAfterDelete } from '../client/src/admin/channel-card.js'
 
 test('expansion re-check: uses the point of expansion; moving on more than 3px skips the delayed check', () => {
@@ -328,7 +328,9 @@ test('hover card beside the pointer: right of it, below the hovered row; flips a
   assert.ok(narrow.left >= 8 && narrow.left + 360 <= 392)
   // No pointer (keyboard focus, long press): the anchor placement as before.
   const anchor = { left: 100, top: 600, right: 500, bottom: 640 }
-  assert.deepEqual(placeFloatingCard({ point: null, anchor, card, viewport }), placeCard({ anchor, card, viewport }))
+  const viaAnchor = placeFloatingCard({ point: null, anchor, card, viewport })
+  assert.deepEqual({ ...viaAnchor, maxHeight: 0 }, { ...placeCard({ anchor, card, viewport }), maxHeight: 0 })
+  assert.equal(viaAnchor.maxHeight, 232, 'but never taller than the card cap')
 })
 
 import { bridgeTriangle, inSafeTriangle, nearEdge } from '../client/src/ui/position.js'
@@ -585,4 +587,41 @@ test('plain wording: no internal jargon in user-facing Chinese copy', () => {
 test('change log: the "schedule" turn source (a DSH reminder woke the main conversation) has copy', () => {
   assert.equal(zh['turn.schedule'], '处理到期提醒时')
   assert.equal(en['turn.schedule'], 'while handling a reminder')
+})
+
+import { CARD_MAX_HEIGHT } from '../client/src/ui/position.js'
+
+test('detail card height is capped wherever it opens (the inline max-height used to replace the 232px cap)', async () => {
+  const viewport = { width: 1200, height: 900 }
+  const tall = { width: 360, height: 640 } // a 15-line prompt
+  const row = { left: 100, top: 780, right: 700, bottom: 808 } // existing conversation: lots of room above
+  const keyboard = placeFloatingCard({ point: null, anchor: row, card: tall, viewport })
+  assert.equal(keyboard.maxHeight, CARD_MAX_HEIGHT)
+  assert.equal(keyboard.placement, 'above')
+  assert.equal(keyboard.top, row.top - 8 - CARD_MAX_HEIGHT, 'placed for the capped height, right above the row')
+  const pointer = placeFloatingCard({ point: { x: 300, y: 790 }, anchor: row, card: tall, viewport, floor: null })
+  assert.equal(pointer.maxHeight, CARD_MAX_HEIGHT)
+  const narrow = placeFloatingCard({ point: null, anchor: { left: 8, top: 600, right: 360, bottom: 628 }, card: tall, viewport: { width: 375, height: 700 } })
+  assert.equal(narrow.maxHeight, CARD_MAX_HEIGHT, 'narrow window')
+  const cramped = placeFloatingCard({ point: { x: 300, y: 140 }, anchor: { left: 100, top: 120, right: 700, bottom: 150 }, card: tall, viewport, floor: 260 })
+  assert.ok(cramped.maxHeight < CARD_MAX_HEIGHT, 'less room than the cap: the room wins')
+  const short = placeFloatingCard({ point: null, anchor: row, card: { width: 360, height: 120 }, viewport })
+  assert.equal(short.top, row.top - 8 - 120, 'a short card keeps its own height')
+  const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
+  assert.match(css, new RegExp(`\\.tdx-card \\{[^}]*max-height: ${CARD_MAX_HEIGHT}px;`), 'stylesheet and constant agree')
+})
+
+test('prompt fade: only while there is more below; scrolled to the end it goes; quiet scrollbar without arrows', async () => {
+  assert.equal(moreBelow({ scrollHeight: 300, clientHeight: 120, scrollTop: 0 }), true)
+  assert.equal(moreBelow({ scrollHeight: 300, clientHeight: 120, scrollTop: 180 }), false)
+  assert.equal(moreBelow({ scrollHeight: 120, clientHeight: 120, scrollTop: 0 }), false)
+  const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
+  assert.match(css, /\.tdx-card-prompt\[data-more='true'\] \{[^}]*mask-image/)
+  assert.match(css, /\.tdx-card-prompt::-webkit-scrollbar-button \{ display: none;/)
+  assert.match(css, /\.tdx-card-prompt::-webkit-scrollbar-track,[^{]*\{ background: transparent; \}/)
+  assert.match(css, /@supports not selector\(::-webkit-scrollbar\) \{\s*\.tdx-card-prompt \{\s*scrollbar-width: thin;/)
+  const admin = await readFile(new URL('../client/src/styles/admin.css', import.meta.url), 'utf8')
+  assert.match(admin, /:is\(\.tda-page, \.tda-dialog\) ::-webkit-scrollbar-button \{ display: none;/)
+  const details = await readFile(new URL('../client/src/dock/ItemDetails.jsx', import.meta.url), 'utf8')
+  assert.match(details, /onScroll=\{event => setMore\(moreBelow\(event\.currentTarget\)\)\}/)
 })

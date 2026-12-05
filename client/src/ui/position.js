@@ -113,9 +113,17 @@ export function nearEdge(cardRect, anchorRect) {
  * Pick the placement: beside the pointer when the card was opened by a hover and the caller
  * allows it; otherwise above / below the anchor as before.
  */
-export function placeFloatingCard({ point, anchor, card, viewport, floor = null }) {
-  return point ? placeCardAtPointer({ point, anchor, card, viewport, floor }) : placeCard({ anchor, card, viewport })
+export function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT }) {
+  // The card never grows past `cap` (a long prompt scrolls and fades inside it): the placement
+  // only ever lowers that limit when the room is smaller. The inline max-height this returns
+  // replaces the stylesheet's, so it must carry the cap itself.
+  const capped = { width: card.width, height: Math.min(card.height, cap) }
+  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport })
+  return { ...pos, maxHeight: Math.min(pos.maxHeight, cap) }
 }
+
+/** Tallest a detail card gets (also the stylesheet's max-height for .tdx-card). */
+export const CARD_MAX_HEIGHT = 232
 
 /**
  * Whether the mouse (last known point) is still over the item or its card: a reported leave

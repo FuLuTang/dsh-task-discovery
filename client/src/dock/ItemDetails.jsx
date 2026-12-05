@@ -6,19 +6,20 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { formatDate } from '../i18n/index.js'
 import { Icon } from '../ui/Icon.jsx'
 import { RichTitle } from './RichTitle.jsx'
-import { promptOverflows } from './inline-links.js'
+import { moreBelow, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
 
 export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
   const date = formatDate(item.verifiedAt, localeId)
   const promptRef = useRef(null)
   const [overflow, setOverflow] = useState(false)
+  const [more, setMore] = useState(false)
   // Recomputed whenever the prompt box or its text changes size (card re-placed or clamped by
   // the viewport, fonts loaded, locale switch), not only when the prompt string changes.
   useLayoutEffect(() => {
     const el = promptRef.current
     if (!el) return undefined
-    const measure = () => setOverflow(promptOverflows(el))
+    const measure = () => { setOverflow(promptOverflows(el)); setMore(moreBelow(el)) }
     measure()
     if (typeof ResizeObserver !== 'function') return undefined
     const observer = new ResizeObserver(measure)
@@ -36,6 +37,8 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
         ref={promptRef}
         className="tdx-card-prompt"
         data-overflow={overflow ? 'true' : undefined}
+        data-more={more ? 'true' : undefined}
+        onScroll={event => setMore(moreBelow(event.currentTarget))}
         tabIndex={overflow ? 0 : undefined}
         aria-label={t('card.prompt')}
       >

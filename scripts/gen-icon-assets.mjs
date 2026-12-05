@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate the colour icon assets served by the Host (CONTRACT "彩色图标与品牌图标"):
 //   assets/brand-icons.json  brand logos from Simple Icons (CC0 1.0), by slug
-//   assets/color-icons.json  Twemoji (CC BY 4.0) for common emoji, by code point key,
+//   assets/color-icons.json  Twemoji (CC BY 4.0) for every emoji (default skin tone), by code point key,
 //                            plus the Lucide name → emoji key map
 //   client/src/ui/icon-assets.generated.js  the asset version (the Client's cache key)
 // Sources are dev dependencies: simple-icons, @iconify-json/twemoji (Iconify's packaging of the
@@ -10,6 +10,7 @@
 //
 // Usage: node scripts/gen-icon-assets.mjs
 
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,15 +29,6 @@ export const BRAND_SLUGS = [
   'nextcloud', 'rss', 'steam', 'moodle', 'stackoverflow', 'npm', 'docker', 'githubactions', 'arxiv',
   'mastodon', 'bluesky', 'feedly',
 ]
-
-/** Common emoji drawn as Twemoji (others keep the system emoji). */
-export const EMOJI = [...`
-📅📆🗓⏰⏱⏳⌛🕐🔔🔕📌📍📎🔗📝✏🖊📄📃📑📋📁📂🗂🗃🗄📚📖📕📗📘📙📓📔📒🔖🏷📰🗞
-📧📨📩📤📥📦📫📪📬📭📮✉💬💭🗨🗯📢📣📞☎📱💻🖥⌨🖱🖨💾💿🗑🔍🔎🔒🔓🔑🗝🔐🛡
-⚙🔧🔨🛠⛏🔩🧰🧪🧬🔬🔭📡🐛🐞🚀🛰⚡🔥💡🔦🧯⚠🚨🚧⛔🚫❗❓❌✅☑✔➕🔄🔁⬆⬇➡↩
-🆕🆗🆙🎉🎊🎁🏆🥇🎯🎓🏫🏢🏠🏥🏦🛒🛍💰💵💳🧾📈📉📊💹⭐🌟✨❤👍👎👀👋🙏👤👥🤖🧠
-🎮🎵🎧🎬📷📸🎨🖼🗺🧭✈🚆🚗🚌🚲🌍🌐☀☁🌧❄☕🍽🏃💪🩺💊🐱🐶📺📻🎙📹🔊🔇⏸▶📐📏🧮✂📇🧩🗒🚩💼🕰`]
-  .filter(ch => ch.trim() !== '')
 
 /** Lucide name → emoji (names without a fitting emoji keep the line icon). */
 const LUCIDE = {
@@ -57,10 +49,13 @@ export function emojiKey(text) {
   return [...text].map(ch => ch.codePointAt(0)).filter(cp => cp !== 0xfe0f).map(cp => cp.toString(16)).join('-')
 }
 
+/** Skin-tone variants are left out (the Client drops the modifier and asks for the default tone). */
+const SKIN_TONE = /(^|-)1f3f[b-f](-|$)/
+
 function main() {
   const siVersion = readJson('simple-icons/package.json').version
   const twVersion = readJson('@iconify-json/twemoji/package.json').version
-  const version = `si${siVersion}-tw${twVersion}`
+  let version = `si${siVersion}-tw${twVersion}`
 
   // ---- brands ----
   const siData = readJson('simple-icons/data/simple-icons.json')
@@ -86,16 +81,19 @@ function main() {
     while (!icon && tw.aliases?.[n]) { n = tw.aliases[n].parent; icon = tw.icons[n] }
     return icon?.body ?? null
   }
+  // Every Twemoji except skin-tone variants (~1900 icons): an emoji the system font lacks would
+  // otherwise show as an empty box, and the Client never draws system emoji.
   const color = {}
-  const missing = []
-  for (const ch of new Set([...EMOJI, ...Object.values(LUCIDE)])) {
-    const key = emojiKey(ch)
-    const name = chars[key] ?? chars[`${key}-fe0f`]
-    const body = name ? bodyOf(name) : null
-    if (!body) { missing.push(ch); continue }
-    color[key] = { name, body }
+  for (const [key, name] of Object.entries(chars)) {
+    const k = key.split('-').filter(h => h !== 'fe0f').join('-')
+    if (SKIN_TONE.test(k) || color[k]) continue
+    const body = bodyOf(name)
+    if (body) color[k] = { name, body }
   }
+  const missing = Object.values(LUCIDE).filter(ch => !color[emojiKey(ch)])
   if (missing.length) throw new Error(`Twemoji has no ${missing.join(' ')}`)
+  // The selection is part of the version: the Client caches "no such icon" under it.
+  version += `-${createHash('sha256').update(JSON.stringify([BRAND_SLUGS, Object.keys(color).sort(), LUCIDE])).digest('hex').slice(0, 8)}`
   const lucide = Object.fromEntries(Object.entries(LUCIDE).map(([n, ch]) => [n, emojiKey(ch)]))
 
   mkdirSync(join(root, 'assets'), { recursive: true })

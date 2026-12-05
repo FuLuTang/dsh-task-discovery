@@ -2089,19 +2089,20 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   color: var(--dsw-alias-label-secondary);
-  scrollbar-width: thin;
 }
 
-/* Only a prompt taller than the card fades out at the bottom (ItemDetails sets data-overflow). */
-.tdx-card-prompt[data-overflow='true'] {
+/* A prompt taller than the card fades out at the bottom while there is more below; scrolled to
+   the end, the fade goes (ItemDetails sets data-more). */
+.tdx-card-prompt[data-more='true'] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 }
 
 .tdx-card-prompt:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; border-radius: 4px; }
 
-.tdx-card-prompt[data-overflow='true'] .tdx-card-prompt-text { padding-bottom: 24px; }
+.tdx-card-prompt[data-overflow='true'] .tdx-card-prompt-text { padding-bottom: 4px; }
 
 .tdx-card-prompt-text {
   white-space: pre-wrap;
@@ -2213,6 +2214,35 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 /* Brand logos in a near-black / near-white brand colour (GitHub, Notion, X…) take the text colour
    (Icon.jsx sets no inline colour for those). */
 svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
+
+/* Line icons that stay line icons (no Twemoji for them, e.g. git-merge, or still loading) take a
+   colour by family so they sit well next to colour icons. Public tokens only. */
+svg[data-icon-cat='code'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-error-primary)); }
+svg[data-icon-cat='time'],
+svg[data-icon-cat='warn'] { color: var(--dsw-alias-state-warn-primary); }
+svg[data-icon-cat='chat'] { color: var(--dsw-alias-brand-primary); }
+svg[data-icon-cat='mail'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-state-success-primary)); }
+svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
+
+/* Quiet scrollbars wherever the plugin scrolls (card prompt; admin.css reuses this block):
+   thin, a low-alpha text-colour thumb, no track, no arrow buttons. Chromium and Safari use the
+   ::-webkit-scrollbar styling (setting the standard properties would make Chromium ignore it and
+   draw its own scrollbar, arrows included, on Windows); others get the standard properties. */
+.tdx-card-prompt::-webkit-scrollbar { width: 6px; height: 6px; }
+.tdx-card-prompt::-webkit-scrollbar-track,
+.tdx-card-prompt::-webkit-scrollbar-corner { background: transparent; }
+.tdx-card-prompt::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.tdx-card-prompt::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
+}
+.tdx-card-prompt:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  .tdx-card-prompt {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
+  }
+}
 `;
 
 // client/src/styles/admin.css
@@ -3244,6 +3274,26 @@ textarea.tda-input {
 /* Icon credits at the foot of the page (Twemoji requires attribution). */
 .tda-credits { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
 .tda-credits a { color: inherit; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
+
+/* Quiet scrollbars on the management page and its dialogs (same styling as the dock's card, see
+   dock.css): thin, low-alpha text-colour thumb, no track, no arrow buttons. */
+:is(.tda-page, .tda-dialog) ::-webkit-scrollbar,
+:is(.tda-page, .tda-dialog)::-webkit-scrollbar { width: 6px; height: 6px; }
+:is(.tda-page, .tda-dialog) ::-webkit-scrollbar-track,
+:is(.tda-page, .tda-dialog) ::-webkit-scrollbar-corner { background: transparent; }
+:is(.tda-page, .tda-dialog) ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+:is(.tda-page, .tda-dialog) ::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
+}
+:is(.tda-page, .tda-dialog) :hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  :is(.tda-page, .tda-dialog),
+  :is(.tda-page, .tda-dialog) * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
+  }
+}
 `;
 
 // client/src/styles/inject.js
@@ -3566,7 +3616,7 @@ var ICONS = { "alarm-clock": [["circle", { "cx": "12", "cy": "13", "r": "8" }], 
 var ICON_NAMES = Object.freeze(Object.keys(ICONS));
 
 // client/src/ui/icon-assets.generated.js
-var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5";
+var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5-23ecf40d";
 
 // client/src/ui/icon-name.js
 var ALIASES = Object.freeze({
@@ -3624,27 +3674,36 @@ function lucideName(name2) {
   const alias = ALIASES[key];
   return alias && has(alias) ? alias : null;
 }
-function resolveIcon(...candidates) {
-  for (const value of candidates) {
-    if (isEmoji(value)) return { kind: "emoji", text: value.trim() };
-    const name2 = lucideName(value);
-    if (name2) return { kind: "lucide", name: name2 };
-  }
-  return { kind: "lucide", name: DEFAULT_ICON };
-}
 
 // client/src/ui/icon-store.js
 var BRAND_RE = /^brand:([a-z0-9]{1,40})$/;
-function emojiKey(text) {
-  return [...text].map((ch) => ch.codePointAt(0).toString(16)).filter((h) => h !== "fe0f").join("-");
+var BRAND_NAMES = /* @__PURE__ */ new Set(["github", "gitlab", "rss"]);
+var CATEGORY = {
+  code: "git-pull-request git-merge git-branch git-commit-horizontal code terminal square-terminal server database package github bug wrench settings rocket",
+  time: "calendar calendar-clock alarm-clock clock history bell",
+  chat: "message-square message-circle messages-square users user bot send",
+  mail: "mail mail-open inbox newspaper rss",
+  doc: "file file-text folder book-open bookmark clipboard-list notebook-pen pencil list-checks list-todo square-check",
+  warn: "triangle-alert flag zap"
+};
+var categoryOf = null;
+function iconCategory(name2) {
+  categoryOf ??= new Map(Object.entries(CATEGORY).flatMap(([cat, names]) => names.split(" ").map((n) => [n, cat])));
+  return categoryOf.get(name2);
 }
+function emojiKey(text) {
+  return [...text].map((ch) => ch.codePointAt(0).toString(16)).filter((h) => h !== "fe0f" && !/^1f3f[b-f]$/.test(h)).join("-");
+}
+var lineIcon = (list) => ({ kind: "lucide", name: list.map(lucideName).find(Boolean) ?? DEFAULT_ICON });
 function pickIcon(...candidates) {
   const pick = (base, kind, key) => ({ base, remote: { kind, key } });
   for (let i = 0; i < candidates.length; i += 1) {
     const value = typeof candidates[i] === "string" ? candidates[i].trim() : candidates[i];
-    const brand = BRAND_RE.exec(String(value).toLowerCase());
-    if (brand) return pick(resolveIcon(brand[1], ...candidates.slice(i + 1)), "brand", brand[1]);
-    if (isEmoji(value)) return pick({ kind: "emoji", text: value }, "icon", emojiKey(value));
+    const rest = candidates.slice(i + 1);
+    const lower = String(value).toLowerCase();
+    const brand = BRAND_RE.exec(lower) ?? (BRAND_NAMES.has(lower) ? [lower, lower] : null);
+    if (brand) return pick(lineIcon([brand[1], ...rest]), "brand", brand[1]);
+    if (isEmoji(value)) return pick(lineIcon(rest), "icon", emojiKey(value));
     const name2 = lucideName(value);
     if (name2) return pick({ kind: "lucide", name: name2 }, "icon", name2);
   }
@@ -3729,11 +3788,7 @@ var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size 
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: "0 0 24 24", "data-brand": key, style: ink ? void 0 : { color: `#${color.hex}` }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { fill: "currentColor", d: color.path }) });
   }
   if (color) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: color.viewBox || "0 0 36 36", "data-color-icon": "", dangerouslySetInnerHTML: { __html: color.body } });
-  if (base.kind === "emoji") {
-    const cls = className ? `tdx-emoji ${className}` : "tdx-emoji";
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cls, "aria-hidden": "true", style: { width: size, height: size, fontSize: Math.round(size * 0.86) }, children: base.text });
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[base.name].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, "data-icon-cat": plain ? void 0 : iconCategory(base.name), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[base.name].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
 });
 function CloseGlyph({ size = 12 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { width: size, height: size, viewBox: "0 0 12 12", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3 3l6 6M9 3l-6 6", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", fill: "none" }) });
@@ -4025,9 +4080,12 @@ function nearEdge(cardRect, anchorRect) {
   const y = below ? cardRect.top : cardRect.bottom;
   return [{ x: cardRect.left, y }, { x: cardRect.right, y }];
 }
-function placeFloatingCard({ point, anchor, card, viewport, floor = null }) {
-  return point ? placeCardAtPointer({ point, anchor, card, viewport, floor }) : placeCard({ anchor, card, viewport });
+function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT }) {
+  const capped = { width: card.width, height: Math.min(card.height, cap) };
+  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport });
+  return { ...pos, maxHeight: Math.min(pos.maxHeight, cap) };
 }
+var CARD_MAX_HEIGHT = 232;
 function pointerStillOver(point, anchor, card, doc = typeof document === "undefined" ? null : document) {
   if (!point || !doc || typeof doc.elementFromPoint !== "function") return false;
   const hit = doc.elementFromPoint(point.x, point.y);
@@ -4479,6 +4537,9 @@ function createPendingSet() {
 function promptOverflows(el) {
   return !!el && el.scrollHeight > el.clientHeight + 1;
 }
+function moreBelow(el) {
+  return promptOverflows(el) && el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+}
 
 // client/src/dock/RichTitle.jsx
 var import_jsx_runtime4 = require("react/jsx-runtime");
@@ -4593,10 +4654,14 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
   const date = formatDate(item.verifiedAt, localeId);
   const promptRef = (0, import_react8.useRef)(null);
   const [overflow, setOverflow] = (0, import_react8.useState)(false);
+  const [more, setMore] = (0, import_react8.useState)(false);
   (0, import_react8.useLayoutEffect)(() => {
     const el = promptRef.current;
     if (!el) return void 0;
-    const measure = () => setOverflow(promptOverflows(el));
+    const measure = () => {
+      setOverflow(promptOverflows(el));
+      setMore(moreBelow(el));
+    };
     measure();
     if (typeof ResizeObserver !== "function") return void 0;
     const observer = new ResizeObserver(measure);
@@ -4615,6 +4680,8 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
         ref: promptRef,
         className: "tdx-card-prompt",
         "data-overflow": overflow ? "true" : void 0,
+        "data-more": more ? "true" : void 0,
+        onScroll: (event) => setMore(moreBelow(event.currentTarget)),
         tabIndex: overflow ? 0 : void 0,
         "aria-label": t("card.prompt"),
         children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "tdx-card-prompt-text", children: item.prompt })

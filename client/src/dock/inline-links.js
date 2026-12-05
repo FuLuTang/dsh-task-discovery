@@ -108,3 +108,8 @@ export function createPendingSet() {
 export function promptOverflows(el) {
   return !!el && el.scrollHeight > el.clientHeight + 1
 }
+
+/** Whether there is still text below the visible part (the bottom fade shows only then). */
+export function moreBelow(el) {
+  return promptOverflows(el) && el.scrollHeight - el.scrollTop - el.clientHeight > 1
+}

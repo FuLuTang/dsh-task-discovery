@@ -547,18 +547,18 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### `icon` 的写法与前端的解析顺序
 
-1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。
-2. 单个 emoji：画成 Twemoji 彩色图标；`assets/color-icons.json` 里没有的 emoji 仍显示系统 emoji。
-3. Lucide 名称（含别名）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标。
+1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。和品牌同名的普通名称 `github`、`gitlab`、`rss` 也按品牌处理。
+2. 单个 emoji：画成 Twemoji 彩色图标。`color-icons.json` 收录全部 Twemoji（肤色变体除外，前端去掉肤色修饰后按默认肤色请求）。前端从不画系统 emoji（系统字体缺字时会显示空方框）：彩色图标取到之前或没有这个 emoji 时，显示下一个候选（渠道图标）的线条图标，否则默认线条图标。
+3. Lucide 名称（含别名）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标，并按类别上色（如 `git-pull-request`、`git-merge`、`git-branch` 用代码类的颜色，彼此形状仍不同）。
 4. 以上都不是：默认图标 `lightbulb`（映射为 💡）。
 
-先显示线条图标或系统 emoji，彩色图标取到后再替换；取不到时保持原样。
+先显示线条图标，彩色图标取到后再替换；取不到时保持线条图标。
 
 ### 数据文件（`scripts/gen-icon-assets.mjs` 生成，提交进仓库，可重复运行）
 
 - `assets/brand-icons.json`：`{ version, source, license: "CC0-1.0", viewBox: "0 0 24 24", icons: { <slug>: { title, hex, path } } }`。`hex` 为 6 位大写十六进制（无 `#`），`path` 为单个 SVG path 的 `d`。共 46 个。
-- `assets/color-icons.json`：`{ version, source, license: "CC-BY-4.0", viewBox: "0 0 36 36", icons: { <key>: { name, body } }, lucide: { <lucideName>: <key> } }`。`key` 是 emoji 的码位：小写十六进制、用 `-` 连接、去掉 `fe0f`（如 📅 → `1f4c5`，⚠️ → `26a0`）。`body` 是 `<svg>` 内部的标记（只含 path/circle 等图形元素，无脚本、无外链）。共 200 个，`lucide` 映射 55 个。
-- 两个文件的 `version` 相同（如 `si16.39.0-tw1.2.5`），也写进 `client/src/ui/icon-assets.generated.js` 的 `ICON_ASSETS_VERSION`，前端用它作 localStorage 缓存键的一部分。
+- `assets/color-icons.json`：`{ version, source, license: "CC-BY-4.0", viewBox: "0 0 36 36", icons: { <key>: { name, body } }, lucide: { <lucideName>: <key> } }`。`key` 是 emoji 的码位：小写十六进制、用 `-` 连接、去掉 `fe0f`（如 📅 → `1f4c5`，⚠️ → `26a0`）。`body` 是 `<svg>` 内部的标记（只含 path/circle 等图形元素，无脚本、无外链）。共 1943 个（全部 Twemoji，不含肤色变体；约 3.4 MB，gzip 后约 1.1 MB），`lucide` 映射 55 个。
+- 两个文件的 `version` 相同（如 `si16.39.0-tw1.2.5-23ecf40d`，末尾是所收图标清单的哈希，清单一变缓存就失效），也写进 `client/src/ui/icon-assets.generated.js` 的 `ICON_ASSETS_VERSION`，前端用它作 localStorage 缓存键的一部分。
 
 ### HTTP（只读，都要登录 Cookie，和其他接口一样）
 

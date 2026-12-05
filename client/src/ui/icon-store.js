@@ -5,30 +5,58 @@
 import { DEFAULT_ICON } from '../icons.generated.js'
 import { apiRequest } from '../api/http.js'
 import { ICON_ASSETS_VERSION } from './icon-assets.generated.js'
-import { isEmoji, lucideName, resolveIcon } from './icon-name.js'
+import { isEmoji, lucideName } from './icon-name.js'
 
 const BRAND_RE = /^brand:([a-z0-9]{1,40})$/
+/** Plain names that are also brand slugs: drawn as the brand logo (the line icon is the fallback). */
+const BRAND_NAMES = new Set(['github', 'gitlab', 'rss'])
 
-/** Emoji → Host key: hex code points joined by '-', without U+FE0F (Twemoji naming). */
-export function emojiKey(text) {
-  return [...text].map(ch => ch.codePointAt(0).toString(16)).filter(h => h !== 'fe0f').join('-')
+/** Colour family of a line icon (no Twemoji for it, or still loading): stroke colour in dock.css. */
+const CATEGORY = {
+  code: 'git-pull-request git-merge git-branch git-commit-horizontal code terminal square-terminal server database package github bug wrench settings rocket',
+  time: 'calendar calendar-clock alarm-clock clock history bell',
+  chat: 'message-square message-circle messages-square users user bot send',
+  mail: 'mail mail-open inbox newspaper rss',
+  doc: 'file file-text folder book-open bookmark clipboard-list notebook-pen pencil list-checks list-todo square-check',
+  warn: 'triangle-alert flag zap',
+}
+let categoryOf = null
+/** @param {string} name - Lucide name. @returns {string|undefined} */
+export function iconCategory(name) {
+  categoryOf ??= new Map(Object.entries(CATEGORY).flatMap(([cat, names]) => names.split(' ').map(n => [n, cat])))
+  return categoryOf.get(name)
 }
 
 /**
- * What to draw for an icon value (event icon, then channel icon): the line icon / system emoji
- * shown at once (`base`), and the colour icon to fetch for it (`remote`, null when none).
- * Order: brand:<slug> → emoji → Lucide name → default.
+ * Emoji → Host key: hex code points joined by '-', without U+FE0F (Twemoji naming) and without
+ * skin-tone modifiers (the Host keeps the default tone only).
+ */
+export function emojiKey(text) {
+  return [...text].map(ch => ch.codePointAt(0).toString(16)).filter(h => h !== 'fe0f' && !/^1f3f[b-f]$/.test(h)).join('-')
+}
+
+/** The first candidate that is a line icon name, else the default (never a system emoji). */
+const lineIcon = list => ({ kind: 'lucide', name: list.map(lucideName).find(Boolean) ?? DEFAULT_ICON })
+
+/**
+ * What to draw for an icon value (event icon, then channel icon): the line icon shown at once
+ * (`base`), and the colour icon to fetch for it (`remote`).
+ * Order: brand:<slug> (or a plain name that is a brand slug) → emoji (Twemoji) → Lucide name → default.
+ * A system emoji is never drawn: a font without the glyph shows an empty box. Until the Twemoji
+ * arrives, or when the Host has none, an emoji shows the next candidate's line icon or the default.
  * @param {...unknown} candidates
- * @returns {{base: ReturnType<typeof resolveIcon>, remote: {kind:'brand'|'icon', key:string}|null}}
+ * @returns {{base: {kind:'lucide', name:string}, remote: {kind:'brand'|'icon', key:string}}}
  */
 export function pickIcon(...candidates) {
   const pick = (base, kind, key) => ({ base, remote: { kind, key } })
   for (let i = 0; i < candidates.length; i += 1) {
     const value = typeof candidates[i] === 'string' ? candidates[i].trim() : candidates[i]
-    const brand = BRAND_RE.exec(String(value).toLowerCase())
+    const rest = candidates.slice(i + 1)
+    const lower = String(value).toLowerCase()
+    const brand = BRAND_RE.exec(lower) ?? (BRAND_NAMES.has(lower) ? [lower, lower] : null)
     // A brand falls back to the line icon of the same name, then to the remaining candidates.
-    if (brand) return pick(resolveIcon(brand[1], ...candidates.slice(i + 1)), 'brand', brand[1])
-    if (isEmoji(value)) return pick({ kind: 'emoji', text: value }, 'icon', emojiKey(value))
+    if (brand) return pick(lineIcon([brand[1], ...rest]), 'brand', brand[1])
+    if (isEmoji(value)) return pick(lineIcon(rest), 'icon', emojiKey(value))
     // The Host maps Lucide names to Twemoji where one fits (404 otherwise: the line icon stays).
     const name = lucideName(value)
     if (name) return pick({ kind: 'lucide', name }, 'icon', name)

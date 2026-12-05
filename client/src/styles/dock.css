@@ -577,19 +577,20 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   color: var(--dsw-alias-label-secondary);
-  scrollbar-width: thin;
 }
 
-/* Only a prompt taller than the card fades out at the bottom (ItemDetails sets data-overflow). */
-.tdx-card-prompt[data-overflow='true'] {
+/* A prompt taller than the card fades out at the bottom while there is more below; scrolled to
+   the end, the fade goes (ItemDetails sets data-more). */
+.tdx-card-prompt[data-more='true'] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
 }
 
 .tdx-card-prompt:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; border-radius: 4px; }
 
-.tdx-card-prompt[data-overflow='true'] .tdx-card-prompt-text { padding-bottom: 24px; }
+.tdx-card-prompt[data-overflow='true'] .tdx-card-prompt-text { padding-bottom: 4px; }
 
 .tdx-card-prompt-text {
   white-space: pre-wrap;
@@ -701,3 +702,32 @@
 /* Brand logos in a near-black / near-white brand colour (GitHub, Notion, X…) take the text colour
    (Icon.jsx sets no inline colour for those). */
 svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
+
+/* Line icons that stay line icons (no Twemoji for them, e.g. git-merge, or still loading) take a
+   colour by family so they sit well next to colour icons. Public tokens only. */
+svg[data-icon-cat='code'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-error-primary)); }
+svg[data-icon-cat='time'],
+svg[data-icon-cat='warn'] { color: var(--dsw-alias-state-warn-primary); }
+svg[data-icon-cat='chat'] { color: var(--dsw-alias-brand-primary); }
+svg[data-icon-cat='mail'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-state-success-primary)); }
+svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
+
+/* Quiet scrollbars wherever the plugin scrolls (card prompt; admin.css reuses this block):
+   thin, a low-alpha text-colour thumb, no track, no arrow buttons. Chromium and Safari use the
+   ::-webkit-scrollbar styling (setting the standard properties would make Chromium ignore it and
+   draw its own scrollbar, arrows included, on Windows); others get the standard properties. */
+.tdx-card-prompt::-webkit-scrollbar { width: 6px; height: 6px; }
+.tdx-card-prompt::-webkit-scrollbar-track,
+.tdx-card-prompt::-webkit-scrollbar-corner { background: transparent; }
+.tdx-card-prompt::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.tdx-card-prompt::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
+}
+.tdx-card-prompt:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  .tdx-card-prompt {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
+  }
+}
