@@ -8,7 +8,7 @@ import { demoConfig } from './config.mjs'
 import { Recorder } from './recorder.mjs'
 import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from './pacing.mjs'
-import { VIEW } from './output.mjs'
+import { DPR, FRAMING } from './output.mjs'
 import { recordingFontCss } from './fonts.mjs'
 
 /** Pacing: shared constants (pacing.mjs). Hover / long-press delays come from the plugin code. */
@@ -26,6 +26,9 @@ const T = {
   afterLongPress: PAUSE.gap, // finger still down once the card is open
   afterLift: PAUSE.state,
   fingerLinger: PAUSE.gap,
+  gap: PAUSE.gap,
+  hop: MOVE.hop, // short pointer move between neighbours (link → body, body → ×)
+  tipRead: PAUSE.tipRead,
 }
 
 /** Wait (frame by frame) until `fn` is true in the page, up to `maxMs` of virtual time. */
@@ -39,19 +42,41 @@ async function holdUntil(rec, fn, maxMs, arg) {
   throw new Error(`[${rec.name}] condition not met within ${maxMs}ms: ${fn}`)
 }
 const cardVisible = () => {
-  const card = document.querySelector('.tdx-card')
+  const card = document.querySelector('.tdx-card:not(.tdx-tip)')
   if (!card) return false
   const s = getComputedStyle(card)
   return s.visibility !== 'hidden' && Number(s.opacity) > 0.99
 }
 const dockGone = () => !document.querySelector('.tdx-dock')
 const dockBack = () => !!document.querySelector('.tdx-dock .tdx-item')
+const tipVisible = () => {
+  const tip = document.querySelector('.tdx-tip')
+  if (!tip) return false
+  const s = getComputedStyle(tip)
+  return s.visibility !== 'hidden' && Number(s.opacity) > 0.99
+}
+/** Centre of the first visible [data-tip=<kind>] (inline link or ×), item 1 first; an inline link
+ * cut off by the title's ellipsis is skipped. */
+function tipAnchor(page, itemSel, kind) {
+  return page.evaluate(({ itemSel, kind }) => {
+    for (const item of document.querySelectorAll(itemSel)) {
+      const box = item.getBoundingClientRect()
+      for (const el of item.querySelectorAll(`[data-tip="${kind}"]`)) {
+        const r = el.getBoundingClientRect()
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2)
+        if (r.width > 0 && r.right <= box.right && item.contains(document.elementFromPoint(x, y))) return { x, y }
+      }
+    }
+    return null
+}, { itemSel, kind }).then((p) => { if (!p) throw new Error(`no visible [data-tip=${kind}]`); return p })
+}
 
 /** Check that a keyframe's card is fully inside the viewport. */
-async function assertCardInside(rec) {
-  const card = await rect(rec.page, SEL.card)
+async function assertCardInside(rec, selector = SEL.card) {
+  const card = await rect(rec.page, selector)
   if (!card) throw new Error(`[${rec.name}] no detail card`)
-  if (card.left < 0 || card.top < 0 || card.right > rec.width || card.bottom > rec.height) {
+  const f = rec.clip ?? { x: 0, y: 0, width: rec.width, height: rec.height }
+  if (card.left < f.x || card.top < f.y || card.right > f.x + f.width || card.bottom > f.y + f.height) {
     throw new Error(`[${rec.name}] detail card clipped: ${JSON.stringify(card)}`)
   }
 }
@@ -92,7 +117,9 @@ async function clearDraft(rec, kf) {
  * @param {{name:string, lang:'zh'|'en', layout:'stack'|'row', width?:number, height?:number}} options
  * @returns {Promise<{buf:Buffer, ms:number}[]>}
  */
-export async function recordSuggestions(browser, { name, lang, layout, width = VIEW.width, height = VIEW.height }) {
+export async function recordSuggestions(browser, { name, lang, layout }) {
+  const frame = FRAMING[layout === 'stack' ? 'new' : 'row']
+  const { width, height, clip } = frame
   const { url } = await buildDemo()
   const page = layout === 'stack' ? 'new' : 'row'
   const itemSel = layout === 'stack' ? SEL.stackItem : SEL.chip
@@ -105,7 +132,7 @@ export async function recordSuggestions(browser, { name, lang, layout, width = V
   // ---------- mouse pass ----------
   {
     const config = await demoConfig({ lang, hover: true, page })
-    const rec = new Recorder(browser, { name, width, height, dpr: VIEW.dpr, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+    const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
     await rec.open(url, config)
     const item = await rect(rec.page, itemSel, 0)
@@ -123,8 +150,19 @@ export async function recordSuggestions(browser, { name, lang, layout, width = V
     await rec.hold(T.intro)
     await kf('default')
 
+    // GIF 1: the inline link's own tip first (the detail card stays shut while it shows).
+    if (layout === 'stack') {
+      const link = await tipAnchor(rec.page, itemSel, 'link')
+      await rec.moveTo(link.x, link.y, T.glide)
+      await holdUntil(rec, tipVisible, 1200)
+      await rec.hold(T.tipRead / 2)
+      await assertCardInside(rec, SEL.tip)
+      await kf('hover-link-tip')
+      await rec.hold(T.tipRead / 2)
+    }
+
     const target = await bodyPoint(rec.page, itemSel, 0, fraction)
-    await rec.moveTo(target.x, target.y, T.glide)
+    await rec.moveTo(target.x, target.y, layout === 'stack' ? T.hop : T.glide)
     if (layout === 'row') {
       await rec.hold(rec.dt * 3)
       await kf('hover-expanded')
@@ -134,6 +172,19 @@ export async function recordSuggestions(browser, { name, lang, layout, width = V
     await assertCardInside(rec)
     await kf('hover-card')
     await rec.hold(T.readCard / 2)
+
+    // GIF 2: the × tip ("Skip"), then back onto the chip to use it.
+    if (layout === 'row') {
+      const skip = await tipAnchor(rec.page, itemSel, 'skip')
+      await rec.moveTo(skip.x, skip.y, T.hop)
+      await holdUntil(rec, tipVisible, 1200)
+      await rec.hold(T.tipRead / 2)
+      await assertCardInside(rec, SEL.tip)
+      await kf('hover-skip-tip')
+      await rec.hold(T.tipRead / 2)
+      const back = await bodyPoint(rec.page, itemSel, 0, fraction)
+      await rec.moveTo(back.x, back.y, T.hop)
+    }
 
     // Click where the pointer rests (re-measured: a row chip may have grown under it).
     await rec.click()
@@ -155,7 +206,7 @@ export async function recordSuggestions(browser, { name, lang, layout, width = V
   // ---------- touch pass ----------
   {
     const config = await demoConfig({ lang, hover: false, page })
-    const rec = new Recorder(browser, { name, width, height, dpr: VIEW.dpr, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
+    const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-touch-${what}`)) }
     await rec.open(url, config)
     await rec.hold(T.touchIntro)

@@ -15,7 +15,7 @@ import { DOCS_MEDIA } from './lib/paths.mjs'
 import { launchBrowser } from './lib/recorder.mjs'
 import { recordSuggestions } from './lib/scenes.mjs'
 
-const MAX_BYTES = 3 * 1024 * 1024
+const MAX_BYTES = 1_500_000 // 1.5 MB (decimal, as GitHub and file managers show it)
 const JOBS = {
   gif1: lang => ({ name: `suggestions-new-${lang}`, lang, layout: 'stack' }),
   gif2: lang => ({ name: `suggestions-row-${lang}`, lang, layout: 'row' }),
@@ -36,11 +36,12 @@ try {
       const { frames, keyframes } = await recordSuggestions(browser, job)
       const out = join(DOCS_MEDIA, `${job.name}.gif`)
       let info = await writeGif(frames, out, { name: job.name, outWidth: OUT_WIDTH })
-      if (info.bytes > MAX_BYTES) {
-        console.warn(`${job.name}: ${(info.bytes / 1048576).toFixed(2)} MB > 3 MB, retrying with 128 colours`)
-        info = await writeGif(frames, out, { name: job.name, colors: 128, outWidth: OUT_WIDTH })
+      for (const colors of [192, 160, 128]) {
+        if (info.bytes <= MAX_BYTES) break
+        console.warn(`${job.name}: ${(info.bytes / 1e6).toFixed(2)} MB > 1.5 MB, retrying with ${colors} colours`)
+        info = await writeGif(frames, out, { name: job.name, colors, outWidth: OUT_WIDTH })
       }
-      console.log(`${out}  ${(info.bytes / 1048576).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
+      console.log(`${out}  ${(info.bytes / 1e6).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
       for (const k of keyframes) console.log(`  ${k}`)
     }
   }

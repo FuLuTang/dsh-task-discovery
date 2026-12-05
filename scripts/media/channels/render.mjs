@@ -84,7 +84,7 @@ const frameCss = `
   #frame {
     box-sizing: border-box;
     width: 860px;
-    padding: 20px 24px 24px;
+    padding: 6px;
     background: var(--dsw-alias-bg-base);
     color: var(--dsw-alias-label-primary);
   }

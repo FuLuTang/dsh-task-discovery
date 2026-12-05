@@ -9,6 +9,8 @@ export const PAUSE = {
   state: 1300,
   /** Reading the detail card (it holds the most text). */
   readCard: 2100,
+  /** Reading a link / × tip (one short line). */
+  tipRead: 600,
   /** A beat between two actions: pointer arrived on a target before clicking, focus before typing, finger lifting, before the loop. */
   gap: 280,
 }
@@ -19,6 +21,8 @@ export const MOVE = {
   near: 650,
   /** Across to the sidebar, or back to the resting spot. */
   far: 800,
+  /** Between neighbours on one entry (link → body, body → ×). */
+  hop: 350,
 }
 
 /** Typing and deleting (the recorder runs at 25 fps: 40 ms frames, a whole centisecond grid for GIF delays). */

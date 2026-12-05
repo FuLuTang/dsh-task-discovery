@@ -18,7 +18,7 @@ import { demoConfig, loadContent } from '../lib/config.mjs'
 import { Recorder } from '../lib/recorder.mjs'
 import { demo, rect, SEL } from '../lib/shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from '../lib/pacing.mjs'
-import { VIEW } from '../lib/output.mjs'
+import { DPR, FRAMING } from '../lib/output.mjs'
 import { recordingFontCss } from '../lib/fonts.mjs'
 
 /** Pacing: shared constants (lib/pacing.mjs). */
@@ -101,14 +101,14 @@ async function glideTo(rec, selector, ms, { dx = 0, dy = 0, fx = 0.5 } = {}) {
  * @param {{name:string, lang:'zh'|'en', width?:number, height?:number}} options
  * @returns {Promise<{frames:{buf:Buffer,ms:number}[], keyframes:string[]}>}
  */
-export async function recordQuiet(browser, { name, lang, width = VIEW.width, height = VIEW.height }) {
+export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.width, height = FRAMING.quiet.height }) {
   const { url } = await buildDemo()
   const content = await loadContent()
   const typing = content.TYPING[lang]
   const title = content.CURRENT_CONVERSATION[lang]
   const perChar = lang === 'zh' ? T.charZh : T.charEn
   const config = await demoConfig({ lang, hover: true, page: 'row' })
-  const rec = new Recorder(browser, { name, width, height, dpr: VIEW.dpr, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+  const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
   const keyframes = []
   let n = 0
   const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }

@@ -14,7 +14,8 @@ export const SEL = {
   dock: '.tdx-dock',
   stackItem: '.tdx-stack-item',
   chip: '.tdx-row [data-chip-index]',
-  card: '.tdx-card',
+  card: '.tdx-card:not(.tdx-tip)',
+  tip: '.tdx-tip',
 }
 
 /** Bounding rect {x,y,width,height,left,top,right,bottom,cx,cy} of the n-th match, or null. */

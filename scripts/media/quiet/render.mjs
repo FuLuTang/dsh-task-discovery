@@ -16,7 +16,7 @@ import { launchBrowser } from '../lib/recorder.mjs'
 import { recordQuiet } from './scene.mjs'
 
 const run = promisify(execFile)
-const MAX_BYTES = 3 * 1024 * 1024
+const MAX_BYTES = 1_500_000 // 1.5 MB (decimal, as GitHub and file managers show it)
 const FADE_STEPS = 5
 const FADE_FRAME_MS = 70
 
@@ -53,11 +53,12 @@ try {
     const looped = await crossFade(frames, name)
     const out = join(DOCS_MEDIA, `${name}.gif`)
     let info = await writeGif(looped, out, { name, outWidth: OUT_WIDTH })
-    if (info.bytes > MAX_BYTES) {
-      console.warn(`${name}: ${(info.bytes / 1048576).toFixed(2)} MB > 3 MB, retrying with 128 colours`)
-      info = await writeGif(looped, out, { name, colors: 128, outWidth: OUT_WIDTH })
+    for (const colors of [192, 160, 128]) {
+      if (info.bytes <= MAX_BYTES) break
+      console.warn(`${name}: ${(info.bytes / 1e6).toFixed(2)} MB > 1.5 MB, retrying with ${colors} colours`)
+      info = await writeGif(looped, out, { name, colors, outWidth: OUT_WIDTH })
     }
-    console.log(`${out}  ${(info.bytes / 1048576).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (away from the conversation ${(awayMs / 1000).toFixed(2)} s; ${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
+    console.log(`${out}  ${(info.bytes / 1e6).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (away from the conversation ${(awayMs / 1000).toFixed(2)} s; ${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
     for (const k of keyframes) console.log(`  ${k}`)
   }
 } finally {

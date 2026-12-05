@@ -38,8 +38,10 @@ export class Recorder {
    * @param {{name:string, width?:number, height?:number, hover?:boolean, fps?:number, label?:string|null}} options
    *   hover: true = mouse pass (fine hover pointer); false = touch pass (hasTouch context, CDP touch).
    */
-  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null, dpr = 1, extraCss = '' }) {
+  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null, dpr = 1, extraCss = '', clip = null }) {
     this.dpr = dpr
+    /** Filmed part of the viewport (CSS px), or null for all of it. */
+    this.clip = clip
     this.extraCss = extraCss
     this.browser = browser
     this.name = name
@@ -70,6 +72,11 @@ export class Recorder {
     this.page.on('pageerror', error => console.error(`[${this.name}] page error:`, error))
     this.page.on('console', (msg) => { if (msg.type() === 'error' || msg.type() === 'warning') console.error(`[${this.name}] console.${msg.type()}:`, msg.text()) })
     await this.page.goto(url)
+    if (this.clip) {
+      // The corner label sits in the filmed frame's corner, not the viewport's.
+      const { x, y, width } = this.clip
+      await this.page.addStyleTag({ content: `#__media_overlay .mo-label { top: ${y + 12}px; right: ${this.width - x - width + 14}px; }` })
+    }
     if (this.extraCss) {
       await this.page.addStyleTag({ content: this.extraCss })
       await this.page.evaluate(async () => { document.body.offsetHeight; await document.fonts.ready })
@@ -111,7 +118,7 @@ export class Recorder {
     await this.page.evaluate(n => window.__vt.advance(n), ms)
     await this.page.evaluate(() => window.__vt.settle())
     await this.overlay()
-    const buf = await this.page.screenshot({ type: 'png', caret: 'hide', animations: 'allow' })
+    const buf = await this.page.screenshot({ type: 'png', caret: 'hide', animations: 'allow', ...(this.clip ? { clip: this.clip } : {}) })
     const last = this.frames[this.frames.length - 1]
     if (last && last.buf.equals(buf)) last.ms += ms
     else this.frames.push({ buf, ms })
