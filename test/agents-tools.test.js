@@ -427,3 +427,17 @@ test('command allowlist tools: list with sources, add narrow rules with a reason
   const interp = JSON.parse(await tool('td_channel_upsert')({ id: ok.channel.id, scripts: [{ argv: ['node', 'scripts/x.mjs'] }] }))
   assert.ok(interp.scriptWarnings.some((w) => /could not be read/.test(w)), 'unreadable script file is reported, not refused')
 })
+
+test('icon descriptions list the brand slugs read at start and say emoji and icon names show in colour', async () => {
+  const { brandSlugs } = await import('../host/icon-assets.js')
+  const { specs } = await setup()
+  const desc = (name) => JSON.stringify(specs.find((s) => s.name === name).parameters.icon)
+  const slugs = brandSlugs()
+  assert.ok(slugs.length > 0)
+  for (const name of ['td_event_create', 'td_channel_upsert']) {
+    assert.match(desc(name), /brand:<slug>/)
+    assert.ok(desc(name).includes(slugs.join(', ')), name)
+    assert.match(desc(name), /Emoji and common icon names are shown as colour icons/)
+  }
+  assert.match(desc('td_event_update'), /brand:<slug>/)
+})

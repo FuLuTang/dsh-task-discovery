@@ -477,3 +477,36 @@ test('command allowlist routes: list, add (source user), remove', async (t) => {
   assert.equal(log[0].target, 'cli')
   assert.equal(log[0].actor, 'ui')
 })
+
+test('icon routes: cacheable JSON with ETag and 304; 404 stays no-store; missing data answers 404', async (t) => {
+  const { loadIconAssets, brandSlugs } = await import('../host/icon-assets.js')
+  const assets = loadIconAssets()
+  const { call } = await setup(t, { deps: { icons: () => assets } })
+  const slug = brandSlugs(assets)[0]
+  const b = await call('GET', `/brand-icon/${slug}`)
+  assert.equal(b.status, 200)
+  assert.equal(b.body.slug, slug)
+  assert.equal(b.headers.get('cache-control'), 'public, max-age=604800, immutable')
+  const etag = `"${assets.brand.version}-${slug}"`
+  assert.equal(b.headers.get('etag'), etag)
+  assert.match(b.headers.get('content-type'), /application\/json/)
+  const again = await call('GET', `/brand-icon/${slug}`, undefined, { 'if-none-match': etag })
+  assert.equal(again.status, 304)
+  const i = await call('GET', '/icon/mail')
+  assert.equal(i.status, 200)
+  assert.equal(i.body.key, 'mail')
+  assert.ok(i.body.body.length > 0)
+  assert.equal(i.headers.get('etag'), `"${assets.color.version}-mail"`)
+  for (const p of ['/brand-icon/nope', '/icon/NOPE', '/icon/zz-unknown', `/icon/${'a'.repeat(65)}`]) {
+    const r = await call('GET', p)
+    assert.equal(r.status, 404, p)
+    assert.equal(r.headers.get('cache-control'), 'no-store', p)
+  }
+  assert.equal((await call('GET', '/status')).headers.get('cache-control'), 'no-store', 'other routes unchanged')
+})
+
+test('icon routes without data answer 404', async (t) => {
+  const { call } = await setup(t, { deps: { icons: () => ({ brand: null, color: null }) } })
+  assert.equal((await call('GET', '/brand-icon/github')).status, 404)
+  assert.equal((await call('GET', '/icon/1f4c5')).status, 404)
+})

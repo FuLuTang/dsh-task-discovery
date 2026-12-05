@@ -7,6 +7,7 @@ import { searchTombstones, normalizeText } from './core/events.js'
 import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
+import { brandSlugs } from './icon-assets.js'
 import { compact, fitList, sessionReadTools } from './tools-channel.js'
 import { clip } from './prompts.js'
 import { isPlainObject } from './core/util.js'
@@ -90,7 +91,12 @@ export function unknownToolNames(whitelist, available) {
   return whitelist.filter((n) => !names.has(n))
 }
 
-const ICON_HELP = `A built-in icon name or any single emoji. Built-in names: ${ICON_NAMES.join(', ')}.`
+/** Icon help, with the brand slugs of the icon data read at start. */
+const iconHelp = () => {
+  const slugs = brandSlugs()
+  const brand = slugs.length ? ` It can also be brand:<slug> to use the source's brand logo; available slugs: ${slugs.join(', ')}.` : ''
+  return `A built-in icon name or any single emoji. Built-in names: ${ICON_NAMES.join(', ')}.${brand} Emoji and common icon names are shown as colour icons.`
+}
 
 /**
  * Compact event view for tool results.
@@ -232,7 +238,7 @@ export function mainToolSpecs(deps) {
         title: { type: 'string', required: true, description: 'One short line shown to the user (at most 200 visible characters; link targets do not count). One or more stretches of it can link: [text](https://…) to a web page, [text](dsh://session/<sessionId>) to a DSH conversation (it opens the conversation, not a message; td_channel_list gives each channel conversation\'s sessionId). URLs containing spaces or parentheses must be percent-encoded. Other targets stay plain text.' },
         prompt: { type: 'string', required: true, description: 'Pasted into the input on click: self-contained, and says when its facts were verified.' },
         channelId: { type: 'string', required: true, description: 'Channel the information came from.' },
-        icon: { type: 'string', description: `${ICON_HELP} Omit to use the channel icon.` },
+        icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
         anchorUrl: { type: 'string', description: 'http(s) address of the tracked object, handed to the channel scripts; needs anchorId. It is not shown to the user: links for the user go inline in the title.' },
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
@@ -255,7 +261,7 @@ export function mainToolSpecs(deps) {
         id: { type: 'string', required: true, description: 'Event id.' },
         title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
         prompt: { type: 'string', description: 'New prompt.' },
-        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create), or null for the channel icon.' },
+        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
       },
       async execute(a) {
@@ -381,7 +387,7 @@ export function mainToolSpecs(deps) {
       parameters: {
         id: { type: 'string', description: 'Channel to change; omit to create one.' },
         name: { type: 'string', description: 'Display name; required when creating.' },
-        icon: { type: 'string', description: 'Icon for its events: a built-in name (see td_event_create) or an emoji.' },
+        icon: { type: 'string', description: `Icon for the channel and its events. ${iconHelp()}` },
         instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
         scripts: {
           type: 'array',

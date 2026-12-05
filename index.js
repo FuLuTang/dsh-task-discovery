@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { createStore, createJsonFileBackend, createMemoryBackend } from './host/store.js'
 import { createConfigService, storeConfigBackend } from './host/config.js'
 import { createApiHandler, API_PREFIX } from './host/routes.js'
+import { iconAssets } from './host/icon-assets.js'
 import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, migrateRevision3Op, migrateRevision4Op, syncWorkspacesOp, writeNotesOp } from './host/ops.js'
 import { systemTzOffset, dailyStatus } from './host/core/budget.js'
 import { createAgentRuntime } from './host/agents.js'
@@ -94,6 +95,8 @@ export function apply(ctx) {
   /** @type {ReturnType<typeof createApiHandler>|null} */
   let api = null
   try {
+    // Colour icon data: read once now; missing files only disable the icon routes.
+    iconAssets()
     api = createApiHandler({
       ready,
       hooks,

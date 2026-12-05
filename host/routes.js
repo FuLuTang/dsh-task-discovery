@@ -7,6 +7,7 @@ import { selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './cor
 import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
 import { activeRules } from './core/cli-allow.js'
+import { findBrandIcon, findColorIcon, iconAssets } from './icon-assets.js'
 import { dailyStatus, systemTzOffset, usageReport } from './core/budget.js'
 import { nextScriptRoundAt } from './core/due.js'
 import { isFiniteNumber, isPlainObject, makeId } from './core/util.js'
@@ -76,6 +77,7 @@ export class HttpError extends Error {
  * @property {number} [keepAliveMs]
  * @property {number} [maxSseClients]
  * @property {string} [prefix]
+ * @property {()=>import('./icon-assets.js').IconAssets} [icons] colour icon data (default: assets/ read once)
  */
 
 /** @param {ServerResponse} res @param {number} status @param {unknown} body */
@@ -203,6 +205,15 @@ export function createApiHandler(deps) {
   const keepAliveMs = deps.keepAliveMs ?? DEFAULT_KEEPALIVE_MS
   const maxSse = deps.maxSseClients ?? DEFAULT_MAX_SSE_CLIENTS
   const version = deps.version ?? '0.0.0'
+  const icons = deps.icons ?? iconAssets
+  /** @param {string} raw */
+  const safeDecode = (raw) => {
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return ''
+    }
+  }
 
   /** @type {Set<ServerResponse>} */
   const clients = new Set()
@@ -483,6 +494,26 @@ export function createApiHandler(deps) {
     },
     {
       method: 'GET',
+      path: /^\/brand-icon\/([^/]+)$/,
+      cache: true,
+      handle({ params }) {
+        const found = findBrandIcon(icons(), safeDecode(params[0]))
+        if (!found) throw new HttpError(404, 'not-found', 'No such brand icon')
+        return { etag: `"${found.version}-${found.icon.slug}"`, value: found.icon }
+      },
+    },
+    {
+      method: 'GET',
+      path: /^\/icon\/([^/]+)$/,
+      cache: true,
+      handle({ params }) {
+        const found = findColorIcon(icons(), safeDecode(params[0]))
+        if (!found) throw new HttpError(404, 'not-found', 'No such icon')
+        return { etag: `"${found.version}-${found.icon.key}"`, value: found.icon }
+      },
+    },
+    {
+      method: 'GET',
       path: /^\/cli-rules$/,
       handle: ({ store }) => ({ rules: activeRules(/** @type {any} */ (store.getState())) }),
     },
@@ -752,6 +783,20 @@ export function createApiHandler(deps) {
         config,
         body: () => (bodyPromise ??= readJsonBody(req, maxBody)),
       })
+      if (hit.r.cache) {
+        // Immutable for a data version: cached by the browser, revalidated by ETag.
+        const { etag, value } = /** @type {{etag:string, value:unknown}} */ (result)
+        const headers = { ...JSON_HEADERS, 'Cache-Control': 'public, max-age=604800, immutable', ETag: etag }
+        const inm = req.headers?.['if-none-match']
+        if (typeof inm === 'string' && inm.split(',').map((x) => x.trim()).includes(etag)) {
+          res.writeHead(304, { 'Cache-Control': headers['Cache-Control'], ETag: etag })
+          res.end()
+          return
+        }
+        res.writeHead(200, headers)
+        res.end(method === 'HEAD' ? undefined : JSON.stringify(value))
+        return
+      }
       sendJson(res, 200, result)
     } catch (err) {
       /** @type {HttpError} */
