@@ -24,7 +24,11 @@ test('tips say where a link goes, which conversation opens, and what × does', (
   assert.equal(tipFor(el(undefined), t), null)
   for (const k of ['tip.link', 'tip.linkNoSite', 'tip.session', 'tip.sessionNoTitle', 'tip.skip', 'card.notInterested', 'card.notInterestedLabel']) assert.ok(zh[k] && en[k], k)
   assert.equal(en['tip.skip'], 'Skip')
-  assert.equal(en['card.notInterested'], 'Not for me')
+  assert.equal(en['card.notInterested'], 'Not interested')
+  assert.equal(en['card.notInterestedLabel'], 'Not interested: {title}')
+  assert.equal(adminEn['status.notInterested'], en['card.notInterested'], 'same words on the card and in the management page')
+  assert.equal(adminZh['status.notInterested'], zh['card.notInterested'])
+  for (const dict of [en, adminEn]) assert.ok(!Object.values(dict).some(v => /not for me/i.test(v)), 'no "Not for me" left')
   assert.equal(zh['card.notInterested'], '不感兴趣')
 })
 

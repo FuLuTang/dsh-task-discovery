@@ -991,8 +991,8 @@ var en_default = {
   "tip.session": "Open conversation “{title}”",
   "tip.sessionNoTitle": "Open conversation",
   "tip.skip": "Skip",
-  "card.notInterested": "Not for me",
-  "card.notInterestedLabel": "Not for me: {title}",
+  "card.notInterested": "Not interested",
+  "card.notInterestedLabel": "Not interested: {title}",
   "card.checked": "checked {date}"
 };
 
