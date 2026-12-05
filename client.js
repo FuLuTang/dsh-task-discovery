@@ -621,6 +621,15 @@ var admin_en_default = {
   "ch.create": "Create",
   "ch.enabledLabel": "Enable channel {name}",
   "ch.builtin": "Built-in",
+  "ch.builtinProbe": "Checked by the plugin itself, no scripts",
+  "ch.noScripts": "No scripts, wakes on the self-check interval",
+  "ch.scriptsNeverRun": "{count} scripts, not run yet",
+  "ch.scriptsLastOk": "{count} scripts, last run OK {time}",
+  "ch.scriptsLastError": "{count} scripts, last run failed: {error}",
+  "ch.failStreak": "Failed {count} times in a row",
+  "ch.pending": "{count} pending",
+  "ch.lastWake": "Last woke {time}",
+  "ch.neverWoken": "Never woken",
   "ch.field.name": "Name",
   "ch.field.icon": "Icon",
   "ch.field.iconHint": "A built-in icon name (such as mail or github) or one emoji",
@@ -762,7 +771,11 @@ var admin_en_default = {
   "ch.tools.listPlaceholder": "One per line, e.g. web_fetch",
   "ch.tools.listEmpty": "Enter at least one name; if none are needed, choose “Plugin tools only”",
   "usage.tip.one": "{date}: input {input}, output {output}, cache hits {cache}, {count} call",
+  "ch.failedOnce": "Failed last time",
   "banner.failing.one": "{count} channel keeps failing",
+  "ch.scriptsNeverRun.one": "{count} script, not run yet",
+  "ch.scriptsLastOk.one": "{count} script, last run OK {time}",
+  "ch.scriptsLastError.one": "{count} script, last run failed: {error}",
   "q.shownDays.one": "shown on {count} day",
   "ch.runResult.ok.one": "{script}: OK, {count} new item in {ms} ms",
   "ch.warning.writable-paths-ignored-by-scripts": "On this platform, extra writable directories apply only to the channel conversation; check scripts still cannot write to them.",
@@ -841,8 +854,11 @@ var admin_en_default = {
   "ch.session.missing": "Its conversation is gone; a new one is made at the next check",
   "ch.session.none": "No conversation yet; made at the first check",
   "ch.disabledTag": "Disabled",
+  "ch.manual": "Manual",
+  "ch.manualHint": "You switched this by hand; the plugin respects it",
   "ch.editTitle": "Edit channel: {name}",
   "ch.editLabel": "Edit channel {name}",
+  "ch.deleteLabel": "Delete channel {name}",
   "common.close": "Close",
   "ch.deleteConfirm.stop": "Stops checking this channel and archives its conversation",
   "ch.deleteConfirm.files": "Deletes its scripts and every file in its channel folder",
@@ -921,16 +937,7 @@ var admin_en_default = {
   "cli.err.full": "The allowlist holds at most 200 rules; delete some first.",
   "cli.err.host": "Could not add the rule: {message}",
   "cli.exists": "The same rule is already there.",
-  "target.cli": "Command allowlist",
-  "ch.state.ok": "Working · checked {time}",
-  "ch.state.okConversation": "Watching your unfinished conversations · checked {time}",
-  "ch.state.never": "Not checked yet",
-  "ch.state.pending": "{count} new things waiting to be looked at",
-  "ch.state.pending.one": "{count} new thing waiting to be looked at",
-  "ch.state.failed": "Last check failed: {error}",
-  "ch.state.failedNoText": "Last check failed",
-  "ch.state.failStreak": "Failed {count} checks in a row: {error}",
-  "ch.deleteHint": "Stops checking and deletes its scripts. Cannot be undone."
+  "target.cli": "Command allowlist"
 };
 
 // client/src/i18n/en.js
@@ -1112,6 +1119,15 @@ var admin_zh_default = {
   "ch.create": "创建",
   "ch.enabledLabel": "启用渠道 {name}",
   "ch.builtin": "内置",
+  "ch.builtinProbe": "由插件内部检查对话，无脚本",
+  "ch.noScripts": "无脚本，按自查间隔唤醒",
+  "ch.scriptsNeverRun": "{count} 个脚本，尚未运行",
+  "ch.scriptsLastOk": "{count} 个脚本，上次 {time} 正常",
+  "ch.scriptsLastError": "{count} 个脚本，上次失败：{error}",
+  "ch.failStreak": "连续失败 {count} 次",
+  "ch.pending": "{count} 条待处理",
+  "ch.lastWake": "上次唤醒 {time}",
+  "ch.neverWoken": "从未唤醒",
   "ch.field.name": "名称",
   "ch.field.icon": "图标",
   "ch.field.iconHint": "内置图标名（如 mail、github）或一个 emoji",
@@ -1252,7 +1268,11 @@ var admin_zh_default = {
   "ch.tools.listLabel": "额外开放的工具名",
   "ch.tools.listPlaceholder": "每行一个，例如 web_fetch",
   "ch.tools.listEmpty": "至少写一个工具名；什么都不需要就选「只用插件提供的工具」",
+  "ch.failedOnce": "上次失败",
   "banner.failing.one": "{count} 个渠道连续失败",
+  "ch.scriptsNeverRun.one": "{count} 个脚本，尚未运行",
+  "ch.scriptsLastOk.one": "{count} 个脚本，上次 {time} 正常",
+  "ch.scriptsLastError.one": "{count} 个脚本，上次失败：{error}",
   "q.shownDays.one": "显示过 {count} 天",
   "ch.runResult.ok.one": "{script}：成功，{count} 条新内容，用时 {ms} 毫秒",
   "ch.warning.writable-paths-ignored-by-scripts": "当前平台上，「额外可写目录」只对渠道对话生效，检查脚本仍然不能写入这些目录。",
@@ -1332,8 +1352,11 @@ var admin_zh_default = {
   "ch.session.missing": "渠道对话已不存在，下次检查时自动新建",
   "ch.session.none": "还没有渠道对话，第一次检查时自动创建",
   "ch.disabledTag": "已停用",
+  "ch.manual": "手动",
+  "ch.manualHint": "你手动开关过它，插件会尊重你的设置",
   "ch.editTitle": "编辑渠道：{name}",
   "ch.editLabel": "编辑渠道 {name}",
+  "ch.deleteLabel": "删除渠道 {name}",
   "common.close": "关闭",
   "ch.deleteConfirm.stop": "停止检查这个渠道，并归档它的对话",
   "ch.deleteConfirm.files": "删除它的脚本和渠道目录里的所有文件",
@@ -1412,16 +1435,7 @@ var admin_zh_default = {
   "cli.err.full": "白名单最多 200 条，请先删掉一些。",
   "cli.err.host": "添加失败：{message}",
   "cli.exists": "已经有一条一样的规则了。",
-  "target.cli": "命令白名单",
-  "ch.state.ok": "正常 · {time}检查过",
-  "ch.state.okConversation": "在看你没收尾的对话 · {time}检查过",
-  "ch.state.never": "还没检查过",
-  "ch.state.pending": "有 {count} 条新内容，等它整理",
-  "ch.state.pending.one": "有 {count} 条新内容，等它整理",
-  "ch.state.failed": "上次检查失败：{error}",
-  "ch.state.failedNoText": "上次检查失败",
-  "ch.state.failStreak": "连续 {count} 次检查失败：{error}",
-  "ch.deleteHint": "会停止检查并删掉它的脚本，不能撤销。"
+  "target.cli": "命令白名单"
 };
 
 // client/src/i18n/zh.js
@@ -2887,29 +2901,30 @@ textarea.tda-input {
 
 /* ---------- channel cards (REVISION-4) ---------- */
 
-.tda-ch-list {
+.tda-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
-  overflow: hidden;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
   list-style: none;
 }
 
-/* One row per channel: icon, name (+ tags) over one short status line, switch on the right. */
 .tda-ch-card {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 7px 12px;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 136px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
 }
 
-.tda-ch-card + .tda-ch-card { border-top: 0.5px solid var(--dsw-alias-border-l1); }
+.tda-ch-card:hover { border-color: var(--dsw-alias-border-l2); }
 
-/* The whole row opens the editor; the switch sits above this button. */
+/* The whole card opens the editor; switch and delete sit above this button. */
 .tda-ch-card-hit {
   position: absolute;
   inset: 0;
@@ -2917,79 +2932,71 @@ textarea.tda-input {
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: inherit;
   background: transparent;
   cursor: pointer;
 }
 
-.tda-ch-card-hit:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
-.tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
+.tda-ch-card-hit:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
+.tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
-.tda-ch-card-icon,
-.tda-ch-card-text,
-.tda-ch-card-switch { position: relative; z-index: 1; pointer-events: none; }
+.tda-ch-card-head,
+.tda-ch-card-meta,
+.tda-ch-card-foot { position: relative; z-index: 1; pointer-events: none; }
 
-.tda-ch-card-switch > * { pointer-events: auto; }
+.tda-ch-card-foot > *,
+.tda-ch-card-meta a { pointer-events: auto; }
+
+.tda-ch-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
 .tda-ch-card-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-secondary);
 }
 
-.tda-ch-card-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.tda-ch-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.tda-ch-card-name { overflow: hidden; min-width: 0; font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.tda-ch-card-name { overflow: hidden; min-width: 0; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
-.tda-ch-card-status {
-  overflow: hidden;
+.tda-ch-card-meta {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-/* Quiet when all is well; problems and waiting items stand out. */
-.tda-ch-card-status[data-tone='error'] {
-  display: -webkit-box;
-  color: var(--dsw-alias-state-error-primary);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.tda-ch-card-status[data-tone='pending'] { color: var(--dsw-alias-brand-primary); }
-.tda-ch-card-status[data-tone='warn'] { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
-.tda-ch-card[data-tone='error'] .tda-ch-card-icon {
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
-  color: var(--dsw-alias-state-error-primary);
+.tda-ch-card-meta > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.tda-ch-card-meta [data-error='true'] { color: var(--dsw-alias-state-error-primary); }
+.tda-ch-card-meta [data-session='archived'],
+.tda-ch-card-meta [data-session='missing'],
+.tda-ch-card-warn { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
+.tda-ch-card-tags { display: flex !important; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+
+.tda-ch-card-foot { display: flex; align-items: center; gap: 8px; }
+.tda-ch-card-delete { margin-inline-start: auto; color: var(--dsw-alias-state-error-primary); }
+
+.tda-manual-mark {
+  padding: 0 6px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
 }
 
-.tda-ch-card-switch { display: inline-flex; flex: none; align-items: center; gap: 8px; }
-
-/* Off: dimmed icon and name, plus the "Off" tag. */
-.tda-ch-card[data-enabled='false'] .tda-ch-card-icon { opacity: 0.5; }
+/* Disabled: dashed frame, grey icon, dimmed name (plus the "Disabled" tag in the head). */
+.tda-ch-card[data-enabled='false'] { border-style: dashed; background: transparent; }
+.tda-ch-card[data-enabled='false'] .tda-ch-card-icon { filter: grayscale(1); opacity: 0.55; }
 .tda-ch-card[data-enabled='false'] .tda-ch-card-name { color: var(--dsw-alias-label-secondary); }
-
-/* Delete lives in the editor, at the bottom. */
-.tda-ch-danger {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l1);
-}
-
-.tda-ch-delete { color: var(--dsw-alias-state-error-primary); }
-
+.tda-ch-card[data-failing='true'] .tda-ch-card-icon { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
 
 .tda-inline-warn { margin: 0; color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
 .tda-manual-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
@@ -6159,25 +6166,6 @@ function takeoverCountOf(channels) {
   if (!Array.isArray(channels)) return 0;
   return channels.filter((c) => c?.session?.state === "ok" || c?.session?.state === "archived").length;
 }
-function channelStatus(channel) {
-  if (channel?.enabled === false) return null;
-  let latest = null;
-  for (const s of channel?.scripts ?? []) {
-    if (Number.isFinite(s?.lastRunAt) && (!latest || s.lastRunAt > latest.lastRunAt)) latest = s;
-  }
-  const streak = Number(channel?.failStreak) || 0;
-  const error = latest?.lastError ? String(latest.lastError) : null;
-  if (error || streak > 0) {
-    return streak >= 2 ? { tone: "error", key: "ch.state.failStreak", params: { count: streak, error: error ?? "" } } : { tone: "error", key: error ? "ch.state.failed" : "ch.state.failedNoText", params: { error: error ?? "" } };
-  }
-  const pending = Number(channel?.pendingCount) || 0;
-  if (pending > 0) return { tone: "pending", key: "ch.state.pending", params: { count: pending } };
-  const session = channel?.session?.state;
-  if (session === "archived" || session === "missing") return { tone: "warn", key: `ch.session.${session}`, params: {} };
-  const at = Math.max(latest?.lastRunAt ?? -Infinity, Number.isFinite(channel?.lastWakeAt) ? channel.lastWakeAt : -Infinity);
-  if (!Number.isFinite(at)) return { tone: "idle", key: "ch.state.never", params: {} };
-  return { tone: "ok", key: channel?.builtin === "conversation" ? "ch.state.okConversation" : "ch.state.ok", params: {}, at };
-}
 
 // client/src/admin/controls/layout.jsx
 var import_react19 = require("react");
@@ -7312,6 +7300,13 @@ function Channels({ defaultOpen, reveal }) {
   const { t } = useAdmin();
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Section, { title: t("ch.title"), description: t("ch.desc"), defaultOpen, reveal, count: null, children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChannelList, {}) });
 }
+function lastRun(channel) {
+  let latest = null;
+  for (const script of channel.scripts ?? []) {
+    if (Number.isFinite(script.lastRunAt) && (!latest || script.lastRunAt > latest.lastRunAt)) latest = script;
+  }
+  return latest;
+}
 function ChannelList() {
   const { t, err, rev, Portal } = useAdmin();
   const resource = useResource(adminApi.channels, { rev });
@@ -7320,7 +7315,6 @@ function ChannelList() {
   const cardButtons = (0, import_react25.useRef)(/* @__PURE__ */ new Map());
   const newButton = (0, import_react25.useRef)(null);
   const focusAfter2 = (0, import_react25.useRef)(null);
-  const focusAfterDelete = (0, import_react25.useRef)(null);
   const patchLocal = (id2, next) => resource.setData((d) => ({ ...d, channels: d.channels.map((c) => c.id === id2 ? { ...c, ...next } : c) }));
   const removeLocal = (id2) => {
     const ids = (resource.data?.channels ?? []).map((c) => c.id);
@@ -7351,16 +7345,16 @@ function ChannelList() {
         errorText: err,
         isEmpty: (data) => !data?.channels?.length,
         empty: t("ch.empty"),
-        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("ul", { className: "tda-ch-list", children: data.channels.map((channel) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("ul", { className: "tda-card-grid", children: data.channels.map((channel) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
           ChannelCard,
           {
             channel,
             onOpen: () => {
               clearNotice();
-              focusAfterDelete.current = null;
               setEditing(channel.id);
             },
             patchLocal,
+            removeLocal,
             onNotice: setNotice,
             buttonRef: (el) => {
               if (el) cardButtons.current.set(channel.id, el);
@@ -7389,35 +7383,26 @@ function ChannelList() {
         title: t("ch.editTitle", { name: channelCard(current, t).title }),
         closeLabel: t("common.close"),
         onClose: () => setEditing(null),
-        returnFocus: () => cardButtons.current.get(focusAfterDelete.current ?? current.id) ?? newButton.current,
+        returnFocus: () => cardButtons.current.get(current.id) ?? newButton.current,
         children: [
           channelCard(current).manual ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-manual-note", children: t("ch.manualNote") }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChannelEditor, { channel: current, patchLocal, removeLocal, resource }),
-          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
-            DeleteChannel,
-            {
-              channel: current,
-              onDeleted: (message) => {
-                const ids = (resource.data?.channels ?? []).map((c) => c.id);
-                const at = ids.indexOf(current.id);
-                focusAfterDelete.current = ids[at + 1] ?? ids[at - 1] ?? null;
-                setNotice(message);
-                setEditing(null);
-                resource.setData((d) => ({ ...d, channels: d.channels.filter((c) => c.id !== current.id) }));
-              }
-            }
-          )
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChannelEditor, { channel: current, patchLocal, removeLocal, resource })
         ]
       }
     ) : null
   ] });
 }
-function ChannelCard({ channel, onOpen, patchLocal, onNotice, buttonRef }) {
-  const { t, err, localeId, actions } = useAdmin();
+function sessionText(t, state) {
+  return knownText(t, `ch.session.${state}`, "");
+}
+function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, buttonRef }) {
+  const { t, err, localeId, actions, confirm } = useAdmin();
   const now = useNow();
   const [save, run] = useSaveState();
+  const [removing, runRemove] = useSaveState();
   const card = channelCard(channel, t);
-  const status = channelStatus(channel);
+  const latest = lastRun(channel);
+  const scriptCount = channel.scripts?.length ?? 0;
   const setEnabled = (enabled) => run(async () => {
     onNotice(null);
     const before = { enabled: channel.enabled, enabledBy: channel.enabledBy };
@@ -7431,14 +7416,37 @@ function ChannelCard({ channel, onOpen, patchLocal, onNotice, buttonRef }) {
       throw error;
     }
   });
-  const statusText = status ? status.tone === "pending" ? tc(t, status.key, status.params.count) : t(status.key, { ...status.params, time: status.at ? formatRelative(status.at, now, localeId) : "" }) : null;
-  const warnings = Array.isArray(channel.warnings) ? channel.warnings : [];
+  const remove = async () => {
+    const ok = await confirm({
+      title: t("ch.deleteConfirm.title", { name: card.title }),
+      list: DELETE_CONSEQUENCES.map((key) => t(key)),
+      confirm: t("common.delete"),
+      cancel: t("common.cancel"),
+      danger: true
+    });
+    if (!ok) return;
+    onNotice(null);
+    await runRemove(async () => {
+      const res = await adminApi.deleteChannel(channel.id);
+      const outcome = deleteOutcome(res);
+      onNotice(outcome ? t(`ch.deleteOutcome.${outcome}`, { name: card.title }) : null);
+      removeLocal(channel.id);
+      actions.refreshDock();
+    });
+  };
+  let runText;
+  if (card.builtin) runText = t("ch.builtinProbe");
+  else if (scriptCount === 0) runText = t("ch.noScripts");
+  else if (!latest) runText = tc(t, "ch.scriptsNeverRun", scriptCount);
+  else if (latest.lastError) runText = tc(t, "ch.scriptsLastError", scriptCount, { error: latest.lastError });
+  else runText = tc(t, "ch.scriptsLastOk", scriptCount, { time: formatRelative(latest.lastRunAt, now, localeId) });
+  const session = sessionText(t, card.sessionState);
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
     "li",
     {
       className: "tda-ch-card",
       "data-enabled": card.enabled ? "true" : "false",
-      "data-tone": status?.tone ?? "off",
+      "data-failing": card.failing === "streak" ? "true" : void 0,
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
           "button",
@@ -7449,55 +7457,47 @@ function ChannelCard({ channel, onOpen, patchLocal, onNotice, buttonRef }) {
             onClick: onOpen,
             "aria-label": [
               t("ch.editLabel", { name: card.title }),
-              card.enabled ? statusText : t("ch.disabledTag"),
+              card.enabled ? null : t("ch.disabledTag"),
               card.manual ? t("ch.manualA11y") : null
             ].filter(Boolean).join(t("common.listSep"))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-icon", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Icon, { name: channel.icon, size: 16 }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-ch-card-text", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-ch-card-head", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-name", children: card.title }),
-            card.builtin ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { tone: "info", children: t("ch.builtin") }) : null,
-            !card.enabled ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { children: t("ch.disabledTag") }) : null
-          ] }),
-          statusText ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-status", "data-tone": status.tone, children: statusText }) : null,
-          warnings.map((w, k) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-status", "data-tone": "warn", children: knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? "")) }, `${w?.code}-${k}`))
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-ch-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-icon", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Icon, { name: channel.icon, size: 18 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-name", children: card.title }),
+          card.builtin ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { tone: "info", children: t("ch.builtin") }) : null,
+          !card.enabled ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { children: t("ch.disabledTag") }) : null
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-ch-card-switch", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(SaveState, { state: save, t, errorText: err }),
-          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Switch, { checked: card.enabled, onChange: setEnabled, label: t("ch.enabledLabel", { name: card.title }) })
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-ch-card-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { "data-error": latest?.lastError ? "true" : void 0, children: runText }),
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-ch-card-tags", children: [
+            card.failing === "streak" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { tone: "error", children: t("ch.failStreak", { count: channel.failStreak }) }) : card.failing === "once" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Tag, { tone: "warn", children: t("ch.failedOnce") }) : null,
+            channel.pendingCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { children: tc(t, "ch.pending", channel.pendingCount) }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { children: channel.lastWakeAt ? t("ch.lastWake", { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t("ch.neverWoken") })
+          ] }),
+          session ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { "data-session": card.sessionState, children: session }) : null,
+          Array.isArray(channel.warnings) && channel.warnings.length > 0 ? channel.warnings.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-ch-card-warn", children: knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? "")) }, `${w?.code}-${i}`)) : null
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-ch-card-foot", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Switch, { checked: card.enabled, onChange: setEnabled, label: t("ch.enabledLabel", { name: card.title }) }),
+          card.manual ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-manual-mark", title: t("ch.manualHint"), children: t("ch.manual") }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(SaveState, { state: save.phase === "error" ? save : removing.phase === "error" ? removing : save, t, errorText: err }),
+          card.canDelete ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "ghost",
+              className: "tda-ch-card-delete",
+              onClick: remove,
+              disabled: removing.phase === "saving",
+              "aria-label": t("ch.deleteLabel", { name: card.title }),
+              children: t("common.delete")
+            }
+          ) : null
         ] })
       ]
     }
   );
-}
-function DeleteChannel({ channel, onDeleted }) {
-  const { t, err, actions, confirm } = useAdmin();
-  const [removing, runRemove] = useSaveState();
-  const card = channelCard(channel, t);
-  if (!card.canDelete) return null;
-  const remove = async () => {
-    const ok = await confirm({
-      title: t("ch.deleteConfirm.title", { name: card.title }),
-      list: DELETE_CONSEQUENCES.map((key) => t(key)),
-      confirm: t("common.delete"),
-      cancel: t("common.cancel"),
-      danger: true
-    });
-    if (!ok) return;
-    await runRemove(async () => {
-      const res = await adminApi.deleteChannel(channel.id);
-      const outcome = deleteOutcome(res);
-      onDeleted(outcome ? t(`ch.deleteOutcome.${outcome}`, { name: card.title }) : null);
-      actions.refreshDock();
-    });
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-ch-danger", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", variant: "ghost", className: "tda-ch-delete", onClick: remove, disabled: removing.phase === "saving", children: t("ch.delete") }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-muted tda-small", children: t("ch.deleteHint") }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(SaveState, { state: removing, t, errorText: err })
-  ] });
 }
 function NewChannel({ onCreated, onStart, buttonRef }) {
   const { t, err } = useAdmin();
