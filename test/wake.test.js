@@ -126,6 +126,7 @@ test('feedback notice: skipped and not-interested are told apart, each with one 
   assert.match(text, /skipped ev_c/, 'records without a reason are plain skips')
   assert.ok(text.includes(FEEDBACK_NOTE.skipped) && text.includes(FEEDBACK_NOTE.notInterested))
   assert.doesNotMatch(text, /may mean the user does not care/)
+  assert.match(FEEDBACK_NOTE.notInterested, /does not yet show which aspect is unwanted .* so one does not rule out a whole direction/)
   const onlySkip = renderWakeNotice({ ...base, feedback: base.feedback.slice(0, 1) }, 0)
   assert.ok(!onlySkip.includes(FEEDBACK_NOTE.notInterested))
 })

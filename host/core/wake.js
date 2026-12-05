@@ -200,7 +200,7 @@ const q = (v) => `"${escapeAttr(v)}"`
 /** What a click or a dismissal can and cannot tell, appended to wakes that carry such feedback. */
 export const FEEDBACK_NOTE = Object.freeze({
   skipped: 'skipped: the user moved this item away this time.',
-  notInterested: 'not-interested: the user said they do not want suggestions like this one.',
+  notInterested: 'not-interested: the user said they do not want suggestions like this one. One such signal does not yet show which aspect is unwanted (the topic, the source, the kind of task, the timing…); that may take more signals, so one does not rule out a whole direction.',
   clicked: 'A click only pasted the prompt into the input; it does not mean the prompt was actually sent or run (the user may have deleted it again). Re-check the information and reconsider whether the item needs to be suggested again.',
 })
 

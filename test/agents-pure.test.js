@@ -307,4 +307,5 @@ test('channel reports carry the content itself, not only conclusions or dates; l
 test('feedback facts: skipped = moved away this time; not-interested = does not want suggestions like it', () => {
   assert.match(MAIN_ROLE_SECTION, /skipped means the user moved the item away this time, not-interested means the user said they do not want suggestions like it/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /dismissed it with x/)
+  assert.match(MAIN_ROLE_SECTION, /One such signal does not yet show which aspect is unwanted \(the topic, the source, the kind of task, the timing…\); that may take more signals, so one does not rule out a whole direction\./)
 })

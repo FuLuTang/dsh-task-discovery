@@ -585,3 +585,4 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 - 反馈记录（TdFeedback）：`kind: 'skipped'` 的记录新增 `reason: 'skip' | 'not-interested'`；旧记录没有这个字段，按 `skip` 处理。
 - 发给主对话的反馈行：临时跳过显示为 `skipped`，不感兴趣显示为 `not-interested`。对应的说明只写事实：skipped = 用户这次把它移开了；not-interested = 用户明确表示不想看这类推荐。原来「× 不一定是不感兴趣……」的解释已去掉；点击的说明保留。主 Agent 的墓碑查询结果里，不感兴趣的会带 `reason: "not-interested"`。
 - 变更日志：点击和跳过本来就不写变更日志（只有关闭条目才写），所以不用改。
+- 补充（2026-12-05）：not-interested 的事实说明后面加了一句：一次信号还看不出到底是哪个方面不想要（主题、来源、任务类型、时间点……），可能要更多信号才能判断，所以一次不足以排除整个方向。FEEDBACK_NOTE.notInterested 和主角色的 Feedback 条目都已加上；Event status 条目改为指向 Feedback。
