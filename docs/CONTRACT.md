@@ -521,3 +521,11 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 拒绝理由写给模型看：说明为什么不行、可以改用什么。
 - 主角色提示词：「Equipping a channel」说明渠道只能用给它的工具，要按它的内容配齐（PDF、Office、图片、压缩包、网页、格式转换、JSON/HTML 解析），读文件的工具只读文本；「Trying a channel」扩到改了脚本、说明或工具之后都要再试一次。td_channel_upsert 的 tools、shell 参数说明同步补充。
 - td_channel_run_scripts：并发已满时，描述与返回值都写明渠道保留找到的内容，下一轮脚本时被唤醒；回传会自己插进当前这一轮，不必等待（不要 sleep）。
+- 命令白名单（`host/core/cli-allow.js`、`host/core/script-check.js`、`host/state-guard.js`）：
+  - 规则存在单例状态 `cliRules: {id, pattern, source: 'builtin'|'agent'|'user', reason, addedAt}[]`；内置规则（`BUILTIN_CLI_RULES`）只写入一次（`cliBuiltinSeen`），用户删掉的内置规则不会再加回来；规则最多 200 条；每次增删记一条变更日志（target `cli`）。
+  - 守卫：主对话和渠道对话上，`bash` 与 `pwsh` 的命令先按未加引号的 `;`、`&&`、`||`、`|`、`&` 和换行拆开，每一段去掉无害的重定向（`2>&1`、`>/dev/null`、输入重定向）和开头的变量赋值后，必须与某条规则整段匹配（`^(?:pattern)$`）。`$(…)`、反引号（双引号里也算）、进程替换、子 shell、`{ … }`、here-document、引号不配对、重定向到绝对路径或含 `..` 的路径、`eval`/`source`/`exec`/`xargs`/`env`/`sh -c`/`node -e` 这类会执行别的命令的写法，一律拒绝。拒绝理由给出被拒的那一段和原因；渠道被拒时提示「在汇报里请主对话放行」，主对话被拒时提示「确认不改外部状态就用 td_cli_allow」。
+  - 主 Agent 工具：`td_cli_list({query?})`、`td_cli_allow({pattern, reason})`（来源记为 agent）。新规则必须能编译、足够窄（`.*`、能匹配无关命令的一律拒绝），并且写明理由。主对话可以为渠道的请求加，也可以为自己加，不需要用户批准；用户事后在管理页查看和撤销。
+  - HTTP：`GET /cli-rules` 返回 `{rules}`；`POST /cli-rules {pattern, reason}` 返回 `{rule, added}`（来源记为 user）；`DELETE /cli-rules/:id` 返回 `{ok}`。
+  - 脚本：td_channel_upsert 写入脚本时按同一份白名单检查，有被拒的命令就报错。argv 本身就是命令的脚本（argv[0] 不是 node、python 等解释器）按整条命令精确检查。由解释器运行的脚本：扫描文件里字面写死的 execFileSync/execFile/spawn/spawnSync/execSync/exec 调用，逐条检查；运行时才拼出来的命令只检查程序名；绝对路径调用、eval 或 new Function、读不到的脚本文件，只在结果的 `scriptWarnings` 里报出来，不拦截。`-e`/`-c` 这类内联代码直接拒绝。管理页由用户写的脚本不检查。
+  - `git fetch` 不在内置规则里，原因写在 `GIT_FETCH_NOTE`。
+  - 提示词：READ_ONLY_PROBING（渠道角色、发现请求、开始配置消息共用）说明服务器端的状态改变、只用确定不改状态的读法、一读就清零的内容只看未读数、命令受白名单约束；主角色写明白名单与 td_cli_allow 的使用条件；渠道角色写明被拒后可以请主对话放行。

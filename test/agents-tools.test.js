@@ -412,3 +412,18 @@ test('the concurrency answer says the channel waits for the next round and no sl
   assert.match(r.wake.why, /woken at the next script round/)
   assert.match(r.wake.why, /no need to wait \(no sleep\)/)
 })
+
+test('command allowlist tools: list with sources, add narrow rules with a reason; upsert refuses scripts that start commands off the list', async () => {
+  const { tool, store } = await setup()
+  await ops.ensureBuiltinCliRulesOp(store)
+  assert.match(await tool('td_cli_list')({ query: 'bili' }), /b-bili-notifications \[builtin\] \/bili feed notifications/)
+  const added = JSON.parse(await tool('td_cli_allow')({ pattern: 'bili feed replies --peek( --limit \\d+)?', reason: 'the peek option leaves unread counts alone' }))
+  assert.equal(added.added, true)
+  assert.equal(added.rule.source, 'agent')
+  await assert.rejects(tool('td_cli_allow')({ pattern: '.*', reason: 'x' }), /too broad/)
+  await assert.rejects(tool('td_channel_upsert')({ name: 'B', scripts: [{ argv: ['bili', 'feed', 'replies'] }] }), /scripts refused: "bili feed replies" \(not on the command allowlist\)/)
+  const ok = JSON.parse(await tool('td_channel_upsert')({ name: 'B', scripts: [{ argv: ['bili', 'feed', 'notifications'] }] }))
+  assert.equal(ok.created, true)
+  const interp = JSON.parse(await tool('td_channel_upsert')({ id: ok.channel.id, scripts: [{ argv: ['node', 'scripts/x.mjs'] }] }))
+  assert.ok(interp.scriptWarnings.some((w) => /could not be read/.test(w)), 'unreadable script file is reported, not refused')
+})

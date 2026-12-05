@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { createStore, createJsonFileBackend, createMemoryBackend } from './host/store.js'
 import { createConfigService, storeConfigBackend } from './host/config.js'
 import { createApiHandler, API_PREFIX } from './host/routes.js'
-import { ensureBuiltinChannelsOp, migrateRevision3Op, migrateRevision4Op, syncWorkspacesOp, writeNotesOp } from './host/ops.js'
+import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, migrateRevision3Op, migrateRevision4Op, syncWorkspacesOp, writeNotesOp } from './host/ops.js'
 import { systemTzOffset, dailyStatus } from './host/core/budget.js'
 import { createAgentRuntime } from './host/agents.js'
 import { createScriptRunner } from './host/probe.js'
@@ -241,6 +241,11 @@ export function apply(ctx) {
       await migrateRevision4Op(store)
     } catch (err) {
       logger.warn?.(`[task-discovery] revision 4 migration failed: ${err?.message ?? err}`)
+    }
+    try {
+      await ensureBuiltinCliRulesOp(store)
+    } catch (err) {
+      logger.warn?.(`[task-discovery] could not add the built-in command rules: ${err?.message ?? err}`)
     }
     if (disposed) return
 

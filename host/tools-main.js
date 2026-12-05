@@ -10,6 +10,10 @@ import { ICON_NAMES } from './core/icon-names.generated.js'
 import { compact, fitList, sessionReadTools } from './tools-channel.js'
 import { clip } from './prompts.js'
 import { isPlainObject } from './core/util.js'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve as resolvePath, sep } from 'node:path'
+import { activeRules } from './core/cli-allow.js'
+import { checkScript } from './core/script-check.js'
 
 /** @typedef {import('./tools-channel.js').ToolSpec} ToolSpec */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
@@ -175,6 +179,37 @@ export function mainToolSpecs(deps) {
   const { store, config, now, tz } = deps
   const actor = () => ({ actor: /** @type {const} */ ('main-agent'), turnSource: deps.turnSource(), ...(deps.newId ? { newId: deps.newId } : {}) })
   const view = (/** @type {TdEvent} */ e, /** @type {{prompt?:boolean}} */ o = {}) => eventView(e, tz, o)
+  /**
+   * Check scripts the main agent sets against the command allowlist.
+   * @param {string|null} channelId
+   * @param {unknown} scripts
+   */
+  const checkScripts = (channelId, scripts) => {
+    /** @type {{command:string, why:string}[]} */
+    const refused = []
+    /** @type {string[]} */
+    const warnings = []
+    if (!Array.isArray(scripts)) return { refused, warnings }
+    const rules = activeRules(/** @type {any} */ (store.getState()))
+    const base = channelId ? dirname(deps.channelDirs(channelId).scripts) : null
+    const readFile = (/** @type {string} */ rel) => {
+      if (!base) return null
+      const abs = resolvePath(base, rel)
+      if (abs !== base && !abs.startsWith(base + sep)) return null
+      try {
+        return readFileSync(abs, 'utf8').slice(0, 400_000)
+      } catch {
+        return null
+      }
+    }
+    for (const sc of scripts) {
+      const r = checkScript(/** @type {any} */ (sc), rules, readFile)
+      refused.push(...r.refused)
+      warnings.push(...r.warnings)
+    }
+    return { refused, warnings }
+  }
+
   /** unknownTools of a channel's whitelist (omitted when none or when the tool list is unknown). @param {TdChannel} c */
   const unknownOf = (c) => {
     let available = null
@@ -377,6 +412,12 @@ export function mainToolSpecs(deps) {
       async execute(a) {
         const { id, ...body } = a ?? {}
         for (const k of Object.keys(body)) if (body[k] === undefined) delete body[k]
+        // Scripts are command lines too: every command they start must be on the command allowlist.
+        const scriptCheck = checkScripts(id ?? null, body.scripts)
+        if (scriptCheck.refused.length) {
+          throw new Error(`scripts refused: ${scriptCheck.refused.map((r) => `"${r.command.slice(0, 200)}" (${r.why})`).join('; ')}. Scripts may start only commands on the command allowlist (td_cli_list), because many reads change state on a server; add a narrow rule with td_cli_allow when you are sure a command changes no outside state.`)
+        }
+        const warn = scriptCheck.warnings.length ? { scriptWarnings: scriptCheck.warnings } : {}
         if (!id) {
           const res = await ops.createChannelOp(store, { body, ...actor() })
           if (!res.ok) throw opFailure(res)
@@ -389,12 +430,12 @@ export function mainToolSpecs(deps) {
             conversationError = String(/** @type {any} */ (err)?.message ?? err)
           }
           const fresh = store.getChannel(res.channel.id) ?? res.channel
-          return compact({ created: true, ...(conversationError ? { conversationError: `its conversation was not created yet (created when the channel first runs): ${conversationError}` } : {}), ...unknownOf(fresh), channel: channelView(fresh, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(fresh.id) ?? null) })
+          return compact({ created: true, ...warn, ...(conversationError ? { conversationError: `its conversation was not created yet (created when the channel first runs): ${conversationError}` } : {}), ...unknownOf(fresh), channel: channelView(fresh, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(fresh.id) ?? null) })
         }
         const res = await ops.updateChannelOp(store, { id, body, ...actor() })
         if (!res.ok) throw opFailure(res)
         await deps.ensureChannelDirs(res.channel.id).catch(() => {})
-        return compact({ updated: true, ...unknownOf(res.channel), channel: channelView(res.channel, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(res.channel.id) ?? null) })
+        return compact({ updated: true, ...warn, ...unknownOf(res.channel), channel: channelView(res.channel, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(res.channel.id) ?? null) })
       },
     },
     {
@@ -449,6 +490,29 @@ export function mainToolSpecs(deps) {
         // A turn that failed after writing something: its text, with how it ended.
         if (!res.ok) return compact(`${res.answer}\n\n[the channel's turn did not complete: ${res.error ?? res.stopped ?? 'unknown'}${/did not end in time/.test(String(res.error ?? '')) ? '; the rest arrives later as a channel report' : ''}]`)
         return compact(res.answer || '(no answer text)')
+      },
+    },
+    {
+      name: 'td_cli_list',
+      description: 'List the command allowlist: the rules (regular expressions over a whole command part) that shell commands in your conversation and in channel conversations, and the commands channel scripts start, must match. Each rule shows its source (builtin, agent, user) and why it changes no outside state.',
+      parameters: { query: { type: 'string', description: 'Only rules whose pattern or reason contains this text.' } },
+      execute(a) {
+        const q = String(a?.query ?? '').toLowerCase()
+        const rules = activeRules(/** @type {any} */ (store.getState())).filter((r) => !q || `${r.pattern} ${r.reason}`.toLowerCase().includes(q))
+        return rules.map((r) => `${r.id} [${r.source}] /${r.pattern}/ — ${r.reason}`).join('\n') || '(no rules)'
+      },
+    },
+    {
+      name: 'td_cli_allow',
+      description: "Add a rule to the command allowlist: a regular expression that must match a whole command part (one command between ; && || |). Add one only when you are sure every command it matches changes no outside state — no unread or read flags, notifications, remote data or the user's files; many reads do change such state on the server (fetching a list can clear its unread count), so a command that only looks like reading is not enough. Make the pattern as narrow as possible and give the reason. When unsure, add nothing and say why (and suggest another way to read). The user sees every rule in the admin page and can remove it.",
+      parameters: {
+        pattern: { type: 'string', required: true, description: 'Regular expression (JavaScript syntax) matched against the whole command part, e.g. "bili feed notifications( --[a-z-]+)*".' },
+        reason: { type: 'string', required: true, description: 'Why every command it matches changes no outside state.' },
+      },
+      async execute(a) {
+        const res = await ops.addCliRuleOp(store, { pattern: a.pattern, reason: a.reason, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return JSON.stringify({ added: !res.existed, rule: res.rule })
       },
     },
     {
@@ -596,7 +660,7 @@ export function mainToolSpecs(deps) {
 export const MAIN_TOOL_NAMES = Object.freeze([
   'td_event_create', 'td_event_update', 'td_event_close', 'td_event_search',
   'td_list_get', 'td_list_set',
-  'td_channel_list', 'td_channel_upsert', 'td_channel_delete', 'td_channel_scripts_move', 'td_channel_ask', 'td_tools_list', 'td_channel_run_scripts',
+  'td_channel_list', 'td_channel_upsert', 'td_channel_delete', 'td_channel_scripts_move', 'td_channel_ask', 'td_cli_list', 'td_cli_allow', 'td_tools_list', 'td_channel_run_scripts',
   'td_workspace_list', 'td_workspace_set',
   'td_notes_write', 'td_config',
   'td_sessions_changed', 'td_session_tail',

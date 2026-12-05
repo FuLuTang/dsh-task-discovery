@@ -6,6 +6,7 @@ import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
 import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
+import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
 
 /** @typedef {import('./store.js').Store} Store */
 
@@ -495,5 +496,70 @@ export function migrateRevision4Op(store) {
     st.revision4Migrated = true
     tx.log({ target: 'channel', targetId: '*', action: 'update', summary: 'revision 4: channels are ordinary conversations; subagent records dropped; anchor links moved into titles' })
     return true
+  })
+}
+
+/**
+ * Seed the built-in command rules the store has not seen yet (once each, so a
+ * rule the user removed stays removed).
+ * @param {Store} store
+ */
+export function ensureBuiltinCliRulesOp(store) {
+  const st = /** @type {any} */ (store.getState())
+  const seen = new Set(Array.isArray(st.cliBuiltinSeen) ? st.cliBuiltinSeen : [])
+  const missing = BUILTIN_CLI_RULES.filter((r) => !seen.has(r.id))
+  if (!missing.length) return Promise.resolve(false)
+  return store.transact((tx) => {
+    const s = /** @type {any} */ (tx.state)
+    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
+    const seenNow = new Set(Array.isArray(s.cliBuiltinSeen) ? s.cliBuiltinSeen : [])
+    for (const r of BUILTIN_CLI_RULES) {
+      if (seenNow.has(r.id)) continue
+      seenNow.add(r.id)
+      if (!rules.some((/** @type {any} */ x) => x.id === r.id)) rules.push({ id: r.id, pattern: r.pattern, source: 'builtin', reason: r.reason, addedAt: tx.now })
+    }
+    s.cliRules = rules
+    s.cliBuiltinSeen = [...seenNow]
+    tx.log({ target: 'cli', targetId: '*', action: 'create', summary: `built-in command rules: ${missing.map((r) => r.id).join(', ')}` })
+    return true
+  })
+}
+
+/**
+ * Add a command rule (the main agent or the user).
+ * @param {Store} store
+ * @param {{pattern:unknown, reason:unknown, newId?:(p:string)=>string} & Actor} args
+ */
+export function addCliRuleOp(store, { pattern, reason, newId = makeId, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const v = validateRulePattern(pattern)
+    if (!v.ok) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: v.message })
+    if (typeof reason !== 'string' || !reason.trim()) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: 'reason must say why the command changes no outside state' })
+    const s = /** @type {any} */ (tx.state)
+    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
+    const existing = rules.find((/** @type {any} */ r) => r.pattern === pattern)
+    if (existing) return /** @type {const} */ ({ ok: true, rule: existing, existed: true })
+    if (rules.length >= 200) return /** @type {const} */ ({ ok: false, code: 'list-full', message: 'the command allowlist holds at most 200 rules' })
+    const rule = { id: newId('cli'), pattern: /** @type {string} */ (pattern), source: actor === 'ui' ? 'user' : 'agent', reason: reason.trim().slice(0, 1000), addedAt: tx.now }
+    s.cliRules = [...rules, rule]
+    tx.log({ actor, turnSource, target: 'cli', targetId: rule.id, action: 'create', summary: `${rule.pattern} — ${rule.reason}`.slice(0, 300) })
+    return /** @type {const} */ ({ ok: true, rule, existed: false })
+  })
+}
+
+/**
+ * Remove a command rule (built-ins included).
+ * @param {Store} store
+ * @param {{id:string} & Actor} args
+ */
+export function removeCliRuleOp(store, { id, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const s = /** @type {any} */ (tx.state)
+    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
+    const rule = rules.find((/** @type {any} */ r) => r.id === id)
+    if (!rule) return /** @type {const} */ ({ ok: false, code: 'not-found' })
+    s.cliRules = rules.filter((/** @type {any} */ r) => r.id !== id)
+    tx.log({ actor, turnSource, target: 'cli', targetId: id, action: 'delete', summary: rule.pattern.slice(0, 300) })
+    return /** @type {const} */ ({ ok: true })
   })
 }

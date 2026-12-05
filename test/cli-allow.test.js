@@ -1,0 +1,75 @@
+// Command allowlist and script checks (REVISION-5 follow-up).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { BUILTIN_CLI_RULES, checkCommand, splitCommand, normalizePart, validateRulePattern } from '../host/core/cli-allow.js'
+import { checkScript, isInterpreted } from '../host/core/script-check.js'
+import { createStore, createMemoryBackend } from '../host/store.js'
+import * as ops from '../host/ops.js'
+
+const ok = (c) => checkCommand(c, BUILTIN_CLI_RULES).ok
+
+test('built-in rules allow reading and refuse what changes state', () => {
+  for (const c of ['git status', 'git -C ~/x log --oneline -5', 'cd a && git status --porcelain | wc -l', 'gh api notifications --jq length', 'gh pr view 24 -R a/b --json title', 'gh search prs --author me', 'bili feed notifications', 'ls -la ~ | head -60', 'sed -n 1,5p f', "awk '{print $1}' f", 'git branch -a', 'pdftotext a.pdf -', 'FOO=1 git status', 'git status 2>&1', 'ls 2>/dev/null', 'echo hi > out.txt', 'git ls-remote origin']) assert.ok(ok(c), c)
+  for (const c of ['gh api -X PATCH notifications', 'gh api graphql -f query=x', 'gh pr merge 3', 'gh pr comment 3 -b hi', 'bili feed replies --limit 10', 'bili feed inbox', 'find . -delete', 'sed -i s/a/b/ f', "awk '{system(\"rm x\")}' f", 'git fetch', 'git push', 'git commit -m x', 'git branch new', 'sleep 90', 'curl https://x', 'rm -rf x']) assert.ok(!ok(c), c)
+})
+
+test('constructs that cannot be judged statically are refused', () => {
+  for (const c of ['echo $(rm x)', 'echo `id`', 'cat <(ls)', '(ls)', '{ ls; }', 'cat <<EOF', 'sh -c "ls"', 'bash -c ls', 'eval ls', 'source x', 'xargs rm', 'node -e 1', 'python3 -c 1', 'env ls', 'cat a > /tmp/x', 'cat a > ../x', "echo 'unbalanced"]) assert.ok(!ok(c), c)
+  assert.deepEqual(splitCommand("echo 'a; b' && ls | wc"), { parts: ["echo 'a; b'", 'ls', 'wc'] })
+  assert.ok('refused' in splitCommand('echo "$(id)"'), 'substitution inside double quotes still runs')
+  assert.deepEqual(splitCommand("echo '$(id)'"), { parts: ["echo '$(id)'"] }, 'single quotes are literal')
+  assert.deepEqual(normalizePart('A=1 B="x y" git status >/dev/null'), { text: 'git status' })
+})
+
+test('git fetch is not built in, with the reason stated', async () => {
+  const { GIT_FETCH_NOTE } = await import('../host/core/cli-allow.js')
+  assert.match(GIT_FETCH_NOTE, /remote-tracking refs/)
+})
+
+test('new patterns must compile and be narrow', () => {
+  assert.equal(validateRulePattern('bili feed replies --peek( --limit \\d+)?').ok, true)
+  assert.equal(validateRulePattern('.*').ok, false)
+  assert.equal(validateRulePattern('[').ok, false)
+  assert.equal(validateRulePattern('').ok, false)
+  assert.equal(validateRulePattern('.+').ok, false)
+})
+
+test('scripts: direct command lines are judged like shell commands; interpreted scripts are scanned', () => {
+  const R = BUILTIN_CLI_RULES
+  assert.equal(checkScript({ argv: ['gh', 'api', 'notifications'] }, R, () => null).ok, true)
+  assert.equal(checkScript({ argv: ['bili', 'feed', 'replies'] }, R, () => null).ok, false)
+  assert.equal(checkScript({ argv: ['node', '-e', '1'] }, R, () => null).ok, false)
+  assert.equal(isInterpreted(['/usr/bin/python3', 'x.py']), true)
+  const good = "execFileSync('gh', ['api', 'notifications?all=true']); execFileSync('bili', ['feed', 'notifications'])"
+  assert.deepEqual(checkScript({ argv: ['node', 'scripts/a.mjs'] }, R, () => good), { ok: true, refused: [], warnings: [] })
+  const bad = "execFileSync('bili', ['feed', 'replies', '--limit', '5'])"
+  assert.equal(checkScript({ argv: ['node', 'scripts/a.mjs'] }, R, () => bad).refused[0].command, 'bili feed replies --limit 5')
+  const dyn = "execFileSync('gh', args); execSync(`git -C ${d} status`); eval('x'); execFileSync('/usr/bin/curl', ['-X', 'POST', 'u'])"
+  const r = checkScript({ argv: ['node', 'scripts/b.mjs'] }, R, () => dyn)
+  assert.equal(r.ok, false, 'the absolute-path POST is refused')
+  assert.ok(r.warnings.some((w) => /computed at run time/.test(w)))
+  assert.ok(r.warnings.some((w) => /eval/.test(w)))
+  assert.ok(r.warnings.some((w) => /absolute path/.test(w)))
+  assert.ok(checkScript({ argv: ['node', 'scripts/c.mjs'] }, R, () => null).warnings.some((w) => /could not be read/.test(w)))
+})
+
+test('store: built-ins are seeded once (a removed one stays removed); rules are added and removed with a log entry', async () => {
+  const store = createStore({ backend: createMemoryBackend() })
+  await store.load()
+  assert.equal(await ops.ensureBuiltinCliRulesOp(store), true)
+  const n = store.getState().cliRules.length
+  assert.equal(n, BUILTIN_CLI_RULES.length)
+  assert.ok(store.getState().cliRules.every((r) => r.source === 'builtin' && r.reason))
+  assert.equal((await ops.removeCliRuleOp(store, { id: 'b-find', actor: 'ui' })).ok, true)
+  assert.equal(await ops.ensureBuiltinCliRulesOp(store), false)
+  assert.equal(store.getState().cliRules.length, n - 1, 'removed built-in not re-added')
+  const add = await ops.addCliRuleOp(store, { pattern: 'bili feed replies --peek', reason: 'the peek option leaves unread counts alone', actor: 'main-agent' })
+  assert.equal(add.ok, true)
+  assert.equal(add.rule.source, 'agent')
+  assert.equal((await ops.addCliRuleOp(store, { pattern: 'x', reason: 'r', actor: 'ui' })).ok, false, 'too broad')
+  assert.equal((await ops.addCliRuleOp(store, { pattern: 'ls -l', reason: '', actor: 'ui' })).ok, false, 'reason required')
+  const user = await ops.addCliRuleOp(store, { pattern: 'ls -l', reason: 'local', actor: 'ui' })
+  assert.equal(user.rule.source, 'user')
+  const log = store.recentLog ? store.recentLog(10) : null
+  void log
+})

@@ -28,6 +28,7 @@ import {
 } from './prompts.js'
 import { createRelayCollector, turnTextsFromLog, describeTurnEnd, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
+import { activeRules } from './core/cli-allow.js'
 import { busyResult, channelToolFilter, isUserTypedMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
 import { sessionReadTools } from './tools-channel.js'
@@ -810,6 +811,8 @@ export function createAgentRuntime(deps) {
       return null
     }
     const guard = createStateGuard({
+      role: agent.id === mainId() ? 'main' : 'channel',
+      cliRules: () => activeRules(/** @type {any} */ (store.getState())),
       peekSupported: (exec) => {
         if (exec?.definition) return declaresMarkRead(exec.definition)
         if (exec?.schema) return declaresMarkRead(exec.schema)

@@ -6,6 +6,7 @@ import { computeConfigState, runsScripts } from './core/config-schema.js'
 import { selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
+import { activeRules } from './core/cli-allow.js'
 import { dailyStatus, systemTzOffset, usageReport } from './core/budget.js'
 import { nextScriptRoundAt } from './core/due.js'
 import { isFiniteNumber, isPlainObject, makeId } from './core/util.js'
@@ -478,6 +479,30 @@ export function createApiHandler(deps) {
         if (!res.ok) throw opError(res)
         const ws = res.workspace
         return { id: ws.id, type: ws.type, description: ws.description, classified: ws.classified }
+      },
+    },
+    {
+      method: 'GET',
+      path: /^\/cli-rules$/,
+      handle: ({ store }) => ({ rules: activeRules(/** @type {any} */ (store.getState())) }),
+    },
+    {
+      method: 'POST',
+      path: /^\/cli-rules$/,
+      async handle({ store, body }) {
+        const b = asObject(await body())
+        const res = await ops.addCliRuleOp(store, { pattern: b.pattern, reason: b.reason, newId, actor: 'ui' })
+        if (!res.ok) throw opError(res)
+        return { rule: res.rule, added: !res.existed }
+      },
+    },
+    {
+      method: 'DELETE',
+      path: /^\/cli-rules\/([^/]+)$/,
+      async handle({ params, store }) {
+        const res = await ops.removeCliRuleOp(store, { id: decodeParam(params[0]), actor: 'ui' })
+        if (!res.ok) throw opError(res)
+        return { ok: true }
       },
     },
     {

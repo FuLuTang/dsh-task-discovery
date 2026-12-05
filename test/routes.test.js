@@ -461,3 +461,19 @@ test('main conversation missing: existing items are still returned; click and sk
   await ops.createEventOp(off.store, { input: { title: 'C', prompt: 'p', channelId: 'conversation' }, scope: 'global', config: { listCap: 6 } })
   assert.deepEqual((await off.call('GET', '/items')).body.items, [], 'switched off: nothing shown')
 })
+
+test('command allowlist routes: list, add (source user), remove', async (t) => {
+  const { call, store } = await setup(t)
+  await ops.ensureBuiltinCliRulesOp(store)
+  const list = await call('GET', '/cli-rules')
+  assert.ok(list.body.rules.some((r) => r.id === 'b-git-read' && r.source === 'builtin' && r.reason))
+  const add = await call('POST', '/cli-rules', { pattern: 'ls -l', reason: 'local listing' })
+  assert.equal(add.status, 200, JSON.stringify(add.body))
+  assert.equal(add.body.rule.source, 'user')
+  assert.equal((await call('POST', '/cli-rules', { pattern: '.*', reason: 'x' })).status, 400)
+  assert.deepEqual((await call('DELETE', `/cli-rules/${add.body.rule.id}`)).body, { ok: true })
+  assert.equal((await call('DELETE', '/cli-rules/nope')).status, 404)
+  const log = (await call('GET', '/log?limit=2')).body.items
+  assert.equal(log[0].target, 'cli')
+  assert.equal(log[0].actor, 'ui')
+})
