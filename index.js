@@ -624,6 +624,12 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
         return { removed }
       })
     }
+    case 'pin-session': {
+      // Debug only: pin one of the plugin's own sessions, as the sidebar's Pin does.
+      const reg = ctx.get?.('workspaceRegistry')
+      await reg?.pinSession(ownSession(b.sessionId))
+      return { ok: true, pinnedSessionIds: [...(reg?.pinnedSessionIds ?? [])] }
+    }
     case 'unarchive-session':
       await ctx.get?.('workspaceRegistry')?.unarchiveSession(ownSession(b.sessionId))
       await new Promise((r) => setTimeout(r, 400))
