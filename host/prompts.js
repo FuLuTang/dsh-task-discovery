@@ -16,21 +16,29 @@ export const PENDING_TEXT_MAX = 4000
 /** Max pending items quoted into one channel wake message. */
 export const PENDING_ITEMS_MAX = 50
 
+/** The output languages: DSH's eight UI languages. */
+export const OUTPUT_LANGUAGES = Object.freeze(['zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'])
+
+/** @typedef {'zh'|'en'|'de'|'es'|'fr'|'ja'|'pt'|'ru'} OutputLanguage */
+
+const LANGUAGE_NAMES = Object.freeze({ zh: 'Simplified Chinese', en: 'English', de: 'German', es: 'Spanish', fr: 'French', ja: 'Japanese', pt: 'Portuguese', ru: 'Russian' })
+
 /**
  * Resolve the output language. 'auto' follows the host UI locale preference
- * when the host exposes one, otherwise English.
- * @param {'auto'|'zh'|'en'} setting
- * @param {string|null|undefined} hostLocale e.g. 'zh', 'zh-CN', 'en-US'
- * @returns {'zh'|'en'}
+ * when it is one of the eight languages (by its primary subtag: 'pt-BR' →
+ * 'pt'), otherwise English.
+ * @param {'auto'|OutputLanguage} setting
+ * @param {string|null|undefined} hostLocale e.g. 'zh', 'zh-CN', 'fr-FR'
+ * @returns {OutputLanguage}
  */
 export function resolveOutputLanguage(setting, hostLocale) {
-  if (setting === 'zh' || setting === 'en') return setting
-  if (typeof hostLocale === 'string' && /^zh\b/i.test(hostLocale)) return 'zh'
-  return 'en'
+  if (OUTPUT_LANGUAGES.includes(/** @type {any} */ (setting))) return /** @type {OutputLanguage} */ (setting)
+  const primary = typeof hostLocale === 'string' ? hostLocale.trim().toLowerCase().split(/[-_]/)[0] : ''
+  return OUTPUT_LANGUAGES.includes(/** @type {any} */ (primary)) ? /** @type {OutputLanguage} */ (primary) : 'en'
 }
 
-/** @param {'zh'|'en'} lang */
-export const languageName = (lang) => (lang === 'zh' ? 'Simplified Chinese' : 'English')
+/** English name of an output language, for prompts. @param {string} lang */
+export const languageName = (lang) => /** @type {any} */ (LANGUAGE_NAMES)[lang] ?? 'English'
 
 /** Static role section of the main agent (English, cache-stable). */
 /** Probing the user's accounts must not change them (read/unread flags included). */
@@ -88,7 +96,7 @@ export function renderChannelInstructions(channel) {
 /**
  * Standing context of the main agent: output language, display limits and
  * notes. Visible in plugin wakes and in turns the user starts.
- * @param {{notes:string, language:'zh'|'en', maxItems:number, listCap:number}} args
+ * @param {{notes:string, language:OutputLanguage, maxItems:number, listCap:number}} args
  */
 export function renderMainContext({ notes, language, maxItems, listCap }) {
   const text = (notes ?? '').trim()
@@ -153,7 +161,7 @@ export function kickoffRequest(k) {
 /**
  * Channel reports for the main agent: each relayed channel turn, fenced (it is
  * external text).
- * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, lang:'zh'|'en', tz:TzOffset}} args
+ * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, lang:string, tz:TzOffset}} args
  */
 export function renderRelays({ relays, dropped = 0, lang, tz }) {
   /** @type {string[]} */
@@ -176,7 +184,7 @@ export function renderRelays({ relays, dropped = 0, lang, tz }) {
 
 /**
  * The notice a channel turn's result is relayed with.
- * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, lang:'zh'|'en', tz:TzOffset}} args
+ * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, lang:string, tz:TzOffset}} args
  */
 export function renderRelayMessage(args) {
   const n = args.relays.length
@@ -184,7 +192,7 @@ export function renderRelayMessage(args) {
   return `${head}\n${renderRelays(args)}`
 }
 
-/** @param {import('./core/types.js').TdRelay[]} relays @param {'zh'|'en'} lang */
+/** @param {import('./core/types.js').TdRelay[]} relays @param {string} lang */
 export function relaySummary(relays, lang) {
   const names = [...new Set(relays.map((r) => r.name))]
   if (lang === 'zh') return names.length === 1 ? `渠道「${names[0]}」汇报` : `${names.length} 个渠道汇报`
@@ -207,7 +215,7 @@ export function renderChannelAskMessage({ question, remainingBudget }) {
  * @param {import('./core/wake.js').MainWakeContext} args.wakeContext
  * @param {boolean} args.firstDiscovery
  * @param {{mode:'init'|'existing', channels:any[], afterFreeze?:boolean, relays?:import('./core/types.js').TdRelay[], dropped?:number}|null} [args.kickoff] configuration request after the user created this conversation (with the channel reports queued while there was none)
- * @param {'zh'|'en'} [args.lang]
+ * @param {string} [args.lang]
  * @param {TzOffset} args.tz
  * @returns {string}
  */

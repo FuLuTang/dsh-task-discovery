@@ -22,7 +22,12 @@ test('output language: explicit setting wins, auto follows host zh*, else Englis
   assert.equal(resolveOutputLanguage('en', 'zh'), 'en')
   assert.equal(resolveOutputLanguage('zh', null), 'zh')
   assert.equal(resolveOutputLanguage('auto', 'zh-CN'), 'zh')
-  assert.equal(resolveOutputLanguage('auto', 'fr'), 'en')
+  assert.equal(resolveOutputLanguage('auto', 'fr'), 'fr', 'auto follows any of the eight UI languages')
+  assert.equal(resolveOutputLanguage('auto', 'pt-BR'), 'pt')
+  assert.equal(resolveOutputLanguage('auto', 'ja_JP'), 'ja')
+  assert.equal(resolveOutputLanguage('auto', 'it-IT'), 'en', 'other languages fall back to English')
+  assert.equal(resolveOutputLanguage('de', 'zh'), 'de')
+  assert.equal(resolveOutputLanguage('bogus', 'ru'), 'ru')
   assert.equal(resolveOutputLanguage('auto', null), 'en')
 })
 
@@ -318,4 +323,17 @@ test('read-only probing is a recommendation: weigh, try on an unimportant item; 
   assert.doesNotMatch(READ_ONLY_PROBING, /when unsure, do not run it|watch only the unread counts/)
   assert.match(MAIN_ROLE_SECTION, /once you have checked that every command it matches leaves outside state unchanged/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /looking like a read is not enough|When unsure, add nothing/)
+})
+
+test('language names for the eight output languages', async () => {
+  const { languageName, OUTPUT_LANGUAGES } = await import('../host/prompts.js')
+  assert.deepEqual([...OUTPUT_LANGUAGES], ['zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'])
+  assert.deepEqual(OUTPUT_LANGUAGES.map(languageName), ['Simplified Chinese', 'English', 'German', 'Spanish', 'French', 'Japanese', 'Portuguese', 'Russian'])
+  assert.equal(languageName('it'), 'English')
+})
+
+test('the main context asks for user-facing text in the resolved language', async () => {
+  const { renderMainContext } = await import('../host/prompts.js')
+  assert.match(renderMainContext({ notes: '', language: 'fr', maxItems: 3, listCap: 6 }), /in French\./)
+  assert.match(renderMainContext({ notes: '', language: 'ja', maxItems: 3, listCap: 6 }), /in Japanese\./)
 })

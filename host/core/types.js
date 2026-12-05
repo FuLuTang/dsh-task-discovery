@@ -187,7 +187,7 @@
  * @property {number} agentConcurrency
  * @property {number} guardCalls
  * @property {number} guardMin
- * @property {'auto'|'zh'|'en'} outputLanguage
+ * @property {'auto'|'zh'|'en'|'de'|'es'|'fr'|'ja'|'pt'|'ru'} outputLanguage
  * @property {boolean} debug
  */
 

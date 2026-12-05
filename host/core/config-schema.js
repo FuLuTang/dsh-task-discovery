@@ -81,7 +81,7 @@ export const CONFIG_SPEC = Object.freeze({
   agentConcurrency: num(1, 16),
   guardCalls: num(1, 10_000),
   guardMin: num(1, 24 * 60),
-  outputLanguage: { kind: 'enum', values: ['auto', 'zh', 'en'] },
+  outputLanguage: { kind: 'enum', values: ['auto', 'zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'] },
   debug: { kind: 'boolean' },
 })
 

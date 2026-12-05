@@ -589,3 +589,10 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 
 - 渠道脚本限定为 node、Python 或一条直接命令（2026-12-05）：`scriptRunner(argv)`（host/core/script-check.js）按 argv[0] 的 basename 判断（大小写不敏感，去掉 .exe）。node、nodejs（包括 node 的绝对路径）为 node；python、python3、python3.x 为 python；sh、bash、zsh 等各种 shell，以及 pwsh、powershell、ruby、perl、php、deno、bun、lua、tclsh、osascript、cscript、wscript、cmd 为 refused；其余视为直接命令，按白名单整条检查。td_channel_upsert 写入时 refused 直接报错，理由为「"<名>" scripts are not allowed: channel scripts are node or Python programs, or a single allowed command, because the runtime protection fully covers only Node and Python; rewrite it in node or Python」。已经存在的 refused 脚本：调度器不运行，这次运行记为失败，stderr 写 `TD-BLOCKED: <同上理由>`，于是走 script-blocked 通知，主对话只会收到一次（规则见上一节）。不会自动删除。PATH 替身保留，用于直接命令及其子进程。管理页里用户自己写的脚本在写入时不检查，但运行时同样不会跑 refused 的解释器。
 - 提示词：READ_ONLY_PROBING 中「Channel scripts may be in any language」改为「Channel scripts are node or Python programs, or a single allowed command」；td_channel_upsert 的 scripts 参数说明同步。
+
+## 14. 输出语言：DSH 的 8 种界面语言（2026-12-05）
+
+- 设置项 `outputLanguage` 的合法值：`auto`、`zh`、`en`、`de`、`es`、`fr`、`ja`、`pt`、`ru`（共 9 个，默认 `auto`）。其他值 `PUT /config` 回 400 `invalid-config`。管理页的下拉选项要和这 9 个值一致。
+- `auto`：跟随 DSH 界面语言（设置里 locale 的 preference）。取主语言子标签（`pt-BR` → `pt`、`ja_JP` → `ja`，大小写不敏感），是这 8 种之一就用它，否则用英文。
+- 解析结果给主 Agent 的提示词用（「Write user-facing text … in <语言名>」），语言名：zh = Simplified Chinese、en = English、de = German、es = Spanish、fr = French、ja = Japanese、pt = Portuguese、ru = Russian（`languageName`，未知值按 English）。渠道的提示词本身不带输出语言。
+- 插件自己生成的少数标签（主对话标题「主对话」、渠道对话标题前缀「渠道 ·」、回传通知摘要、停用渠道的提示）目前只有中文和英文两种：解析结果为 zh 时用中文，其他语言一律用英文。
