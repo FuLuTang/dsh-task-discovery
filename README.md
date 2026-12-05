@@ -219,7 +219,7 @@ Left behind: the data folder above (delete it by hand if you like), and the plug
 ## For developers
 
 - `npm test` runs the tests (Node's built-in runner). `npm run build` rebuilds `client.js` from `client/src` and needs the dev dependencies (`npm install`); `npm run icons` regenerates the Lucide subset.
-- Dependencies: everything the plugin uses comes with DSH. Besides the packages listed as optional peers, the main agent's preset uses DSH's scheduled-task plugin `@deepseek-ai/dsh-tool-schedule`, which ships with DSH and is part of its standard preset.
+- Dependencies: everything the plugin uses comes with DSH. They are declared as optional peers; among them, the main agent's preset uses DSH's scheduled-task plugin `@deepseek-ai/dsh-tool-schedule` (ships with DSH, part of its standard preset) for deadline reminders.
 - Internal names: the main conversation's assistant is the *main agent*; channel tools are `td_channel_*` and channel files live in `workspace/channels/`; the main agent asks a channel with `td_channel_ask` (its answer is not passed on again), lists usable tools with `td_tools_list` and changes settings with `td_config`.
 - Settings are kept in the plugin's own store rather than DSH's plugin configuration (the profile's patch file), because the main agent changes them through `td_config` and every change has to go into the plugin's change log with who made it, which DSH's plugin configuration does not provide.
 

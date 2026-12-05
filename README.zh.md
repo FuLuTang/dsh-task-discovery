@@ -219,7 +219,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 ## 开发者
 
 - `npm test` 运行测试（Node 自带的测试运行器）。`npm run build` 从 `client/src` 重新构建 `client.js`，需要先装开发依赖（`npm install`）；`npm run icons` 重新生成 Lucide 图标子集。
-- 依赖：插件用到的都随 DSH 提供。除了列为可选 peer 的包，主 Agent 的预设还用到 DSH 自带的定时任务插件 `@deepseek-ai/dsh-tool-schedule`，它随 DSH 安装、属于标准预设。
+- 依赖：插件用到的都随 DSH 提供。这些包都列为可选 peer；其中主 Agent 的预设用 DSH 自带的定时任务插件 `@deepseek-ai/dsh-tool-schedule`（随 DSH 安装、属于标准预设）做期限提醒。
 - 内部名称：主对话里的助手叫「主 Agent」（main agent）；渠道的工具是 `td_channel_*`，文件在 `workspace/channels/`；主 Agent 用 `td_channel_ask` 向渠道提问（答案不会再回传一次），用 `td_tools_list` 查可用工具，用 `td_config` 改设置。
 - 设置存在插件自己的存储里，而不是 DSH 的插件配置（profile 的补丁文件）：主 Agent 要通过 `td_config` 改设置，而且每次修改都要连同是谁改的记进插件的变更日志，DSH 的插件配置做不到这一点。
 
