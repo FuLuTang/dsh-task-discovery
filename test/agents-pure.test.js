@@ -285,3 +285,7 @@ test('material sources are sources; credential files are not read', () => {
   assert.ok(CHANNEL_ROLE_SECTION.includes(READ_ONLY_PROBING))
   assert.match(MAIN_ROLE_SECTION, /Files holding credentials, tokens or keys are not read, by you or by channel scripts\./)
 })
+
+test('trying a channel after writing its scripts is a stated goal', () => {
+  assert.match(MAIN_ROLE_SECTION, /after writing or changing a channel's scripts, run them once and have the channel conversation handle what they found, then look at the report it relays/)
+})

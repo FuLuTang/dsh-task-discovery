@@ -669,3 +669,32 @@ test('a round asked for while one is running follows right after it', async (t) 
   assert.equal(h.runner.calls.length, 2, 'the configuration round ran after the one in progress')
   void ch
 })
+
+test('trial wake after a script run: wakes at once (also during the configuration turn), without waiting for the turn; says why not when it cannot', async (t) => {
+  const h = await setup(t, { state: kickoffState() })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  const ch = await h.addChannel({ scripts: [script('s1')] })
+  await h.store.transact((tx) => { const c = tx.getChannel(ch.id); tx.putChannel({ ...c, pending: [{ scriptId: 's1', at: T0, externalId: 'x', url: null, time: null, text: 'found' }] }) })
+  let release
+  h.agents.wakeChannel = async (id, input) => {
+    h.agents.calls.wake.push({ id, input })
+    await new Promise((r) => { release = r })
+    return { ok: true, calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, durationMs: 1, stopped: null }
+  }
+  assert.deepEqual(h.sched.trialWake(ch.id), { woken: true, reason: 'pending' }, 'the owed configuration does not hold back a wake it asked for')
+  await h.settle()
+  assert.equal(h.agents.calls.wake.length, 1)
+  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
+  const noScript = await h.addChannel({})
+  await h.cfg.update({ agentConcurrency: 1 })
+  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: false, reason: 'concurrency' })
+  release()
+  await h.settle()
+  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: true, reason: 'no-script' }, 'a channel without scripts is woken too')
+  release()
+  await ops.updateChannelOp(h.store, { id: noScript.id, body: { enabled: false } })
+  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: false, reason: 'disabled' })
+  assert.deepEqual(h.sched.trialWake('nope'), { woken: false, reason: 'gone' })
+  await h.store.transact((tx) => { tx.state.usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } } })
+  assert.deepEqual(h.sched.trialWake(ch.id), { woken: false, reason: 'budget' })
+})

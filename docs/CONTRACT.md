@@ -511,3 +511,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `channelWakeReason`：没有脚本、而且从没被唤醒过（`lastWakeAt === null`）的渠道，原因直接为 `'no-script'`，在下一轮就第一次被唤醒；之后才按 quietWakeHours 计时。有脚本的渠道不变，静默时间仍从 createdAt 起算。
 - 提示词：DISCOVERY_REACH 补充「记着计划、项目、资料的地方（记忆、知识库、笔记、文档）也是来源，不能以『是资料不是待办』为由放弃」；READ_ONLY_PROBING（渠道角色和发现请求共用）与主角色都补充「不读取凭据、令牌、密钥类文件」。
 - 渠道唤醒不再让路：`channelWakeHold` 只在主对话缺失（`main-missing`）或欠着开始配置（`busy`）时挡住唤醒；主对话正忙、用户 userActiveWindowMin 内在主对话发过消息，都不再挡（回传本来就以 steer 插入）。`agentConcurrency`、主对话步数上限、每日额度和失控保护照旧。插件自己投递给主对话的消息（反馈、发现）仍按原规则等待主对话空闲、用户不活跃。
+- `td_channel_run_scripts({id, wake?})`：`wake: true` 时，脚本跑完立即唤醒该渠道去处理待处理条目（没有脚本的渠道就自己查一次来源），不等这一轮结束；这一轮的结果照常作为回传送到主对话。返回值带 `wake: {woken: true, reason, note}` 或 `{woken: false, reason, why}`，reason 取值：stopped、main-missing、disabled、gone、budget、concurrency、busy、nothing。实现为 `scheduler.trialWake(id)`：走现有的 wakeChannel 路径，每日额度照旧（不按手动处理），全局并发计数 `activeWakes` 不超过 agentConcurrency；在开始配置那一轮里也允许（channelWakeHold 的 `duringKickoff`）。
+- 开始配置那一轮的消息送达之后（`kickoffTurnRunning`），渠道回传直接 steer 进这一轮，不再排到开始配置消息后面；只有消息还没送达时才排队。
+- `td_channel_ask`：渠道还没有对话、或对话已归档时，先新建对话再提问（`ensureChannelSession`，已有行为，补了测试）。
+- 主角色提示词新增一条事实：写好或改好渠道的脚本后，运行一次，并让渠道对话处理脚本找到的内容，再看它回传的报告，以此确认渠道能用、能告诉主 Agent 什么。

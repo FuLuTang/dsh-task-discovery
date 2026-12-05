@@ -27,6 +27,7 @@ import { isPlainObject } from './core/util.js'
  * @property {(channelId:string)=>{scripts:string, state:string}} channelDirs
  * @property {(channelId:string)=>Promise<void>} ensureChannelDirs
  * @property {(channelId:string)=>Promise<unknown>} runChannelScripts
+ * @property {(channelId:string)=>{woken:boolean, reason:string}} [trialWake]
  * @property {(channelId:string)=>Promise<string>} [ensureChannelSession] the channel's conversation (created when it has none usable); returns its session id
  * @property {(channelId:string)=>'ok'|'archived'|'missing'|'none'} [channelSessionState]
  * @property {(channelId:string, question:string, signal?:AbortSignal)=>Promise<{ok:boolean, answer:string, error?:string|null, calls:number, code?:string}>} [askChannel]
@@ -477,14 +478,24 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_channel_run_scripts',
-      description: "Run a channel's scripts now and return each script's result and output, for testing. Findings are queued for the channel conversation as in a normal round.",
-      parameters: { id: { type: 'string', required: true, description: 'Channel id.' } },
+      description: "Run a channel's scripts now and return each script's result and output. Findings are queued for the channel conversation as in a normal round. With wake, the channel conversation is then woken at once to handle them (a channel without scripts checks its source); this call does not wait for that turn, whose result reaches you as a channel report. The daily budget and the limit on channels running at once apply; the result says whether the channel was woken or why not.",
+      parameters: {
+        id: { type: 'string', required: true, description: 'Channel id.' },
+        wake: { type: 'boolean', description: 'Wake the channel conversation right after the scripts ran. Default false.' },
+      },
       async execute(a) {
         const ch = store.getChannel(a.id)
         if (!ch || ch.deleted) throw new Error(`channel ${a.id} not found`)
         const results = await deps.runChannelScripts(a.id)
         const fit = fitList(Array.isArray(results) ? results : [results])
-        return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}) })
+        /** @type {any} */
+        let wake
+        if (a.wake) {
+          const w = deps.trialWake ? deps.trialWake(a.id) : { woken: false, reason: 'unavailable' }
+          const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's model-call budget is used up", concurrency: 'the most channels allowed at once are already running', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
+          wake = w.woken ? { woken: true, reason: w.reason, note: 'its result arrives as a channel report' } : { woken: false, reason: w.reason, why: /** @type {any} */ (why)[w.reason] ?? w.reason }
+        }
+        return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) })
       },
     },
     {

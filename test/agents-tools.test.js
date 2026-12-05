@@ -17,7 +17,7 @@ async function setup({ source = 'report', conversation = null, askChannel = null
   await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
   const config = createConfigService({ backend: storeConfigBackend(store) })
   let n = 0
-  const calls = { ensured: [], ran: [], agents: [], asked: [], deleted: [], moved: [] }
+  const calls = { ensured: [], ran: [], agents: [], asked: [], deleted: [], moved: [], trial: [] }
   const specs = mainToolSpecs({
     store, config, now: () => NOW, tz: 0, newId: (p) => `${p}_${++n}`,
     turnSource: () => source,
@@ -32,6 +32,7 @@ async function setup({ source = 'report', conversation = null, askChannel = null
     },
     channelSessionState: (id) => (store.getChannel(id)?.sessionId ? 'ok' : 'none'),
     listTools: listTools === undefined ? () => [{ name: 'read', description: 'Read a file.' }, { name: 'web_fetch', description: 'Fetch a URL.' }, { name: 'mcp__github__list_issues', description: 'List issues.' }, { name: 'mcp__github__get_pr', description: 'Get a PR.' }, { name: 'email_list', description: 'List mail.' }, { name: 'td_event_create', description: 'x' }] : listTools,
+    trialWake: (id) => { calls.trial.push(id); return id === 'conversation' ? { woken: false, reason: 'budget' } : { woken: true, reason: 'pending' } },
     askChannel: askChannel ?? (async (id, q) => { calls.asked.push([id, q]); return { ok: true, answer: 'forty-two', calls: 1 } }),
     deleteChannel: async (id, opts) => { calls.deleted.push([id, opts.mergeInto ?? null, opts.actor]); return { ok: true, archived: true, filesRemoved: true, moved: 0 } },
     moveScripts: async (args) => { calls.moved.push(args); return { ok: true, scripts: args.scriptIds, copied: ['scripts/a.js'], failed: [] } },
@@ -378,4 +379,16 @@ test('tool groups', () => {
   assert.equal(toolGroup('read'), 'read')
   assert.deepEqual(unknownToolNames(['a', 'b'], [{ name: 'a' }]), ['b'])
   assert.deepEqual(unknownToolNames(null, [{ name: 'a' }]), [])
+})
+
+test('td_channel_run_scripts with wake wakes the channel right after and says so, or why not', async () => {
+  const { tool, calls } = await setup()
+  const id = JSON.parse(await tool('td_channel_upsert')({ name: 'G' })).channel.id
+  const r = JSON.parse(await tool('td_channel_run_scripts')({ id, wake: true }))
+  assert.deepEqual(r.wake, { woken: true, reason: 'pending', note: 'its result arrives as a channel report' })
+  const n = JSON.parse(await tool('td_channel_run_scripts')({ id: 'conversation', wake: true }))
+  assert.deepEqual(n.wake, { woken: false, reason: 'budget', why: "today's model-call budget is used up" })
+  const plain = JSON.parse(await tool('td_channel_run_scripts')({ id }))
+  assert.equal(plain.wake, undefined)
+  assert.deepEqual(calls.trial, [id, 'conversation'])
 })

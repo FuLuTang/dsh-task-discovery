@@ -278,6 +278,10 @@ export function apply(ctx) {
           if (!s) throw new Error('The scheduler is not running.')
           return s.runChannelScripts(channelId)
         },
+        trialWake: (channelId) => {
+          const s = services.scheduler
+          return s ? s.trialWake(channelId) : { woken: false, reason: 'stopped' }
+        },
         conversation: () => services.conversation,
         listWorkspaces: () => hooks.listWorkspaces?.() ?? [],
       })

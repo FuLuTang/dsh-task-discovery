@@ -68,6 +68,7 @@ const RELAY_BATCH_CHARS = 32_000
  * @property {()=>number} [now]
  * @property {import('./core/budget.js').TzOffset} [tz]
  * @property {(channelId:string)=>Promise<unknown>} [runChannelScripts]
+ * @property {(channelId:string)=>{woken:boolean, reason:string}} [trialWake] wake a channel right after its scripts ran
  * @property {any} [conversation] object, or a getter function returning one
  * @property {()=>Promise<{id:string,path:string,title:string,internal?:boolean}[]>|{id:string,path:string,title:string,internal?:boolean}[]} [listWorkspaces]
  * @property {Record<string, any>} [dshModules] replaces the dynamic imports of DSH packages (tests)
@@ -916,6 +917,7 @@ export function createAgentRuntime(deps) {
         meta: {
           source: input.source,
           onEnd: () => {
+            if (input.kickoff) kickoffTurnRunning = false
             if (needSwitch) void restorePendingApproval(agent)
             ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
           },
@@ -923,10 +925,15 @@ export function createAgentRuntime(deps) {
         beforeSend: () => {
           if (needSwitch) dsh.setApprovalPolicy?.(session, 'never')
         },
-        onSent: input.onSent,
+        onSent: () => {
+          // The configuration turn is running: channel reports reach it directly from now on.
+          if (input.kickoff) kickoffTurnRunning = true
+          input.onSent?.()
+        },
         // A turn the user's click started (configuration request) is not cut by the daily cap; the runaway guard stays.
         guard: input.ignoreDailyCap ? { ...guardConfig(), budgetDaily: Number.MAX_SAFE_INTEGER } : undefined,
       })
+      if (input.kickoff && !res.ok) kickoffTurnRunning = false
       if (res.stopped === 'busy' && needSwitch) await ops.patchStateRuntimeOp(store, { approvalRestore: null })
       const { text: _t, ...out } = res
       if (out.ok) {
@@ -1651,6 +1658,9 @@ export function createAgentRuntime(deps) {
   // ---------------------------------------------------------------------------
   // relaying channel turns to the main conversation
 
+  /** The configuration turn's message is in the main conversation and the turn has not ended. */
+  let kickoffTurnRunning = false
+
   /** Turns started by td_channel_ask, by `<session>#<turn>` -> the turn's meta (kept past the tracker record). @type {Map<string, any>} */
   const askTurns = new Map()
 
@@ -1733,7 +1743,9 @@ export function createAgentRuntime(deps) {
     const relayRec = info.guardStopped ? { ...r, quiet: true } : r
     try {
       const st = /** @type {any} */ (store.getState())
-      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || st.kickoffPending || (st.pendingRelays ?? []).length) {
+      // While the configuration request is owed but not yet running, reports wait for it; once its turn runs they go straight in.
+      const kickoffOwed = Boolean(st.kickoffPending) && !kickoffTurnRunning
+      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || (st.pendingRelays ?? []).length) {
         await ops.queueRelayOp(store, relayRec)
         if (!stopped && mainBinding().state === 'ok' && !st.kickoffPending && cfg().enabled) void flushPendingRelays()
         return
@@ -2033,6 +2045,7 @@ export function createAgentRuntime(deps) {
         channelDirs,
         ensureChannelDirs,
         runChannelScripts: (id) => runChannelScripts(id),
+        trialWake: (id) => (deps.trialWake ? deps.trialWake(id) : { woken: false, reason: 'unavailable' }),
         ensureChannelSession: async (id) => (await ensureChannelSession(id)).sessionId,
         // What the main conversation can see is what a channel can be given (the channel's own tools aside).
         listTools: () => {

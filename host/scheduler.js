@@ -388,11 +388,12 @@ export function createScheduler(deps) {
    * apply as before.
    * @returns {string|null} reason to hold back, or null
    */
-  function channelWakeHold() {
+  function channelWakeHold({ duringKickoff = false } = {}) {
     const m = agents.mainStatus()
     if (m.ok === false) return 'main-missing'
-    // The configuration request after creating the main conversation goes first.
-    if (/** @type {any} */ (store.getState()).kickoffPending) return 'busy'
+    // The configuration request after creating the main conversation goes first
+    // (unless that configuration turn itself asks for the wake).
+    if (!duringKickoff && /** @type {any} */ (store.getState()).kickoffPending) return 'busy'
     // A busy main conversation or a user active there no longer holds channels
     // back: their reports are steered in at the next step (revision 4).
     return null
@@ -401,14 +402,32 @@ export function createScheduler(deps) {
   /**
    * @param {string} channelId
    * @param {'pending'|'self-check'|'no-script'} reason
-   * @param {{signal:AbortSignal, manual:boolean}} opts
+   * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts
    */
-  async function wakeChannel(channelId, reason, { signal, manual }) {
+  async function wakeChannel(channelId, reason, { signal, manual, duringKickoff = false }) {
     if (signal.aborted || !wakeAllowed(manual)) return { skipped: 'budget' }
     const ch = store.getChannel(channelId)
     if (!ch || ch.deleted || !ch.enabled) return { skipped: 'gone' }
-    const hold = channelWakeHold()
+    const hold = channelWakeHold({ duringKickoff })
     if (hold) return hold === 'busy' ? { busy: true } : { skipped: hold }
+    activeWakes++
+    try {
+      return await doWakeChannel(channelId, reason, ch, { signal })
+    } finally {
+      activeWakes--
+    }
+  }
+
+  /** Channel wakes in progress (rounds, manual and trial wakes alike). */
+  let activeWakes = 0
+
+  /**
+   * @param {string} channelId
+   * @param {'pending'|'self-check'|'no-script'} reason
+   * @param {import('./core/types.js').TdChannel} ch
+   * @param {{signal:AbortSignal}} opts
+   */
+  async function doWakeChannel(channelId, reason, ch, { signal }) {
     // One wake carries at most PENDING_ITEMS_MAX items (all of them are shown);
     // the rest stay for the next wake.
     const pending = ch.pending.slice(0, PENDING_ITEMS_MAX)
@@ -921,6 +940,31 @@ export function createScheduler(deps) {
      * @param {string} channelId
      * @returns {Promise<{started:boolean, reason?:string, ok?:boolean, error?:string|null}>}
      */
+    /**
+     * Wake a channel right after its scripts ran (td_channel_run_scripts with
+     * wake): it handles its pending items, or checks its source when it has no
+     * scripts. Does not wait for the turn; the turn's result is relayed to the
+     * main conversation as usual. Allowed during the configuration turn; the
+     * daily budget and agentConcurrency apply.
+     * @param {string} channelId
+     * @returns {{woken:boolean, reason:string}}
+     */
+    trialWake(channelId) {
+      if (stopped) return { woken: false, reason: 'stopped' }
+      const st = pluginState()
+      if (st !== 'ok') return { woken: false, reason: refusalReason(st) }
+      const ch = store.getChannel(channelId)
+      if (!ch || ch.deleted) return { woken: false, reason: 'gone' }
+      if (!ch.enabled) return { woken: false, reason: 'disabled' }
+      if (!wakeAllowed(false)) return { woken: false, reason: 'budget' }
+      if (activeWakes >= Math.max(1, config.get().agentConcurrency)) return { woken: false, reason: 'concurrency' }
+      if (agents.channelStatus?.(channelId)?.idle === false) return { woken: false, reason: 'busy' }
+      const reason = ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
+      if (!reason) return { woken: false, reason: 'nothing' }
+      track(wakeChannel(channelId, reason, { signal: lifetime.signal, manual: false, duringKickoff: true }), `trial wake ${channelId}`)
+      return { woken: true, reason }
+    },
+
     async wakeNow(channelId) {
       if (stopped) return { started: false, reason: 'stopped' }
       const st = pluginState()
