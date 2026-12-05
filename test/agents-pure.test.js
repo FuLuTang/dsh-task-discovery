@@ -281,7 +281,7 @@ test('revision 5 prompts: channels are sources of information, the main agent co
 test('material sources are sources; credential files are not read', () => {
   assert.match(DISCOVERY_REACH, /memories, knowledge bases, notes, documents — are sources too/)
   assert.match(DISCOVERY_REACH, /"it is material, not a to-do list" is not a reason to leave one out/)
-  assert.match(READ_ONLY_PROBING, /Files holding credentials, tokens or keys are not read\./)
+  assert.match(READ_ONLY_PROBING, /files holding credentials, tokens or keys are not read\./)
   assert.ok(CHANNEL_ROLE_SECTION.includes(READ_ONLY_PROBING))
   assert.match(MAIN_ROLE_SECTION, /Files holding credentials, tokens or keys are not read, by you or by channel scripts\./)
 })
@@ -308,4 +308,14 @@ test('feedback facts: skipped = moved away this time; not-interested = does not 
   assert.match(MAIN_ROLE_SECTION, /skipped means the user moved the item away this time, not-interested means the user said they do not want suggestions like it/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /dismissed it with x/)
   assert.match(MAIN_ROLE_SECTION, /One such signal does not yet show which aspect is unwanted \(the topic, the source, the kind of task, the timing…\); that may take more signals, so one does not rule out a whole direction\./)
+})
+
+test('read-only probing is a recommendation: weigh, try on an unimportant item; scripts in any language', () => {
+  assert.match(READ_ONLY_PROBING, /^Prefer ways of reading that leave outside state alone/)
+  assert.match(READ_ONLY_PROBING, /weigh it: read it if it is worth it, otherwise check the unread count first/)
+  assert.match(READ_ONLY_PROBING, /try it on an unimportant item \(an old message, a minor notification\) and see whether its unread state changed/)
+  assert.match(READ_ONLY_PROBING, /Channel scripts may be in any language; commands and requests pass the plugin's command allowlist, and a refusal says why/)
+  assert.doesNotMatch(READ_ONLY_PROBING, /when unsure, do not run it|watch only the unread counts/)
+  assert.match(MAIN_ROLE_SECTION, /once you have checked that every command it matches leaves outside state unchanged/)
+  assert.doesNotMatch(MAIN_ROLE_SECTION, /looking like a read is not enough|When unsure, add nothing/)
 })
