@@ -555,3 +555,20 @@ test('removal + refill keeps the vertical list height steady (same duration and 
   state = rotateAfterDismiss(state, state.shown[0].key, 6)
   assert.equal(state.shown.length, 3)
 })
+
+import { takeoverCountOf } from '../client/src/admin/channel-card.js'
+
+test('"existing conversations keep being used" counts channel conversations, not channels', () => {
+  assert.equal(takeoverCountOf([{ id: 'conversation', session: { state: 'none' } }]), 0, 'built-in channel without a conversation: no sentence')
+  assert.equal(takeoverCountOf([{ session: { state: 'ok' } }, { session: { state: 'archived' } }, { session: { state: 'missing' } }, {}]), 2)
+  assert.equal(takeoverCountOf(null), 0)
+})
+
+test('plain wording: no internal jargon in user-facing Chinese copy', () => {
+  for (const [key, value] of Object.entries(zh)) {
+    if (key.startsWith('preview.item')) continue
+    assert.ok(!/墓碑|锚点|无人值守|审批|冻结|运行强度|回传/.test(value), `${key}: ${value}`)
+  }
+  assert.ok(zh['settings.firstUse.step1'].startsWith('第一步') && zh['settings.firstUse.step2'].startsWith('第二步'))
+  assert.equal(zh['tomb.title'], '已处理的推荐')
+})

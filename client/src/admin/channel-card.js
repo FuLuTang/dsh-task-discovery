@@ -55,3 +55,9 @@ export function shouldRefocusAfterDelete(active, card) {
   if (!active || active === active.ownerDocument?.body || active.tagName === 'BODY') return true
   return !!card && typeof card.contains === 'function' && card.contains(active)
 }
+
+/** Channels whose conversation exists (ok / archived): a new main conversation takes them over. */
+export function takeoverCountOf(channels) {
+  if (!Array.isArray(channels)) return 0
+  return channels.filter(c => c?.session?.state === 'ok' || c?.session?.state === 'archived').length
+}

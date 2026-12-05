@@ -952,3 +952,12 @@ textarea.tda-input {
 
 .tda-page-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; }
 .tda-page-failed .tda-inline-error { margin: 0; }
+
+/* One line per setting; details behind a small "More" link. */
+.tda-more-text { display: block; }
+.tda-more-toggle { font-size: 12px; line-height: 18px; }
+.tda-row-details { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+
+/* First use: the two steps stand out; later modules are folded and quieter. */
+.tda-step { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--dsw-alias-brand-primary); }
+.tda-page[data-first-use='true'] > .tda-section ~ .tda-section .tda-section-title { font-weight: 500; color: var(--dsw-alias-label-secondary); }

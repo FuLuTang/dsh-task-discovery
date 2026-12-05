@@ -487,7 +487,7 @@ function createFeedStore(options = {}) {
 
 // client/src/i18n/admin-en.js
 var admin_en_default = {
-  "admin.summary": "Status, settings, channels and usage of {app}",
+  "admin.summary": "Status, settings, sources and usage of {app}",
   "common.loading": "Loading…",
   "common.loadFailed": "Could not load: {message}",
   "common.retry": "Retry",
@@ -517,30 +517,30 @@ var admin_en_default = {
   "validate.env": "Use letters, digits and underscores, not starting with a digit: {names}",
   "validate.path": "Use absolute paths: {paths}",
   "banner.label": "Status",
-  "banner.setup.title": "Setup needed",
-  "banner.setup.body": "Choose a model for the main conversation and one for channel conversations under Models below. Until then the plugin does not run and costs nothing.",
+  "banner.setup.title": "Not started yet",
+  "banner.setup.body": "Finish the two steps below to start. Nothing runs or costs anything before that.",
   "banner.error.title": "Something went wrong",
   "banner.error.body": "Background work is paused. {reason}",
   "banner.disabled.title": "Turned off",
-  "banner.disabled.body": "While off, nothing is checked and no suggestions are shown.",
+  "banner.disabled.body": "Turned off: no checks, no suggestions.",
   "banner.budget.title": "Daily limit reached",
-  "banner.budget.body": "No more agents are woken today. Check scripts keep running and changes wait until local midnight. You can raise the daily limit in Settings.",
+  "banner.budget.body": "No more automatic model calls today; resumes at midnight. You can raise the daily limit in Settings.",
   "banner.ok.title": "Running",
   "banner.ok.rounds": "Last check {last}, next {next}",
   "banner.ok.never": "No check has run yet",
   "banner.running": "checking now",
   "banner.openMain": "Open main conversation",
   "banner.runNow": "Run a check now",
-  "banner.runHint": "Checks every channel now. If anything is new, agents wake and use model calls; this run ignores the daily limit.",
+  "banner.runHint": "Checks every source now; new content uses model calls, outside the daily limit.",
   "banner.runStarted": "Check started",
   "banner.openUnsupported": "This view cannot open the conversation",
   "settings.title": "Settings",
   "settings.models.title": "Models",
-  "settings.models.desc": "The plugin uses two models in the background: the main agent in the main conversation decides what to suggest, and the channel conversations check their sources. It does not run until both models are chosen.",
-  "settings.mainModel.label": "Main agent model",
-  "settings.mainModel.desc": "Runs in the main conversation, combines what the channel conversations relay and decides what to suggest. Few calls; a strong model works best.",
-  "settings.channelModel.label": "Channel conversation model",
-  "settings.channelModel.desc": "Default model of the channel conversations, which go through each channel’s new content. Most of the calls; a cheap, fast model is fine.",
+  "settings.models.desc": "The plugin needs two models and starts once both are chosen.",
+  "settings.mainModel.label": "Model for suggestions",
+  "settings.mainModel.desc": "Decides what to suggest; used rarely, a strong model is best.",
+  "settings.channelModel.label": "Model for checking sources",
+  "settings.channelModel.desc": "Looks for new content in each source; used often, a cheap fast one is fine.",
   "settings.model.none": "Not selected",
   "settings.model.missing": "{model} (unavailable)",
   "settings.model.manual": "The host provides no model list. Enter one by hand:",
@@ -548,56 +548,56 @@ var admin_en_default = {
   "settings.model.model": "Model ID",
   "settings.model.bothRequired": "Fill in both provider and model, or leave both empty",
   "settings.enabled.label": "Enable {app}",
-  "settings.enabled.desc": "When off, no checks run, no agents wake, and no suggestions appear above the composer.",
-  "settings.intensity.label": "Activity level",
-  "settings.intensity.desc": "How often to check and how many model calls to allow per day. More active means fresher suggestions and higher cost.",
+  "settings.enabled.desc": "Off stops all checks and hides suggestions.",
+  "settings.intensity.label": "Check frequency",
+  "settings.intensity.desc": "More active finds things sooner and costs more.",
   "settings.intensity.customTip": "Keep the values below as you edited them",
-  "settings.intensity.presetNote": "“{name}” uses the values below. Changing any of them switches to Custom.",
-  "settings.intensity.customNote": "These values were edited by hand. Picking a level above replaces all of them.",
+  "settings.intensity.presetNote": "Values of “{name}”; changing any makes it “Custom”.",
+  "settings.intensity.customNote": "Changed by hand; picking a level above replaces them all.",
   "settings.more": "More settings",
   "intensity.frugal": "Frugal",
   "intensity.balanced": "Balanced",
   "intensity.active": "Active",
   "intensity.custom": "Custom",
   "field.scriptIntervalMin.label": "Check script interval",
-  "field.scriptIntervalMin.desc": "How often each channel’s check scripts run. Scripts do not call models and cost nothing.",
-  "field.quietWakeHours.label": "Channel self-check interval",
-  "field.quietWakeHours.desc": "With nothing new, how often a channel conversation wakes to look for itself. Channels without scripts also wake at this interval.",
+  "field.scriptIntervalMin.desc": "How often check scripts run (no model calls).",
+  "field.quietWakeHours.label": "Source re-check interval",
+  "field.quietWakeHours.desc": "With nothing new, how often a source checks again itself.",
   "field.conversationWakeHours.label": "Conversation check interval",
-  "field.conversationWakeHours.desc": "How often to look at conversations you left unfinished. This reads their content.",
+  "field.conversationWakeHours.desc": "How often to look at unfinished conversations (reads them).",
   "field.feedbackWakeHours.label": "Feedback wait limit",
-  "field.feedbackWakeHours.desc": "After you click or dismiss suggestions, the longest wait before the main agent adjusts to that feedback.",
-  "field.discoveryIntervalDays.label": "New channel search interval",
-  "field.discoveryIntervalDays.desc": "How often the main agent looks for new information sources on this machine. 0 turns this off.",
+  "field.feedbackWakeHours.desc": "After you click or skip, the longest wait before adjusting.",
+  "field.discoveryIntervalDays.label": "Find new sources every",
+  "field.discoveryIntervalDays.desc": "How often to look for new sources; 0 turns it off.",
   "field.budgetDaily.label": "Daily call limit",
-  "field.budgetDaily.desc": "Model calls the plugin may start on its own per day. Once used up, no agent wakes until midnight and running turns are asked to wrap up. Your own chats in the main conversation do not count.",
+  "field.budgetDaily.desc": "Daily cap on the plugin’s automatic model calls; your own chats do not count.",
   "field.maxItems.label": "Suggestions shown",
   "field.maxItems.desc": "At most this many suggestions above the composer.",
   "field.listCap.label": "List size limit",
-  "field.listCap.desc": "Active suggestions kept per list (global and each workspace). When full, the main agent must remove one before adding another.",
+  "field.listCap.desc": "Most suggestions kept in the global list and in each workspace.",
   "field.scriptConcurrency.label": "Parallel scripts",
   "field.scriptConcurrency.desc": "Check scripts that may run at the same time.",
-  "field.agentConcurrency.label": "Parallel channel conversations",
-  "field.agentConcurrency.desc": "Channel conversations that may run at the same time. Higher is faster but more likely to hit provider rate limits.",
+  "field.agentConcurrency.label": "Sources checked at once",
+  "field.agentConcurrency.desc": "Higher is faster but more likely to hit rate limits.",
   "field.guardCalls.label": "Runaway guard: calls per turn",
-  "field.guardCalls.desc": "A background turn reaching this many calls is cancelled. Only meant to stop loops.",
+  "field.guardCalls.desc": "A background task making more model calls than this is stopped (runaway guard).",
   "field.guardMin.label": "Runaway guard: minutes per turn",
-  "field.guardMin.desc": "A background turn running longer than this is cancelled.",
+  "field.guardMin.desc": "A background task running longer than this is stopped.",
   "field.idleCompactMin.label": "Compact after idle",
-  "field.idleCompactMin.desc": "The main conversation is compacted after being idle this long, so later calls use fewer tokens; channel conversations compact when they are next woken.",
+  "field.idleCompactMin.desc": "Compact the main conversation after this much idle time, to save tokens.",
   "field.compactMinTokens.label": "Compaction threshold",
-  "field.compactMinTokens.desc": "Contexts smaller than this are not compacted.",
-  "field.userActiveWindowMin.label": "Don’t interrupt the main conversation for",
-  "field.userActiveWindowMin.desc": "For this long after you post in the main conversation, the plugin wakes no channel conversation.",
+  "field.compactMinTokens.desc": "No compaction below this many tokens.",
+  "field.userActiveWindowMin.label": "Quiet time after you post",
+  "field.userActiveWindowMin.desc": "After you post in the main conversation, wait this long before disturbing it.",
   "field.outputLanguage.label": "Output language",
   "field.outputLanguage.desc": "Language of suggestions and their prompts.",
   "field.minWakeIntervalMin.label": "Minimum wake interval",
-  "field.minWakeIntervalMin.desc": "Least time between two wakes of this channel conversation. 0 wakes it whenever there is something new.",
+  "field.minWakeIntervalMin.desc": "Least time between two checks; 0 checks whenever there is something new.",
   "lang.auto": "Same as the interface",
   "lang.zh": "中文",
   "lang.en": "English",
   "ws.title": "Workspaces",
-  "ws.desc": "Dedicated workspaces show their own suggestions first and fill up from the global list; general ones show only global suggestions; excluded ones show none, and their conversations are never read.",
+  "ws.desc": "Dedicated: its own suggestions first. General: global suggestions only. Excluded: none, and its conversations are not read.",
   "ws.col.name": "Workspace",
   "ws.col.type": "Type",
   "ws.col.desc": "Description",
@@ -607,19 +607,19 @@ var admin_en_default = {
   "ws.type.excluded": "Excluded",
   "ws.typeLabel": "Type of {name}",
   "ws.descLabel": "Description of {name}",
-  "ws.descPlaceholder": "What this workspace is for (the main agent uses it to place suggestions)",
+  "ws.descPlaceholder": "What this workspace is for (decides where suggestions go)",
   "ws.internal": "Plugin’s own",
-  "ws.internalHint": "The main agent’s workspace. Always excluded and read-only.",
+  "ws.internalHint": "The plugin’s own workspace, always excluded.",
   "ws.classified.yes": "Classified",
   "ws.classified.no": "Unclassified, treated as general",
   "ws.empty": "No workspaces yet.",
-  "ch.title": "Channels",
-  "ch.desc": "Each channel is an ordinary registered conversation in this workspace (listed on the left as “Channel · name”) that watches one source, such as a mailbox, GitHub or a web page. Every time a turn ends, its text is relayed to the main conversation.",
-  "ch.empty": "No channels yet. The main agent looks for available sources on its first run and creates them; you can also add one.",
-  "ch.new": "New channel",
-  "ch.newName": "Channel name",
+  "ch.title": "Sources",
+  "ch.desc": "What the plugin watches, such as a mailbox or GitHub. Each has a “Channel · name” conversation on the left that sends what it finds to the main conversation.",
+  "ch.empty": "No sources yet. The plugin finds them once it starts; you can also add one.",
+  "ch.new": "New source",
+  "ch.newName": "Source name",
   "ch.create": "Create",
-  "ch.enabledLabel": "Enable channel {name}",
+  "ch.enabledLabel": "Enable source {name}",
   "ch.builtin": "Built-in",
   "ch.builtinProbe": "Checked by the plugin itself, no scripts",
   "ch.noScripts": "No scripts, wakes on the self-check interval",
@@ -634,19 +634,19 @@ var admin_en_default = {
   "ch.field.icon": "Icon",
   "ch.field.iconHint": "A built-in icon name (such as mail or github) or one emoji",
   "ch.field.instructions": "Instructions",
-  "ch.field.instructionsHint": "Given to this channel conversation on every wake: what to check and what matters.",
+  "ch.field.instructionsHint": "What to check and what matters.",
   "ch.field.scripts": "Check scripts",
-  "ch.field.scriptsHint": "Scripts run on a schedule without calling models and wake the agent only when something changed, which saves most of the cost.",
+  "ch.field.scriptsHint": "Run on a schedule without the model; the model is called only when there is something new.",
   "ch.field.tools": "Allowed tools",
   "ch.field.shell": "Allow commands (shell)",
-  "ch.field.shellHint": "The agent can run any command, including ones that change remote things such as merging PRs or sending mail. Local writes stay limited to its state directory and the extra writable directories.",
+  "ch.field.shellHint": "Can run any command (including merging PRs or sending mail); local writes stay limited.",
   "ch.field.passEnv": "Passed environment variables",
-  "ch.field.passEnvHint": "Variables that look like secrets are not passed to scripts. List the names to pass, one per line.",
+  "ch.field.passEnvHint": "Secret-looking variables are not passed to scripts; list the ones you need, one per line.",
   "ch.field.writablePaths": "Extra writable directories",
-  "ch.field.writablePathsHint": "Absolute paths the agent and scripts may write besides the channel’s state directory, one per line.",
+  "ch.field.writablePathsHint": "Extra absolute paths it may write to, one per line.",
   "ch.field.model": "Model",
-  "ch.field.modelHint": "Only to use a different model for this channel.",
-  "ch.model.default": "Use the channel model from Settings",
+  "ch.field.modelHint": "Only to give this source its own model.",
+  "ch.model.default": "Use the “Model for checking sources” from Settings",
   "ch.script.none": "No scripts yet.",
   "ch.script.legend": "Script {index}",
   "ch.script.lastRun": "last run {time}",
@@ -662,17 +662,17 @@ var admin_en_default = {
   "ch.script.timeout": "Timeout",
   "ch.script.add": "Add script",
   "ch.script.remove": "Remove this script",
-  "ch.script.builtinNone": "The conversation channel is checked by the plugin itself and takes no scripts.",
+  "ch.script.builtinNone": "The conversation source is checked by the plugin itself and takes no scripts.",
   "ch.run": "Run scripts now",
   "ch.running": "Running…",
-  "ch.runNoScripts": "This channel has no scripts to run",
+  "ch.runNoScripts": "This source has no scripts to run",
   "ch.runResult.ok": "{script}: OK, {count} new items in {ms} ms",
   "ch.runResult.err": "{script}: failed, {error}",
-  "ch.open": "Open channel conversation",
-  "ch.delete": "Delete channel",
-  "ch.deleteConfirm.title": "Delete channel “{name}”?",
-  "q.title": "Suggestion queue",
-  "q.desc": "Active suggestions; earlier ones are shown first. Clicked, dismissed or removed ones move to History below.",
+  "ch.open": "Open source conversation",
+  "ch.delete": "Delete source",
+  "ch.deleteConfirm.title": "Delete source “{name}”?",
+  "q.title": "Suggestion lists",
+  "q.desc": "Higher shows first; used or removed ones move to Handled suggestions.",
   "q.global": "Global list",
   "q.workspace": "Workspace: {name}",
   "q.count": "{count} / {cap}",
@@ -688,9 +688,9 @@ var admin_en_default = {
   "q.targetFull": "{name} (full)",
   "q.close": "Remove this suggestion",
   "q.closeConfirm.title": "Remove this suggestion?",
-  "q.closeConfirm.body": "“{title}” moves to History. It will not show again and the main agent will not restore it.",
-  "tomb.title": "History",
-  "tomb.desc": "Clicked, dismissed and expired suggestions. They are kept so the main agent does not suggest the same thing again.",
+  "q.closeConfirm.body": "“{title}” moves to Handled suggestions and is no longer shown.",
+  "tomb.title": "Handled suggestions",
+  "tomb.desc": "Clicked, skipped or closed suggestions; the plugin uses them to avoid repeats.",
   "tomb.search": "Search titles and prompts",
   "tomb.empty": "No history yet.",
   "tomb.noMatch": "No matching entries.",
@@ -701,21 +701,21 @@ var admin_en_default = {
   "tomb.purgeBefore": "Clear history before",
   "tomb.purge": "Clear",
   "tomb.purgeConfirm.title": "Clear history before {date}?",
-  "tomb.purgeConfirm.body": "The main agent will no longer know these were done or declined, and may suggest them again. This cannot be undone.",
+  "tomb.purgeConfirm.body": "The plugin may suggest these again. This cannot be undone.",
   "tomb.purged": "Cleared {count}",
   "status.active": "Active",
   "status.clicked": "Clicked",
   "status.skipped": "Dismissed",
   "status.invalid": "Closed",
   "reason.anchor-closed": "Finished at the source",
-  "reason.closed-by-agent": "Removed by the main agent",
+  "reason.closed-by-agent": "Removed by the plugin",
   "reason.closed-by-user": "Removed on this page",
   "reason.workspace-removed": "Workspace deleted",
   "usage.title": "Usage",
-  "usage.desc": "Counts only the plugin’s own background agents.",
+  "usage.desc": "The plugin’s own model calls and tokens.",
   "usage.today": "Today {calls} / {limit} calls",
   "usage.todayLabel": "Usage today",
-  "usage.todayHint": "When used up, no agents wake until local midnight.",
+  "usage.todayHint": "Once used up, no more automatic calls today; resumes at midnight.",
   "usage.exhausted": "Used up today",
   "usage.chartTitle": "Tokens, last 30 days",
   "usage.chartLabel": "Daily tokens over the last 30 days; use the arrow keys to step through days",
@@ -728,31 +728,31 @@ var admin_en_default = {
   "usage.callsCol": "Calls",
   "usage.empty": "No usage in the last 30 days.",
   "log.title": "Change log",
-  "log.desc": "Every change to channels, workspaces, settings and suggestions, including the main agent’s.",
+  "log.desc": "Changes to sources, workspaces, settings and suggestions.",
   "log.empty": "Nothing recorded yet.",
   "log.pager": "Change log pages",
   "actor.ui": "You (this page)",
-  "actor.main-agent": "Main agent",
+  "actor.main-agent": "Plugin",
   "actor.system": "System",
   "turn.user": "in a turn you started",
-  "turn.report": "while handling channel relays",
-  "turn.discovery": "while looking for channels",
-  "target.channel": "Channel",
+  "turn.report": "while handling source results",
+  "turn.discovery": "while looking for new sources",
+  "target.channel": "Source",
   "target.workspace": "Workspace",
   "target.config": "Settings",
   "target.event": "Suggestion",
   "target.tombstone": "History",
   "banner.today": "Today {calls} / {limit} calls",
-  "banner.failing": "{count} channels keep failing",
+  "banner.failing": "{count} sources keep failing",
   "settings.intensity.confirm.title": "Switch to “{name}”?",
   "settings.intensity.confirm.body": "Values you edited by hand will be replaced:\n{changes}",
   "settings.intensity.confirm.ok": "Switch",
   "settings.intensity.change": "{label}: {from} → {to} {unit}",
   "ch.shellConfirm.title": "Let “{name}” run commands?",
-  "ch.shellConfirm.body": "This channel’s agent will be able to run any command while you are away, including ones that change remote things such as merging PRs or sending mail. Turn this on only if you trust its instructions and sources.",
+  "ch.shellConfirm.body": "It will be able to run any command while you are away, including merging PRs and sending mail. Turn this on only if you trust its instructions and data.",
   "ch.shellConfirm.ok": "Allow",
   "ch.status.idle": "Changes save when you leave a field",
-  "target.notes": "Main agent notes",
+  "target.notes": "Plugin notes",
   "turn.feedback": "while responding to your clicks and dismissals",
   "banner.runFailed": "Not started: {message}",
   "banner.runNotStarted": "The host did not start a check",
@@ -764,28 +764,27 @@ var admin_en_default = {
   "ch.tools.plugin": "Plugin tools only",
   "ch.tools.list": "Plugin tools + listed tools",
   "ch.tools.all": "No restriction",
-  "ch.tools.pluginHint": "Only the tools the plugin provides (such as reading conversations). Cheapest and safest.",
-  "ch.tools.listHint": "Also allow the DSH tools listed below, one name per line.",
-  "ch.tools.allHint": "Every tool in your environment, including ones that edit files or go online; each call carries all their definitions, which costs noticeably more. With “Allow commands” off, only DSH’s own command and terminal tools are blocked; command-like tools from other plugins under other names are not.",
+  "ch.tools.pluginHint": "Only the plugin’s own tools: cheapest and safest.",
+  "ch.tools.listHint": "Also allow the DSH tools listed below, one tool name per line.",
+  "ch.tools.allHint": "All tools (including file and network ones); every call costs more. With commands off, only DSH’s own command tools are blocked.",
   "ch.tools.listLabel": "Extra tool names",
   "ch.tools.listPlaceholder": "One per line, e.g. web_fetch",
   "ch.tools.listEmpty": "Enter at least one name; if none are needed, choose “Plugin tools only”",
   "usage.tip.one": "{date}: input {input}, output {output}, cache hits {cache}, {count} call",
   "ch.failedOnce": "Failed last time",
-  "banner.failing.one": "{count} channel keeps failing",
+  "banner.failing.one": "{count} source keeps failing",
   "ch.scriptsNeverRun.one": "{count} script, not run yet",
   "ch.scriptsLastOk.one": "{count} script, last run OK {time}",
   "ch.scriptsLastError.one": "{count} script, last run failed: {error}",
   "q.shownDays.one": "shown on {count} day",
   "ch.runResult.ok.one": "{script}: OK, {count} new item in {ms} ms",
-  "ch.warning.writable-paths-ignored-by-scripts": "On this platform, extra writable directories apply only to the channel conversation; check scripts still cannot write to them.",
-  "settings.after.title": "What happens once both are chosen",
-  "settings.after.run": "The plugin starts running on a schedule at the current activity level (“{level}”), using at most {budget} model calls a day on its own.",
-  "settings.after.conversations": "By default it reads conversations you left unfinished; set a workspace to Excluded under Workspaces to keep it out.",
-  "settings.after.discovery": "The main agent looks for information sources on this machine and creates channels; you can view and change them under Channels, and the Change log records them.",
+  "ch.warning.writable-paths-ignored-by-scripts": "On this platform, extra writable directories apply only to the source conversation; check scripts still cannot write to them.",
+  "settings.after.title": "After you start",
+  "settings.after.run": "Checks on the “{level}” schedule, at most {budget} automatic model calls a day.",
+  "settings.after.conversations": "It reads conversations you left unfinished; exclude workspaces under Workspaces.",
   "settings.intensity.showValues": "Show this level’s values",
   "preview.label": "Preview layout",
-  "preview.desc": "Replace the real suggestions above the composer with samples to check the layout: long titles, several links, a conversation link, different icons, short and long prompts, and × to replay the removal animation; the sidebar's workspaces show sample counts too. Works on the new-conversation page and in conversations, even before setup. Only in this browser; nothing is read or written.",
+  "preview.desc": "Shows sample suggestions to check the layout (sidebar badges too); only in this browser.",
   "preview.badge": "Sample",
   "preview.note": "Layout preview: these are samples. × brings in the next one; clicking one only fills the composer",
   "preview.item1.title": "Reply to Alice: confirm the [checklist](https://example.com/checklist) before [Friday’s release](https://example.com/release)",
@@ -799,88 +798,83 @@ var admin_en_default = {
   "preview.item3.channel": "Calendar",
   "main.title": "Main conversation",
   "main.unknown": "The host does not provide the main conversation’s state (it may not be updated yet).",
-  "main.state.ok": "Bound and working.",
+  "main.state.ok": "Created and working.",
   "main.state.never-created": "Not created yet.",
   "main.state.archived": "It was archived.",
-  "main.state.workspace-missing": "Its dedicated workspace was deleted.",
-  "main.state.log-missing": "Its conversation log no longer exists.",
-  "main.missingNote": "While the main conversation is missing the plugin is frozen: no scripts, no wakes; suggestions still show, and channels, scripts and the queue are kept.",
-  "main.archivedNote": "Unarchive it from Archived in the sidebar to get it back; no need to re-create.",
+  "main.state.workspace-missing": "Its workspace was deleted.",
+  "main.state.log-missing": "Its log no longer exists.",
+  "main.missingNote": "The plugin is paused until it is restored or replaced; your data is kept.",
+  "main.archivedNote": "Unarchive it from Archived on the left to get it back.",
   "main.create": "Create main conversation and start",
   "main.recreate": "Re-create main conversation",
   "main.creating": "Creating…",
   "main.created": "Main conversation created",
-  "main.openDisabled": "The main conversation is missing; create it in Settings",
-  "banner.setup.mainNever": "One step left: click “Create main conversation and start” in Settings and the plugin begins running.",
+  "main.openDisabled": "The main conversation is not available; create a new one in Settings",
+  "banner.setup.mainNever": "One step left: click “Create main conversation and start” below.",
   "hint.mainMissing": "The main conversation of {app} is not usable. Go to ",
-  "settings.after.create": "After choosing both models, click “Create main conversation and start” below: the main agent starts setting up by itself, no message needed.",
-  "ch.model.syncNote": "Switches this channel conversation’s model; if it is not loaded, when it is next woken. Switching it inside its conversation is synced back here.",
-  "ch.openNoSession": "The host returned no conversation for this channel",
-  "ch.openFailed": "Could not open the channel conversation; find it in the list on the left",
+  "settings.after.create": "After “Create main conversation and start”, the plugin finds the sources you use (mail, GitHub, command-line tools…) and then suggests what to do next above the new-conversation box.",
+  "ch.model.syncNote": "Takes effect at once (or on the next check if idle); switching inside its conversation syncs back here.",
+  "ch.openNoSession": "The host returned no conversation for this source",
+  "ch.openFailed": "Could not open the source conversation; find it in the list on the left",
   "ch.wake": "Check now",
   "ch.waking": "Checking…",
-  "ch.wakeStarted": "Check started; its text is relayed to the main conversation when the turn ends",
+  "ch.wakeStarted": "Check started; the result goes to the main conversation",
   "ch.wakeNotStarted": "The host did not start the check",
-  "ch.wakeHint": "Makes this channel conversation check once now; uses model calls and ignores the daily limit.",
-  "ch.wakeDisabled": "The channel is turned off; turn it on to check.",
+  "ch.wakeHint": "Checks once now; uses model calls, outside the daily limit.",
+  "ch.wakeDisabled": "The source is turned off; turn it on to check.",
   "banner.runReason.main-missing": "The main conversation is missing; create it in Settings",
   "ch.wakeReason.running": "A check is already running",
-  "ch.wakeReason.busy": "This channel conversation is busy",
+  "ch.wakeReason.busy": "This source conversation is busy",
   "ch.wakeReason.unconfigured": "Setup is not finished",
   "ch.wakeReason.main-missing": "The main conversation is missing; create it in Settings",
   "ch.wakeReason.nothing": "Nothing to check",
   "ch.wakeReason.no-content": "Nothing to check",
-  "ch.wakeReason.gone": "The channel no longer exists or is turned off",
-  "ch.wakeReason.unsupported": "This channel does not support self-checks",
+  "ch.wakeReason.gone": "The source no longer exists or is turned off",
+  "ch.wakeReason.unsupported": "This source does not support self-checks",
   "ch.wakeReason.stopped": "The plugin is stopping",
   "ch.wakeReason.disabled": "{app} is turned off",
   "ch.wakeReason.error": "The plugin hit an error and paused background work",
   "preview.close": "Close preview",
   "preview.bannerNote": "Layout preview is on: the suggestions above the composer are samples and replace the real ones for now.",
-  "main.effect.new": "Creates a new main conversation.",
-  "main.effect.oldArchived": "The old main conversation is untouched and stays in Archived.",
-  "main.effect.oldKept": "The old main conversation is not deleted.",
   "main.exists": "The main conversation is still valid; no need to re-create it.",
   "main.createFailed": "Could not create: {message}",
-  "settings.mainModel.syncNote": "Switches the main conversation’s model right away; switching the model inside the main conversation is synced back here.",
-  "settings.channelModel.syncNote": "Switches every channel conversation without its own model; ones not loaded switch when next woken.",
+  "settings.mainModel.syncNote": "Takes effect at once; switching the model in the main conversation updates it here too.",
+  "settings.channelModel.syncNote": "Applies to every source without its own model; switching in a source conversation syncs back here.",
   "settings.model.synced": "Synced from the conversation",
   "hint.main.never-created": "One step left: create the main conversation",
-  "hint.main.archived": "The main conversation of {app} was archived, so it is frozen",
-  "hint.main.workspace-missing": "The workspace of {app}’s main conversation was deleted, so it is frozen",
-  "hint.main.log-missing": "The log of {app}’s main conversation no longer exists, so it is frozen",
+  "hint.main.archived": "The main conversation of {app} was archived, so it is paused",
+  "hint.main.workspace-missing": "The workspace of {app}’s main conversation was deleted, so it is paused",
+  "hint.main.log-missing": "The log of {app}’s main conversation is gone, so it is paused",
   "banner.runReason.unconfigured-models": "Both models are not chosen yet",
   "ch.wakeReason.unconfigured-models": "Both models are not chosen yet",
-  "main.effect.kickoffFirst": "Right after creation the main agent starts setting up on its own: it finds sources on this machine, creates channels and drafts workspace types and descriptions. This turn uses model calls and ignores the daily limit.",
-  "main.effect.kickoffAgain": "Right after creation the main agent starts checking on its own: existing channels, new sources, unclassified workspaces. This turn uses model calls and ignores the daily limit.",
-  "main.createdKickoff": "Main conversation created; the main agent is setting up",
-  "main.createdDeferred": "Main conversation created; setup will start shortly by itself",
-  "banner.mainBusy": "the main agent is working",
-  "ch.session.archived": "The channel conversation was archived; a new one is created the next time it runs",
-  "ch.session.missing": "The channel conversation no longer exists; a new one is created the next time it runs",
-  "ch.session.none": "No channel conversation yet; one is created the next time it runs",
+  "main.createdKickoff": "Main conversation created; setting things up",
+  "main.createdDeferred": "Main conversation created; setup starts shortly",
+  "banner.mainBusy": "the plugin is working",
+  "ch.session.archived": "Its conversation was archived; a new one is made at the next check",
+  "ch.session.missing": "Its conversation is gone; a new one is made at the next check",
+  "ch.session.none": "No conversation yet; made at the first check",
   "ch.disabledTag": "Disabled",
   "ch.manual": "Manual",
-  "ch.manualHint": "You switched this here; the main agent sees the mark and respects your intent",
-  "ch.editTitle": "Edit channel: {name}",
-  "ch.editLabel": "Edit channel {name}",
-  "ch.deleteLabel": "Delete channel {name}",
+  "ch.manualHint": "You switched this by hand; the plugin respects it",
+  "ch.editTitle": "Edit source: {name}",
+  "ch.editLabel": "Edit source {name}",
+  "ch.deleteLabel": "Delete source {name}",
   "common.close": "Close",
-  "ch.deleteConfirm.stop": "Stops the channel and archives its channel conversation",
-  "ch.deleteConfirm.files": "Deletes its scripts and every file in its channel folder",
+  "ch.deleteConfirm.stop": "Stops checking this source and archives its conversation",
+  "ch.deleteConfirm.files": "Deletes its scripts and every file in its source folder",
   "ch.deleteConfirm.final": "Cannot be undone; existing suggestions are kept",
-  "ch.deleteOutcome.notArchived": "Channel “{name}” was deleted, but its conversation could not be archived; archive it on the left by hand.",
-  "ch.deleteOutcome.filesKept": "Channel “{name}” was deleted, but its folder could not be fully removed.",
-  "ch.deleteOutcome.bothKept": "Channel “{name}” was deleted, but its conversation was not archived and its folder was not fully removed.",
-  "ch.wakeFrozen": "The main conversation is not usable, so the plugin is frozen and cannot check now.",
-  "main.effect.takeover": "The new main conversation takes over the existing {count} channel conversations, history included.",
-  "main.effect.takeover.one": "The new main conversation takes over the existing {count} channel conversation, history included.",
-  "banner.frozen.title": "Frozen",
-  "banner.frozen.body": "The main conversation is not usable ({reason}). Scripts and wakes are paused, suggestions still show and all data is kept; create a new main conversation in Settings and it takes over the existing channels.",
+  "ch.deleteOutcome.notArchived": "Source “{name}” was deleted, but its conversation could not be archived; archive it on the left by hand.",
+  "ch.deleteOutcome.filesKept": "Source “{name}” was deleted, but its folder could not be fully removed.",
+  "ch.deleteOutcome.bothKept": "Source “{name}” was deleted, but its conversation was not archived and its folder was not fully removed.",
+  "ch.wakeFrozen": "The main conversation is not available, so the plugin is paused.",
+  "main.effect.takeover": "Your {count} source conversations keep being used.",
+  "main.effect.takeover.one": "Your {count} source conversation keeps being used.",
+  "banner.frozen.title": "Paused",
+  "banner.frozen.body": "The main conversation is not available ({reason}), so the plugin is paused; your data is kept. Create a new main conversation in Settings to continue.",
   "common.dismissNotice": "Dismiss",
   "common.listSep": ", ",
   "ch.manualA11y": "switch set by you",
-  "ch.manualNote": "You set this channel’s on/off state by hand on this page. The main agent sees the mark and respects your intent instead of switching it back.",
+  "ch.manualNote": "You set this on/off by hand; the plugin will not switch it back on its own.",
   "common.pageFailed": "Something went wrong. Try again, or reload the page if it keeps failing.",
   "preview.item4.title": "Continue the discussion in [this conversation](dsh://session/{id}) and turn the conclusions into to-dos",
   "preview.item4.prompt": "(Sample) Turn the conclusions of this conversation into a to-do list.",
@@ -892,7 +886,15 @@ var admin_en_default = {
   "preview.item6.prompt": "(Sample) Reply to Bob and confirm next week's trip schedule.",
   "preview.item6.channel": "Mail",
   "badges.label": "Sidebar badges",
-  "badges.desc": "Show, at the right end of each workspace row in the left sidebar, how many suggestions are in that workspace’s own list (global ones not included). Only in this browser."
+  "badges.desc": "Shows each workspace’s own suggestion count in the left sidebar (not global ones); only in this browser.",
+  "common.more": "Details",
+  "settings.models.descReady": "The plugin works with these two models.",
+  "settings.firstUse.title": "Get started",
+  "settings.firstUse.step1": "Step 1: choose the two models below",
+  "settings.firstUse.step2": "Step 2: click “Create main conversation and start”",
+  "settings.firstUse.other": "Other settings (change them later)",
+  "main.effect.first": "Creates a “Main conversation” on the left that starts finding your sources by itself; this run is outside the daily limit.",
+  "main.effect.again": "Creates a new “Main conversation” on the left that re-checks your setup; the old one is kept."
 };
 
 // client/src/i18n/en.js
@@ -915,11 +917,11 @@ var en_default = {
   "hint.error": "{app} error: {reason}",
   "hint.errorLink": "Go to plugin settings →",
   "hint.separator": "; ",
-  "problem.no-main-model": "No model is selected for the main agent",
-  "problem.no-channel-model": "No model is selected for channel conversations",
+  "problem.no-main-model": "No model is selected for suggestions",
+  "problem.no-channel-model": "No model is selected for checking sources",
   "problem.main-missing": "The main conversation is missing or no longer usable",
   "problem.model-unavailable": "The selected model is unavailable",
-  "problem.sandbox-unavailable": "The sandbox is unavailable on this machine, so channels with scripts cannot run",
+  "problem.sandbox-unavailable": "The sandbox is unavailable on this machine, so sources with scripts cannot run",
   "problem.preset-failed": "The plugin could not register its agent presets",
   "problem.store-failed": "The plugin cannot read or write its data store",
   "problem.unknown": "An unknown problem occurred",
@@ -939,7 +941,7 @@ var en_default = {
 
 // client/src/i18n/admin-zh.js
 var admin_zh_default = {
-  "admin.summary": "{app}的状态、设置、渠道与用量",
+  "admin.summary": "{app}的状态、设置、来源与用量",
   "common.loading": "加载中…",
   "common.loadFailed": "加载失败：{message}",
   "common.retry": "重试",
@@ -969,30 +971,30 @@ var admin_zh_default = {
   "validate.env": "变量名只能用字母、数字和下划线，且不能以数字开头：{names}",
   "validate.path": "需要绝对路径：{paths}",
   "banner.label": "运行状态",
-  "banner.setup.title": "还需要配置",
-  "banner.setup.body": "请在下方「模型」里为主对话和渠道对话各选一个模型。配置好之前插件不会运行，也不会产生费用。",
+  "banner.setup.title": "还没开始",
+  "banner.setup.body": "按下方两步设置好后插件才会运行，在那之前不会产生费用。",
   "banner.error.title": "运行出错",
   "banner.error.body": "后台工作已暂停。{reason}",
   "banner.disabled.title": "已关闭",
-  "banner.disabled.body": "总开关关闭时不运行任何检查，也不显示推荐。",
+  "banner.disabled.body": "已关闭：不检查，也不显示推荐。",
   "banner.budget.title": "今日额度已用完",
-  "banner.budget.body": "今天不会再自动唤醒 Agent；检查脚本照常运行，新变化留到本地次日 0 点后处理。可以在设置里调高每日用量上限。",
+  "banner.budget.body": "今天不再自动调用模型，明天 0 点恢复；可在设置里调高每日上限。",
   "banner.ok.title": "运行正常",
   "banner.ok.rounds": "上次检查 {last}，下次 {next}",
   "banner.ok.never": "还没有运行过检查",
   "banner.running": "正在检查",
   "banner.openMain": "打开主对话",
   "banner.runNow": "立即跑一轮",
-  "banner.runHint": "马上检查所有渠道；有新内容时会唤醒 Agent、消耗模型调用，这一次不受每日用量上限限制。",
+  "banner.runHint": "马上检查所有来源；有新内容会调用模型，不受每日上限。",
   "banner.runStarted": "已开始一轮检查",
   "banner.openUnsupported": "当前界面无法跳转到会话",
   "settings.title": "设置",
   "settings.models.title": "模型",
-  "settings.models.desc": "插件在后台用两个模型：主对话里的主 Agent 决定给你哪些推荐，各渠道对话检查各自的来源。两个模型都选好之前插件不会运行。",
-  "settings.mainModel.label": "主 Agent 模型",
-  "settings.mainModel.desc": "在主对话里运行，汇总各渠道对话回传的结果，决定给你哪些推荐。调用不多，最好选能力强的模型。",
-  "settings.channelModel.label": "渠道对话模型",
-  "settings.channelModel.desc": "各渠道对话默认用的模型，负责逐个查看渠道的新内容。调用最多，可选便宜、快的模型。",
+  "settings.models.desc": "插件要用两个模型，两个都选好才会运行。",
+  "settings.mainModel.label": "整理推荐用的模型",
+  "settings.mainModel.desc": "决定给你推荐什么；用得少，最好选能力强的。",
+  "settings.channelModel.label": "检查来源用的模型",
+  "settings.channelModel.desc": "查看各来源有没有新内容；用得多，可选便宜快的。",
   "settings.model.none": "未选择",
   "settings.model.missing": "{model}（当前不可用）",
   "settings.model.manual": "宿主暂未提供模型列表，请手动填写：",
@@ -1000,56 +1002,56 @@ var admin_zh_default = {
   "settings.model.model": "模型 ID",
   "settings.model.bothRequired": "提供方和模型都要填，或者都留空",
   "settings.enabled.label": "启用{app}",
-  "settings.enabled.desc": "关闭后不再运行检查、不唤醒 Agent，输入框上方也不显示推荐。",
-  "settings.intensity.label": "运行强度",
-  "settings.intensity.desc": "决定多久检查一次、每天最多用多少次模型调用。越积极发现越及时，花费也越多。",
+  "settings.enabled.desc": "关闭后停止检查，也不显示推荐。",
+  "settings.intensity.label": "检查频率",
+  "settings.intensity.desc": "越积极发现越及时，也越费钱。",
   "settings.intensity.customTip": "保留下面的数值，按你的修改运行",
-  "settings.intensity.presetNote": "「{name}」档对应下面这些数值。改动任何一项都会变成「自定义」。",
-  "settings.intensity.customNote": "这些数值已手动修改。选择上面的某一档会整体换成该档的数值。",
+  "settings.intensity.presetNote": "「{name}」档的数值如下，改任意一项就变成「自定义」。",
+  "settings.intensity.customNote": "已手动修改；选上面某一档会整体替换。",
   "settings.more": "更多设置",
   "intensity.frugal": "节约",
   "intensity.balanced": "均衡",
   "intensity.active": "积极",
   "intensity.custom": "自定义",
   "field.scriptIntervalMin.label": "检查脚本间隔",
-  "field.scriptIntervalMin.desc": "多久运行一次各渠道的检查脚本。脚本本身不调用模型，不花钱。",
-  "field.quietWakeHours.label": "渠道自查间隔",
-  "field.quietWakeHours.desc": "没有新内容时，多久唤醒一次渠道对话亲自复查；没有脚本的渠道也按这个间隔唤醒。",
+  "field.scriptIntervalMin.desc": "多久运行一次检查脚本（不调用模型）。",
+  "field.quietWakeHours.label": "来源复查间隔",
+  "field.quietWakeHours.desc": "没有新内容时，多久让来源亲自复查一次。",
   "field.conversationWakeHours.label": "对话检查间隔",
-  "field.conversationWakeHours.desc": "多久检查一次你没收尾的对话。会读取这些对话的内容。",
+  "field.conversationWakeHours.desc": "多久看一次你没收尾的对话（会读取内容）。",
   "field.feedbackWakeHours.label": "反馈等待上限",
-  "field.feedbackWakeHours.desc": "你点击或跳过推荐后，最多等这么久就让主 Agent 根据反馈调整。",
-  "field.discoveryIntervalDays.label": "找新渠道间隔",
-  "field.discoveryIntervalDays.desc": "多久让主 Agent 盘点一次本机还有哪些信息来源。0 表示不再自动寻找。",
+  "field.feedbackWakeHours.desc": "你点过或跳过推荐后，最晚多久据此调整。",
+  "field.discoveryIntervalDays.label": "找新来源间隔",
+  "field.discoveryIntervalDays.desc": "多久重新找一次信息来源；0 表示不自动找。",
   "field.budgetDaily.label": "每日用量上限",
-  "field.budgetDaily.desc": "插件每天自动发起的模型调用次数上限。用完后当天不再唤醒 Agent，正在进行的回合会被要求收尾；你自己在主对话里聊天不计入。",
+  "field.budgetDaily.desc": "插件每天自动调用模型的上限；你自己聊天不算。",
   "field.maxItems.label": "显示条数",
   "field.maxItems.desc": "输入框上方最多显示几条推荐。",
   "field.listCap.label": "每个列表上限",
-  "field.listCap.desc": "全局和每个工作区最多保留几条有效推荐。满了之后主 Agent 要先移除旧的才能加新的。",
+  "field.listCap.desc": "全局和每个工作区最多保留几条推荐。",
   "field.scriptConcurrency.label": "脚本并发数",
   "field.scriptConcurrency.desc": "同时运行的检查脚本数量。",
-  "field.agentConcurrency.label": "渠道对话并发数",
-  "field.agentConcurrency.desc": "同时唤醒的渠道对话数量。越大越快，也越容易碰到模型服务的速率限制。",
+  "field.agentConcurrency.label": "同时检查的来源数",
+  "field.agentConcurrency.desc": "越大越快，也越容易被限流。",
   "field.guardCalls.label": "失控保护：单回合调用上限",
-  "field.guardCalls.desc": "任何后台回合达到这个调用次数就被取消，只为兜住死循环。",
+  "field.guardCalls.desc": "一次后台任务调用模型超过这个次数就取消（防止失控）。",
   "field.guardMin.label": "失控保护：单回合时长上限",
-  "field.guardMin.desc": "任何后台回合运行超过这个时长就被取消。",
+  "field.guardMin.desc": "一次后台任务超过这个时长就取消。",
   "field.idleCompactMin.label": "空闲多久后压缩",
-  "field.idleCompactMin.desc": "主对话空闲这么久后压缩上下文，减少之后每次调用的 token；渠道对话在下次被唤醒时再压缩。",
+  "field.idleCompactMin.desc": "主对话空闲这么久后压缩记录，省 token。",
   "field.compactMinTokens.label": "压缩起点",
-  "field.compactMinTokens.desc": "上下文少于这个 token 数时不压缩。",
-  "field.userActiveWindowMin.label": "你发言后多久内不打扰主对话",
-  "field.userActiveWindowMin.desc": "你在主对话里发消息后的这段时间内，插件不唤醒渠道对话。",
+  "field.compactMinTokens.desc": "记录少于这个 token 数时不压缩。",
+  "field.userActiveWindowMin.label": "你说话后安静多久",
+  "field.userActiveWindowMin.desc": "你在主对话里发消息后，这段时间内不打扰。",
   "field.outputLanguage.label": "输出语言",
   "field.outputLanguage.desc": "推荐条目和提示词使用的语言。",
   "field.minWakeIntervalMin.label": "最短唤醒间隔",
-  "field.minWakeIntervalMin.desc": "两次唤醒这个渠道对话之间至少隔多久。0 表示有新内容就唤醒。",
+  "field.minWakeIntervalMin.desc": "两次检查之间至少隔多久；0 表示有新内容就查。",
   "lang.auto": "跟随界面语言",
   "lang.zh": "中文",
   "lang.en": "English",
   "ws.title": "工作区",
-  "ws.desc": "专用工作区优先显示自己的推荐，不够再用全局的补；万能工作区只显示全局推荐；排除的工作区不显示推荐，对话检查也不读取其中的对话。",
+  "ws.desc": "专用：先显示自己的推荐；万能：只显示全局推荐；排除：不显示、不读其中的对话。",
   "ws.col.name": "工作区",
   "ws.col.type": "类型",
   "ws.col.desc": "描述",
@@ -1059,19 +1061,19 @@ var admin_zh_default = {
   "ws.type.excluded": "排除",
   "ws.typeLabel": "{name} 的类型",
   "ws.descLabel": "{name} 的描述",
-  "ws.descPlaceholder": "这个工作区做什么（主 Agent 据此判断推荐放在哪）",
+  "ws.descPlaceholder": "这个工作区做什么（插件据此决定推荐放哪）",
   "ws.internal": "插件自用",
-  "ws.internalHint": "主 Agent 的工作区，固定为排除，不能修改。",
+  "ws.internalHint": "插件自己用的工作区，固定排除。",
   "ws.classified.yes": "已分类",
   "ws.classified.no": "未分类，按万能处理",
   "ws.empty": "还没有工作区。",
-  "ch.title": "渠道",
-  "ch.desc": "每个渠道就是本工作区里一个登记过的普通对话（左侧列表能看到，标题「渠道 · 名字」），负责一个信息来源，例如邮箱、GitHub 或某个网页。它每轮结束都会把正文自动回传主对话。",
-  "ch.empty": "还没有渠道。主 Agent 第一次运行时会盘点本机可用的来源并自动创建，你也可以手动新建。",
-  "ch.new": "新建渠道",
-  "ch.newName": "渠道名称",
+  "ch.title": "信息来源",
+  "ch.desc": "插件盯着的地方，比如邮箱、GitHub。每个来源在左侧有一个「渠道 · 名字」对话，查到新东西会发给主对话。",
+  "ch.empty": "还没有来源。插件开始后会自动找，也可以手动新建。",
+  "ch.new": "新建来源",
+  "ch.newName": "来源名称",
   "ch.create": "创建",
-  "ch.enabledLabel": "启用渠道 {name}",
+  "ch.enabledLabel": "启用来源 {name}",
   "ch.builtin": "内置",
   "ch.builtinProbe": "由插件内部检查对话，无脚本",
   "ch.noScripts": "无脚本，按自查间隔唤醒",
@@ -1086,19 +1088,19 @@ var admin_zh_default = {
   "ch.field.icon": "图标",
   "ch.field.iconHint": "内置图标名（如 mail、github）或一个 emoji",
   "ch.field.instructions": "说明",
-  "ch.field.instructionsHint": "每次唤醒这个渠道对话都会附上：要查什么、关心什么。",
+  "ch.field.instructionsHint": "告诉它要查什么、关心什么。",
   "ch.field.scripts": "检查脚本",
-  "ch.field.scriptsHint": "脚本定时运行、不调用模型；有新内容才唤醒 Agent，所以能省下大部分费用。",
+  "ch.field.scriptsHint": "定时运行、不调用模型；有新内容才调用模型，最省钱。",
   "ch.field.tools": "工具白名单",
   "ch.field.shell": "允许执行命令（shell）",
-  "ch.field.shellHint": "开启后 Agent 能运行任意命令，包括会改动远端的操作，例如合并 PR、发邮件。本机文件仍只能写状态目录和额外可写目录。",
+  "ch.field.shellHint": "可以运行任意命令（包括合并 PR、发邮件）；本机文件写入仍受限。",
   "ch.field.passEnv": "透传的环境变量",
-  "ch.field.passEnvHint": "名字像密钥的环境变量默认不会传给脚本；要用的变量名写在这里，每行一个。",
+  "ch.field.passEnvHint": "像密钥的环境变量默认不传给脚本；需要的写在这里，每行一个。",
   "ch.field.writablePaths": "额外可写目录",
-  "ch.field.writablePathsHint": "除了渠道自己的状态目录，Agent 和脚本还能写入的绝对路径，每行一个。",
+  "ch.field.writablePathsHint": "除自己的目录外还能写入的绝对路径，每行一个。",
   "ch.field.model": "模型",
-  "ch.field.modelHint": "只给这个渠道换模型时选择。",
-  "ch.model.default": "使用设置里的渠道模型",
+  "ch.field.modelHint": "只给这个来源换模型时选。",
+  "ch.model.default": "用设置里的「检查来源用的模型」",
   "ch.script.none": "还没有脚本。",
   "ch.script.legend": "脚本 {index}",
   "ch.script.lastRun": "上次运行 {time}",
@@ -1114,17 +1116,17 @@ var admin_zh_default = {
   "ch.script.timeout": "超时",
   "ch.script.add": "添加脚本",
   "ch.script.remove": "删除这个脚本",
-  "ch.script.builtinNone": "对话渠道由插件内部检查，不能添加脚本。",
+  "ch.script.builtinNone": "对话来源由插件内部检查，不能添加脚本。",
   "ch.run": "立即运行脚本",
   "ch.running": "运行中…",
-  "ch.runNoScripts": "这个渠道没有脚本可运行",
+  "ch.runNoScripts": "这个来源没有脚本可运行",
   "ch.runResult.ok": "{script}：成功，{count} 条新内容，用时 {ms} 毫秒",
   "ch.runResult.err": "{script}：失败，{error}",
-  "ch.open": "打开渠道对话",
-  "ch.delete": "删除渠道",
-  "ch.deleteConfirm.title": "删除渠道「{name}」？",
-  "q.title": "推荐队列",
-  "q.desc": "当前有效的推荐，越靠前越先显示。点击、跳过或移除后会进入下方的历史记录。",
+  "ch.open": "打开来源对话",
+  "ch.delete": "删除来源",
+  "ch.deleteConfirm.title": "删除来源「{name}」？",
+  "q.title": "推荐列表",
+  "q.desc": "越靠前越先显示；用过或移除的会进「已处理的推荐」。",
   "q.global": "全局列表",
   "q.workspace": "工作区：{name}",
   "q.count": "{count} / {cap}",
@@ -1140,9 +1142,9 @@ var admin_zh_default = {
   "q.targetFull": "{name}（已满）",
   "q.close": "移除这条推荐",
   "q.closeConfirm.title": "移除这条推荐？",
-  "q.closeConfirm.body": "「{title}」会移到历史记录，不再显示，主 Agent 也不会自动恢复它。",
-  "tomb.title": "历史记录",
-  "tomb.desc": "已点击、已跳过或已失效的推荐。它们一直保留，主 Agent 靠它们避免重复给出同样的推荐。",
+  "q.closeConfirm.body": "「{title}」会移到已处理的推荐，不再显示。",
+  "tomb.title": "已处理的推荐",
+  "tomb.desc": "点过、跳过或已结束的推荐，插件靠它们避免重复推荐。",
   "tomb.search": "搜索标题或提示词",
   "tomb.empty": "还没有历史记录。",
   "tomb.noMatch": "没有匹配的记录。",
@@ -1153,21 +1155,21 @@ var admin_zh_default = {
   "tomb.purgeBefore": "清理此日期之前的历史记录",
   "tomb.purge": "清理",
   "tomb.purgeConfirm.title": "清理 {date} 之前的历史记录？",
-  "tomb.purgeConfirm.body": "清理后主 Agent 就不知道这些事已经做过或被拒绝过，可能会再次给出同样的推荐。不可撤销。",
+  "tomb.purgeConfirm.body": "清理后插件可能再次推荐这些事。不可撤销。",
   "tomb.purged": "已清理 {count} 条",
   "status.active": "有效",
   "status.clicked": "已点击",
   "status.skipped": "已跳过",
   "status.invalid": "已结束",
   "reason.anchor-closed": "来源那边已经结束",
-  "reason.closed-by-agent": "主 Agent 移除",
+  "reason.closed-by-agent": "插件 移除",
   "reason.closed-by-user": "你在管理页移除",
   "reason.workspace-removed": "工作区已删除",
   "usage.title": "用量",
-  "usage.desc": "只统计插件自己的后台 Agent。",
+  "usage.desc": "插件自己调用模型的次数和 token。",
   "usage.today": "今日 {calls} / {limit} 次调用",
   "usage.todayLabel": "今日用量",
-  "usage.todayHint": "用完后当天不再自动唤醒 Agent，本地次日 0 点恢复。",
+  "usage.todayHint": "用完后当天不再自动调用，明天 0 点恢复。",
   "usage.exhausted": "今日已用完",
   "usage.chartTitle": "近 30 天 token",
   "usage.chartLabel": "近 30 天每日 token 用量，用左右方向键逐日查看",
@@ -1180,31 +1182,31 @@ var admin_zh_default = {
   "usage.callsCol": "调用次数",
   "usage.empty": "近 30 天没有用量。",
   "log.title": "变更日志",
-  "log.desc": "渠道、工作区、设置和推荐的每次改动，包括主 Agent 做的。",
+  "log.desc": "来源、工作区、设置和推荐的改动记录。",
   "log.empty": "还没有记录。",
   "log.pager": "变更日志分页",
   "actor.ui": "你（管理页）",
-  "actor.main-agent": "主 Agent",
+  "actor.main-agent": "插件",
   "actor.system": "系统",
   "turn.user": "你发起的回合",
-  "turn.report": "处理渠道回传时",
-  "turn.discovery": "寻找新渠道时",
-  "target.channel": "渠道",
+  "turn.report": "处理来源结果时",
+  "turn.discovery": "寻找新来源时",
+  "target.channel": "来源",
   "target.workspace": "工作区",
   "target.config": "设置",
   "target.event": "推荐",
   "target.tombstone": "历史记录",
   "banner.today": "今日 {calls} / {limit} 次调用",
-  "banner.failing": "{count} 个渠道连续失败",
+  "banner.failing": "{count} 个来源连续失败",
   "settings.intensity.confirm.title": "切换到「{name}」？",
   "settings.intensity.confirm.body": "你手动改过的数值会被这一档覆盖：\n{changes}",
   "settings.intensity.confirm.ok": "切换",
   "settings.intensity.change": "{label}：{from} → {to} {unit}",
   "ch.shellConfirm.title": "允许「{name}」执行命令？",
-  "ch.shellConfirm.body": "这个渠道的 Agent 将能在无人值守时运行任意命令，包括合并 PR、发邮件这类改动远端的操作。只在你信任它的说明和数据来源时开启。",
+  "ch.shellConfirm.body": "它将能在你不在时运行任意命令，包括合并 PR、发邮件。只在你信任它的说明和数据来源时开启。",
   "ch.shellConfirm.ok": "允许",
   "ch.status.idle": "修改会在离开输入框时自动保存",
-  "target.notes": "主 Agent 笔记",
+  "target.notes": "插件 笔记",
   "turn.feedback": "响应你的点击或跳过时",
   "banner.runFailed": "没有开始：{message}",
   "banner.runNotStarted": "宿主没有开始这一轮",
@@ -1216,28 +1218,27 @@ var admin_zh_default = {
   "ch.tools.plugin": "只用插件提供的工具",
   "ch.tools.list": "插件工具 + 指定的工具",
   "ch.tools.all": "不限制",
-  "ch.tools.pluginHint": "只有插件给的工具（如读会话）。最省 token，也最安全。",
-  "ch.tools.listHint": "在插件工具之外再开放下面列出的 DSH 工具，每行一个工具名。",
-  "ch.tools.allHint": "可用你环境里的全部工具，包括能改文件、能联网的工具；每次调用都会带上它们全部的定义，花费明显更高。「允许执行命令」关闭时只挡掉 DSH 自带的命令执行与终端工具，其他插件提供的、名字不同的命令类工具不受这个开关限制。",
+  "ch.tools.pluginHint": "只用插件给的工具，最省钱也最安全。",
+  "ch.tools.listHint": "再额外开放下面的 DSH 工具，每行一个工具名。",
+  "ch.tools.allHint": "可用全部工具（包括改文件、联网），每次调用都更贵；关闭「允许执行命令」时只挡 DSH 自带的命令工具。",
   "ch.tools.listLabel": "额外开放的工具名",
   "ch.tools.listPlaceholder": "每行一个，例如 web_fetch",
   "ch.tools.listEmpty": "至少写一个工具名；什么都不需要就选「只用插件提供的工具」",
   "ch.failedOnce": "上次失败",
-  "banner.failing.one": "{count} 个渠道连续失败",
+  "banner.failing.one": "{count} 个来源连续失败",
   "ch.scriptsNeverRun.one": "{count} 个脚本，尚未运行",
   "ch.scriptsLastOk.one": "{count} 个脚本，上次 {time} 正常",
   "ch.scriptsLastError.one": "{count} 个脚本，上次失败：{error}",
   "q.shownDays.one": "显示过 {count} 天",
   "ch.runResult.ok.one": "{script}：成功，{count} 条新内容，用时 {ms} 毫秒",
-  "ch.warning.writable-paths-ignored-by-scripts": "当前平台上，「额外可写目录」只对渠道对话生效，检查脚本仍然不能写入这些目录。",
-  "settings.after.title": "选好之后会发生什么",
-  "settings.after.run": "插件立刻按当前运行强度「{level}」定时运行，每天最多自动发起 {budget} 次模型调用。",
-  "settings.after.conversations": "默认会读取你没收尾的对话；不想被读取的工作区，可以在下方「工作区」里设为排除。",
-  "settings.after.discovery": "主 Agent 会自己盘点本机可用的信息来源并建立渠道；建出的渠道在「渠道」里查看和修改，「变更日志」里有记录。",
+  "ch.warning.writable-paths-ignored-by-scripts": "当前平台上，「额外可写目录」只对来源对话生效，检查脚本仍然不能写入这些目录。",
+  "settings.after.title": "开始之后",
+  "settings.after.run": "按「{level}」档定时检查，每天最多自动调用模型 {budget} 次。",
+  "settings.after.conversations": "会读取你没收尾的对话；不想被读的工作区可以在「工作区」里排除。",
   "settings.intensity.showValues": "查看这一档的具体数值",
   "usage.tip.one": "{date}：输入 {input}，输出 {output}，缓存命中 {cache}，{count} 次调用",
   "preview.label": "预览排版",
-  "preview.desc": "在输入框上方用示例推荐替换真实推荐，用来检查排版：超长标题、多个链接、对话链接、各种图标、长短提示词，点 × 可反复看移除动画；左侧栏工作区也显示示例数字。新对话页和已有对话都生效，未配置时也行。只在这个浏览器里生效，不读写任何数据。",
+  "preview.desc": "用示例推荐看排版（含侧栏角标）；只在这个浏览器生效。",
   "preview.badge": "示例",
   "preview.note": "正在预览排版，下面是示例：点 × 会换上下一条，点示例只填入输入框",
   "preview.item1.title": "回复 Alice：确认[周五发布](https://example.com/release)前的[检查清单](https://example.com/checklist)",
@@ -1251,88 +1252,83 @@ var admin_zh_default = {
   "preview.item3.channel": "日历",
   "main.title": "主对话",
   "main.unknown": "宿主没有提供主对话的状态（可能还没更新）。",
-  "main.state.ok": "已绑定，运行正常。",
+  "main.state.ok": "已创建，正常工作。",
   "main.state.never-created": "还没有创建。",
   "main.state.archived": "已被归档。",
-  "main.state.workspace-missing": "所在的专用工作区已被删除。",
-  "main.state.log-missing": "会话记录已不存在。",
-  "main.missingNote": "主对话失效期间插件冻结：不跑脚本、不唤醒任何 Agent；推荐照常显示，渠道、脚本和队列全部保留。",
-  "main.archivedNote": "在侧栏的已归档里取消归档即可恢复，无需重新创建。",
+  "main.state.workspace-missing": "所在的工作区已被删除。",
+  "main.state.log-missing": "对话记录已不存在。",
+  "main.missingNote": "在新建或恢复之前插件暂停，数据都还在。",
+  "main.archivedNote": "在左侧「已归档」里取消归档就能恢复。",
   "main.create": "创建主对话并开始",
   "main.recreate": "重新创建主对话",
   "main.creating": "创建中…",
   "main.created": "主对话已创建",
-  "main.openDisabled": "主对话不存在或已失效，请在设置里创建",
-  "banner.setup.mainNever": "还差一步：在设置里点「创建主对话并开始」，插件就会开始运行。",
+  "main.openDisabled": "主对话不可用，请在设置里新建",
+  "banner.setup.mainNever": "还差一步：点下方「创建主对话并开始」。",
   "hint.mainMissing": "{app}的主对话不可用，请先前往",
-  "settings.after.create": "两个模型都选好后，点下方的「创建主对话并开始」：主 Agent 会立刻自己开始配置，不需要你再发话。",
-  "ch.model.syncNote": "会切换这个渠道对话的模型；对话没在内存里时，等下次唤醒再切。在它的对话里手动换的模型也会同步回这里。",
-  "ch.openNoSession": "宿主没有返回这个渠道的对话",
-  "ch.openFailed": "无法打开这个渠道对话，可以在左侧列表里找到它",
+  "settings.after.create": "点「创建主对话并开始」后，插件会自己找你常用的信息来源（邮件、GitHub、命令行工具等），之后在新对话输入框上方推荐你下一步做什么。",
+  "ch.model.syncNote": "改动立即生效（来源对话没在运行时下次再切）；在它的对话里手动换的也会同步回来。",
+  "ch.openNoSession": "宿主没有返回这个来源的对话",
+  "ch.openFailed": "无法打开这个来源对话，可以在左侧列表里找到它",
   "ch.wake": "立即自查",
   "ch.waking": "自查中…",
-  "ch.wakeStarted": "已开始自查，本轮结束后正文会回传主对话",
+  "ch.wakeStarted": "已开始检查，完成后结果会发给主对话",
   "ch.wakeNotStarted": "宿主没有开始自查",
-  "ch.wakeHint": "立即让这个渠道对话检查一次；会消耗模型调用，不受每日用量上限限制。",
-  "ch.wakeDisabled": "渠道已停用，打开后才能自查。",
+  "ch.wakeHint": "马上检查一次；会调用模型，不受每日上限。",
+  "ch.wakeDisabled": "来源已停用，打开后才能自查。",
   "banner.runReason.main-missing": "主对话缺失，请先在设置里创建",
   "ch.wakeReason.running": "已有一轮检查在运行",
-  "ch.wakeReason.busy": "这个渠道对话正忙",
+  "ch.wakeReason.busy": "这个来源对话正忙",
   "ch.wakeReason.unconfigured": "还没有配置好",
   "ch.wakeReason.main-missing": "主对话缺失，请先在设置里创建",
   "ch.wakeReason.nothing": "没有可查的内容",
   "ch.wakeReason.no-content": "没有可查的内容",
-  "ch.wakeReason.gone": "渠道已不存在或已停用",
-  "ch.wakeReason.unsupported": "这个渠道不支持自查",
+  "ch.wakeReason.gone": "来源已不存在或已停用",
+  "ch.wakeReason.unsupported": "这个来源不支持自查",
   "ch.wakeReason.stopped": "插件正在停止",
   "ch.wakeReason.disabled": "总开关已关闭",
   "ch.wakeReason.error": "插件出错，后台工作已暂停",
   "preview.close": "关闭预览",
   "preview.bannerNote": "正在预览排版：输入框上方显示的是示例，真实推荐暂时被替换。",
-  "main.effect.new": "会新建一个主对话。",
-  "main.effect.oldArchived": "原来的主对话不受影响，仍留在已归档里。",
-  "main.effect.oldKept": "原来的主对话不会被删除。",
   "main.exists": "主对话仍然有效，不需要重新创建。",
   "main.createFailed": "创建失败：{message}",
-  "settings.mainModel.syncNote": "会当场切换主对话的模型；在主对话里手动换的模型也会同步回这里。",
-  "settings.channelModel.syncNote": "会切换所有没有单独指定模型的渠道对话；没在内存里的等下次唤醒再切。",
+  "settings.mainModel.syncNote": "改动会立即生效；你在主对话里手动换模型，这里也会跟着变。",
+  "settings.channelModel.syncNote": "改动对所有没单独选模型的来源生效；在来源对话里手动换的也会同步回来。",
   "settings.model.synced": "已从对话同步",
   "hint.main.never-created": "还差一步：创建主对话",
-  "hint.main.archived": "{app}的主对话已归档，已冻结",
-  "hint.main.workspace-missing": "{app}的主对话所在工作区已被删除，已冻结",
-  "hint.main.log-missing": "{app}的主对话记录已不存在，已冻结",
+  "hint.main.archived": "{app}的主对话已归档，已暂停",
+  "hint.main.workspace-missing": "{app}的主对话所在工作区已删除，已暂停",
+  "hint.main.log-missing": "{app}的主对话记录已不存在，已暂停",
   "banner.runReason.unconfigured-models": "还没有选好两个模型",
   "ch.wakeReason.unconfigured-models": "还没有选好两个模型",
-  "main.effect.kickoffFirst": "创建后主 Agent 会立刻自己开始配置：盘点本机可用的来源并建渠道，给各工作区起草类型和描述。这一回合消耗模型调用，不受每日用量上限限制。",
-  "main.effect.kickoffAgain": "创建后主 Agent 会立刻自己开始核对：检查现有渠道、找新的来源、补全未分类的工作区。这一回合消耗模型调用，不受每日用量上限限制。",
-  "main.createdKickoff": "主对话已创建，主 Agent 正在配置",
-  "main.createdDeferred": "主对话已创建，配置会在稍后自动开始",
-  "banner.mainBusy": "主 Agent 正在工作",
-  "ch.session.archived": "渠道对话已归档，下次轮到它时会自动新建",
-  "ch.session.missing": "渠道对话已不存在，下次轮到它时会自动新建",
-  "ch.session.none": "还没有渠道对话，下次轮到它时会自动创建",
+  "main.createdKickoff": "主对话已创建，正在自动设置",
+  "main.createdDeferred": "主对话已创建，稍后自动开始设置",
+  "banner.mainBusy": "插件正在工作",
+  "ch.session.archived": "来源对话已归档，下次检查时自动新建",
+  "ch.session.missing": "来源对话已不存在，下次检查时自动新建",
+  "ch.session.none": "还没有来源对话，第一次检查时自动创建",
   "ch.disabledTag": "已停用",
   "ch.manual": "手动",
-  "ch.manualHint": "你在这里手动开关过它；主 Agent 能看到这个标记，会尊重你的意图",
-  "ch.editTitle": "编辑渠道：{name}",
-  "ch.editLabel": "编辑渠道 {name}",
-  "ch.deleteLabel": "删除渠道 {name}",
+  "ch.manualHint": "你手动开关过它，插件会尊重你的设置",
+  "ch.editTitle": "编辑来源：{name}",
+  "ch.editLabel": "编辑来源 {name}",
+  "ch.deleteLabel": "删除来源 {name}",
   "common.close": "关闭",
-  "ch.deleteConfirm.stop": "停止这个渠道，并归档它的渠道对话",
-  "ch.deleteConfirm.files": "删除它的脚本和渠道目录里的所有文件",
+  "ch.deleteConfirm.stop": "停止检查这个来源，并归档它的对话",
+  "ch.deleteConfirm.files": "删除它的脚本和来源目录里的所有文件",
   "ch.deleteConfirm.final": "不可撤销；已有的推荐保留",
-  "ch.deleteOutcome.notArchived": "渠道「{name}」已删除，但它的对话没能归档，可以在左侧手动归档。",
-  "ch.deleteOutcome.filesKept": "渠道「{name}」已删除，但渠道目录没能完全删除。",
-  "ch.deleteOutcome.bothKept": "渠道「{name}」已删除，但对话没能归档、渠道目录也没能完全删除。",
-  "ch.wakeFrozen": "主对话失效，插件已冻结，暂时不能自查。",
-  "main.effect.takeover": "原有的 {count} 个渠道对话由新主对话直接接手，历史保留。",
-  "main.effect.takeover.one": "原有的 {count} 个渠道对话由新主对话直接接手，历史保留。",
-  "banner.frozen.title": "已冻结",
-  "banner.frozen.body": "主对话失效（{reason}）。插件暂停了脚本和唤醒，推荐照常显示，所有数据都保留；在设置里新建主对话后会直接接手原有渠道。",
+  "ch.deleteOutcome.notArchived": "来源「{name}」已删除，但它的对话没能归档，可以在左侧手动归档。",
+  "ch.deleteOutcome.filesKept": "来源「{name}」已删除，但来源目录没能完全删除。",
+  "ch.deleteOutcome.bothKept": "来源「{name}」已删除，但对话没能归档、来源目录也没能完全删除。",
+  "ch.wakeFrozen": "主对话不可用，插件已暂停。",
+  "main.effect.takeover": "已有的 {count} 个来源对话会继续使用。",
+  "main.effect.takeover.one": "已有的 {count} 个来源对话会继续使用。",
+  "banner.frozen.title": "已暂停",
+  "banner.frozen.body": "主对话不可用（{reason}），插件已暂停，数据都还在。在设置里新建主对话即可继续。",
   "common.dismissNotice": "知道了",
   "common.listSep": "，",
   "ch.manualA11y": "开关由你手动设置",
-  "ch.manualNote": "这个渠道的启用状态是你在管理页手动设置的。主 Agent 能看到这个标记，会尊重你的意图，不会随意改回来。",
+  "ch.manualNote": "开关状态是你手动设的，插件不会随意改回。",
   "common.pageFailed": "页面出错了，可以点「重试」，仍不行就刷新页面。",
   "preview.item4.title": "接着[这个对话](dsh://session/{id})里的讨论，把结论整理成待办",
   "preview.item4.prompt": "（示例）把这个对话里讨论出的结论整理成待办清单。",
@@ -1344,7 +1340,15 @@ var admin_zh_default = {
   "preview.item6.prompt": "（示例）帮我回复 Bob，确认下周出差的日程。",
   "preview.item6.channel": "邮件",
   "badges.label": "侧栏角标",
-  "badges.desc": "在左侧栏每个工作区那一行的右端显示该工作区自己列表里的推荐数（不含全局推荐）。只在这个浏览器里生效。"
+  "badges.desc": "在左侧工作区行显示它自己的推荐数（不含全局）；只在这个浏览器生效。",
+  "common.more": "说明",
+  "settings.models.descReady": "插件用这两个模型工作。",
+  "settings.firstUse.title": "开始使用",
+  "settings.firstUse.step1": "第一步：选好下面两个模型",
+  "settings.firstUse.step2": "第二步：点「创建主对话并开始」",
+  "settings.firstUse.other": "其他设置（可以以后再改）",
+  "main.effect.first": "会在左侧新建一个「主对话」，它会自动开始找你的信息来源；这一次不受每日上限。",
+  "main.effect.again": "会在左侧新建一个「主对话」并自动检查现有设置，原来的对话保留。"
 };
 
 // client/src/i18n/zh.js
@@ -1366,11 +1370,11 @@ var zh_default = {
   "hint.error": "{app}出错：{reason}",
   "hint.errorLink": "前往插件配置 →",
   "hint.separator": "；",
-  "problem.no-main-model": "还没有选择主 Agent 的模型",
-  "problem.no-channel-model": "还没有选择渠道对话的模型",
+  "problem.no-main-model": "还没有选择整理推荐用的模型",
+  "problem.no-channel-model": "还没有选择检查来源用的模型",
   "problem.main-missing": "主对话不存在或已失效",
   "problem.model-unavailable": "选择的模型当前不可用",
-  "problem.sandbox-unavailable": "本机的沙箱不可用，带脚本的渠道无法运行",
+  "problem.sandbox-unavailable": "本机的沙箱不可用，带脚本的来源无法运行",
   "problem.preset-failed": "插件自带的 Agent 预设注册失败",
   "problem.store-failed": "插件的数据存储无法读写",
   "problem.unknown": "出现了未知问题",
@@ -3040,6 +3044,15 @@ textarea.tda-input {
 
 .tda-page-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; }
 .tda-page-failed .tda-inline-error { margin: 0; }
+
+/* One line per setting; details behind a small "More" link. */
+.tda-more-text { display: block; }
+.tda-more-toggle { font-size: 12px; line-height: 18px; }
+.tda-row-details { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+
+/* First use: the two steps stand out; later modules are folded and quieter. */
+.tda-step { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--dsw-alias-brand-primary); }
+.tda-page[data-first-use='true'] > .tda-section ~ .tda-section .tda-section-title { font-weight: 500; color: var(--dsw-alias-label-secondary); }
 `;
 
 // client/src/styles/inject.js
@@ -5855,6 +5868,45 @@ function newScriptId(random = Math.random) {
   return "sc_" + Math.floor(random() * 36 ** 8).toString(36).padStart(8, "0");
 }
 
+// client/src/admin/channel-card.js
+var SESSION_STATES = /* @__PURE__ */ new Set(["ok", "archived", "missing", "none"]);
+function channelCard(channel) {
+  const raw = channel?.session?.state;
+  const sessionState = SESSION_STATES.has(raw) ? raw : "unknown";
+  const streak = Number(channel?.failStreak) || 0;
+  const builtin = channel?.builtin === "conversation";
+  return {
+    enabled: channel?.enabled !== false,
+    // "Manual" marks a switch the user flipped in this page; the main agent sees the same mark.
+    manual: channel?.enabledBy === "user",
+    canDelete: !builtin,
+    builtin,
+    sessionState,
+    failing: streak >= 2 ? "streak" : streak === 1 ? "once" : "none",
+    title: String(channel?.name || channel?.title || channel?.id || "")
+  };
+}
+var DELETE_CONSEQUENCES = Object.freeze([
+  "ch.deleteConfirm.stop",
+  "ch.deleteConfirm.files",
+  "ch.deleteConfirm.final"
+]);
+function deleteOutcome(res) {
+  const archived = res?.archived !== false;
+  const files = res?.filesRemoved !== false;
+  if (archived && files) return null;
+  if (!archived && !files) return "bothKept";
+  return archived ? "filesKept" : "notArchived";
+}
+function shouldRefocusAfterDelete(active, card) {
+  if (!active || active === active.ownerDocument?.body || active.tagName === "BODY") return true;
+  return !!card && typeof card.contains === "function" && card.contains(active);
+}
+function takeoverCountOf(channels) {
+  if (!Array.isArray(channels)) return 0;
+  return channels.filter((c) => c?.session?.state === "ok" || c?.session?.state === "archived").length;
+}
+
 // client/src/admin/controls/layout.jsx
 var import_react19 = require("react");
 var import_jsx_runtime13 = require("react/jsx-runtime");
@@ -5897,13 +5949,14 @@ function Section({ title, description, count, defaultOpen = true, open: forcedOp
     ] }) : null
   ] });
 }
-function FieldRow({ label, description, render, aside, stacked = false }) {
+function FieldRow({ label, description, details, detailsLabel, render, aside, stacked = false }) {
   const labelId = (0, import_react19.useId)();
   const descId = (0, import_react19.useId)();
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-row", "data-stacked": stacked ? "true" : void 0, children: [
     /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-row-text", children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: labelId, className: "tda-row-label", children: label }),
-      description ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: descId, className: "tda-row-desc", children: description }) : null
+      description ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: descId, className: "tda-row-desc", children: description }) : null,
+      details ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(MoreText, { label: detailsLabel, children: details }) : null
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-row-control", children: [
       render({ labelId, descId: description ? descId : void 0 }),
@@ -5923,6 +5976,14 @@ function AsyncBlock({ resource, isEmpty, empty, t, errorText: errorText2, childr
   }
   if (isEmpty && isEmpty(resource.data)) return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("p", { className: "tda-state", children: empty });
   return children(resource.data);
+}
+function MoreText({ label = "More", children }) {
+  const [open, setOpen] = (0, import_react19.useState)(false);
+  const id2 = (0, import_react19.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-more-text", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link tda-more-toggle", "aria-expanded": open, "aria-controls": id2, onClick: () => setOpen((v) => !v), children: label }),
+    open ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: id2, className: "tda-row-details", children }) : null
+  ] });
 }
 
 // client/src/admin/controls/TextField.jsx
@@ -6173,8 +6234,9 @@ function useConfigWriter(config, onConfigChanged) {
     }
   }, [config, onConfigChanged, actions]);
 }
-function Settings({ setup, status, defaultOpen, onConfigChanged }) {
+function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
   const { t, err, rev } = useAdmin();
+  const [othersOpen, setOthersOpen] = (0, import_react22.useState)(false);
   const config = useResource(adminApi.config, { rev });
   const reloadConfig = config.reload;
   (0, import_react22.useEffect)(() => {
@@ -6189,15 +6251,32 @@ function Settings({ setup, status, defaultOpen, onConfigChanged }) {
   const models = useResource(adminApi.models);
   const write = useConfigWriter(config, onConfigChanged);
   return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Section, { title: t("settings.title"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(AsyncBlock, { resource: config, t, errorText: err, children: (cfg) => /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ModelsBlock, { cfg, models, write, emphasize: setup || !cfg.mainModel || !cfg.channelModel, firstUse: setup }),
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup }),
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "tda-rows", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ToggleRow, { cfg, write }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(PreviewRow, {}),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(BadgesRow, {}),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(IntensityRow, { cfg, write, foldValues: setup })
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(MoreSettings, { cfg, write })
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step1") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+      ModelsBlock,
+      {
+        cfg,
+        models,
+        write,
+        emphasize: setup || !cfg.mainModel || !cfg.channelModel,
+        firstUse
+      }
+    ),
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step2") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup || firstUse }),
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": othersOpen, onClick: () => setOthersOpen((v) => !v), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ChevronGlyph, { className: "tda-section-chevron" }),
+      t("settings.firstUse.other")
+    ] }) : null,
+    !firstUse || othersOpen ? /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "tda-rows", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ToggleRow, { cfg, write }),
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(IntensityRow, { cfg, write, foldValues: setup || firstUse }),
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(BadgesRow, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(PreviewRow, {})
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(MoreSettings, { cfg, write })
+    ] }) : null
   ] }) }) });
 }
 function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
@@ -6206,7 +6285,7 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
   return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "tda-models", "data-emphasize": emphasize ? "true" : void 0, children: [
     /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "tda-subhead", children: [
       /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-subhead-title", children: t("settings.models.title") }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-subhead-desc", children: t("settings.models.desc") })
+      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-subhead-desc", children: t(cfg.mainModel && cfg.channelModel ? "settings.models.descReady" : "settings.models.desc") })
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("div", { className: "tda-rows", children: [
       /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ModelRow, { cfg, models, write, field: "mainModel" }),
@@ -6217,8 +6296,7 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
       /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("ul", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: t("settings.after.create") }),
         /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: t("settings.after.run", { level: t(`intensity.${level}`), budget: cfg.budgetDaily }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: t("settings.after.conversations") }),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: t("settings.after.discovery") })
+        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: t("settings.after.conversations") })
       ] })
     ] }) : null
   ] });
@@ -6232,10 +6310,9 @@ function ModelRow({ cfg, models, write, field }) {
     FieldRow,
     {
       label: t(`settings.${field}.label`),
-      description: /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(import_jsx_runtime17.Fragment, { children: [
-        t(`settings.${field}.desc`),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-sync-note", children: t(`settings.${field}.syncNote`) })
-      ] }),
+      description: t(`settings.${field}.desc`),
+      details: t(`settings.${field}.syncNote`),
+      detailsLabel: t("common.more"),
       render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
         ModelPicker,
         {
@@ -6266,7 +6343,7 @@ function MainBinding({ status, onChanged, emphasize }) {
   const state = typeof main.state === "string" ? main.state : "unknown";
   const ok = state === "ok";
   const archived = state === "archived";
-  const channelCount = Array.isArray(channels.data?.channels) ? channels.data.channels.length : null;
+  const takeoverCount = takeoverCountOf(channels.data?.channels);
   const create = () => run(async () => {
     setLastAction("create");
     setCreated(null);
@@ -6282,16 +6359,13 @@ function MainBinding({ status, onChanged, emphasize }) {
     if (!res?.sessionId || !await actions.openSession(res.sessionId)) throw new Error(t("banner.openUnsupported"));
   });
   const effects = [
-    t("main.effect.new"),
-    // REVISION-4: channels are ordinary conversations; the new main conversation takes them over.
-    channelCount ? tc(t, "main.effect.takeover", channelCount) : null,
-    state === "never-created" ? null : archived ? t("main.effect.oldArchived") : t("main.effect.oldKept"),
-    // The main agent starts configuring on its own right after creation (revision 3 §8).
-    t(state === "never-created" ? "main.effect.kickoffFirst" : "main.effect.kickoffAgain")
+    t(state === "never-created" ? "main.effect.first" : "main.effect.again"),
+    takeoverCount > 0 ? tc(t, "main.effect.takeover", takeoverCount) : null
   ].filter(Boolean);
   const lines = [
     knownText(t, `main.state.${state}`, state),
-    ...ok ? [] : archived ? [t("main.archivedNote"), t("main.missingNote")] : [t("main.missingNote")]
+    // Only when lost (not before the first creation): what freezing means, in one sentence.
+    ...ok || state === "never-created" ? [] : archived ? [t("main.archivedNote"), t("main.missingNote")] : [t("main.missingNote")]
   ];
   let feedback = null;
   if (save.phase === "saving") feedback = { phase: "saving", text: lastAction === "create" ? t("main.creating") : t("common.saving") };
@@ -6316,7 +6390,7 @@ function MainBinding({ status, onChanged, emphasize }) {
         ] }) : null
       }
     ),
-    ok ? null : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("ul", { className: "tda-effects", children: effects.map((text) => /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("li", { children: text }, text)) })
+    ok ? null : /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("p", { className: "tda-effects", children: effects.join(" ") })
   ] });
 }
 function PreviewRow() {
@@ -6571,41 +6645,6 @@ function Dialog({ Portal, title, closeLabel, onClose, children, footer, returnFo
     footer ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-dialog-foot", children: footer }) : null
   ] }) });
   return Portal ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Portal, { children: body }) : body;
-}
-
-// client/src/admin/channel-card.js
-var SESSION_STATES = /* @__PURE__ */ new Set(["ok", "archived", "missing", "none"]);
-function channelCard(channel) {
-  const raw = channel?.session?.state;
-  const sessionState = SESSION_STATES.has(raw) ? raw : "unknown";
-  const streak = Number(channel?.failStreak) || 0;
-  const builtin = channel?.builtin === "conversation";
-  return {
-    enabled: channel?.enabled !== false,
-    // "Manual" marks a switch the user flipped in this page; the main agent sees the same mark.
-    manual: channel?.enabledBy === "user",
-    canDelete: !builtin,
-    builtin,
-    sessionState,
-    failing: streak >= 2 ? "streak" : streak === 1 ? "once" : "none",
-    title: String(channel?.name || channel?.title || channel?.id || "")
-  };
-}
-var DELETE_CONSEQUENCES = Object.freeze([
-  "ch.deleteConfirm.stop",
-  "ch.deleteConfirm.files",
-  "ch.deleteConfirm.final"
-]);
-function deleteOutcome(res) {
-  const archived = res?.archived !== false;
-  const files = res?.filesRemoved !== false;
-  if (archived && files) return null;
-  if (!archived && !files) return "bothKept";
-  return archived ? "filesKept" : "notArchived";
-}
-function shouldRefocusAfterDelete(active, card) {
-  if (!active || active === active.ownerDocument?.body || active.tagName === "BODY") return true;
-  return !!card && typeof card.contains === "function" && card.contains(active);
 }
 
 // client/src/admin/sections/ChannelEditor.jsx
@@ -7832,14 +7871,15 @@ function AdminPage(props) {
   if (view === "summary") return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("admin.summary") });
   const state = status.data?.state;
   const setup = state === "unconfigured";
-  const needsSettings = setup || state === "error";
+  const firstUse = status.data?.main ? status.data.main.state === "never-created" : setup;
+  const needsSettings = setup || firstUse || state === "error";
   return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(AdminContext.Provider, { value: env, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-page", "data-setup": setup ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-page", "data-setup": setup ? "true" : void 0, "data-first-use": firstUse ? "true" : void 0, children: [
       /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Banner, { status, onRevealChannels: () => setRevealChannels((n) => n + 1) }),
       status.data || status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Settings, { setup, status, defaultOpen: needsSettings || status.status === "error", onConfigChanged: status.reload }),
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Channels, { defaultOpen: !setup, reveal: revealChannels }),
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Usage, { defaultOpen: !setup }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Settings, { setup, firstUse, status, defaultOpen: needsSettings || status.status === "error", onConfigChanged: status.reload }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Channels, { defaultOpen: !setup && !firstUse, reveal: revealChannels }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Usage, { defaultOpen: !setup && !firstUse }),
         /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Queue, { defaultOpen: false }),
         /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Workspaces, { defaultOpen: false }),
         /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ChangeLog, { defaultOpen: false })

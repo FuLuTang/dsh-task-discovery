@@ -11,6 +11,7 @@ import { NUMBER_FIELDS, modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
 import { knownText, tc } from '../format.js'
 import { createFeedback } from '../kickoff.js'
+import { takeoverCountOf } from '../channel-card.js'
 import { AsyncBlock, FieldRow, Section } from '../controls/layout.jsx'
 import { NumberField } from '../controls/NumberField.jsx'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
@@ -39,8 +40,9 @@ function useConfigWriter(config, onConfigChanged) {
   }, [config, onConfigChanged, actions])
 }
 
-export function Settings({ setup, status, defaultOpen, onConfigChanged }) {
+export function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
   const { t, err, rev } = useAdmin()
+  const [othersOpen, setOthersOpen] = useState(false)
   const config = useResource(adminApi.config, { rev })
   // Models changed inside a conversation are written back to the config by the Host, which may
   // not bump rev; re-read quietly every minute and when the page regains focus. Controls being
@@ -60,15 +62,34 @@ export function Settings({ setup, status, defaultOpen, onConfigChanged }) {
       <AsyncBlock resource={config} t={t} errorText={err}>
         {cfg => (
           <>
-            <ModelsBlock cfg={cfg} models={models} write={write} emphasize={setup || !cfg.mainModel || !cfg.channelModel} firstUse={setup} />
-            <MainBinding status={status} onChanged={onConfigChanged} emphasize={setup} />
-            <div className="tda-rows">
-              <ToggleRow cfg={cfg} write={write} />
-              <PreviewRow />
-              <BadgesRow />
-              <IntensityRow cfg={cfg} write={write} foldValues={setup} />
-            </div>
-            <MoreSettings cfg={cfg} write={write} />
+            {/* First use: one path only, step 1 (models) then step 2 (create); the rest folds. */}
+            {firstUse ? <p className="tda-step">{t('settings.firstUse.step1')}</p> : null}
+            <ModelsBlock
+              cfg={cfg}
+              models={models}
+              write={write}
+              emphasize={setup || !cfg.mainModel || !cfg.channelModel}
+              firstUse={firstUse}
+            />
+            {firstUse ? <p className="tda-step">{t('settings.firstUse.step2')}</p> : null}
+            <MainBinding status={status} onChanged={onConfigChanged} emphasize={setup || firstUse} />
+            {firstUse ? (
+              <button type="button" className="tda-disclosure" aria-expanded={othersOpen} onClick={() => setOthersOpen(v => !v)}>
+                <ChevronGlyph className="tda-section-chevron" />
+                {t('settings.firstUse.other')}
+              </button>
+            ) : null}
+            {!firstUse || othersOpen ? (
+              <>
+                <div className="tda-rows">
+                  <ToggleRow cfg={cfg} write={write} />
+                  <IntensityRow cfg={cfg} write={write} foldValues={setup || firstUse} />
+                  <BadgesRow />
+                  <PreviewRow />
+                </div>
+                <MoreSettings cfg={cfg} write={write} />
+              </>
+            ) : null}
           </>
         )}
       </AsyncBlock>
@@ -83,7 +104,7 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
     <div className="tda-models" data-emphasize={emphasize ? 'true' : undefined}>
       <div className="tda-subhead">
         <span className="tda-subhead-title">{t('settings.models.title')}</span>
-        <span className="tda-subhead-desc">{t('settings.models.desc')}</span>
+        <span className="tda-subhead-desc">{t(cfg.mainModel && cfg.channelModel ? 'settings.models.descReady' : 'settings.models.desc')}</span>
       </div>
       <div className="tda-rows">
         <ModelRow cfg={cfg} models={models} write={write} field="mainModel" />
@@ -96,7 +117,6 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
             <li>{t('settings.after.create')}</li>
             <li>{t('settings.after.run', { level: t(`intensity.${level}`), budget: cfg.budgetDaily })}</li>
             <li>{t('settings.after.conversations')}</li>
-            <li>{t('settings.after.discovery')}</li>
           </ul>
         </div>
       ) : null}
@@ -112,7 +132,9 @@ function ModelRow({ cfg, models, write, field }) {
   return (
     <FieldRow
       label={t(`settings.${field}.label`)}
-      description={<>{t(`settings.${field}.desc`)}<span className="tda-sync-note">{t(`settings.${field}.syncNote`)}</span></>}
+      description={t(`settings.${field}.desc`)}
+      details={t(`settings.${field}.syncNote`)}
+      detailsLabel={t('common.more')}
       render={ids => (
         <ModelPicker
           models={models}
@@ -151,7 +173,8 @@ function MainBinding({ status, onChanged, emphasize }) {
   const state = typeof main.state === 'string' ? main.state : 'unknown'
   const ok = state === 'ok'
   const archived = state === 'archived'
-  const channelCount = Array.isArray(channels.data?.channels) ? channels.data.channels.length : null
+  // Channel conversations a new main conversation can take over (one exists: ok or archived).
+  const takeoverCount = takeoverCountOf(channels.data?.channels)
 
   const create = () => run(async () => {
     setLastAction('create')
@@ -168,18 +191,15 @@ function MainBinding({ status, onChanged, emphasize }) {
     if (!res?.sessionId || !(await actions.openSession(res.sessionId))) throw new Error(t('banner.openUnsupported'))
   })
 
-  // What creating does, with the real channel count (each channel costs one model call).
+  // What creating does, in one or two short sentences.
   const effects = [
-    t('main.effect.new'),
-    // REVISION-4: channels are ordinary conversations; the new main conversation takes them over.
-    channelCount ? tc(t, 'main.effect.takeover', channelCount) : null,
-    state === 'never-created' ? null : archived ? t('main.effect.oldArchived') : t('main.effect.oldKept'),
-    // The main agent starts configuring on its own right after creation (revision 3 §8).
-    t(state === 'never-created' ? 'main.effect.kickoffFirst' : 'main.effect.kickoffAgain'),
+    t(state === 'never-created' ? 'main.effect.first' : 'main.effect.again'),
+    takeoverCount > 0 ? tc(t, 'main.effect.takeover', takeoverCount) : null,
   ].filter(Boolean)
   const lines = [
     knownText(t, `main.state.${state}`, state),
-    ...(ok ? [] : archived ? [t('main.archivedNote'), t('main.missingNote')] : [t('main.missingNote')]),
+    // Only when lost (not before the first creation): what freezing means, in one sentence.
+    ...(ok || state === 'never-created' ? [] : archived ? [t('main.archivedNote'), t('main.missingNote')] : [t('main.missingNote')]),
   ]
 
   let feedback = null
@@ -215,11 +235,7 @@ function MainBinding({ status, onChanged, emphasize }) {
           </span>
         ) : null}
       />
-      {ok ? null : (
-        <ul className="tda-effects">
-          {effects.map(text => <li key={text}>{text}</li>)}
-        </ul>
-      )}
+      {ok ? null : <p className="tda-effects">{effects.join(' ')}</p>}
     </div>
   )
 }

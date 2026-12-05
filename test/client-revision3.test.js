@@ -104,7 +104,7 @@ test('creation feedback follows kickoff and tolerates unknown values', () => {
   assert.equal(createFeedback({ sessionId: 's', kickoff: 'something-new' }).key, 'main.created')
   assert.equal(createFeedback({ sessionId: 's' }).key, 'main.created')
   assert.equal(createFeedback(null).key, 'main.created')
-  for (const k of ['main.createdKickoff', 'main.createdDeferred', 'main.created', 'main.effect.kickoffFirst', 'main.effect.kickoffAgain', 'banner.mainBusy']) assert.ok(en[k] && zh[k], k)
+  for (const k of ['main.createdKickoff', 'main.createdDeferred', 'main.created', 'main.effect.first', 'main.effect.again', 'banner.mainBusy']) assert.ok(en[k] && zh[k], k)
   assert.equal(mainBusy({ state: 'ok', busy: true }), true)
   assert.equal(mainBusy({ state: 'ok' }), false)
   assert.equal(mainBusy(null), false)

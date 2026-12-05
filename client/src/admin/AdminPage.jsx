@@ -44,18 +44,20 @@ export function AdminPage(props) {
 
   const state = status.data?.state
   const setup = state === 'unconfigured'
-  const needsSettings = setup || state === 'error'
+  // First use: until the main conversation exists, only the two-step path is open.
+  const firstUse = status.data?.main ? status.data.main.state === 'never-created' : setup
+  const needsSettings = setup || firstUse || state === 'error'
 
   return (
     <AdminContext.Provider value={env}>
-      <div className="tda-page" data-setup={setup ? 'true' : undefined}>
+      <div className="tda-page" data-setup={setup ? 'true' : undefined} data-first-use={firstUse ? 'true' : undefined}>
         <Banner status={status} onRevealChannels={() => setRevealChannels(n => n + 1)} />
         {/* Wait for the first status answer: which sections start open depends on it. */}
         {status.data || status.status === 'error' ? (
           <>
-            <Settings setup={setup} status={status} defaultOpen={needsSettings || status.status === 'error'} onConfigChanged={status.reload} />
-            <Channels defaultOpen={!setup} reveal={revealChannels} />
-            <Usage defaultOpen={!setup} />
+            <Settings setup={setup} firstUse={firstUse} status={status} defaultOpen={needsSettings || status.status === 'error'} onConfigChanged={status.reload} />
+            <Channels defaultOpen={!setup && !firstUse} reveal={revealChannels} />
+            <Usage defaultOpen={!setup && !firstUse} />
             <Queue defaultOpen={false} />
             <Workspaces defaultOpen={false} />
             <ChangeLog defaultOpen={false} />

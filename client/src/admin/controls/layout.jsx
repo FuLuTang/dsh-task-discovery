@@ -55,7 +55,7 @@ export function Section({ title, description, count, defaultOpen = true, open: f
  * A labelled setting row: label + description on the start side, control on the end side.
  * `render(ids)` receives the ids to wire aria-labelledby / aria-describedby.
  */
-export function FieldRow({ label, description, render, aside, stacked = false }) {
+export function FieldRow({ label, description, details, detailsLabel, render, aside, stacked = false }) {
   const labelId = useId()
   const descId = useId()
   return (
@@ -63,6 +63,7 @@ export function FieldRow({ label, description, render, aside, stacked = false })
       <div className="tda-row-text">
         <span id={labelId} className="tda-row-label">{label}</span>
         {description ? <span id={descId} className="tda-row-desc">{description}</span> : null}
+        {details ? <MoreText label={detailsLabel}>{details}</MoreText> : null}
       </div>
       <div className="tda-row-control">
         {render({ labelId, descId: description ? descId : undefined })}
@@ -91,4 +92,20 @@ export function AsyncBlock({ resource, isEmpty, empty, t, errorText, children })
   }
   if (isEmpty && isEmpty(resource.data)) return <p className="tda-state">{empty}</p>
   return children(resource.data)
+}
+
+/**
+ * A short "More" link that expands secondary details in place (the page keeps one line per
+ * setting by default).
+ * @param {{label?: string, children: any}} props
+ */
+export function MoreText({ label = 'More', children }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <span className="tda-more-text">
+      <button type="button" className="tda-link tda-more-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
+      {open ? <span id={id} className="tda-row-details">{children}</span> : null}
+    </span>
+  )
 }
