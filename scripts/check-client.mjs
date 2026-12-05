@@ -16,7 +16,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 /** Modules the DSH shell's frozen module table provides and this bundle may require. */
 export const ALLOWED_REQUIRES = Object.freeze(['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'])
 // Unminified on purpose (readable HMR artifact); ~320 KiB with the management page (revision 4).
-export const MAX_BYTES = 400 * 1024
+// 448 KiB (was 400): the build is deliberately unminified (readable in DevTools and reviews);
+// colour icons, link / × tips and the card's "Not interested" took it past 400 KiB (2026-12-05).
+export const MAX_BYTES = 448 * 1024
 
 /**
  * @param {string} source - client.js text.

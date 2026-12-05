@@ -72,3 +72,9 @@ export function tc(t, key, count, params = {}) {
   const useOne = count === 1 && t(one) !== one
   return t(useOne ? one : key, { ...params, count })
 }
+
+/** Status label key of a tombstone; a skip says whether it was "for now" or "not interested". */
+export function tombLabel(ev) {
+  if (ev.status === 'skipped') return ev.statusReason === 'not-interested' ? 'status.notInterested' : 'status.skippedForNow'
+  return `status.${ev.status}`
+}

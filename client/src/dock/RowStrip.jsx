@@ -393,6 +393,7 @@ export function RowStrip({ items, env }) {
             Portal={env.Portal}
             openSession={env.openSession}
             onSessionFail={env.onSessionFail}
+            sessionTitle={env.sessionTitle}
             onUse={useChip}
             onDismiss={dismiss}
             onExpand={onFocusExpand}

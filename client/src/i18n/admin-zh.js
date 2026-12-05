@@ -464,4 +464,6 @@ export default {
   'cli.exists': '已经有一条一样的规则了。',
   'target.cli': '命令白名单',
   'admin.credits': '图标：{twemoji}（{license}）· {simpleicons}',
+  'status.skippedForNow': '跳过',
+  'status.notInterested': '不感兴趣',
 }

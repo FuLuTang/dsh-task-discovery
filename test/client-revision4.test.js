@@ -158,7 +158,7 @@ test('clicking a conversation link calls openSession; failures are reported, nev
   assert.equal(await activateSessionLink('session-3', () => { throw new Error('unknown session') }, () => { failed += 1 }), false)
   assert.equal(await activateSessionLink('session-4', undefined, () => { failed += 1 }), false)
   assert.equal(failed, 3)
-  for (const k of ['dock.openSessionTip', 'dock.openSession', 'dock.openSessionFailed']) assert.ok(en[k] && zh[k], k)
+  for (const k of ['tip.session', 'dock.openSession', 'dock.openSessionFailed']) assert.ok(en[k] && zh[k], k)
 })
 
 import { openSessionChecked, sessionKnown } from '../client/src/session-open.js'

@@ -157,5 +157,5 @@ test('inline link marks stay line icons (half the font size: colour would be ill
   const icon = await readFile(new URL('../client/src/ui/Icon.jsx', import.meta.url), 'utf8')
   assert.match(icon, /const remote = plain \? null : picked\.remote/)
   const item = await readFile(new URL('../client/src/dock/SuggestionItem.jsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(item, /<Icon [^>]*\bplain\b/, 'entry icons keep the colour lookup')
+  assert.doesNotMatch(item, /<Icon name=\{item\.icon\}[^>]*\bplain\b/, 'entry icons keep the colour lookup')
 })

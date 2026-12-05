@@ -78,9 +78,12 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     stopBridge()
     setOpen(false)
   }, [])
+  // While an interactive part of the item (link, ×) shows its own tip, the card stays shut.
+  const suppressed = useRef(false)
+  const hovering = useRef(false)
   const scheduleOpen = useCallback((byPointer = false) => {
     clear(closeTimer)
-    if (openTimer.current !== null) return
+    if (suppressed.current || openTimer.current !== null) return
     openTimer.current = setTimeout(() => {
       openTimer.current = null
       setOpenPoint(byPointer && mousePoint.current ? { ...mousePoint.current } : null)
@@ -170,8 +173,22 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [open, close])
 
+  /**
+   * on: close the card and keep it shut (the pointer or focus is on a link / ×, which shows its
+   * own tip). off: the pointer or keyboard focus is back on the rest of the item: open as usual.
+   */
+  const suppress = useCallback((on) => {
+    if (suppressed.current === on) return
+    suppressed.current = on
+    if (on) { close(); return }
+    const active = typeof document === 'undefined' ? null : document.activeElement
+    if (hovering.current) scheduleOpen(true)
+    else if (active && anchorRef.current?.contains(active) && focusVisible(active)) scheduleOpen()
+  }, [close, scheduleOpen])
+
   const anchorProps = {
     onPointerEnter(event) {
+      if (event.pointerType !== 'touch') hovering.current = true
       if (disabled || event.pointerType === 'touch' || !hoverRef.current) return
       mousePoint.current = { x: event.clientX, y: event.clientY }
       lastMouse.current = { x: event.clientX, y: event.clientY }
@@ -180,6 +197,7 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     },
     onPointerLeave(event) {
       if (event.pointerType === 'touch') return
+      hovering.current = false
       if (open) {
         armClose()
         startBridge(event)
@@ -286,5 +304,5 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
   /** Put on the element that should announce the card (the item's main button). */
   const describedBy = open ? id : undefined
 
-  return { open, openPoint, close, anchorRef, cardRef, anchorProps, cardProps, consumeLongPress, describedBy }
+  return { open, openPoint, close, suppress, anchorRef, cardRef, anchorProps, cardProps, consumeLongPress, describedBy }
 }

@@ -8,13 +8,14 @@ import { SafeDock as Dock } from './Dock.jsx'
  * @param {object} shared - surfaces' shared services, see index.jsx.
  */
 export function registerDock(ctx, shared) {
-  const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, sampleSessionId, t } = shared
+  const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, sessionTitle, sampleSessionId, t } = shared
 
   // One stable actions object: the inject factory may run per binding, and identity
   // churn would defeat the component's memoization.
   const actions = Object.freeze({
     markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
-    markSkipped: (id, sessionId) => { void store.markSkipped(id, sessionId) },
+    markSkipped: (id, sessionId, reason) => { void store.markSkipped(id, sessionId, reason) },
+    sessionTitle: id => sessionTitle(id),
     focusInput: (sessionId) => { conversationInput(sessionId)?.focus() },
     openConfig,
     openSessionDetailed: (id, options) => openSessionDetailed(id, options),

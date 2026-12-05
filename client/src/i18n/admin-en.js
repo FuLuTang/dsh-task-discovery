@@ -464,4 +464,6 @@ export default {
   'cli.exists': 'The same rule is already there.',
   'target.cli': 'Command allowlist',
   'admin.credits': 'Icons: {twemoji} ({license}) · {simpleicons}',
+  'status.skippedForNow': 'Skipped',
+  'status.notInterested': 'Not interested',
 }

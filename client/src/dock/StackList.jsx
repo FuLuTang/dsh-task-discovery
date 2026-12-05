@@ -80,6 +80,7 @@ export function StackList({ items, env, id, className = 'tdx-stack' }) {
                   Portal={env.Portal}
                   openSession={env.openSession}
                   onSessionFail={env.onSessionFail}
+                  sessionTitle={env.sessionTitle}
                   onUse={leaving ? () => false : env.use}
                   onDismiss={(it, i, info) => {
                     if (env.dismiss(it, i, info) === false) return false

@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
-import { formatDateTime, tc, todayInputValue } from '../format.js'
+import { formatDateTime, tc, todayInputValue, tombLabel } from '../format.js'
 import { useDebounced, useResource, useSaveState } from '../hooks.js'
 import { dateInputToEpoch } from '../validate.js'
 import { Button, Tag } from '../controls/basic.jsx'
@@ -82,8 +82,9 @@ export function Tombstones() {
                   <div className="tda-item-main">
                     <span className="tda-item-title-text">{ev.title}</span>
                     <span className="tda-item-meta">
-                      <Tag tone={STATUS_TONE[ev.status] ?? 'neutral'}>{t(`status.${ev.status}`)}</Tag>
-                      {ev.statusReason ? <span>{t(`reason.${ev.statusReason}`)}</span> : null}
+                      {/* Skipped (×, "skip for now") and Not interested (detail card) share status 'skipped'. */}
+                      <Tag tone={STATUS_TONE[ev.status] ?? 'neutral'}>{t(tombLabel(ev))}</Tag>
+                      {ev.statusReason && ev.status !== 'skipped' ? <span>{t(`reason.${ev.statusReason}`)}</span> : null}
                       <span>{formatDateTime(ev.statusAt ?? ev.createdAt, localeId)}</span>
                     </span>
                   </div>

@@ -183,11 +183,11 @@ export function createFeedStore(options = {}) {
   }
 
   /** POST a mark with bounded retries. */
-  const mark = async (kind, id, sessionId) => {
+  const mark = async (kind, id, sessionId, reason) => {
     for (let attempt = 0; ; attempt += 1) {
       try {
         // Idempotent on the Host (CONTRACT §4): a tombstone also answers 200.
-        await apiRequest('POST', `items/${encodeURIComponent(id)}/${kind}`, { query: { sessionId } })
+        await apiRequest('POST', `items/${encodeURIComponent(id)}/${kind}`, { query: { sessionId }, body: reason ? { reason } : undefined })
         return true
       } catch (error) {
         if (disposed) return true
@@ -216,10 +216,14 @@ export function createFeedStore(options = {}) {
       else void refreshWatched(false)
     },
 
-    /** Optimistically hide; restore the entry if the Host never accepts the skip. */
-    async markSkipped(id, sessionId) {
+    /**
+     * Optimistically hide; restore the entry if the Host never accepts the skip.
+     * @param {'skip'|'not-interested'} [reason] - × is 'skip' ("skip for now"); the detail card's
+     *   button is 'not-interested'.
+     */
+    async markSkipped(id, sessionId, reason = 'skip') {
       setHidden(id, true, true)
-      const ok = await mark('skip', id, sessionId)
+      const ok = await mark('skip', id, sessionId, reason)
       if (!ok) {
         setHidden(id, false, true)
         options.onMarkFailed?.('skip', sessionId)

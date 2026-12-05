@@ -21,6 +21,16 @@ export function sessionAvailability(sessions, workspaces, id) {
   }
 }
 
+/** A conversation's durable title, or null when the client does not know one (not loaded, untitled). */
+export function sessionTitle(sessions, id) {
+  try {
+    const title = sessions?.list?.getSnapshot?.()?.byId?.[id]?.title
+    return typeof title === 'string' && title.trim() ? title.trim() : null
+  } catch {
+    return null
+  }
+}
+
 /** Whether the Host session list has this id. */
 export function sessionKnown(sessions, id) {
   return sessionAvailability(sessions, undefined, id) === 'available'

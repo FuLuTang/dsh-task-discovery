@@ -14,7 +14,7 @@ import { localeIdSource, registerLocale } from './i18n/index.js'
 import { injectStyles } from './styles/inject.js'
 import { installModalityTracker } from './ui/input-guard.js'
 import { createBadgesSource, createPreviewSource } from './dock/preview.js'
-import { openSessionResult } from './session-open.js'
+import { openSessionResult, sessionTitle as sessionTitleOf } from './session-open.js'
 import { registerDock } from './dock/register.js'
 import { registerAdmin } from './admin/register.js'
 import { registerSidebarBadges } from './sidebar/register.js'
@@ -105,6 +105,7 @@ export function apply(ctx) {
       }
     },
     openSessionDetailed,
+    sessionTitle: id => sessionTitleOf(ctx.sessions, id),
     conversationInput,
     openConfig,
     openSession,

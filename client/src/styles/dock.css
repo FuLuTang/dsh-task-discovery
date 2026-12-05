@@ -597,18 +597,26 @@
   overflow-wrap: anywhere;
 }
 
-.tdx-card-meta {
+.tdx-card-foot {
   display: flex;
   flex: none;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.tdx-card-meta {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .tdx-card-scope {
-  margin-inline-start: auto;
   padding: 0 7px;
   border-radius: 999px;
   background: var(--dsw-alias-brand-primary);
@@ -619,9 +627,46 @@
   white-space: nowrap;
 }
 
-.tdx-card-meta:empty {
-  display: none;
+.tdx-card-meta:empty { display: none; }
+
+/* "Not interested": red text with a thin red outline, never a filled button. */
+.tdx-not-interested {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin-inline-start: auto;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 60%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  /* Pulled towards the text colour: lighter red on the dark card, deeper red on the light one. */
+  color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 75%, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.tdx-not-interested:hover { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--dsw-alias-state-error-primary); outline-offset: 2px; }
+
+/* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
+.tdx-card.tdx-tip {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.tdx-tip-icon { display: inline-flex; flex: none; color: var(--dsw-alias-label-secondary); }
+.tdx-tip > span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 
 @keyframes tdx-card-in {
   from { opacity: 0; transform: translateY(2px); }

@@ -109,7 +109,7 @@ export function Dock(props) {
       setRotation(prev => rotateAfterDismiss(prev, key, pool.length))
       return true
     }
-    actions.markSkipped(item.id, sessionId)
+    actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
     return true
   }, [actions, sessionId, pool.length])
 
@@ -130,7 +130,8 @@ export function Dock(props) {
 
   const env = useMemo(() => ({
     t, localeId, hoverCapable, Portal, use, dismiss, focusComposer, openSession, onSessionFail, noteShift,
-  }), [t, localeId, hoverCapable, Portal, use, dismiss, focusComposer, openSession, onSessionFail, noteShift])
+    sessionTitle: actions.sessionTitle,
+  }), [t, localeId, hoverCapable, Portal, use, dismiss, focusComposer, openSession, onSessionFail, noteShift, actions])
 
   const mode = dockMode({
     subagent,

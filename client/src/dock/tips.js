@@ -1,0 +1,28 @@
+// Small tips for the interactive parts of an item (inline links, ×), shown instead of the detail
+// card while the pointer or keyboard focus is on them. Pure: covered by node:test.
+
+/** Site name for a web link: host without "www.". */
+export function siteOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' }
+}
+
+/**
+ * What the tip says for an element marked with data-tip (RichTitle links, the × button).
+ * @param {{dataset?:object, getAttribute?:Function}|null} el
+ * @param {(key:string, params?:object)=>string} t
+ * @param {(id:string)=>string|null} [sessionTitle] - the conversation's title, when the client knows it.
+ * @returns {null | {kind:'link'|'session'|'skip', text:string}}
+ */
+export function tipFor(el, t, sessionTitle) {
+  const kind = el?.dataset?.tip
+  if (kind === 'link') {
+    const site = siteOf(el.getAttribute?.('href') ?? '')
+    return { kind, text: site ? t('tip.link', { site }) : t('tip.linkNoSite') }
+  }
+  if (kind === 'session') {
+    const title = (sessionTitle?.(el.dataset.sessionId) ?? '').trim()
+    return { kind, text: title ? t('tip.session', { title }) : t('tip.sessionNoTitle') }
+  }
+  if (kind === 'skip') return { kind, text: t('tip.skip') }
+  return null
+}

@@ -4,12 +4,12 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { formatDate } from '../i18n/index.js'
-import { Icon } from '../ui/Icon.jsx'
+import { CloseGlyph, Icon } from '../ui/Icon.jsx'
 import { RichTitle } from './RichTitle.jsx'
-import { moreBelow, promptOverflows } from './inline-links.js'
+import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
 
-export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
+export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested }) {
   const date = formatDate(item.verifiedAt, localeId)
   const promptRef = useRef(null)
   const [overflow, setOverflow] = useState(false)
@@ -44,10 +44,19 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
       >
         <div className="tdx-card-prompt-text">{item.prompt}</div>
       </div>
-      <div className="tdx-card-meta">
-        {item.channelName ? <span>{t('card.source', { channel: itemChannelName(item.channelName, t) })}</span> : null}
-        {date ? <span>{t('card.verified', { date })}</span> : null}
-        {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
+      {/* Where it came from on the left (scope, source, date); "Not interested" on the right. */}
+      <div className="tdx-card-foot">
+        <div className="tdx-card-meta">
+          {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
+          {item.channelName ? <span>{t('card.source', { channel: itemChannelName(item.channelName, t) })}</span> : null}
+          {date ? <span>{t('card.verified', { date })}</span> : null}
+        </div>
+        {onNotInterested ? (
+          <button type="button" className="tdx-not-interested" onClick={onNotInterested} aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}>
+            {t('card.notInterested')}
+            <CloseGlyph size={9} />
+          </button>
+        ) : null}
       </div>
     </div>
   )

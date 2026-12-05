@@ -10,19 +10,37 @@
 // Pointer-driven expansion of chips is decided by RowStrip; this component reports keyboard
 // focus through onExpand and touch long presses through onLongPress.
 
-import { forwardRef, useCallback, useRef } from 'react'
-import { CloseGlyph, Icon } from '../ui/Icon.jsx'
+import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
+import { CloseGlyph, ExternalGlyph, Icon } from '../ui/Icon.jsx'
 import { FloatingCard } from '../ui/FloatingCard.jsx'
 import { useHoverCard } from '../ui/useHoverCard.js'
 import { ItemDetails } from './ItemDetails.jsx'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { plainTitle } from './inline-links.js'
 import { RichTitle } from './RichTitle.jsx'
+import { tipFor } from './tips.js'
+
+/** Pause before a link / × tip shows (a pointer passing over does not flash it). */
+const TIP_DELAY_MS = 300
+const TIP_ICONS = { link: <ExternalGlyph size={12} />, session: <Icon name="message-square" size={12} plain />, skip: <CloseGlyph size={10} /> }
+
+/** The tip of a link or the ×: the detail card's look, smaller (one or two lines). */
+function ItemTip({ target, tip, Portal }) {
+  const anchorRef = useRef(target)
+  anchorRef.current = target
+  const cardRef = useRef(null)
+  return (
+    <FloatingCard Portal={Portal} anchorRef={anchorRef} cardRef={cardRef} cardProps={{ role: 'tooltip' }} onClose={() => {}} className="tdx-card tdx-tip">
+      <span className="tdx-tip-icon" aria-hidden="true">{TIP_ICONS[tip.kind]}</span>
+      <span>{tip.text}</span>
+    </FloatingCard>
+  )
+}
 
 export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef) {
   const {
     item, index, variant, t, localeId, hoverCapable, Portal, onUse, onDismiss, onExpand, onLongPress, width,
-    openSession, onSessionFail,
+    openSession, onSessionFail, sessionTitle,
     measuring = false, leaving = false, phase,
   } = props
   const card = useHoverCard({
@@ -31,6 +49,23 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     onLongPress: onLongPress ? () => onLongPress(index) : undefined,
   })
   const plain = plainTitle(item.title)
+
+  // The link or × under the pointer / keyboard focus: it shows its own tip, the card stays shut.
+  const [tipTarget, setTipTarget] = useState(null)
+  const [tipShown, setTipShown] = useState(null)
+  const active = !measuring && !leaving
+  const pickTip = (event) => {
+    const el = event.target?.closest?.('[data-tip]')
+    setTipTarget(active && el && event.currentTarget.contains(el) ? el : null)
+  }
+  useEffect(() => {
+    card.suppress(!!tipTarget)
+    if (!tipTarget) { setTipShown(null); return undefined }
+    const timer = setTimeout(() => setTipShown(tipTarget), TIP_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [tipTarget, card.suppress])
+  useEffect(() => { if (!active) setTipTarget(null) }, [active])
+  const tip = tipShown && tipShown.isConnected ? tipFor(tipShown, t, sessionTitle) : null
 
   // The pointer press that precedes a click on the main button (none for keyboard / assistive tech).
   const pressRef = useRef(null)
@@ -54,6 +89,12 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     card.close()
   }, [card, item, index, onDismiss])
 
+  // "Not interested" in the detail card: removed like ×, and the Host is told why.
+  const handleNotInterested = useCallback(() => {
+    if (onDismiss(item, index, { pointerType: null, reason: 'not-interested' }) === false) return
+    card.close()
+  }, [card, item, index, onDismiss])
+
   const expand = onExpand && !measuring
   const anchorProps = measuring ? {} : card.anchorProps
   const className = variant === 'chip' ? 'tdx-item tdx-chip' : 'tdx-item tdx-stack-item'
@@ -68,13 +109,22 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
       data-scope={item.scope ?? undefined}
       data-phase={phase}
       {...anchorProps}
+      onPointerOver={(event) => { if (event.pointerType !== 'touch') pickTip(event) }}
+      onPointerLeave={(event) => {
+        anchorProps.onPointerLeave?.(event)
+        if (event.pointerType !== 'touch') setTipTarget(null)
+      }}
       onFocus={(event) => {
         anchorProps.onFocus?.(event)
         if (expand) onExpand(index, event)
+        let visible = true
+        try { visible = event.target.matches(':focus-visible') } catch {}
+        if (visible) pickTip(event)
       }}
       onBlur={(event) => {
         anchorProps.onBlur?.(event)
         if (expand && !event.currentTarget.contains(event.relatedTarget)) onExpand(null)
+        if (!event.currentTarget.contains(event.relatedTarget)) setTipTarget(null)
       }}
     >
       <div className="tdx-item-body">
@@ -96,6 +146,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
       <button
         type="button"
         className="tdx-icon-btn tdx-item-action tdx-dismiss"
+        data-tip="skip"
         onClick={handleDismiss}
         onPointerDown={(event) => { dismissPressRef.current = { type: event.pointerType || 'mouse', at: Date.now() } }}
         tabIndex={measuring || leaving ? -1 : undefined}
@@ -114,10 +165,11 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           point={variant === 'stack' ? card.openPoint : null}
         >
           <ErrorBoundary label="detail card" resetKey={item.id}>
-            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} />
+            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} />
           </ErrorBoundary>
         </FloatingCard>
       ) : null}
+      {tip && !card.open ? <ItemTip target={tipShown} tip={tip} Portal={Portal} /> : null}
     </div>
   )
 })

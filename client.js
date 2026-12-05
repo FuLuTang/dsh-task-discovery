@@ -436,10 +436,10 @@ function createFeedStore(options = {}) {
       };
     }
   };
-  const mark = async (kind, id2, sessionId) => {
+  const mark = async (kind, id2, sessionId, reason) => {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        await apiRequest("POST", `items/${encodeURIComponent(id2)}/${kind}`, { query: { sessionId } });
+        await apiRequest("POST", `items/${encodeURIComponent(id2)}/${kind}`, { query: { sessionId }, body: reason ? { reason } : void 0 });
         return true;
       } catch (error) {
         if (disposed) return true;
@@ -463,10 +463,14 @@ function createFeedStore(options = {}) {
       if (!ok) options.onMarkFailed?.("click", sessionId);
       else void refreshWatched(false);
     },
-    /** Optimistically hide; restore the entry if the Host never accepts the skip. */
-    async markSkipped(id2, sessionId) {
+    /**
+     * Optimistically hide; restore the entry if the Host never accepts the skip.
+     * @param {'skip'|'not-interested'} [reason] - × is 'skip' ("skip for now"); the detail card's
+     *   button is 'not-interested'.
+     */
+    async markSkipped(id2, sessionId, reason = "skip") {
       setHidden(id2, true, true);
-      const ok = await mark("skip", id2, sessionId);
+      const ok = await mark("skip", id2, sessionId, reason);
       if (!ok) {
         setHidden(id2, false, true);
         options.onMarkFailed?.("skip", sessionId);
@@ -938,7 +942,9 @@ var admin_en_default = {
   "cli.err.host": "Could not add the rule: {message}",
   "cli.exists": "The same rule is already there.",
   "target.cli": "Command allowlist",
-  "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}"
+  "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}",
+  "status.skippedForNow": "Skipped",
+  "status.notInterested": "Not interested"
 };
 
 // client/src/i18n/en.js
@@ -971,9 +977,7 @@ var en_default = {
   "problem.unknown": "An unknown problem occurred",
   "notice.clickFailed": "{app} could not record that this suggestion was used. It may appear again.",
   "notice.skipFailed": "Could not dismiss the suggestion. Try again later.",
-  "dock.openLinkTip": "Open",
   "card.prompt": "Full prompt",
-  "dock.openSessionTip": "Open conversation",
   "dock.openSession": "Open conversation: {title}",
   "dock.openSessionFailed": "Could not open this conversation; find it in the list on the left.",
   "card.region": "Suggestion details",
@@ -981,7 +985,14 @@ var en_default = {
   "dock.openSessionArchived": "This conversation is archived; find it under Archived on the left and unarchive it.",
   "card.scope.workspace": "Current workspace",
   "card.scope.global": "Global",
-  "channel.builtin.conversation": "Conversations"
+  "channel.builtin.conversation": "Conversations",
+  "tip.link": "Go to {site}",
+  "tip.linkNoSite": "Open link",
+  "tip.session": "Open conversation “{title}”",
+  "tip.sessionNoTitle": "Open conversation",
+  "tip.skip": "Skip",
+  "card.notInterested": "Not interested",
+  "card.notInterestedLabel": "Not interested: {title}"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1437,7 +1448,9 @@ var admin_zh_default = {
   "cli.err.host": "添加失败：{message}",
   "cli.exists": "已经有一条一样的规则了。",
   "target.cli": "命令白名单",
-  "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}"
+  "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}",
+  "status.skippedForNow": "跳过",
+  "status.notInterested": "不感兴趣"
 };
 
 // client/src/i18n/zh.js
@@ -1469,9 +1482,7 @@ var zh_default = {
   "problem.unknown": "出现了未知问题",
   "notice.clickFailed": "未能告诉{app}这条推荐已经用过，它之后可能还会出现。",
   "notice.skipFailed": "未能跳过这条推荐，请稍后再试。",
-  "dock.openLinkTip": "打开",
   "card.prompt": "完整提示词",
-  "dock.openSessionTip": "打开对话",
   "dock.openSession": "打开对话：{title}",
   "dock.openSessionFailed": "无法打开这个对话，可以在左侧列表里找到它。",
   "card.region": "推荐详情",
@@ -1479,7 +1490,14 @@ var zh_default = {
   "dock.openSessionArchived": "这个对话已归档，可以在左侧的已归档里找到并取消归档。",
   "card.scope.workspace": "当前工作区",
   "card.scope.global": "全局",
-  "channel.builtin.conversation": "对话"
+  "channel.builtin.conversation": "对话",
+  "tip.link": "跳转至 {site}",
+  "tip.linkNoSite": "打开链接",
+  "tip.session": "打开对话「{title}」",
+  "tip.sessionNoTitle": "打开对话",
+  "tip.skip": "跳过",
+  "card.notInterested": "不感兴趣",
+  "card.notInterestedLabel": "不感兴趣：{title}"
 };
 
 // client/src/i18n/index.js
@@ -2109,18 +2127,26 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   overflow-wrap: anywhere;
 }
 
-.tdx-card-meta {
+.tdx-card-foot {
   display: flex;
   flex: none;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.tdx-card-meta {
+  display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .tdx-card-scope {
-  margin-inline-start: auto;
   padding: 0 7px;
   border-radius: 999px;
   background: var(--dsw-alias-brand-primary);
@@ -2131,9 +2157,46 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: nowrap;
 }
 
-.tdx-card-meta:empty {
-  display: none;
+.tdx-card-meta:empty { display: none; }
+
+/* "Not interested": red text with a thin red outline, never a filled button. */
+.tdx-not-interested {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin-inline-start: auto;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 60%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  /* Pulled towards the text colour: lighter red on the dark card, deeper red on the light one. */
+  color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 75%, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.tdx-not-interested:hover { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--dsw-alias-state-error-primary); outline-offset: 2px; }
+
+/* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
+.tdx-card.tdx-tip {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  pointer-events: none;
+}
+.tdx-tip-icon { display: inline-flex; flex: none; color: var(--dsw-alias-label-secondary); }
+.tdx-tip > span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 
 @keyframes tdx-card-in {
   from { opacity: 0; transform: translateY(2px); }
@@ -3454,6 +3517,14 @@ function sessionAvailability(sessions, workspaces, id2) {
     return "unavailable";
   }
 }
+function sessionTitle(sessions, id2) {
+  try {
+    const title = sessions?.list?.getSnapshot?.()?.byId?.[id2]?.title;
+    return typeof title === "string" && title.trim() ? title.trim() : null;
+  } catch {
+    return null;
+  }
+}
 async function openSessionResult(target, { sessions, workspaces, workspace, warn, timeoutMs = REFRESH_TIMEOUT_MS, stillWanted } = {}) {
   if (!workspace || typeof workspace.openSession !== "function") return { ok: false, reason: "failed" };
   if (typeof target === "string") {
@@ -4272,9 +4343,11 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     stopBridge();
     setOpen(false);
   }, []);
+  const suppressed = (0, import_react6.useRef)(false);
+  const hovering = (0, import_react6.useRef)(false);
   const scheduleOpen = (0, import_react6.useCallback)((byPointer = false) => {
     clear(closeTimer);
-    if (openTimer.current !== null) return;
+    if (suppressed.current || openTimer.current !== null) return;
     openTimer.current = setTimeout(() => {
       openTimer.current = null;
       setOpenPoint(byPointer && mousePoint.current ? { ...mousePoint.current } : null);
@@ -4352,8 +4425,20 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [open, close]);
+  const suppress = (0, import_react6.useCallback)((on) => {
+    if (suppressed.current === on) return;
+    suppressed.current = on;
+    if (on) {
+      close();
+      return;
+    }
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (hovering.current) scheduleOpen(true);
+    else if (active && anchorRef.current?.contains(active) && focusVisible(active)) scheduleOpen();
+  }, [close, scheduleOpen]);
   const anchorProps = {
     onPointerEnter(event) {
+      if (event.pointerType !== "touch") hovering.current = true;
       if (disabled || event.pointerType === "touch" || !hoverRef.current) return;
       mousePoint.current = { x: event.clientX, y: event.clientY };
       lastMouse.current = { x: event.clientX, y: event.clientY };
@@ -4362,6 +4447,7 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     },
     onPointerLeave(event) {
       if (event.pointerType === "touch") return;
+      hovering.current = false;
       if (open) {
         armClose();
         startBridge(event);
@@ -4457,7 +4543,7 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     return swallow;
   }, []);
   const describedBy = open ? id2 : void 0;
-  return { open, openPoint, close, anchorRef, cardRef, anchorProps, cardProps, consumeLongPress, describedBy };
+  return { open, openPoint, close, suppress, anchorRef, cardRef, anchorProps, cardProps, consumeLongPress, describedBy };
 }
 
 // client/src/dock/ItemDetails.jsx
@@ -4591,7 +4677,8 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
       type: "button",
       className: "tdx-inline-link",
       "data-kind": "session",
-      title: opening.has(index) ? t("dock.openingSession") : t("dock.openSessionTip"),
+      "data-tip": "session",
+      "data-session-id": segment.sessionId,
       "aria-label": t("dock.openSession", { title: segment.text }),
       "aria-busy": opening.has(index) ? "true" : void 0,
       "data-opening": opening.has(index) ? "true" : void 0,
@@ -4616,7 +4703,7 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
       href: segment.url,
       target: "_blank",
       rel: "noopener noreferrer",
-      title: t("dock.openLinkTip"),
+      "data-tip": "link",
       "aria-label": t("dock.openLink", { title: segment.text }),
       tabIndex,
       onClick: (event) => {
@@ -4650,7 +4737,7 @@ function itemChannelName(name2, t) {
 
 // client/src/dock/ItemDetails.jsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
-function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
+function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested }) {
   const date = formatDate(item.verifiedAt, localeId);
   const promptRef = (0, import_react8.useRef)(null);
   const [overflow, setOverflow] = (0, import_react8.useState)(false);
@@ -4687,16 +4774,56 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail }) {
         children: /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "tdx-card-prompt-text", children: item.prompt })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-meta", children: [
-      item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.source", { channel: itemChannelName(item.channelName, t) }) }) : null,
-      date ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.verified", { date }) }) : null,
-      item.scope ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-foot", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-meta", children: [
+        item.scope ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null,
+        item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.source", { channel: itemChannelName(item.channelName, t) }) }) : null,
+        date ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.verified", { date }) }) : null
+      ] }),
+      onNotInterested ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "tdx-not-interested", onClick: onNotInterested, "aria-label": t("card.notInterestedLabel", { title: plainTitle(item.title) }), children: [
+        t("card.notInterested"),
+        /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(CloseGlyph, { size: 9 })
+      ] }) : null
     ] })
   ] });
 }
 
+// client/src/dock/tips.js
+function siteOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+function tipFor(el, t, sessionTitle2) {
+  const kind = el?.dataset?.tip;
+  if (kind === "link") {
+    const site = siteOf(el.getAttribute?.("href") ?? "");
+    return { kind, text: site ? t("tip.link", { site }) : t("tip.linkNoSite") };
+  }
+  if (kind === "session") {
+    const title = (sessionTitle2?.(el.dataset.sessionId) ?? "").trim();
+    return { kind, text: title ? t("tip.session", { title }) : t("tip.sessionNoTitle") };
+  }
+  if (kind === "skip") return { kind, text: t("tip.skip") };
+  return null;
+}
+
 // client/src/dock/SuggestionItem.jsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
+var TIP_DELAY_MS = 300;
+var TIP_ICONS = { link: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ExternalGlyph, { size: 12 }), session: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Icon, { name: "message-square", size: 12, plain: true }), skip: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(CloseGlyph, { size: 10 }) };
+function ItemTip({ target, tip, Portal }) {
+  const anchorRef = (0, import_react9.useRef)(target);
+  anchorRef.current = target;
+  const cardRef = (0, import_react9.useRef)(null);
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(FloatingCard, { Portal, anchorRef, cardRef, cardProps: { role: "tooltip" }, onClose: () => {
+  }, className: "tdx-card tdx-tip", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-tip-icon", "aria-hidden": "true", children: TIP_ICONS[tip.kind] }),
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { children: tip.text })
+  ] });
+}
 var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(props, mainRef) {
   const {
     item,
@@ -4713,6 +4840,7 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
     width,
     openSession,
     onSessionFail,
+    sessionTitle: sessionTitle2,
     measuring = false,
     leaving = false,
     phase
@@ -4723,6 +4851,26 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
     onLongPress: onLongPress ? () => onLongPress(index) : void 0
   });
   const plain = plainTitle(item.title);
+  const [tipTarget, setTipTarget] = (0, import_react9.useState)(null);
+  const [tipShown, setTipShown] = (0, import_react9.useState)(null);
+  const active = !measuring && !leaving;
+  const pickTip = (event) => {
+    const el = event.target?.closest?.("[data-tip]");
+    setTipTarget(active && el && event.currentTarget.contains(el) ? el : null);
+  };
+  (0, import_react9.useEffect)(() => {
+    card.suppress(!!tipTarget);
+    if (!tipTarget) {
+      setTipShown(null);
+      return void 0;
+    }
+    const timer = setTimeout(() => setTipShown(tipTarget), TIP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [tipTarget, card.suppress]);
+  (0, import_react9.useEffect)(() => {
+    if (!active) setTipTarget(null);
+  }, [active]);
+  const tip = tipShown && tipShown.isConnected ? tipFor(tipShown, t, sessionTitle2) : null;
   const pressRef = (0, import_react9.useRef)(null);
   const handleUse = (0, import_react9.useCallback)((event) => {
     const press = pressRef.current;
@@ -4741,6 +4889,10 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
     if (onDismiss(item, index, { pointerType }) === false) return;
     card.close();
   }, [card, item, index, onDismiss]);
+  const handleNotInterested = (0, import_react9.useCallback)(() => {
+    if (onDismiss(item, index, { pointerType: null, reason: "not-interested" }) === false) return;
+    card.close();
+  }, [card, item, index, onDismiss]);
   const expand = onExpand && !measuring;
   const anchorProps = measuring ? {} : card.anchorProps;
   const className = variant === "chip" ? "tdx-item tdx-chip" : "tdx-item tdx-stack-item";
@@ -4755,13 +4907,27 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
       "data-scope": item.scope ?? void 0,
       "data-phase": phase,
       ...anchorProps,
+      onPointerOver: (event) => {
+        if (event.pointerType !== "touch") pickTip(event);
+      },
+      onPointerLeave: (event) => {
+        anchorProps.onPointerLeave?.(event);
+        if (event.pointerType !== "touch") setTipTarget(null);
+      },
       onFocus: (event) => {
         anchorProps.onFocus?.(event);
         if (expand) onExpand(index, event);
+        let visible = true;
+        try {
+          visible = event.target.matches(":focus-visible");
+        } catch {
+        }
+        if (visible) pickTip(event);
       },
       onBlur: (event) => {
         anchorProps.onBlur?.(event);
         if (expand && !event.currentTarget.contains(event.relatedTarget)) onExpand(null);
+        if (!event.currentTarget.contains(event.relatedTarget)) setTipTarget(null);
       },
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-item-body", children: [
@@ -4790,6 +4956,7 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
           {
             type: "button",
             className: "tdx-icon-btn tdx-item-action tdx-dismiss",
+            "data-tip": "skip",
             onClick: handleDismiss,
             onPointerDown: (event) => {
               dismissPressRef.current = { type: event.pointerType || "mouse", at: Date.now() };
@@ -4809,9 +4976,10 @@ var SuggestionItem = (0, import_react9.forwardRef)(function SuggestionItem2(prop
             onClose: card.close,
             className: "tdx-card",
             point: variant === "stack" ? card.openPoint : null,
-            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ItemDetails, { item, t, localeId, openSession, onSessionFail }) })
+            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ItemDetails, { item, t, localeId, openSession, onSessionFail, onNotInterested: handleNotInterested }) })
           }
-        ) : null
+        ) : null,
+        tip && !card.open ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(ItemTip, { target: tipShown, tip, Portal }) : null
       ]
     }
   );
@@ -4995,6 +5163,7 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
                 Portal: env.Portal,
                 openSession: env.openSession,
                 onSessionFail: env.onSessionFail,
+                sessionTitle: env.sessionTitle,
                 onUse: leaving ? () => false : env.use,
                 onDismiss: (it, i, info) => {
                   if (env.dismiss(it, i, info) === false) return false;
@@ -5337,6 +5506,7 @@ function RowStrip({ items, env }) {
               Portal: env.Portal,
               openSession: env.openSession,
               onSessionFail: env.onSessionFail,
+              sessionTitle: env.sessionTitle,
               onUse: useChip,
               onDismiss: dismiss,
               onExpand: onFocusExpand,
@@ -5529,7 +5699,7 @@ function Dock(props) {
       setRotation((prev) => rotateAfterDismiss(prev, key, pool.length));
       return true;
     }
-    actions.markSkipped(item.id, sessionId);
+    actions.markSkipped(item.id, sessionId, info?.reason === "not-interested" ? "not-interested" : "skip");
     return true;
   }, [actions, sessionId, pool.length]);
   const liveSession = (0, import_react13.useRef)(sessionId);
@@ -5554,8 +5724,9 @@ function Dock(props) {
     focusComposer,
     openSession,
     onSessionFail,
-    noteShift
-  }), [t, localeId, hoverCapable, Portal, use, dismiss, focusComposer, openSession, onSessionFail, noteShift]);
+    noteShift,
+    sessionTitle: actions.sessionTitle
+  }), [t, localeId, hoverCapable, Portal, use, dismiss, focusComposer, openSession, onSessionFail, noteShift, actions]);
   const mode = dockMode({
     subagent,
     phase,
@@ -5624,14 +5795,15 @@ function SafeDock(props) {
 
 // client/src/dock/register.js
 function registerDock(ctx, shared2) {
-  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, sampleSessionId, t } = shared2;
+  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, sessionTitle: sessionTitle2, sampleSessionId, t } = shared2;
   const actions = Object.freeze({
     markClicked: (id2, sessionId) => {
       void store.markClicked(id2, sessionId);
     },
-    markSkipped: (id2, sessionId) => {
-      void store.markSkipped(id2, sessionId);
+    markSkipped: (id2, sessionId, reason) => {
+      void store.markSkipped(id2, sessionId, reason);
     },
+    sessionTitle: (id2) => sessionTitle2(id2),
     focusInput: (sessionId) => {
       conversationInput(sessionId)?.focus();
     },
@@ -5994,6 +6166,10 @@ function tc(t, key, count, params = {}) {
   const one = `${key}.one`;
   const useOne = count === 1 && t(one) !== one;
   return t(useOne ? one : key, { ...params, count });
+}
+function tombLabel(ev) {
+  if (ev.status === "skipped") return ev.statusReason === "not-interested" ? "status.notInterested" : "status.skippedForNow";
+  return `status.${ev.status}`;
 }
 
 // client/src/admin/reasons.js
@@ -8215,8 +8391,8 @@ function Tombstones() {
           /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("ul", { className: "tda-list", children: data.items.map((ev) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-item-main", children: [
             /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-item-title-text", children: ev.title }),
             /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "tda-item-meta", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Tag, { tone: STATUS_TONE[ev.status] ?? "neutral", children: t(`status.${ev.status}`) }),
-              ev.statusReason ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(`reason.${ev.statusReason}`) }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Tag, { tone: STATUS_TONE[ev.status] ?? "neutral", children: t(tombLabel(ev)) }),
+              ev.statusReason && ev.status !== "skipped" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t(`reason.${ev.statusReason}`) }) : null,
               /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: formatDateTime(ev.statusAt ?? ev.createdAt, localeId) })
             ] })
           ] }) }, ev.id)) }),
@@ -8842,6 +9018,7 @@ function apply(ctx) {
       }
     },
     openSessionDetailed,
+    sessionTitle: (id2) => sessionTitle(ctx.sessions, id2),
     conversationInput,
     openConfig,
     openSession
