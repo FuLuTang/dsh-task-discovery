@@ -83,6 +83,8 @@ export function guardEnv({ guardDir, nodePath, hostPath = process.env.PATH ?? ''
   return {
     NODE_OPTIONS: `--require ${JSON.stringify(PRELOAD).slice(1, -1).includes(' ') ? JSON.stringify(PRELOAD) : PRELOAD}`,
     PYTHONPATH: pythonPath,
+    // No __pycache__ next to the guard (it lives in the plugin's own folder).
+    PYTHONDONTWRITEBYTECODE: '1',
     TD_GUARD_RULES: join(guardDir, 'rules.json'),
     TD_GUARD_NODE: nodePath,
     TD_GUARD_DIR: guardDir,
