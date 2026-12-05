@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
-import { createAgentRuntime, mainBindingState } from '../host/agents.js'
+import { createAgentRuntime, mainBindingState, MAIN_ONLY_TOOL_RE } from '../host/agents.js'
 import { buildMainWakeContext } from '../host/core/wake.js'
 
 const MODEL = { provider: 'p', model: 'm' }
@@ -835,4 +835,24 @@ test('automatic compaction of a channel conversation is metered (not in the user
   f.env.endTurn(child, n)
   await tick()
   assert.equal(calls(store), 1)
+})
+
+test('a reminder delivered by the DSH schedule opens an unattended main turn: metered, guarded, approval never and restored, logged as schedule', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const reminder = { id: 'sch1', source: { kind: 'schedule' }, content: [{ type: 'text', text: 'Deadline check' }] }
+  const n = f.env.startTurn(main, reminder)
+  await f.env.preStep(main, [reminder], n)
+  assert.equal(f.env.approval.get('s_main'), 'never')
+  assert.equal(rt.currentTurnSourceForTest(), 'schedule')
+  f.env.call(main, n)
+  f.env.endTurn(main, n)
+  await waitFor(() => !store.getState().approvalRestore)
+  assert.equal(f.env.approval.get('s_main'), 'ask')
+  await tick()
+  assert.equal(calls(store), 1)
+})
+
+test('tools only the main conversation has are never offered to channels', () => {
+  for (const n of ['td_event_create', 'schedule_create', 'schedule_list']) assert.ok(MAIN_ONLY_TOOL_RE.test(n), n)
+  for (const n of ['read', 'email_list', 'mcp__x__schedule_y', 'reschedule_x']) assert.ok(!MAIN_ONLY_TOOL_RE.test(n), n)
 })

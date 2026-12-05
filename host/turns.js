@@ -146,12 +146,12 @@ export function channelToolFilter({ whitelist, shell, available, ownTools = [] }
 
 /**
  * Turn source of a main-agent tool call for the change log.
- * @param {{pluginTurnActive:boolean, wakeSource:'report'|'feedback'|'discovery'|null}} args
- * @returns {'user'|'report'|'feedback'|'discovery'}
+ * @param {{pluginTurnActive:boolean, wakeSource:'report'|'feedback'|'discovery'|'schedule'|null}} args
+ * @returns {'user'|'report'|'feedback'|'discovery'|'schedule'}
  */
 export function turnSourceOf({ pluginTurnActive, wakeSource }) {
   if (!pluginTurnActive) return 'user'
-  return wakeSource === 'discovery' || wakeSource === 'feedback' ? wakeSource : 'report'
+  return wakeSource === 'discovery' || wakeSource === 'feedback' || wakeSource === 'schedule' ? wakeSource : 'report'
 }
 
 /**

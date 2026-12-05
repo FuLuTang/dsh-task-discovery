@@ -79,6 +79,7 @@
     "@deepseek-ai/dsh-tool-fs": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-tool-fs-search": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-tool-pwsh": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-schedule": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-tool-web": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
     "@deepseek-ai/dsh-user-approval": "^0.2.3-alpha.3"
@@ -115,6 +116,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-tool-pwsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-schedule": {
       "optional": true
     },
     "@deepseek-ai/dsh-tool-web": {

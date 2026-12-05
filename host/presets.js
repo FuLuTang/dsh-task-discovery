@@ -54,7 +54,7 @@ export function buildPresetDefinitions(summaryModel, { win = IS_WIN } = {}) {
   const main = {
     id: MAIN_PRESET_ID,
     name: 'Task discovery · main agent (plugin internal)',
-    description: 'Used by the dsh-task-discovery plugin for its own main conversation: shell, file read/write, file search, web search and fetch, compaction. Not meant for ordinary chats.',
+    description: 'Used by the dsh-task-discovery plugin for its own main conversation: shell, file read/write, file search, web search and fetch, scheduled reminders, compaction. Not meant for ordinary chats.',
     order: 900,
     plugins: [
       { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'You are an assistant running inside DeepSeek Harness.' } },
@@ -63,6 +63,8 @@ export function buildPresetDefinitions(summaryModel, { win = IS_WIN } = {}) {
       { id: 'tool-fs', name: '@deepseek-ai/dsh-tool-fs' },
       { id: 'tool-fs-search', name: '@deepseek-ai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
       { id: 'tool-web', name: '@deepseek-ai/dsh-tool-web', config: { search: true, fetch: true } },
+      // schedule_create / schedule_list / schedule_view / schedule_edit: one-time deadline reminders to this conversation.
+      { id: 'tool-schedule', name: '@deepseek-ai/dsh-tool-schedule' },
       compactionGroup(summaryModel),
     ],
   }

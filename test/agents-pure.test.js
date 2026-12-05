@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   resolveOutputLanguage, renderMainWakeMessage, renderChannelWakeMessage, renderChannelInstructions, renderNotesContext,
-  MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, relaySummary, DISCOVERY_REACH, kickoffRequest, discoveryRequest, clip, PENDING_ITEMS_MAX, renderMainContext,
+  MAIN_ROLE_SECTION, READ_ONLY_PROBING, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, relaySummary, DISCOVERY_REACH, kickoffRequest, discoveryRequest, clip, PENDING_ITEMS_MAX, renderMainContext,
 } from '../host/prompts.js'
 import {
   usageDelta, newTurnMeter, meterAssistantMessage, meterTick, wakeResult, busyResult, channelToolFilter, turnSourceOf,
@@ -142,6 +142,8 @@ test('preset definitions: summary model pair, read-only channel fs, platform she
   assert.deepEqual(cb(buildPresetDefinitions(null).channel), { thresholdRatio: CHANNEL_COMPACTION_THRESHOLD_RATIO }, 'channel conversations compact early (resident, full history on every wake)')
   assert.equal(cb(main).thresholdRatio, undefined, 'the main conversation keeps the DSH default')
   assert.ok(!main.plugins.some((p) => p.id === 'tool-subagent-control'), 'channels are ordinary conversations: no subagent control tools')
+  assert.ok(main.plugins.some((p) => p.id === 'tool-schedule' && p.name === '@deepseek-ai/dsh-tool-schedule'), 'the main agent can set deadline reminders')
+  assert.ok(!channel.plugins.some((p) => p.name === '@deepseek-ai/dsh-tool-schedule'), 'channels cannot schedule')
   assert.equal(channel.plugins.find((p) => p.id === 'tool-fs').config.write, false)
   assert.equal(main.plugins.find((p) => p.id === 'tool-bash').disabled, false)
   assert.equal(main.plugins.find((p) => p.id === 'tool-pwsh').disabled, true)
@@ -201,7 +203,9 @@ test('configuration request: full initialisation vs existing channels (switch st
   assert.match(again, /- ch_2 name="Mail" disabled \(switched by user\) conversation=archived/)
   assert.match(again, /unclassified workspace/)
   assert.doesNotMatch(again, /no channels yet/)
-  assert.doesNotMatch(DISCOVERY_REACH, /\b(gh|bili|email|github|gmail)\b/i, 'no tool is named')
+  for (const text of [DISCOVERY_REACH, MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, kickoffRequest({ mode: 'init', channels: [] }), kickoffRequest({ mode: 'existing', channels: [] }), discoveryRequest(true), discoveryRequest(false)]) {
+    assert.doesNotMatch(text, /\b(gh|glab|bili|bilibili|email_\w+|github|gitlab|gmail|outlook|hotmail|drive|google|onenote|notion|mnemon|jira|trello|qq|wechat|napcat|slack|discord|telegram)\b/i, 'no specific tool or service is named')
+  }
   assert.match(discoveryRequest(true), /CLIs and MCP servers first/)
   assert.match(MAIN_ROLE_SECTION, /\[text\]\(https:\/\/…\)/)
   assert.match(MAIN_ROLE_SECTION, /\[text\]\(dsh:\/\/session\/<sessionId>\)/)
@@ -232,7 +236,7 @@ test('configuration request wording: built-in channel named, approval fact inste
   assert.doesNotMatch(plain, /While there was no main conversation/)
   assert.match(kickoffRequest({ mode: 'existing', channels: [], afterFreeze: true }), /^While there was no main conversation, scripts did not run and no channel was woken\./)
   assert.match(kickoffRequest({ mode: 'existing', channels: [], relays: [{}] }), /no channel was woken; queued channel reports follow\./)
-  assert.match(DISCOVERY_REACH, /^Use as many of/)
+  assert.match(DISCOVERY_REACH, /using as many of the tools available here/)
   assert.match(DISCOVERY_REACH, /td_tools_list/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /Nobody is watching/)
   assert.match(MAIN_ROLE_SECTION, /an archived or missing one is recreated the next time the channel runs/)
@@ -248,4 +252,28 @@ test('discovery and channel role ask for read-only probing of user accounts', as
   assert.ok(m.DISCOVERY_REACH.includes(m.READ_ONLY_PROBING))
   assert.ok(m.CHANNEL_ROLE_SECTION.includes(m.READ_ONLY_PROBING))
   assert.match(m.READ_ONLY_PROBING, /read\/unread/)
+})
+
+test('revision 5 prompts: channels are sources of information, the main agent connects them, keeps sourced notes, may set reminders', () => {
+  assert.match(MAIN_ROLE_SECTION, /Channel: one source of information about the user's work and life — mail, notifications, code repositories, documents, notes, memories, task boards, chat histories/)
+  assert.match(MAIN_ROLE_SECTION, /a new project is not a new channel/)
+  assert.match(MAIN_ROLE_SECTION, /projects, plans, who does what, deadlines, and where each of these facts comes from/)
+  assert.match(MAIN_ROLE_SECTION, /join facts from several sources, point at a gap/)
+  assert.match(MAIN_ROLE_SECTION, /names where its facts come from with inline links/)
+  assert.match(MAIN_ROLE_SECTION, /td_channel_ask has a channel read, look up or verify something/)
+  assert.match(MAIN_ROLE_SECTION, /each with its source and the date it was last verified/)
+  assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)
+  assert.match(MAIN_ROLE_SECTION, /archived main conversation never fires/)
+  assert.match(MAIN_ROLE_SECTION, /Do not create scheduled tasks for any other conversation/)
+  assert.match(CHANNEL_ROLE_SECTION, /understand this source/)
+  assert.match(CHANNEL_ROLE_SECTION, /what changed, what it means for the user, and the plans and deadlines/)
+  assert.match(CHANNEL_ROLE_SECTION, /name their sources/)
+  assert.match(CHANNEL_ROLE_SECTION, /your own notes about this source can live there/)
+  assert.ok(CHANNEL_ROLE_SECTION.includes(READ_ONLY_PROBING))
+  assert.match(DISCOVERY_REACH, /documents, notes, memories, chat histories/)
+  assert.match(DISCOVERY_REACH, /a script may only check modification times/)
+  for (const t of [discoveryRequest(true), discoveryRequest(false), kickoffRequest({ mode: 'init', channels: [] }), kickoffRequest({ mode: 'existing', channels: [] })]) {
+    assert.match(t, /sources of information about the user's work and life/)
+    assert.doesNotMatch(t, /sources of news/)
+  }
 })

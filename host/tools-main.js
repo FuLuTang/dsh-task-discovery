@@ -22,7 +22,7 @@ import { isPlainObject } from './core/util.js'
  * @property {()=>number} now
  * @property {import('./core/budget.js').TzOffset} tz
  * @property {(prefix:string)=>string} [newId]
- * @property {()=>'user'|'report'|'feedback'|'discovery'} turnSource
+ * @property {()=>'user'|'report'|'feedback'|'discovery'|'schedule'} turnSource
  * @property {()=>boolean} [isUserTurn] true only when the open turn was started by the user's own message
  * @property {(channelId:string)=>{scripts:string, state:string}} channelDirs
  * @property {(channelId:string)=>Promise<void>} ensureChannelDirs

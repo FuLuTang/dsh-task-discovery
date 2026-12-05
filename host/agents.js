@@ -47,6 +47,8 @@ const OWN_SELECTION_TTL_MS = 60_000
 const STOP_CREATION_WAIT_MS = 15_000
 /** Inbox items that are context for the next step, not input: they do not make an idle agent busy. */
 const CONTEXT_SOURCE_KINDS = new Set(['working-directory', 'runtime-context', 'time-context', 'task-discovery'])
+/** Tools only the main conversation has (its preset or the plugin): never offered to channels. */
+export const MAIN_ONLY_TOOL_RE = /^(td_|schedule_)/
 /** Characters of channel reports per message when queued reports are delivered. */
 const RELAY_BATCH_CHARS = 32_000
 
@@ -535,7 +537,9 @@ export function createAgentRuntime(deps) {
     if (open && open.origin === 'user') return
     const turn = typeof payload.turn === 'number' ? payload.turn : open?.turn
     if (typeof turn !== 'number') return
-    const rec = tracker.adopt({ sessionId: agent.id, agent, turn, config: guardConfig(), meta: { source: 'report', onEnd: () => void restorePendingApproval(agent) } })
+    // A reminder the main agent scheduled for itself (DSH schedule, source kind 'schedule') or a channel report.
+    const source = messages.some((m) => m?.source?.kind === 'schedule') ? 'schedule' : 'report'
+    const rec = tracker.adopt({ sessionId: agent.id, agent, turn, config: guardConfig(), meta: { source, onEnd: () => void restorePendingApproval(agent) } })
     if (!rec) return
     const prev = approvalOf(agent.session)
     // A record left by an earlier instance already holds the user's policy: keep it.
@@ -2035,7 +2039,10 @@ export function createAgentRuntime(deps) {
           const agent = liveAgentOf('main')
           const toolsSvc = svc('tools')
           if (!agent || !toolsSvc) return null
-          return toolsSvc.getAll(agent).map((/** @type {any} */ t) => ({ name: String(t.name), description: String(t.description ?? '') }))
+          // The main preset's own tools (td_*, schedule_*) are not available to channels.
+          return toolsSvc.getAll(agent)
+            .map((/** @type {any} */ t) => ({ name: String(t.name), description: String(t.description ?? '') }))
+            .filter((t) => !MAIN_ONLY_TOOL_RE.test(t.name))
         },
         channelSessionState: (id) => channelSessionState(store.getChannel(id)),
         askChannel: (id, q, signal) => askChannel(id, q, signal),

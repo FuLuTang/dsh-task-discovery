@@ -491,3 +491,18 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### 10.x `GET /items` 的 `scope`（2026-12-05）
 每条 item 新增 `scope: 'workspace' | 'global'`：该条在当前会话所在工作区里来自它自己的列表（`workspace`，仅专属工作区）还是全局列表（`global`）。没有会话 id 时一律 `global`。
+
+## 11. 第五轮修订（规格见 `docs/REVISION-5.md`）
+
+- 主预设 `task-discovery-main` 增加插件 `@deepseek-ai/dsh-tool-schedule`，提供 `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` 四个工具；渠道预设不加。`package.json` 增加对应的可选 peer 依赖 `^0.2.3-alpha.3`。
+- `td_tools_list` 和 `unknownTools` 的可用工具集都排除主对话独有的 `td_*` 与 `schedule_*`（`MAIN_ONLY_TOOL_RE`）。
+- 定时任务投递到主对话的回合（消息来源 kind 为 `schedule`，不是用户本人发的消息），由 `onMainPreStep` 按无人值守回合接管：计量、失控保护、审批临时改为 never，结束后恢复。变更日志里这类回合的 `turnSource` 记为 `'schedule'`（取值新增 `'schedule'`，界面可加文案 `turn.schedule`，没有文案时显示原值）。
+- 提示词要点：
+  - 主角色：
+    - 目标：了解用户手上的事（项目、计划、分工、期限及各自出处），推荐真正该做的事；多来源对得上、有缺口、期限将到的事优先，单一来源的简单通知也可以；每条推荐用文内链接注明出处。
+    - Channel：用户工作与生活中的一个信息来源（邮件、通知、代码仓库、文档、笔记、记忆、任务表、聊天记录、未闭环的对话等），通常对应一个账号或一个存储；脚本定时发现变化，渠道对话用便宜模型读懂内容、回传变化及其含义、回答提问；项目在主对话里理解，新项目不新建渠道。
+    - Notes：记项目、计划、分工、期限，每条带出处与最后核实日期（上限 2 万字）。
+    - 跨渠道：回传可能与其他渠道已知的内容相关，也可能暴露缺口或期限；读资料是渠道的事，主 Agent 用 `td_channel_ask` 拿带出处的结论。
+    - Reminders：用户已授权为跟踪的期限创建只投递到本对话的一次性提醒（`schedule_create`，target `this_session`），`schedule_list` 可查看；投递目标为已归档主对话的提醒不会生效，需删除或重建；不为其他对话创建定时任务。
+  - 渠道角色：理解这个来源；回传讲清变了什么、对用户意味着什么、相关的计划与期限；回答提问时附出处与读取时间；可以在状态目录里记自己的笔记；保留只读探测要求。
+  - 发现与开始配置：「sources of news」改为「sources of information about the user's work and life」；逐类过一遍来源（消息通知、代码与任务表、文档、笔记、记忆、聊天记录）；没有通知机制的来源，脚本可以只查修改时间；总结列出放弃的来源及原因；不点名任何具体工具或服务（测试中有禁词检查）。

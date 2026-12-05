@@ -156,7 +156,7 @@
  * @typedef {object} TdLogEntry
  * @property {number} at
  * @property {'ui'|'main-agent'|'system'} actor
- * @property {'user'|'report'|'feedback'|'discovery'|null} turnSource
+ * @property {'user'|'report'|'feedback'|'discovery'|'schedule'|null} turnSource
  * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'} target
  * @property {string} targetId
  * @property {string} action

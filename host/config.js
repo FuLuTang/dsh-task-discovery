@@ -10,7 +10,7 @@ import { applyConfigPatch, normalizeConfig } from './core/config-schema.js'
 /**
  * @typedef {object} ConfigBackend
  * @property {()=>unknown} read raw stored values
- * @property {(next:TdConfig, meta:{actor:'ui'|'main-agent'|'system', turnSource:'user'|'report'|'feedback'|'discovery'|null, changed:string[]})=>Promise<void>} write
+ * @property {(next:TdConfig, meta:{actor:'ui'|'main-agent'|'system', turnSource:'user'|'report'|'feedback'|'discovery'|'schedule'|null, changed:string[]})=>Promise<void>} write
  * @property {(fn:()=>void)=>()=>void} subscribe called after any external or own change
  */
 
@@ -82,7 +82,7 @@ export function createConfigService({ backend, logger }) {
      * Validate and apply a partial update. Rejects the whole patch on any
      * invalid key (ConfigValidationError).
      * @param {unknown} patch
-     * @param {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|null}} [meta]
+     * @param {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} [meta]
      * @returns {Promise<{config:TdConfig, changed:string[]}>}
      */
     async update(patch, { actor = 'ui', turnSource = null } = {}) {

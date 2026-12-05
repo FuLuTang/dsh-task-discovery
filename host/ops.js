@@ -14,7 +14,7 @@ export const FEEDBACK_QUEUE_MAX = 100
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
-/** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|null}} Actor */
+/** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} Actor */
 
 /**
  * Create an event, or update the active event with the same anchor

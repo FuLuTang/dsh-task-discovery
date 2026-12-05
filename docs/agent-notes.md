@@ -276,3 +276,9 @@
   - `index.js` 的关停函数返回关停链 promise，宿主或测试可以等它结束。
   - `store.close()` 一开始就拒绝新事务，先等已排队的事务写完。原先这里有竞态：close 等待队尾的同时又有事务入队，会在 close 之后才写盘。index.test 偶发的 ENOTEMPTY 和随后挂起就是这个原因。
 - **实测：主 Agent 可见的工具集**：主对话可见 232 个工具（全局工具加 19 个 `td_` 工具），所以主 Agent 本来就看得到其他插件和 MCP 的工具；`td_tools_list` 把它们分组列出，供填写渠道白名单时核对名字。渠道对话可见的只有自己白名单里的工具。
+
+## 11. 第五轮：信息来源、跨渠道串联、提醒
+
+- 主预设挂载 `dsh-tool-schedule`。在 DSH web-app 里，这个插件也是挂在 standard / ptc 等预设上，不是全局挂载，所以插件自己的主预设要单独加。渠道拿不到 schedule 工具；`td_tools_list` 和 `unknownTools` 都用 `MAIN_ONLY_TOOL_RE = /^(td_|schedule_)/` 把这些工具排除掉。
+- 提醒投递的形式：DSH schedule 投递到主对话的消息来源是 `{kind: 'schedule'}`，不是用户本人发的消息，所以 `onMainPreStep` 会把这一轮当作无人值守回合接管，并记 `meta.source = 'schedule'`；`turnSourceOf` 把这类回合识别为 `'schedule'`。
+- 提示词只陈述目标与事实，`MAIN_ROLE_SECTION` 作为缓存前缀一次改到位。笔记里该记什么（项目、计划、分工、期限、出处、核实日期）写在 Notes 那一条事实里，不另设项目档案存储。
