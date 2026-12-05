@@ -65,10 +65,23 @@ export function AdminPage(props) {
             <ChangeLog defaultOpen={false} />
           </>
         ) : null}
+        <p className="tda-credits">
+          {t('admin.credits').split(/(\{\w+\})/).map((part, k) => {
+            const link = CREDIT_LINKS[part.slice(1, -1)]
+            return link ? <a key={k} href={link[1]} target="_blank" rel="noreferrer">{link[0]}</a> : part
+          })}
+        </p>
       </div>
       {confirmElement}
     </AdminContext.Provider>
   )
+}
+
+/** Icon credits (Twemoji is CC BY 4.0: attribution required; see THIRD_PARTY_NOTICES.md). */
+const CREDIT_LINKS = {
+  twemoji: ['Twemoji', 'https://github.com/jdecked/twemoji'],
+  license: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+  simpleicons: ['Simple Icons', 'https://simpleicons.org'],
 }
 
 /** Registered component: a render error shows a short notice instead of retiring the entry. */

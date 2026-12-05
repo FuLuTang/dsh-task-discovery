@@ -463,4 +463,5 @@ export default {
   'cli.err.host': '添加失败：{message}',
   'cli.exists': '已经有一条一样的规则了。',
   'target.cli': '命令白名单',
+  'admin.credits': '图标：{twemoji}（{license}）· {simpleicons}',
 }

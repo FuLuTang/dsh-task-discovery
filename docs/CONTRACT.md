@@ -540,3 +540,37 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - 内置规则的全局选项：git 允许 `-C <dir>`、`--no-pager`、`--literal-pathspecs`、`--git-dir=`、`--work-tree=`，`-c` 只允许显示类配置（color.*、core.quotepath、column.ui、i18n.logOutputEncoding、log.showSignature、safe.directory）。core.sshCommand、core.pager、core.fsmonitor、diff.external、credential.helper 等会让 git 运行别的程序，所以不允许。gh 允许 `-R/--repo`。bili 允许 `--compact`、`--pretty`、`--raw`（只改变输出格式）；`--dry-run`、`--wait` 只跟写操作有关，不在内。已存的内置规则如果 pattern 或 reason 与新版本不同，启动时就地更新（记一条 update 日志）；用户删掉的不会加回来。
 - 脚本被白名单拦下时通知主对话：`scheduler.noticeBlockedScripts` 在脚本结果记录完之后检查，错误以「blocked by the command allowlist:」开头才算。去重键 `state.blockedNotices["<channelId>/<scriptId>"]` = hash(脚本的 argv/mode/timeout、错误文本、全部规则的 pattern)：键不变就不再通知；脚本跑通一次就清掉这个键。通知调用 `agents.notifyScriptBlocked`，生成一条 `kind: 'script-blocked'` 的回传记录，投递方式与渠道回传相同（steer、inject，或排队等下一次开始配置），在主对话里显示为 `<script-blocked channel name at>` 块。改了脚本文件内容但 argv 没变，不算「脚本变了」。
 - 主角色提示词新增「Blocked scripts」一条，说明会收到这类通知、由主 Agent 判断放行还是改脚本。
+
+## 12. 彩色图标与品牌图标（2026-12-05）
+
+条目和渠道的 `icon` 字段写法不变（字符串，最长 64），多了一种写法，并且前端会把常见图标画成彩色。宿主的 `isValidIcon` 不用改。
+
+### `icon` 的写法与前端的解析顺序
+
+1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。
+2. 单个 emoji：画成 Twemoji 彩色图标；`assets/color-icons.json` 里没有的 emoji 仍显示系统 emoji。
+3. Lucide 名称（含别名）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标。
+4. 以上都不是：默认图标 `lightbulb`（映射为 💡）。
+
+先显示线条图标或系统 emoji，彩色图标取到后再替换；取不到时保持原样。
+
+### 数据文件（`scripts/gen-icon-assets.mjs` 生成，提交进仓库，可重复运行）
+
+- `assets/brand-icons.json`：`{ version, source, license: "CC0-1.0", viewBox: "0 0 24 24", icons: { <slug>: { title, hex, path } } }`。`hex` 为 6 位大写十六进制（无 `#`），`path` 为单个 SVG path 的 `d`。共 46 个。
+- `assets/color-icons.json`：`{ version, source, license: "CC-BY-4.0", viewBox: "0 0 36 36", icons: { <key>: { name, body } }, lucide: { <lucideName>: <key> } }`。`key` 是 emoji 的码位：小写十六进制、用 `-` 连接、去掉 `fe0f`（如 📅 → `1f4c5`，⚠️ → `26a0`）。`body` 是 `<svg>` 内部的标记（只含 path/circle 等图形元素，无脚本、无外链）。共 200 个，`lucide` 映射 55 个。
+- 两个文件的 `version` 相同（如 `si16.39.0-tw1.2.5`），也写进 `client/src/ui/icon-assets.generated.js` 的 `ICON_ASSETS_VERSION`，前端用它作 localStorage 缓存键的一部分。
+
+### HTTP（只读，都要登录 Cookie，和其他接口一样）
+
+- `GET /task-discovery/api/brand-icon/:slug` → `{ slug, title, hex, path }`。`slug` 不在 `brand-icons.json` 里 → 404 `not-found`。
+- `GET /task-discovery/api/icon/:key` → `{ key, viewBox, body }`。`key` 依次按以下方式查：`icons[key]`；`lucide[key]` 映射到的 `icons[...]`（这时返回的 `key` 仍是请求的 key）。都没有 → 404 `not-found`。只接受 `^[a-z0-9-]{1,64}$`，其他 → 404。
+- 两条路由的成功响应头：`Content-Type: application/json; charset=utf-8`、`Cache-Control: public, max-age=604800, immutable`、`ETag: "<version>-<key>"`，带 `If-None-Match` 且一致时回 304。需要路由表允许单条路由覆盖统一的 `no-store`（其他路由不变）。404 仍是 `no-store`。
+- 数据文件在插件启动时读一次进内存；读不到时两条路由都回 404（前端一直用线条图标），不影响插件其他部分。
+
+### 主 Agent 的工具说明（只写事实）
+
+- `td_event_create` / `td_event_update` 的 `icon`、`td_channel_upsert` 的 `icon` 说明补充：「也可以写 `brand:<slug>` 使用来源的品牌 logo，可用的 slug：<从 brand-icons.json 生成的列表>。emoji 和常见图标名会显示为彩色图标。」
+
+### 许可
+
+Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行署名。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。

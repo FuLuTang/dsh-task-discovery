@@ -32,6 +32,7 @@
   "files": [
     "index.js",
     "host",
+    "assets",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -41,7 +42,8 @@
     "icon.svg",
     "README.md",
     "README.zh.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "dsh": "^0.2.3-alpha.3"
@@ -61,11 +63,14 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "icons": "node scripts/gen-icons.mjs",
+    "icon-assets": "node scripts/gen-icon-assets.mjs",
     "test": "node --test"
   },
   "devDependencies": {
+    "@iconify-json/twemoji": "^1.2.5",
     "esbuild": "^0.25.0",
-    "lucide-static": "^0.468.0"
+    "lucide-static": "^0.468.0",
+    "simple-icons": "^16.39.0"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-compaction-basic": "^0.2.3-alpha.3",

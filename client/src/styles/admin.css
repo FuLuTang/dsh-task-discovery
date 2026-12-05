@@ -1022,3 +1022,7 @@ textarea.tda-input {
 .tda-cli-form .tda-row-label { margin-top: 6px; }
 .tda-cli-form .tda-inline-gap { margin-top: 8px; }
 .tda-cli-detail { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+
+/* Icon credits at the foot of the page (Twemoji requires attribution). */
+.tda-credits { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
+.tda-credits a { color: inherit; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }

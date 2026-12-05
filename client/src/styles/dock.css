@@ -697,3 +697,7 @@
 .tdx-stack-item[data-scope='global']:focus-within {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
 }
+
+/* Brand logos in a near-black / near-white brand colour (GitHub, Notion, X…) take the text colour
+   (Icon.jsx sets no inline colour for those). */
+svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }

@@ -937,7 +937,8 @@ var admin_en_default = {
   "cli.err.full": "The allowlist holds at most 200 rules; delete some first.",
   "cli.err.host": "Could not add the rule: {message}",
   "cli.exists": "The same rule is already there.",
-  "target.cli": "Command allowlist"
+  "target.cli": "Command allowlist",
+  "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}"
 };
 
 // client/src/i18n/en.js
@@ -1435,7 +1436,8 @@ var admin_zh_default = {
   "cli.err.full": "白名单最多 200 条，请先删掉一些。",
   "cli.err.host": "添加失败：{message}",
   "cli.exists": "已经有一条一样的规则了。",
-  "target.cli": "命令白名单"
+  "target.cli": "命令白名单",
+  "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}"
 };
 
 // client/src/i18n/zh.js
@@ -2207,6 +2209,10 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-stack-item[data-scope='global']:focus-within {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
 }
+
+/* Brand logos in a near-black / near-white brand colour (GitHub, Notion, X…) take the text colour
+   (Icon.jsx sets no inline colour for those). */
+svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
 `;
 
 // client/src/styles/admin.css
@@ -3234,6 +3240,10 @@ textarea.tda-input {
 .tda-cli-form .tda-row-label { margin-top: 6px; }
 .tda-cli-form .tda-inline-gap { margin-top: 8px; }
 .tda-cli-detail { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
+
+/* Icon credits at the foot of the page (Twemoji requires attribution). */
+.tda-credits { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
+.tda-credits a { color: inherit; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
 `;
 
 // client/src/styles/inject.js
@@ -3555,6 +3565,9 @@ var DEFAULT_ICON = "lightbulb";
 var ICONS = { "alarm-clock": [["circle", { "cx": "12", "cy": "13", "r": "8" }], ["path", { "d": "M12 9v4l2 2" }], ["path", { "d": "M5 3 2 6" }], ["path", { "d": "m22 6-3-3" }], ["path", { "d": "M6.38 18.7 4 21" }], ["path", { "d": "M17.64 18.67 20 21" }]], "bell": [["path", { "d": "M10.268 21a2 2 0 0 0 3.464 0" }], ["path", { "d": "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" }]], "book-open": [["path", { "d": "M12 7v14" }], ["path", { "d": "M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" }]], "bookmark": [["path", { "d": "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" }]], "bot": [["path", { "d": "M12 8V4H8" }], ["rect", { "width": "16", "height": "12", "x": "4", "y": "8", "rx": "2" }], ["path", { "d": "M2 14h2" }], ["path", { "d": "M20 14h2" }], ["path", { "d": "M15 13v2" }], ["path", { "d": "M9 13v2" }]], "briefcase": [["path", { "d": "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" }], ["rect", { "width": "20", "height": "14", "x": "2", "y": "6", "rx": "2" }]], "bug": [["path", { "d": "m8 2 1.88 1.88" }], ["path", { "d": "M14.12 3.88 16 2" }], ["path", { "d": "M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" }], ["path", { "d": "M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" }], ["path", { "d": "M12 20v-9" }], ["path", { "d": "M6.53 9C4.6 8.8 3 7.1 3 5" }], ["path", { "d": "M6 13H2" }], ["path", { "d": "M3 21c0-2.1 1.7-3.9 3.8-4" }], ["path", { "d": "M20.97 5c0 2.1-1.6 3.8-3.5 4" }], ["path", { "d": "M22 13h-4" }], ["path", { "d": "M17.2 17c2.1.1 3.8 1.9 3.8 4" }]], "calendar": [["path", { "d": "M8 2v4" }], ["path", { "d": "M16 2v4" }], ["rect", { "width": "18", "height": "18", "x": "3", "y": "4", "rx": "2" }], ["path", { "d": "M3 10h18" }]], "calendar-clock": [["path", { "d": "M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" }], ["path", { "d": "M16 2v4" }], ["path", { "d": "M8 2v4" }], ["path", { "d": "M3 10h5" }], ["path", { "d": "M17.5 17.5 16 16.3V14" }], ["circle", { "cx": "16", "cy": "16", "r": "6" }]], "chart-bar": [["path", { "d": "M3 3v16a2 2 0 0 0 2 2h16" }], ["path", { "d": "M7 16h8" }], ["path", { "d": "M7 11h12" }], ["path", { "d": "M7 6h3" }]], "chart-line": [["path", { "d": "M3 3v16a2 2 0 0 0 2 2h16" }], ["path", { "d": "m19 9-5 5-4-4-3 3" }]], "circle-help": [["circle", { "cx": "12", "cy": "12", "r": "10" }], ["path", { "d": "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" }], ["path", { "d": "M12 17h.01" }]], "clipboard-list": [["rect", { "width": "8", "height": "4", "x": "8", "y": "2", "rx": "1", "ry": "1" }], ["path", { "d": "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" }], ["path", { "d": "M12 11h4" }], ["path", { "d": "M12 16h4" }], ["path", { "d": "M8 11h.01" }], ["path", { "d": "M8 16h.01" }]], "clock": [["circle", { "cx": "12", "cy": "12", "r": "10" }], ["polyline", { "points": "12 6 12 12 16 14" }]], "cloud": [["path", { "d": "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" }]], "code": [["polyline", { "points": "16 18 22 12 16 6" }], ["polyline", { "points": "8 6 2 12 8 18" }]], "database": [["ellipse", { "cx": "12", "cy": "5", "rx": "9", "ry": "3" }], ["path", { "d": "M3 5V19A9 3 0 0 0 21 19V5" }], ["path", { "d": "M3 12A9 3 0 0 0 21 12" }]], "download": [["path", { "d": "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }], ["polyline", { "points": "7 10 12 15 17 10" }], ["line", { "x1": "12", "x2": "12", "y1": "15", "y2": "3" }]], "external-link": [["path", { "d": "M15 3h6v6" }], ["path", { "d": "M10 14 21 3" }], ["path", { "d": "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]], "file": [["path", { "d": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" }], ["path", { "d": "M14 2v4a2 2 0 0 0 2 2h4" }]], "file-text": [["path", { "d": "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" }], ["path", { "d": "M14 2v4a2 2 0 0 0 2 2h4" }], ["path", { "d": "M10 9H8" }], ["path", { "d": "M16 13H8" }], ["path", { "d": "M16 17H8" }]], "flag": [["path", { "d": "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" }], ["line", { "x1": "4", "x2": "4", "y1": "22", "y2": "15" }]], "folder": [["path", { "d": "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" }]], "git-branch": [["line", { "x1": "6", "x2": "6", "y1": "3", "y2": "15" }], ["circle", { "cx": "18", "cy": "6", "r": "3" }], ["circle", { "cx": "6", "cy": "18", "r": "3" }], ["path", { "d": "M18 9a9 9 0 0 1-9 9" }]], "git-commit-horizontal": [["circle", { "cx": "12", "cy": "12", "r": "3" }], ["line", { "x1": "3", "x2": "9", "y1": "12", "y2": "12" }], ["line", { "x1": "15", "x2": "21", "y1": "12", "y2": "12" }]], "git-merge": [["circle", { "cx": "18", "cy": "18", "r": "3" }], ["circle", { "cx": "6", "cy": "6", "r": "3" }], ["path", { "d": "M6 21V9a9 9 0 0 0 9 9" }]], "git-pull-request": [["circle", { "cx": "18", "cy": "18", "r": "3" }], ["circle", { "cx": "6", "cy": "6", "r": "3" }], ["path", { "d": "M13 6h3a2 2 0 0 1 2 2v7" }], ["line", { "x1": "6", "x2": "6", "y1": "9", "y2": "21" }]], "github": [["path", { "d": "M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" }], ["path", { "d": "M9 18c-4.51 2-5-2-7-2" }]], "globe": [["circle", { "cx": "12", "cy": "12", "r": "10" }], ["path", { "d": "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { "d": "M2 12h20" }]], "history": [["path", { "d": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }], ["path", { "d": "M3 3v5h5" }], ["path", { "d": "M12 7v5l4 2" }]], "inbox": [["polyline", { "points": "22 12 16 12 14 15 10 15 8 12 2 12" }], ["path", { "d": "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }]], "lightbulb": [["path", { "d": "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" }], ["path", { "d": "M9 18h6" }], ["path", { "d": "M10 22h4" }]], "link": [["path", { "d": "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" }], ["path", { "d": "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" }]], "list-checks": [["path", { "d": "m3 17 2 2 4-4" }], ["path", { "d": "m3 7 2 2 4-4" }], ["path", { "d": "M13 6h8" }], ["path", { "d": "M13 12h8" }], ["path", { "d": "M13 18h8" }]], "list-todo": [["rect", { "x": "3", "y": "5", "width": "6", "height": "6", "rx": "1" }], ["path", { "d": "m3 17 2 2 4-4" }], ["path", { "d": "M13 6h8" }], ["path", { "d": "M13 12h8" }], ["path", { "d": "M13 18h8" }]], "mail": [["rect", { "width": "20", "height": "16", "x": "2", "y": "4", "rx": "2" }], ["path", { "d": "m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" }]], "mail-open": [["path", { "d": "M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z" }], ["path", { "d": "m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10" }]], "message-circle": [["path", { "d": "M7.9 20A9 9 0 1 0 4 16.1L2 22Z" }]], "message-square": [["path", { "d": "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" }]], "messages-square": [["path", { "d": "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" }], ["path", { "d": "M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" }]], "newspaper": [["path", { "d": "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" }], ["path", { "d": "M18 14h-8" }], ["path", { "d": "M15 18h-5" }], ["path", { "d": "M10 6h8v4h-8V6Z" }]], "notebook-pen": [["path", { "d": "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" }], ["path", { "d": "M2 6h4" }], ["path", { "d": "M2 10h4" }], ["path", { "d": "M2 14h4" }], ["path", { "d": "M2 18h4" }], ["path", { "d": "M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" }]], "package": [["path", { "d": "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" }], ["path", { "d": "M12 22V12" }], ["path", { "d": "m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" }], ["path", { "d": "m7.5 4.27 9 5.15" }]], "pencil": [["path", { "d": "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" }], ["path", { "d": "m15 5 4 4" }]], "refresh-cw": [["path", { "d": "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }], ["path", { "d": "M21 3v5h-5" }], ["path", { "d": "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }], ["path", { "d": "M8 16H3v5" }]], "rocket": [["path", { "d": "M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" }], ["path", { "d": "m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" }], ["path", { "d": "M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" }], ["path", { "d": "M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" }]], "rss": [["path", { "d": "M4 11a9 9 0 0 1 9 9" }], ["path", { "d": "M4 4a16 16 0 0 1 16 16" }], ["circle", { "cx": "5", "cy": "19", "r": "1" }]], "search": [["circle", { "cx": "11", "cy": "11", "r": "8" }], ["path", { "d": "m21 21-4.3-4.3" }]], "send": [["path", { "d": "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" }], ["path", { "d": "m21.854 2.147-10.94 10.939" }]], "server": [["rect", { "width": "20", "height": "8", "x": "2", "y": "2", "rx": "2", "ry": "2" }], ["rect", { "width": "20", "height": "8", "x": "2", "y": "14", "rx": "2", "ry": "2" }], ["line", { "x1": "6", "x2": "6.01", "y1": "6", "y2": "6" }], ["line", { "x1": "6", "x2": "6.01", "y1": "18", "y2": "18" }]], "settings": [["path", { "d": "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" }], ["circle", { "cx": "12", "cy": "12", "r": "3" }]], "smartphone": [["rect", { "width": "14", "height": "20", "x": "5", "y": "2", "rx": "2", "ry": "2" }], ["path", { "d": "M12 18h.01" }]], "sparkles": [["path", { "d": "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" }], ["path", { "d": "M20 3v4" }], ["path", { "d": "M22 5h-4" }], ["path", { "d": "M4 17v2" }], ["path", { "d": "M5 18H3" }]], "square-check": [["rect", { "width": "18", "height": "18", "x": "3", "y": "3", "rx": "2" }], ["path", { "d": "m9 12 2 2 4-4" }]], "square-terminal": [["path", { "d": "m7 11 2-2-2-2" }], ["path", { "d": "M11 13h4" }], ["rect", { "width": "18", "height": "18", "x": "3", "y": "3", "rx": "2", "ry": "2" }]], "star": [["path", { "d": "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" }]], "tag": [["path", { "d": "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" }], ["circle", { "cx": "7.5", "cy": "7.5", "r": ".5", "fill": "currentColor" }]], "terminal": [["polyline", { "points": "4 17 10 11 4 5" }], ["line", { "x1": "12", "x2": "20", "y1": "19", "y2": "19" }]], "trending-up": [["polyline", { "points": "22 7 13.5 15.5 8.5 10.5 2 17" }], ["polyline", { "points": "16 7 22 7 22 13" }]], "triangle-alert": [["path", { "d": "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }], ["path", { "d": "M12 9v4" }], ["path", { "d": "M12 17h.01" }]], "user": [["path", { "d": "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" }], ["circle", { "cx": "12", "cy": "7", "r": "4" }]], "users": [["path", { "d": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }], ["circle", { "cx": "9", "cy": "7", "r": "4" }], ["path", { "d": "M22 21v-2a4 4 0 0 0-3-3.87" }], ["path", { "d": "M16 3.13a4 4 0 0 1 0 7.75" }]], "wrench": [["path", { "d": "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" }]], "zap": [["path", { "d": "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" }]] };
 var ICON_NAMES = Object.freeze(Object.keys(ICONS));
 
+// client/src/ui/icon-assets.generated.js
+var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5";
+
 // client/src/ui/icon-name.js
 var ALIASES = Object.freeze({
   email: "mail",
@@ -3620,32 +3633,105 @@ function resolveIcon(...candidates) {
   return { kind: "lucide", name: DEFAULT_ICON };
 }
 
+// client/src/ui/icon-store.js
+var BRAND_RE = /^brand:([a-z0-9]{1,40})$/;
+function emojiKey(text) {
+  return [...text].map((ch) => ch.codePointAt(0).toString(16)).filter((h) => h !== "fe0f").join("-");
+}
+function pickIcon(...candidates) {
+  const pick = (base, kind, key) => ({ base, remote: { kind, key } });
+  for (let i = 0; i < candidates.length; i += 1) {
+    const value = typeof candidates[i] === "string" ? candidates[i].trim() : candidates[i];
+    const brand = BRAND_RE.exec(String(value).toLowerCase());
+    if (brand) return pick(resolveIcon(brand[1], ...candidates.slice(i + 1)), "brand", brand[1]);
+    if (isEmoji(value)) return pick({ kind: "emoji", text: value }, "icon", emojiKey(value));
+    const name2 = lucideName(value);
+    if (name2) return pick({ kind: "lucide", name: name2 }, "icon", name2);
+  }
+  return pick({ kind: "lucide", name: DEFAULT_ICON }, "icon", DEFAULT_ICON);
+}
+function brandInk(hex) {
+  const n = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0;
+  const l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  return l < 0.2 || l > 0.9;
+}
+function createIconStore({ load, storage = null, version = ICON_ASSETS_VERSION }) {
+  const cache = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  const slot = (id2) => `td-icon:${version}:${id2}`;
+  const read = (id2) => {
+    if (!cache.has(id2)) {
+      try {
+        const raw = storage?.getItem(slot(id2));
+        if (raw != null) cache.set(id2, raw === "0" ? null : JSON.parse(raw));
+      } catch {
+      }
+    }
+    return cache.get(id2);
+  };
+  const done = (id2, value, keep) => {
+    cache.set(id2, value);
+    try {
+      if (keep) storage?.setItem(slot(id2), value ? JSON.stringify(value) : "0");
+    } catch {
+    }
+    for (const fn of listeners) fn();
+    return value;
+  };
+  return {
+    // The icon, null when there is none, undefined while unknown or loading.
+    get(kind, key) {
+      const v = read(`${kind}:${key}`);
+      return v instanceof Promise ? void 0 : v;
+    },
+    request(kind, key) {
+      const id2 = `${kind}:${key}`;
+      const v = read(id2);
+      if (v !== void 0) return Promise.resolve(v);
+      const job = load(kind, key).then((icon) => done(id2, icon && typeof icon === "object" ? icon : null, true), () => done(id2, null, false));
+      cache.set(id2, job);
+      return job;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
+}
+var shared = null;
+function iconStore() {
+  shared ??= createIconStore({
+    load: (kind, key) => apiRequest("GET", `${kind === "brand" ? "brand-icon" : "icon"}/${encodeURIComponent(key)}`).catch((error) => {
+      if (error?.status === 404) return null;
+      throw error;
+    }),
+    storage: typeof localStorage === "undefined" ? null : localStorage
+  });
+  return shared;
+}
+
 // client/src/ui/Icon.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size = 16, className }) {
-  const icon = resolveIcon(name2, fallback);
-  if (icon.kind === "emoji") {
-    const cls = className ? `tdx-emoji ${className}` : "tdx-emoji";
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cls, "aria-hidden": "true", style: { width: size, height: size, fontSize: Math.round(size * 0.86) }, children: icon.text });
+  const { base, remote } = pickIcon(name2, fallback);
+  const store = iconStore();
+  const kind = remote?.kind;
+  const key = remote?.key;
+  const color = (0, import_react3.useSyncExternalStore)(store.subscribe, () => kind ? store.get(kind, key) : null, () => null);
+  (0, import_react3.useEffect)(() => {
+    if (kind && color === void 0) void store.request(kind, key);
+  }, [store, kind, key, color]);
+  const svg = { className, width: size, height: size, "aria-hidden": "true", focusable: "false" };
+  if (color && kind === "brand") {
+    const ink = brandInk(color.hex);
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: "0 0 24 24", "data-brand": key, style: ink ? void 0 : { color: `#${color.hex}` }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { fill: "currentColor", d: color.path }) });
   }
-  const nodes = ICONS[icon.name];
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-    "svg",
-    {
-      className,
-      width: size,
-      height: size,
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth: 2,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
-      "aria-hidden": "true",
-      focusable: "false",
-      children: nodes.map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs }))
-    }
-  );
+  if (color) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: color.viewBox || "0 0 36 36", "data-color-icon": "", dangerouslySetInnerHTML: { __html: color.body } });
+  if (base.kind === "emoji") {
+    const cls = className ? `tdx-emoji ${className}` : "tdx-emoji";
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cls, "aria-hidden": "true", style: { width: size, height: size, fontSize: Math.round(size * 0.86) }, children: base.text });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[base.name].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
 });
 function CloseGlyph({ size = 12 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { width: size, height: size, viewBox: "0 0 12 12", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3 3l6 6M9 3l-6 6", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", fill: "none" }) });
@@ -5468,8 +5554,8 @@ function SafeDock(props) {
 }
 
 // client/src/dock/register.js
-function registerDock(ctx, shared) {
-  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, sampleSessionId, t } = shared;
+function registerDock(ctx, shared2) {
+  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, sampleSessionId, t } = shared2;
   const actions = Object.freeze({
     markClicked: (id2, sessionId) => {
       void store.markClicked(id2, sessionId);
@@ -8365,11 +8451,20 @@ function AdminPage(props) {
         /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Queue, { defaultOpen: false }),
         /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Workspaces, { defaultOpen: false }),
         /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(ChangeLog, { defaultOpen: false })
-      ] }) : null
+      ] }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "tda-credits", children: t("admin.credits").split(/(\{\w+\})/).map((part, k) => {
+        const link = CREDIT_LINKS[part.slice(1, -1)];
+        return link ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("a", { href: link[1], target: "_blank", rel: "noreferrer", children: link[0] }, k) : part;
+      }) })
     ] }),
     confirmElement
   ] });
 }
+var CREDIT_LINKS = {
+  twemoji: ["Twemoji", "https://github.com/jdecked/twemoji"],
+  license: ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+  simpleicons: ["Simple Icons", "https://simpleicons.org"]
+};
 function SafeAdminPage(props) {
   return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
     ErrorBoundary,
@@ -8386,8 +8481,8 @@ function SafeAdminPage(props) {
 
 // client/src/admin/register.js
 var ADMIN_SLOT = "plugins.bundle.config";
-function registerAdmin(ctx, shared) {
-  const { store, localeIdSource: localeIdSource2, previewSource, badgesSource, openSession } = shared;
+function registerAdmin(ctx, shared2) {
+  const { store, localeIdSource: localeIdSource2, previewSource, badgesSource, openSession } = shared2;
   const actions = Object.freeze({
     openSession,
     refreshDock: () => store.refreshAll(),
@@ -8568,7 +8663,7 @@ function installSidebarBadges({
 
 // client/src/sidebar/register.js
 var REV_DEBOUNCE_MS = 500;
-function registerSidebarBadges(ctx, shared) {
+function registerSidebarBadges(ctx, shared2) {
   ctx.effect(() => {
     if (typeof document === "undefined" || !document.body) return () => {
     };
@@ -8582,7 +8677,7 @@ function registerSidebarBadges(ctx, shared) {
     };
     const subscribeRev = (fn) => {
       let timer = null;
-      const unsubscribe2 = shared.store.revSource.subscribe(() => {
+      const unsubscribe2 = shared2.store.revSource.subscribe(() => {
         clearTimeout(timer);
         timer = setTimeout(fn, REV_DEBOUNCE_MS);
       });
@@ -8593,10 +8688,10 @@ function registerSidebarBadges(ctx, shared) {
     };
     let dispose = null;
     const sync = () => {
-      const on = shared.badgesSource.getSnapshot();
+      const on = shared2.badgesSource.getSnapshot();
       if (on && !dispose) {
         try {
-          dispose = installSidebarBadges({ loadCounts, loadWorkspaceIds, subscribeRev, preview: shared.previewSource });
+          dispose = installSidebarBadges({ loadCounts, loadWorkspaceIds, subscribeRev, preview: shared2.previewSource });
         } catch (err) {
           console.debug(`[${PACKAGE_NAME}] sidebar badges unavailable`, err);
         }
@@ -8606,7 +8701,7 @@ function registerSidebarBadges(ctx, shared) {
       }
     };
     sync();
-    const unsubscribe = shared.badgesSource.subscribe(sync);
+    const unsubscribe = shared2.badgesSource.subscribe(sync);
     return () => {
       unsubscribe();
       dispose?.();
@@ -8658,7 +8753,7 @@ function apply(ctx) {
     ...options
   });
   const openSession = async (target) => (await openSessionDetailed(target)).ok;
-  const shared = {
+  const shared2 = {
     store,
     t,
     localeIdSource: localeIdSource(ctx.locale),
@@ -8682,7 +8777,7 @@ function apply(ctx) {
     openConfig,
     openSession
   };
-  for (const register of SURFACES) register(ctx, shared);
+  for (const register of SURFACES) register(ctx, shared2);
 }
     return module.exports;
   },
