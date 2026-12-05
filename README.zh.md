@@ -281,3 +281,5 @@ dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
 MIT，见 [LICENSE](LICENSE)。
 
 内置图标来自 [Lucide](https://lucide.dev) 0.468.0，ISC 许可（部分源自 Feather，MIT 许可），许可声明保留在 `client.js` 里。插件图标和预览图为原创。
+
+彩色图标来自 [Twemoji](https://github.com/jdecked/twemoji)（图形按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权，作者 Twitter 及 Jason Sofonia、Justine De Caires），品牌图标来自 [Simple Icons](https://simpleicons.org)（CC0 1.0）。品牌名称和标志归各自所有者所有，只用于标示推荐来自哪个服务；本插件与这些品牌没有关联，也未获得其认可。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -281,3 +281,5 @@ Both are off by default.
 MIT, see [LICENSE](LICENSE).
 
 The built-in icons are from [Lucide](https://lucide.dev) 0.468.0, ISC license (portions from Feather, MIT); the license notice is kept in `client.js`. The plugin icon and preview image are original.
+
+Colour icons are from [Twemoji](https://github.com/jdecked/twemoji) (graphics licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), by Twitter and Jason Sofonia & Justine De Caires); brand icons are from [Simple Icons](https://simpleicons.org) (CC0 1.0). Brand names and logos belong to their owners and only show which service a suggestion comes from; this plugin is not affiliated with or endorsed by them. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
