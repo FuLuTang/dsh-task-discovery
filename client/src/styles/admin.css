@@ -961,3 +961,64 @@ textarea.tda-input {
 /* First use: the two steps stand out; later modules are folded and quieter. */
 .tda-step { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--dsw-alias-brand-primary); }
 .tda-page[data-first-use='true'] > .tda-section ~ .tda-section .tda-section-title { font-weight: 500; color: var(--dsw-alias-label-secondary); }
+
+/* ---------- command allowlist ---------- */
+.tda-cli-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.tda-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tda-chip-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); }
+.tda-chip-btn[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 60%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+.tda-chip-btn:disabled { opacity: 0.5; cursor: default; }
+.tda-chip-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.tda-chip-count { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.tda-cli-group { margin: 0 0 14px; }
+.tda-cli-group-title { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.tda-cli-group-note { margin: 0 0 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.tda-cli-list { margin: 0; padding: 0; list-style: none; }
+.tda-cli-rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+/* What the main conversation added stands out, so it is easy to review afterwards. */
+.tda-cli-rule[data-source='agent'] {
+  border-inline-start: 3px solid var(--dsw-alias-brand-primary);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, transparent);
+}
+.tda-cli-rule-main { flex: 1; min-width: 0; }
+.tda-cli-pattern {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tda-cli-pattern[data-folded='true'] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tda-cli-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.tda-cli-reason { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.tda-cli-actions { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 2px; }
+.tda-cli-form { display: grid; gap: 4px; max-width: 640px; margin-top: 8px; }
+.tda-cli-form .tda-row-label { margin-top: 6px; }
+.tda-cli-form .tda-inline-gap { margin-top: 8px; }
+.tda-cli-detail { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }

@@ -38,4 +38,7 @@ export const adminApi = Object.freeze({
   openMain: () => apiRequest('POST', 'main/open'),
   createMain: () => apiRequest('POST', 'main/create'),
   wakeChannel: chId => apiRequest('POST', `channels/${id(chId)}/wake`),
+  cliRules: () => apiRequest('GET', 'cli-rules'),
+  addCliRule: ({ pattern, reason }) => apiRequest('POST', 'cli-rules', { body: { pattern, reason } }),
+  deleteCliRule: ruleId => apiRequest('DELETE', `cli-rules/${id(ruleId)}`),
 })

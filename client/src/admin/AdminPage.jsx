@@ -14,6 +14,7 @@ import { useConfirm } from './controls/ConfirmDialog.jsx'
 import { Banner } from './sections/Banner.jsx'
 import { Settings } from './sections/Settings.jsx'
 import { Channels } from './sections/Channels.jsx'
+import { CliRules } from './sections/CliRules.jsx'
 import { Usage } from './sections/Usage.jsx'
 import { Queue } from './sections/Queue.jsx'
 import { Workspaces } from './sections/Workspaces.jsx'
@@ -57,6 +58,7 @@ export function AdminPage(props) {
           <>
             <Settings setup={setup} firstUse={firstUse} status={status} defaultOpen={needsSettings || status.status === 'error'} onConfigChanged={status.reload} />
             <Channels defaultOpen={!setup && !firstUse} reveal={revealChannels} />
+            <CliRules defaultOpen={false} />
             <Usage defaultOpen={!setup && !firstUse} />
             <Queue defaultOpen={false} />
             <Workspaces defaultOpen={false} />
