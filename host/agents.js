@@ -771,6 +771,13 @@ export function createAgentRuntime(deps) {
     } catch (err) {
       logger.warn?.(`[task-discovery] naming the main session failed: ${msg(err)}`)
     }
+    // Pinned once when created, so it is easy to find; the user may unpin it and it is not pinned again.
+    try {
+      if (typeof registry.pinSession !== 'function') throw new Error('pinSession is not available')
+      await registry.pinSession(sid)
+    } catch (err) {
+      logger.warn?.(`[task-discovery] pinning the main session failed: ${msg(err)}`)
+    }
     if (previous && previous !== sid) disarm(previous)
     await store.transact((tx) => {
       tx.state.mainSessionId = sid

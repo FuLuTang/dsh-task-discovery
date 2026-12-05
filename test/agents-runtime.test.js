@@ -930,3 +930,18 @@ test('a blocked-script notice reaches the main conversation like a channel repor
   assert.match(text, /Script "unread" of this channel was stopped: execFileSync "bili feed replies"/)
   assert.match(text, /td_cli_allow/)
 })
+
+test('binding: a new main conversation is pinned once; channel conversations are not; a failed pin only warns', async (t) => {
+  const { store, rt, f } = await setup(t, { bind: false })
+  const pinned = []
+  f.services.workspaceRegistry.pinSession = async (id) => { pinned.push(id) }
+  const ch = (await ops.createChannelOp(store, { body: { name: 'N' } })).channel
+  const { sessionId } = await rt.createMain()
+  assert.deepEqual(pinned, [sessionId], 'only the main conversation')
+  assert.ok(store.getChannel(ch.id).sessionId, 'its channel got a conversation, unpinned')
+  f.env.archived.push(sessionId)
+  f.services.workspaceRegistry.pinSession = async () => { throw new Error('registry locked') }
+  const again = await rt.createMain()
+  assert.notEqual(again.sessionId, sessionId, 'recreating still works when pinning fails')
+  assert.equal(store.getState().mainSessionId, again.sessionId)
+})
