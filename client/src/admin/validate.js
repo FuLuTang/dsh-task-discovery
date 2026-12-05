@@ -17,6 +17,7 @@ export const NUMBER_FIELDS = Object.freeze({
   guardMin: { min: 5, max: 240, unit: 'unit.min' },
   idleCompactMin: { min: 5, max: 1440, unit: 'unit.min' },
   compactMinTokens: { min: 0, max: 1000000, unit: 'unit.token' },
+  compactMinPercent: { min: 10, max: 80, unit: 'unit.percent' },
   userActiveWindowMin: { min: 0, max: 1440, unit: 'unit.min' },
   // Channel fields
   minWakeIntervalMin: { min: 0, max: 10080, unit: 'unit.min' },

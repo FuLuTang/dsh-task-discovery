@@ -29,6 +29,7 @@ import {
 import { createRelayCollector, turnTextsFromLog, describeTurnEnd, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
 import { labels } from './labels.js'
+import { compactionDecision } from './core/due.js'
 import { activeRules } from './core/cli-allow.js'
 import { busyResult, channelToolFilter, isUserTypedMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
@@ -1791,6 +1792,12 @@ export function createAgentRuntime(deps) {
         return
       }
       const main = await liveMain()
+      // The check before a wake: an idle main conversation may be compacted first; a running one is steered at once.
+      try {
+        await compactMainIfDue(main)
+      } catch (err) {
+        logger.warn?.(`[task-discovery] compaction before a relay failed: ${msg(err)}`)
+      }
       sendRelays(main, [r], { quiet: info.guardStopped })
     } catch (err) {
       logger.warn?.(`[task-discovery] relaying a turn of ${r.channelId} failed (${msg(err)}); queued`)
@@ -1893,12 +1900,17 @@ export function createAgentRuntime(deps) {
    * Compact the main conversation (channel conversations compact automatically).
    * @param {'main'|string} target
    */
+  /** In-flight compaction of the main conversation (relays wait for it). @type {Promise<unknown>|null} */
+  let mainCompaction = null
+
   async function compact(target) {
     if (target !== 'main') return { ok: false, compacted: false, error: 'channel conversations compact automatically' }
     const token = reserve('main')
     if (!token) return { ok: false, compacted: false, error: 'agent busy' }
     try {
-      const res = await doCompactMain()
+      const job = doCompactMain()
+      mainCompaction = job
+      const res = await job.finally(() => { if (mainCompaction === job) mainCompaction = null })
       compactLog.set(target, { at: now(), result: res })
       return res
     } finally {
@@ -1931,14 +1943,63 @@ export function createAgentRuntime(deps) {
 
   /** @param {'main'|string} target */
   function contextTokens(target) {
+    return contextInfo(target).tokens
+  }
+
+  /**
+   * Context size and the model's context window of a live conversation
+   * (tokenMeter); null where unknown or not in memory.
+   * @param {'main'|string} target
+   * @returns {{tokens:number|null, window:number|null}}
+   */
+  function contextInfo(target) {
     try {
       const agent = liveAgentOf(target)
-      if (!agent) return null
+      if (!agent) return { tokens: null, window: null }
       const p = svc('tokenMeter')?.contextPressure?.(agent.session)
-      return typeof p?.pressureTokens === 'number' ? p.pressureTokens : null
+      return {
+        tokens: typeof p?.pressureTokens === 'number' ? p.pressureTokens : null,
+        window: typeof p?.contextWindow === 'number' && p.contextWindow > 0 ? p.contextWindow : null,
+      }
     } catch {
-      return null
+      return { tokens: null, window: null }
     }
+  }
+
+  /**
+   * Load the main conversation into memory (no model call) so its context
+   * size can be read before a wake.
+   */
+  async function ensureMainLive() {
+    const agent = await liveMain()
+    armMain(agent)
+    return agent
+  }
+
+  /**
+   * The check before a wake: compact the main conversation when it is idle
+   * and compactionDecision says so (plugin-started compaction).
+   * @param {any} agent live main agent
+   * @returns {Promise<{compacted:boolean, reason:string|null, windowUnknown?:boolean}>}
+   */
+  async function compactMainIfDue(agent) {
+    if (mainCompaction) {
+      await mainCompaction.catch(() => {})
+      return { compacted: false, reason: 'in-progress' }
+    }
+    const c = cfg()
+    const st = store.getState()
+    const info = contextInfo('main')
+    const d = compactionDecision({
+      inMemory: Boolean(agent), idle: !reserved.has('main') && idleNow(agent),
+      lastActivityAt: st.mainLastActivityAt, lastCompactedAt: st.mainLastCompactedAt,
+      contextTokens: info.tokens, contextWindow: info.window,
+      idleCompactMin: c.idleCompactMin, compactMinTokens: c.compactMinTokens, compactMinPercent: c.compactMinPercent, now: now(),
+    })
+    if (!d.due) return { compacted: false, reason: d.reason }
+    if (d.windowUnknown) logger.info?.('[task-discovery] main context window unknown: compacting by the other conditions only')
+    const res = await compact('main')
+    return { compacted: Boolean(res?.compacted), reason: null, ...(d.windowUnknown ? { windowUnknown: true } : {}) }
   }
 
   function mainStatus() {
@@ -2313,6 +2374,9 @@ export function createAgentRuntime(deps) {
     wakeChannel,
     deliverToMain,
     notifyScriptBlocked,
+    ensureMainLive,
+    compactMainIfDue,
+    contextInfo,
     compact,
     contextTokens,
     releaseChannel,

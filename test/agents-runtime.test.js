@@ -945,3 +945,34 @@ test('binding: a new main conversation is pinned once; channel conversations are
   assert.notEqual(again.sessionId, sessionId, 'recreating still works when pinning fails')
   assert.equal(store.getState().mainSessionId, again.sessionId)
 })
+
+test('relay: an idle main conversation is compacted first when due (ratio met); a running one is steered without compaction', async (t) => {
+  const { rt, f, store, child, chId, main } = await setup(t)
+  const order = []
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 60_000, contextWindow: 100_000 }) }
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => { order.push('compact'); return { ok: true } } })
+  await ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() - 3 * 3600_000, mainLastCompactedAt: null })
+  const relayOnce = async (text) => {
+    const n0 = f.env.steers.length
+    const n = f.env.startTurn(child, { id: `u${n0}`, source: { kind: 'user', rpcId: 'gui' } })
+    f.env.call(child, n, {}, text)
+    f.env.endTurn(child, n)
+    await waitFor(() => f.env.steers.length > n0)
+    order.push('steer')
+  }
+  await relayOnce('first')
+  assert.deepEqual(order, ['compact', 'steer'], 'compacted before the report went in')
+  assert.ok(store.getState().mainLastCompactedAt)
+  // below the ratio: no compaction
+  await ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() - 2 * 3600_000, mainLastCompactedAt: Date.now() - 3 * 3600_000 })
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 20_000, contextWindow: 100_000 }) }
+  await relayOnce('second')
+  assert.deepEqual(order, ['compact', 'steer', 'steer'])
+  // running main conversation: steered at once
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 90_000, contextWindow: 100_000 }) }
+  const nm = f.env.startTurn(main, { id: 'um', source: { kind: 'user', rpcId: 'gui' } })
+  await relayOnce('third')
+  assert.deepEqual(order, ['compact', 'steer', 'steer', 'steer'], 'busy: no compaction')
+  f.env.endTurn(main, nm)
+  void chId
+})

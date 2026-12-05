@@ -132,17 +132,23 @@ export function discoveryDecision({ operational, firstDiscoveryDone, lastDiscove
 }
 
 /**
- * Compaction check (PLAN section 5): all four conditions must hold.
- * @param {{inMemory:boolean, idle:boolean, lastActivityAt:number|null, lastCompactedAt:number|null, contextTokens:number|null, idleCompactMin:number, compactMinTokens:number, now:number}} args
- * @returns {{due:boolean, reason:'not-live'|'busy'|'no-activity'|'recently-active'|'nothing-new'|'too-small'|null}}
+ * Whether to compact a conversation (plugin-started: idle compaction and the
+ * check before a wake). All must hold: live, idle, activity since the last
+ * compaction, quiet for idleCompactMin, at least compactMinTokens, and — when
+ * the model's context window is known — at least compactMinPercent of it.
+ * With the window unknown only the other conditions count (windowUnknown).
+ * @param {{inMemory:boolean, idle:boolean, lastActivityAt:number|null, lastCompactedAt:number|null, contextTokens:number|null, contextWindow?:number|null, idleCompactMin:number, compactMinTokens:number, compactMinPercent?:number, now:number}} args
+ * @returns {{due:boolean, reason:'not-live'|'busy'|'no-activity'|'recently-active'|'nothing-new'|'too-small'|'below-ratio'|null, windowUnknown?:boolean}}
  */
-export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompactedAt, contextTokens, idleCompactMin, compactMinTokens, now }) {
+export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompactedAt, contextTokens, contextWindow = null, idleCompactMin, compactMinTokens, compactMinPercent = 40, now }) {
   if (!inMemory) return { due: false, reason: 'not-live' }
   if (!idle) return { due: false, reason: 'busy' }
   if (lastActivityAt === null) return { due: false, reason: 'no-activity' }
   if (lastActivityAt <= now && now - lastActivityAt < idleCompactMin * MINUTE) return { due: false, reason: 'recently-active' }
   if (lastCompactedAt !== null && lastActivityAt <= lastCompactedAt) return { due: false, reason: 'nothing-new' }
   if (contextTokens === null || contextTokens < compactMinTokens) return { due: false, reason: 'too-small' }
+  if (typeof contextWindow !== 'number' || !(contextWindow > 0)) return { due: true, reason: null, windowUnknown: true }
+  if (contextTokens * 100 < compactMinPercent * contextWindow) return { due: false, reason: 'below-ratio' }
   return { due: true, reason: null }
 }
 

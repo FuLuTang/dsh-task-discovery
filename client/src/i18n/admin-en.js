@@ -24,6 +24,7 @@ export default {
   'unit.item': 'items',
   'unit.count': 'at once',
   'unit.token': 'tokens',
+  'unit.percent': '%',
 
   'validate.notNumber': 'Enter a number',
   'validate.notInteger': 'Enter a whole number',
@@ -106,6 +107,8 @@ export default {
   'field.idleCompactMin.desc': 'Compact the main conversation after this much idle time, to save tokens.',
   'field.compactMinTokens.label': 'Compaction threshold',
   'field.compactMinTokens.desc': 'No compaction below this many tokens.',
+  'field.compactMinPercent.label': 'Context share threshold',
+  'field.compactMinPercent.desc': "When the plugin compacts the main conversation on its own, the context must also reach this share of the model's context window. With the window unknown, only the other conditions count.",
   'field.userActiveWindowMin.label': 'Quiet time after you post',
   'field.userActiveWindowMin.desc': 'After you post in the main conversation, wait this long before disturbing it.',
   'field.outputLanguage.label': 'Output language',

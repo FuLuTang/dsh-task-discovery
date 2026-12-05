@@ -24,6 +24,7 @@ export default {
   'unit.item': '条',
   'unit.count': '个',
   'unit.token': 'token',
+  'unit.percent': '%',
 
   'validate.notNumber': '请输入数字',
   'validate.notInteger': '请输入整数',
@@ -106,6 +107,8 @@ export default {
   'field.idleCompactMin.desc': '主对话空闲这么久后压缩记录，省 token。',
   'field.compactMinTokens.label': '压缩起点',
   'field.compactMinTokens.desc': '记录少于这个 token 数时不压缩。',
+  'field.compactMinPercent.label': '上下文占用下限',
+  'field.compactMinPercent.desc': "插件主动压缩主对话时，上下文还要达到模型上下文窗口的这个比例。窗口未知时只看其他条件。",
   'field.userActiveWindowMin.label': '你说话后安静多久',
   'field.userActiveWindowMin.desc': '你在主对话里发消息后，这段时间内不打扰。',
   'field.outputLanguage.label': '输出语言',

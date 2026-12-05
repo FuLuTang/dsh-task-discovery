@@ -614,3 +614,13 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **索引**：由 `node scripts/gen-i18n-index.mjs` 生成。翻译文件改动后要重跑，`test/client-i18n-remote.test.js` 会检查索引与文件一致。
 - **插件名与简介**：`locale/<lang>.json`（`meta.title`、`meta.description`，`meta.detail` 仍指向英文的 `docs/DETAIL.md`）。DSH 会读取 `locale/` 目录下所有 `<语言>.json`，不用另外登记。
 - **发布包**：`package.json` 的 `files` 已包含 `assets`（含 `assets/i18n`）和 `locale/*.json`。
+
+## 15. 插件主动压缩：上下文占用比例与唤醒前检查（2026-12-05）
+
+- 新设置项 `compactMinPercent`：整数，范围 10–80，默认 40（%）。用整数百分比而不是 0.1–0.8 的小数，因为管理页的数值输入框只接受整数。管理页显示在「更多设置」里，紧跟「压缩起点」之后，单位为 %。
+- `compactionDecision`（host/core/due.js）新增参数 `contextWindow`、`compactMinPercent`，新原因码 `'below-ratio'`。判断顺序：not-live → busy → no-activity → recently-active → nothing-new → too-small（低于 compactMinTokens）→ 窗口已知且 `contextTokens * 100 < compactMinPercent * contextWindow` 时为 below-ratio。窗口未知（null 或 0）时只按前面的条件判断，返回 `{ due: true, reason: null, windowUnknown: true }`，调用方记一条 info 日志。
+- 上下文长度和窗口都取自 DSH tokenMeter 的 `contextPressure(session)`，即 `{ pressureTokens, contextWindow }`，通过 `agents.contextInfo(target)` 读取。
+- 适用范围：插件主动发起的压缩，即 scheduler 的空闲压缩（compactIdle）和唤醒前检查。渠道对话不由插件压缩，仍走 DSH 的自动压缩。
+- 唤醒前检查：
+  - 反馈和发现这两种唤醒之前（scheduler `compactMainBeforeWakeIfDue`），先 `agents.ensureMainLive()` 把主对话加载进内存（`sessionController.resolveAgent`，不调用模型），再按上述条件判断。加载失败只记一条 warn，照常唤醒。原来「每个进程只检查一次」的限制已去掉，改为每次唤醒前都判断；「上次压缩后有新活动」和「空闲够久」两个条件保证不会重复压。
+  - 渠道回传送进主对话之前（agents `deliverRelay`）：主对话空闲时先按同样条件检查、按需压缩，再送回传；主对话正在跑时跳过压缩，直接 steer。若另一次压缩正在进行，回传先等它结束再送。

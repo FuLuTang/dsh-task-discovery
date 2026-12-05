@@ -490,7 +490,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "bf28808ad2a6", "es": "eae99284d13c", "fr": "2bdd5fe96928", "ja": "f5a3c336bd17", "pt": "c188174651d8", "ru": "fc7267691d3e" };
+var REMOTE_I18N = { "de": "342c72e48650", "es": "9fe03793b4b9", "fr": "1985e23ec234", "ja": "4cb6437eacb3", "pt": "5f6ecd150f35", "ru": "82d808f9eebd" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -564,6 +564,7 @@ var admin_en_default = {
   "unit.item": "items",
   "unit.count": "at once",
   "unit.token": "tokens",
+  "unit.percent": "%",
   "validate.notNumber": "Enter a number",
   "validate.notInteger": "Enter a whole number",
   "validate.range": "Allowed range: {min}–{max}",
@@ -642,6 +643,8 @@ var admin_en_default = {
   "field.idleCompactMin.desc": "Compact the main conversation after this much idle time, to save tokens.",
   "field.compactMinTokens.label": "Compaction threshold",
   "field.compactMinTokens.desc": "No compaction below this many tokens.",
+  "field.compactMinPercent.label": "Context share threshold",
+  "field.compactMinPercent.desc": "When the plugin compacts the main conversation on its own, the context must also reach this share of the model's context window. With the window unknown, only the other conditions count.",
   "field.userActiveWindowMin.label": "Quiet time after you post",
   "field.userActiveWindowMin.desc": "After you post in the main conversation, wait this long before disturbing it.",
   "field.outputLanguage.label": "Output language",
@@ -1071,6 +1074,7 @@ var admin_zh_default = {
   "unit.item": "条",
   "unit.count": "个",
   "unit.token": "token",
+  "unit.percent": "%",
   "validate.notNumber": "请输入数字",
   "validate.notInteger": "请输入整数",
   "validate.range": "范围是 {min}–{max}",
@@ -1149,6 +1153,8 @@ var admin_zh_default = {
   "field.idleCompactMin.desc": "主对话空闲这么久后压缩记录，省 token。",
   "field.compactMinTokens.label": "压缩起点",
   "field.compactMinTokens.desc": "记录少于这个 token 数时不压缩。",
+  "field.compactMinPercent.label": "上下文占用下限",
+  "field.compactMinPercent.desc": "插件主动压缩主对话时，上下文还要达到模型上下文窗口的这个比例。窗口未知时只看其他条件。",
   "field.userActiveWindowMin.label": "你说话后安静多久",
   "field.userActiveWindowMin.desc": "你在主对话里发消息后，这段时间内不打扰。",
   "field.outputLanguage.label": "输出语言",
@@ -6553,6 +6559,7 @@ var NUMBER_FIELDS = Object.freeze({
   guardMin: { min: 5, max: 240, unit: "unit.min" },
   idleCompactMin: { min: 5, max: 1440, unit: "unit.min" },
   compactMinTokens: { min: 0, max: 1e6, unit: "unit.token" },
+  compactMinPercent: { min: 10, max: 80, unit: "unit.percent" },
   userActiveWindowMin: { min: 0, max: 1440, unit: "unit.min" },
   // Channel fields
   minWakeIntervalMin: { min: 0, max: 10080, unit: "unit.min" },
@@ -6978,6 +6985,7 @@ var MORE_NUMBER_KEYS = [
   "guardMin",
   "idleCompactMin",
   "compactMinTokens",
+  "compactMinPercent",
   "userActiveWindowMin"
 ];
 function useConfigWriter(config, onConfigChanged) {

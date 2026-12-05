@@ -88,7 +88,7 @@ test('discovery decision', () => {
 
 test('compaction decision: four conditions', () => {
   const b = { inMemory: true, idle: true, lastActivityAt: T0, lastCompactedAt: null, contextTokens: 9000, idleCompactMin: 50, compactMinTokens: 8000, now: T0 + 50 * MINUTE }
-  assert.deepEqual(compactionDecision(b), { due: true, reason: null })
+  assert.deepEqual(compactionDecision(b), { due: true, reason: null, windowUnknown: true }, 'window unknown: the other conditions decide')
   assert.equal(compactionDecision({ ...b, inMemory: false }).reason, 'not-live')
   assert.equal(compactionDecision({ ...b, idle: false }).reason, 'busy')
   assert.equal(compactionDecision({ ...b, lastActivityAt: null }).reason, 'no-activity')
@@ -167,4 +167,15 @@ test('daily cap blocks new wakes only; single-turn runaway guard', () => {
   assert.equal(crossedDailyLimit(299, 300, 300), true)
   assert.equal(crossedDailyLimit(300, 301, 300), false)
   assert.equal(crossedDailyLimit(10, 11, 300), false)
+})
+
+test('compaction decision: the share of the context window (compactMinPercent)', () => {
+  const b = { inMemory: true, idle: true, lastActivityAt: T0, lastCompactedAt: null, contextTokens: 39_999, contextWindow: 100_000, idleCompactMin: 50, compactMinTokens: 8000, compactMinPercent: 40, now: T0 + 50 * MINUTE }
+  assert.deepEqual(compactionDecision(b), { due: false, reason: 'below-ratio' })
+  assert.deepEqual(compactionDecision({ ...b, contextTokens: 40_000 }), { due: true, reason: null })
+  assert.deepEqual(compactionDecision({ ...b, compactMinPercent: 10, contextTokens: 10_000 }), { due: true, reason: null })
+  assert.equal(compactionDecision({ ...b, contextTokens: 7_000, contextWindow: 10_000 }).reason, 'too-small', 'compactMinTokens still applies')
+  assert.equal(compactionDecision({ ...b, contextWindow: null }).windowUnknown, true)
+  assert.equal(compactionDecision({ ...b, contextWindow: 0 }).windowUnknown, true)
+  assert.equal(compactionDecision({ ...b, idle: false }).reason, 'busy')
 })

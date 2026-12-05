@@ -23,7 +23,7 @@ const LANGUAGE_NAMES = { zh: '中文', en: 'English', de: 'Deutsch', es: 'Españ
 
 const MORE_NUMBER_KEYS = [
   'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin',
-  'idleCompactMin', 'compactMinTokens', 'userActiveWindowMin',
+  'idleCompactMin', 'compactMinTokens', 'compactMinPercent', 'userActiveWindowMin',
 ]
 
 /** Save one patch: optimistic local apply, server answer wins, rollback on failure. */

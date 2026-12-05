@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, selectChannelsToWake, deliveryDecision, discoveryDecision, compactionDecision, compactBeforeFirstWake, clampFutureTimestamps, FAIL_STREAK_ALERT } from './core/due.js'
+import { isScriptRoundDue, nextScriptRoundAt, selectChannelsToWake, deliveryDecision, discoveryDecision, compactionDecision, clampFutureTimestamps, FAIL_STREAK_ALERT } from './core/due.js'
 import { canStartWake, remainingToday, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
 import { activeAnchors, applyAnchorStates } from './core/events.js'
@@ -198,8 +198,6 @@ export function createScheduler(deps) {
   /** @type {Set<Promise<unknown>>} */ const extraJobs = new Set()
   /** Per-channel serialization of script runs. @type {Map<string, Promise<unknown>>} */
   const channelLocks = new Map()
-  /** Sessions this process has already woken (pre-wake compaction check). @type {Set<string>} */
-  const wokenThisProcess = new Set()
   /** Channels whose last wake failed; a clean script round does not reset their failStreak. @type {Set<string>} */
   const wakeFailing = new Set()
   let deliveryRetryAt = 0
@@ -443,16 +441,23 @@ export function createScheduler(deps) {
   // -------------------------------------------------------------------------
   // Channel wakes
 
-  /** Pre-wake compaction of the main conversation after a restart. */
-  async function compactMainBeforeFirstWakeIfDue() {
-    if (wokenThisProcess.has('main')) return
-    wokenThisProcess.add('main')
-    const cfg = config.get()
-    const s = store.getState()
+  /**
+   * The check before waking the main conversation (feedback, discovery):
+   * load it (no model call), then compact when compactionDecision says so.
+   * Checked before every such wake. A load failure only warns; the wake goes on.
+   */
+  async function compactMainBeforeWakeIfDue() {
     if (!agents.mainStatus().exists) return
-    const d = compactBeforeFirstWake({ lastActivityAt: s.mainLastActivityAt, lastCompactedAt: s.mainLastCompactedAt, contextTokens: agents.contextTokens('main'), idleCompactMin: cfg.idleCompactMin, compactMinTokens: cfg.compactMinTokens, now: now() })
-    if (d.due) await doCompact('main')
+    let agent
+    try {
+      agent = await agents.ensureMainLive()
+    } catch (err) {
+      log('warn', 'loading the main conversation before a wake failed', err)
+      return
+    }
+    await agents.compactMainIfDue(agent)
   }
+
 
   /**
    * Whether channel conversations may be woken now: not while the main
@@ -667,7 +672,7 @@ export function createScheduler(deps) {
     const feedback = [...s.feedbackQueue]
     const wakeContext = await buildWakeContext({ reports, feedback, trigger: d.trigger, involved: [] })
     try {
-      await compactMainBeforeFirstWakeIfDue()
+      await compactMainBeforeWakeIfDue()
     } catch (err) {
       log('warn', 'pre-wake compaction of main failed', err)
     }
@@ -712,7 +717,7 @@ export function createScheduler(deps) {
     if (main.lastUserMessageAt !== null && t - main.lastUserMessageAt < cfg.userActiveWindowMin * 60_000) return false
     const wakeContext = await buildWakeContext({ reports: [], feedback: [], trigger: 'discovery', involved: [] })
     try {
-      await compactMainBeforeFirstWakeIfDue()
+      await compactMainBeforeWakeIfDue()
     } catch (err) {
       log('warn', 'pre-wake compaction of main failed', err)
     }
@@ -847,6 +852,16 @@ export function createScheduler(deps) {
     return res
   }
 
+  /** Context size and window of a compaction target (null when not live or unknown). @param {{target:string, live:boolean}} x */
+  const contextOf = (x) => {
+    if (!x.live) return { contextTokens: null, contextWindow: null }
+    if (typeof agents.contextInfo === 'function') {
+      const i = agents.contextInfo(x.target)
+      return { contextTokens: i.tokens, contextWindow: i.window }
+    }
+    return { contextTokens: agents.contextTokens(x.target), contextWindow: null }
+  }
+
   async function compactIdle() {
     if (!wakeAllowed(false)) return
     const cfg = config.get()
@@ -862,8 +877,9 @@ export function createScheduler(deps) {
       if (lifetime.signal.aborted) return
       const d = compactionDecision({
         inMemory: x.live, idle: x.idle, lastActivityAt: x.lastActivityAt, lastCompactedAt: x.lastCompactedAt,
-        contextTokens: x.live ? agents.contextTokens(x.target) : null, idleCompactMin: cfg.idleCompactMin, compactMinTokens: cfg.compactMinTokens, now: t,
+        ...contextOf(x), idleCompactMin: cfg.idleCompactMin, compactMinTokens: cfg.compactMinTokens, compactMinPercent: cfg.compactMinPercent, now: t,
       })
+      if (d.due && d.windowUnknown) log('info', `context window of ${x.target} unknown: compacting by the other conditions only`)
       if (!d.due) continue
       try {
         await doCompact(x.target)

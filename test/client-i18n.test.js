@@ -78,14 +78,14 @@ test('template keys used with known values exist', () => {
   const groups = {
     banner: ['setup', 'error', 'disabled', 'budget', 'ok'].flatMap(k => [`banner.${k}.title`]).concat(['banner.setup.body', 'banner.disabled.body', 'banner.budget.body']),
     intensity: ['frugal', 'balanced', 'active', 'custom'].map(k => `intensity.${k}`),
-    fields: ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily', 'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin', 'idleCompactMin', 'compactMinTokens', 'userActiveWindowMin', 'outputLanguage', 'minWakeIntervalMin'].flatMap(k => [`field.${k}.label`, `field.${k}.desc`]),
+    fields: ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily', 'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin', 'idleCompactMin', 'compactMinTokens', 'compactMinPercent', 'userActiveWindowMin', 'outputLanguage', 'minWakeIntervalMin'].flatMap(k => [`field.${k}.label`, `field.${k}.desc`]),
     models: ['mainModel', 'channelModel'].flatMap(k => [`settings.${k}.label`, `settings.${k}.desc`]),
     ws: ['dedicated', 'general', 'excluded'].map(k => `ws.type.${k}`),
     status: ['clicked', 'skipped', 'invalid'].map(k => `status.${k}`),
     reason: ['anchor-closed', 'closed-by-agent', 'closed-by-user', 'workspace-removed'].map(k => `reason.${k}`),
     usage: ['input', 'output', 'cache'].map(k => `usage.${k}`),
     log: ['actor.ui', 'actor.main-agent', 'actor.system', 'turn.user', 'turn.report', 'turn.discovery', 'target.channel', 'target.workspace', 'target.config', 'target.event', 'target.tombstone'],
-    misc: ['lang.auto', 'lang.zh', 'lang.en', 'ch.script.mode.jsonHint', 'ch.script.mode.snapshotHint', 'unit.min', 'unit.hour', 'unit.day', 'unit.sec', 'unit.call', 'unit.item', 'unit.count', 'unit.token'],
+    misc: ['lang.auto', 'lang.zh', 'lang.en', 'ch.script.mode.jsonHint', 'ch.script.mode.snapshotHint', 'unit.min', 'unit.hour', 'unit.day', 'unit.sec', 'unit.call', 'unit.item', 'unit.count', 'unit.token', 'unit.percent'],
   }
   for (const key of Object.values(groups).flat()) {
     assert.ok(key in en && key in zh, key)

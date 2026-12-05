@@ -37,6 +37,27 @@ function fakeAgents(over = {}) {
       return { ok: true, compacted: true }
     },
     contextTokens: (t) => a.tokens[t] ?? null,
+    windows: {},
+    contextInfo: (t) => ({ tokens: a.main.live || t !== 'main' ? (a.tokens[t] ?? null) : null, window: a.windows[t] ?? null }),
+    loadFails: false,
+    async ensureMainLive() {
+      if (a.loadFails) throw new Error('cannot resume')
+      a.main.live = true
+      return { id: 'main' }
+    },
+    // Same decision as the runtime (agents.compactMainIfDue), over the fake state.
+    async compactMainIfDue() {
+      const { compactionDecision } = await import('../host/core/due.js')
+      const st = a.store.getState()
+      const c = a.cfg.get()
+      const d = compactionDecision({ inMemory: a.main.live, idle: a.main.idle, lastActivityAt: st.mainLastActivityAt, lastCompactedAt: st.mainLastCompactedAt, contextTokens: a.tokens.main ?? null, contextWindow: a.windows.main ?? null, idleCompactMin: c.idleCompactMin, compactMinTokens: c.compactMinTokens, compactMinPercent: c.compactMinPercent, now: a.now() })
+      a.decisions.push(d)
+      if (!d.due) return { compacted: false, reason: d.reason }
+      a.calls.compact.push('main')
+      await a.store.transact((tx) => { tx.state.mainLastCompactedAt = a.now() }, { silent: true })
+      return { compacted: true, reason: null }
+    },
+    decisions: [],
     ...over,
   }
   return a
@@ -102,6 +123,7 @@ async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunne
   await ops.ensureBuiltinChannelsOp(store)
   await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
   const cfg = createConfigService({ backend: storeConfigBackend(store) })
+  Object.assign(agents, { store, cfg, now: () => clock.t })
   const intervals = []
   const sleeps = []
   const logs = []
@@ -528,11 +550,12 @@ test('idle compaction of the main conversation only; pre-wake compaction of main
   h.clock.t += 3 * HOUR
   await beat(h)
   assert.deepEqual(h.agents.calls.compact, ['main'])
-  // pre-wake check of main after a restart: compacted before the first plugin wake
+  // pre-wake check of main after a restart: loaded, then compacted before the plugin wake
   const h2 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
   h2.agents.tokens.main = 20000
   h2.agents.main.live = false
   await beat(h2)
+  assert.equal(h2.agents.main.live, true, 'loaded first (no model call)')
   assert.deepEqual(h2.agents.calls.compact, ['main'])
   assert.equal(h2.agents.calls.deliver.length, 1, 'then the (discovery) wake')
 })
@@ -743,4 +766,43 @@ test('an existing script with a refused interpreter is not run; the run fails wi
   assert.equal(notes.length, 1)
   await h.sched.runChannelScripts(ch.id)
   assert.equal(notes.length, 1, 'told once')
+})
+
+test('plugin-started compaction needs the context at compactMinPercent of the window; unknown window falls back; a load failure does not stop the wake', async (t) => {
+  // idle compaction: 30% of a 100k window is below 40%
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, mainLastActivityAt: T0 - 2 * HOUR } })
+  h.agents.tokens.main = 30_000
+  h.agents.windows.main = 100_000
+  await beat(h)
+  assert.deepEqual(h.agents.calls.compact, [], 'below the ratio: not compacted')
+  h.agents.tokens.main = 40_000
+  await beat(h)
+  assert.deepEqual(h.agents.calls.compact, ['main'], 'at 40%: compacted')
+  await h.cfg.update({ compactMinPercent: 60 })
+  assert.equal(h.cfg.get().compactMinPercent, 60)
+  // pre-wake path: unknown window falls back to the other conditions
+  const h2 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
+  h2.agents.tokens.main = 20_000
+  await beat(h2)
+  assert.deepEqual(h2.agents.calls.compact, ['main'])
+  assert.ok(h2.logs.some((l) => /context window of main unknown/.test(String(l))), 'the fallback is recorded')
+  // pre-wake path: a load failure only warns, the wake goes on
+  const h3 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
+  h3.agents.main.live = false
+  h3.agents.loadFails = true
+  await beat(h3)
+  assert.deepEqual(h3.agents.calls.compact, [])
+  assert.equal(h3.agents.calls.deliver.length, 1, 'the wake still happens')
+  assert.ok(h3.logs.some((l) => /loading the main conversation before a wake failed/.test(String(l))))
+})
+
+test('the check before a wake: due by the same rules when the main conversation is idle, skipped while it runs', async (t) => {
+  const h = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
+  h.agents.tokens.main = 50_000
+  h.agents.windows.main = 100_000
+  h.agents.main.idle = false
+  assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: false, reason: 'busy' })
+  h.agents.main.idle = true
+  assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: true, reason: null })
+  assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: false, reason: 'nothing-new' }, 'no repeat without new activity')
 })

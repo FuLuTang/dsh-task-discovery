@@ -180,6 +180,7 @@
  * @property {number} budgetDaily
  * @property {number} idleCompactMin
  * @property {number} compactMinTokens
+ * @property {number} compactMinPercent plugin-started compaction also needs the context at or above this share (%) of the model's context window
  * @property {number} userActiveWindowMin
  * @property {number} maxItems
  * @property {number} listCap
