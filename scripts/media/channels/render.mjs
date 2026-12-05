@@ -74,8 +74,9 @@ const css = [
 const frameCss = `
   html, body { margin: 0; }
   body {
-    /* DSH stack first; on Linux it resolves to Arial→Nimbus Sans, CJK falls back to Noto Sans CJK SC. */
-    --dsh-font-family-text: Arial, 'Noto Sans CJK SC';
+    /* macOS: DSH's own stack (SF + PingFang SC), as the README GIFs are recorded. Elsewhere the
+       stack names fonts Linux lacks, so pick Arial (→ Nimbus Sans) and Noto Sans CJK SC. */
+    ${process.platform === 'darwin' ? '' : "--dsh-font-family-text: Arial, 'Noto Sans CJK SC';"}
     font-family: var(--dsw-font-family);
     background: var(--dsw-alias-bg-base);
     -webkit-font-smoothing: antialiased;

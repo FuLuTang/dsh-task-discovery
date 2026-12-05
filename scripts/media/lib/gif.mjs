@@ -14,10 +14,11 @@ const run = promisify(execFile)
 /**
  * @param {{buf:Buffer, ms:number}[]} frames
  * @param {string} out - .gif path
- * @param {{name:string, colors?:number, dither?:string}} options
+ * @param {{name:string, colors?:number, dither?:string, outWidth?:number}} options
+ *   outWidth: scale frames (rendered at a higher DPR) down to this width with Lanczos before quantizing.
  * @returns {Promise<{bytes:number, frames:number, ms:number}>}
  */
-export async function writeGif(frames, out, { name, colors = 256, dither = 'sierra2_4a' }) {
+export async function writeGif(frames, out, { name, colors = 256, dither = 'sierra2_4a', outWidth = 0 }) {
   const dir = join(FRAMES_DIR, name)
   await rm(dir, { recursive: true, force: true })
   await mkdir(dir, { recursive: true })
@@ -41,7 +42,8 @@ export async function writeGif(frames, out, { name, colors = 256, dither = 'sier
   const list = join(dir, 'list.txt')
   await writeFile(list, `${lines.join('\n')}\n`)
   await mkdir(dirname(out), { recursive: true })
-  const filter = `split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full:reserve_transparent=0[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`
+  const scale = outWidth ? `scale=${outWidth}:-2:flags=lanczos,` : ''
+  const filter = `${scale}split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full:reserve_transparent=0[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`
   await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list,
     '-filter_complex', filter, '-fps_mode', 'vfr', '-loop', '0', out], { maxBuffer: 1 << 24 })
   const bytes = (await stat(out)).size

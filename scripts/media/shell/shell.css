@@ -13,10 +13,13 @@ body {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-base);
   -webkit-font-smoothing: antialiased;
+  /* dsh-web-frontend index.css body rule: CJK–Latin auto spacing. */
+  text-autospace: normal;
   overflow: hidden;
 }
 :lang(zh) body, html[lang='zh'] body { --dsh-font-family-text: 'Noto Sans CJK SC', 'Noto Sans'; }
-button, textarea { font: inherit; }
+/* dsh-web-frontend index.css: controls inherit the family only (sizes stay per component). */
+button, input, select, textarea { font-family: inherit; }
 *, *::before, *::after { box-sizing: border-box; }
 
 /* ---------- AppFrame ---------- */
@@ -48,10 +51,24 @@ button, textarea { font: inherit; }
   flex: none;
   display: flex;
   align-items: center;
-  height: 52px;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 60px;
   padding: 8px 0 8px 8px;
+  overflow: hidden;
 }
-.sh-brand { display: inline-flex; align-items: center; gap: 5px; height: 24px; color: var(--dsw-alias-label-primary); }
+.sh-brand { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 5px; height: 24px; color: var(--dsw-alias-label-primary); }
+/* SidebarRoot .iconButton (also WorkspaceBrowser .iconButton): 28px, secondary ink. */
+.sh-icon-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-secondary);
+}
 .sh-new-row { flex: none; display: flex; margin: 0 calc(var(--dsh-sidebar-paint-inset) + 1px) 6px; }
 .sh-new {
   flex: 1 1 auto;
@@ -70,15 +87,32 @@ button, textarea { font: inherit; }
   line-height: 22px;
   cursor: pointer;
 }
+.sh-new > svg { flex: none; }
 .sh-new:hover { background: var(--dsw-alias-button-floating-hover); }
+/* WorkspaceBrowser .sectionHeader: 36px row in the sidebar's 14px tertiary ink. Its top sits
+   20px under the New session button: the row's 6px margin + scrollRegion margin-top 4px +
+   scrollArea's 8px and 2px grid rows (the panel list row between them is left out here). */
 .sh-section {
-  margin: 10px 0 2px;
-  padding: 0 var(--dsh-sidebar-row-padding);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 36px;
+  margin: 14px -4px 0 0;
+  padding: 0 1px 0 var(--dsh-sidebar-row-padding);
+  overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 14px;
 }
+.sh-section-label { position: relative; left: -1px; flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; line-height: 20px; }
+.sh-section-search { flex: 1; max-width: 28px; display: flex; align-items: center; margin-left: auto; }
+.sh-section-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.sh-section .sh-section-search .sh-icon-button { color: inherit; }
 .sh-tree { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+/* WorkspaceBrowser: rows of one section 2px apart, sections 4px apart. */
+.sh-group > * + * { margin-top: 2px; }
+.sh-group + .sh-group { margin-top: 4px; }
 
 /* Rows.module.css */
 .sh-project-row,
@@ -143,15 +177,16 @@ button, textarea { font: inherit; }
 }
 .sh-header-title {
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
+  padding: 4px 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  /* ConversationRoot .crumb + .crumbCurrent, inside the 30px .titleRow. */
+  font-size: 14px;
   font-weight: 500;
-  line-height: 30px;
+  line-height: 20px;
 }
+.sh-header > .sh-header-title { margin: 1px 0; }
 .sh-header-blank { height: 40px; padding: 0; border-bottom: none; }
 
 .sh-body {
@@ -182,10 +217,11 @@ button, textarea { font: inherit; }
   display: flex;
   flex: none;
   flex-direction: column;
-  background: linear-gradient(to bottom, transparent, var(--dsw-alias-bg-base) 24px);
+  /* ConversationRoot .composerSeat (active): fade over the first 36px, solid below. */
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0px, var(--dsw-alias-bg-base) 36px);
   --dsh-composer-text-max-height: 336px;
 }
-.sh-center[data-phase='active'] .sh-composer-seat { margin-top: auto; padding-top: 16px; }
+.sh-center[data-phase='active'] .sh-composer-seat { margin-top: auto; }
 .sh-composer-stack {
   --dsh-composer-stack-gap: 6px;
   display: flex;
@@ -200,7 +236,8 @@ button, textarea { font: inherit; }
 }
 
 /* ---------- Hero (HeroShell.module.css) ---------- */
-.sh-hero { display: flex; justify-content: center; padding: 0 24px 4px; }
+/* .root pads 0 24px; .stack holds the headline and an empty .body 12px apart. */
+.sh-hero { display: flex; justify-content: center; padding: 0 24px 12px; }
 .sh-headline {
   display: flex;
   flex-wrap: wrap;
@@ -246,28 +283,34 @@ button, textarea { font: inherit; }
 }
 .sh-workspace-chip svg:last-child { color: var(--dsw-alias-label-caption); }
 
-/* ---------- Messages (ChatView / MessageItem / UserMessageBubble) ---------- */
+/* ---------- Messages (ChatView / MessageItem / UserMessageBubble / AssistantMarkdown) ---------- */
+.sh-chat-scroll { padding: 16px calc(var(--dsh-composer-side-clearance) + 16px); }
 .sh-chat-column {
   display: flex;
   flex-direction: column;
-  gap: 24px;
   width: 100%;
   max-width: var(--dsh-chat-content-width);
   margin: 0 auto;
-  padding: 24px 16px 8px;
-  font-size: 14px;
-  line-height: 22px;
 }
-.sh-user-row { display: flex; justify-content: flex-end; }
+/* Flow gaps (ChatView.module.css): the omitted Turn process row leaves the 16px gap before a
+   reply; a finished Turn's tail slot (16px offset + 28px actions row) precedes the next input. */
+.sh-user-row + .sh-assistant { margin-top: 16px; }
+.sh-assistant + .sh-user-row { margin-top: 44px; }
+.sh-user-row + .sh-user-row, .sh-assistant + .sh-assistant { margin-top: 12px; }
+.sh-user-row { display: flex; flex-direction: column; align-items: flex-end; }
+.sh-user-stack { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: min(calc(var(--dsh-chat-content-width) * 0.702), 82%); }
 .sh-bubble {
-  max-width: min(calc(var(--dsh-chat-content-width) * 0.702), 82%);
+  max-width: 100%;
   padding: 10px 16px;
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-bubble);
   color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
   white-space: pre-wrap;
+  word-break: break-word;
 }
-.sh-assistant { color: var(--dsw-alias-label-primary); white-space: pre-wrap; }
+.sh-assistant { color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 24px; white-space: pre-wrap; }
 
 /* ---------- Composer (InputBar.module.css) ---------- */
 .sh-input-root {

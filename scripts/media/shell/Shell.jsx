@@ -7,7 +7,10 @@
 // content from scripts/media/content.js.
 
 import { useLayoutEffect, useRef } from 'react'
-import { ChevronDownIcon, FolderIcon, FolderOpenIcon, NewChatIcon, PlusIcon, SendIcon } from './icons.jsx'
+import { ChevronDownIcon, FolderOpenIcon, NewChatIcon, PanelLeftIcon, PlusIcon, ProjectAddIcon, SearchIcon, SendIcon, SlidersIcon } from './icons.jsx'
+
+/** ui-layout columns.ts SIDEBAR_DEFAULT: the sidebar width before any user drag. */
+export const SIDEBAR_DEFAULT = 280
 
 function Fish({ fish, width }) {
   return (
@@ -38,8 +41,10 @@ export function Sidebar({ config, current, onNew, onOpen }) {
   const s = config.strings
   return (
     <aside className="sh-sidebar" data-shell-region="sidebar">
+      {/* SidebarRoot logoRow (Web, expanded): brand on the left, panel toggle on the right. */}
       <div className="sh-logo-row">
         <span className="sh-brand"><Fish fish={config.fish} width={24} /><Wordmark wordmark={config.wordmark} /></span>
+        <span className="sh-icon-button" aria-hidden="true"><PanelLeftIcon /></span>
       </div>
       <div className="sh-new-row">
         <button type="button" className="sh-new" data-shell="new-session" onClick={() => onNew(config.pages.new.workspaceKey)}>
@@ -47,7 +52,15 @@ export function Sidebar({ config, current, onNew, onOpen }) {
           <span>{s['sidebar:session.new']}</span>
         </button>
       </div>
-      <div className="sh-section">{s['workspace:section.workspaces']}</div>
+      {/* WorkspaceBrowser sectionHeader: label, inline search, view options, add workspace. */}
+      <div className="sh-section">
+        <span className="sh-section-label">{s['workspace:section.workspaces']}</span>
+        <span className="sh-section-search"><span className="sh-icon-button sh-section-button"><SearchIcon /></span></span>
+        <span className="sh-section-actions">
+          <span className="sh-icon-button sh-section-button"><SlidersIcon /></span>
+          <span className="sh-icon-button sh-section-button"><ProjectAddIcon /></span>
+        </span>
+      </div>
       <div className="sh-tree" role="tree">
         {config.sidebar.map((ws) => {
           const containsCurrent = current.page === 'row' && ws.key === config.pages.row.workspaceKey
@@ -86,11 +99,15 @@ export function Sidebar({ config, current, onNew, onOpen }) {
 }
 
 function Messages({ messages }) {
+  // ChatView: the scroller pads 16px / (side clearance + 16px); the column inside caps at the
+  // chat content width with no padding of its own.
   return (
-    <div className="sh-chat-column" data-shell-region="messages">
-      {messages.map((m, i) => (m.role === 'user'
-        ? <div key={i} className="sh-user-row"><div className="sh-bubble">{m.text}</div></div>
-        : <div key={i} className="sh-assistant">{m.text}</div>))}
+    <div className="sh-chat-scroll">
+      <div className="sh-chat-column" data-shell-region="messages">
+        {messages.map((m, i) => (m.role === 'user'
+          ? <div key={i} className="sh-user-row"><div className="sh-user-stack"><div className="sh-bubble">{m.text}</div></div></div>
+          : <div key={i} className="sh-assistant">{m.text}</div>))}
+      </div>
     </div>
   )
 }
@@ -110,7 +127,7 @@ function Hero({ config, workspaceName }) {
       </div>
       <div className="sh-hero-workspace-row">
         <button type="button" className="sh-workspace-chip">
-          <FolderIcon />
+          <FolderOpenIcon />
           <span className="sh-workspace-label">{workspaceName}</span>
           <ChevronDownIcon />
         </button>
@@ -194,7 +211,7 @@ export function Shell({ config, current, messages, draft, onDraft, onSubmit, inp
     if (el && !hero) el.scrollTop = el.scrollHeight
   }, [messages, hero])
   return (
-    <div className="sh-frame" style={{ gridTemplateColumns: `${config.sidebarWidth}px minmax(0, 1fr)` }}>
+    <div className="sh-frame" style={{ gridTemplateColumns: `${config.sidebarWidth ?? SIDEBAR_DEFAULT}px minmax(0, 1fr)` }}>
       <Sidebar config={config} current={current} onNew={onNew} onOpen={onOpen} />
       <main className="sh-center" data-shell-region="main" data-phase={hero ? 'hero' : 'active'}>
         {hero

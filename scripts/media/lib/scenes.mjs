@@ -8,6 +8,8 @@ import { demoConfig } from './config.mjs'
 import { Recorder } from './recorder.mjs'
 import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from './pacing.mjs'
+import { VIEW } from './output.mjs'
+import { recordingFontCss } from './fonts.mjs'
 
 /** Pacing: shared constants (pacing.mjs). Hover / long-press delays come from the plugin code. */
 const T = {
@@ -90,7 +92,7 @@ async function clearDraft(rec, kf) {
  * @param {{name:string, lang:'zh'|'en', layout:'stack'|'row', width?:number, height?:number}} options
  * @returns {Promise<{buf:Buffer, ms:number}[]>}
  */
-export async function recordSuggestions(browser, { name, lang, layout, width = 960, height = 600 }) {
+export async function recordSuggestions(browser, { name, lang, layout, width = VIEW.width, height = VIEW.height }) {
   const { url } = await buildDemo()
   const page = layout === 'stack' ? 'new' : 'row'
   const itemSel = layout === 'stack' ? SEL.stackItem : SEL.chip
@@ -103,7 +105,7 @@ export async function recordSuggestions(browser, { name, lang, layout, width = 9
   // ---------- mouse pass ----------
   {
     const config = await demoConfig({ lang, hover: true, page })
-    const rec = new Recorder(browser, { name, width, height, hover: true, label: config.labels?.mouse ?? null })
+    const rec = new Recorder(browser, { name, width, height, dpr: VIEW.dpr, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
     await rec.open(url, config)
     const item = await rect(rec.page, itemSel, 0)
@@ -153,7 +155,7 @@ export async function recordSuggestions(browser, { name, lang, layout, width = 9
   // ---------- touch pass ----------
   {
     const config = await demoConfig({ lang, hover: false, page })
-    const rec = new Recorder(browser, { name, width, height, hover: false, label: config.labels?.touch ?? null })
+    const rec = new Recorder(browser, { name, width, height, dpr: VIEW.dpr, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-touch-${what}`)) }
     await rec.open(url, config)
     await rec.hold(T.touchIntro)

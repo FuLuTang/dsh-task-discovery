@@ -84,7 +84,7 @@ const CHANNELS = {
       failStreak: 1, lastWakeAt: ago(1 * DAY + 3 * HOUR),
     },
     {
-      id: 'qq', name: 'QQ 群', icon: 'message-circle',
+      id: 'qq', name: 'QQ 群', icon: 'brand:qq',
       instructions: '看班级群、家长群里的通知、要交的东西和 @我 的消息。',
       scripts: [
         ['qq-mentions.sh', '每 10 分钟看一次群里 @我 的消息', { lastRunAt: ago(3 * MIN) }],
@@ -118,7 +118,7 @@ const CHANNELS = {
       enabled: false, enabledBy: 'user', lastWakeAt: ago(3 * DAY + 2 * HOUR),
     },
     {
-      id: 'github', name: 'GitHub', icon: 'github',
+      id: 'github', name: 'GitHub', icon: 'brand:github',
       instructions: 'Tell me when someone reviews my pull requests, mentions me, or a build of my project fails.',
       scripts: [['github-updates.sh', 'Checks for new reviews, mentions and failed builds every 10 minutes', { lastRunAt: ago(6 * MIN) }]],
       lastWakeAt: ago(40 * MIN), pendingCount: 1,

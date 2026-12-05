@@ -9,6 +9,7 @@
 // See scripts/media/CONVENTIONS.md and lib/*.mjs.
 
 import { join } from 'node:path'
+import { OUT_WIDTH } from './lib/output.mjs'
 import { writeGif } from './lib/gif.mjs'
 import { DOCS_MEDIA } from './lib/paths.mjs'
 import { launchBrowser } from './lib/recorder.mjs'
@@ -34,10 +35,10 @@ try {
       const started = Date.now()
       const { frames, keyframes } = await recordSuggestions(browser, job)
       const out = join(DOCS_MEDIA, `${job.name}.gif`)
-      let info = await writeGif(frames, out, { name: job.name })
+      let info = await writeGif(frames, out, { name: job.name, outWidth: OUT_WIDTH })
       if (info.bytes > MAX_BYTES) {
         console.warn(`${job.name}: ${(info.bytes / 1048576).toFixed(2)} MB > 3 MB, retrying with 128 colours`)
-        info = await writeGif(frames, out, { name: job.name, colors: 128 })
+        info = await writeGif(frames, out, { name: job.name, colors: 128, outWidth: OUT_WIDTH })
       }
       console.log(`${out}  ${(info.bytes / 1048576).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
       for (const k of keyframes) console.log(`  ${k}`)

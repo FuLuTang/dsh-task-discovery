@@ -7,6 +7,7 @@ import { AdminContext } from '../../../client/src/admin/context.js'
 import { Channels } from '../../../client/src/admin/sections/Channels.jsx'
 import { DICTIONARIES } from '../../../client/src/i18n/index.js'
 import { NOW, channelsFor } from './data.js'
+import { hostIconResponse } from '../host-icons.js'
 
 const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh'
 
@@ -17,6 +18,8 @@ Date.now = () => NOW
 const data = channelsFor(lang)
 window.fetch = async (input) => {
   const url = new URL(input instanceof Request ? input.url : String(input), document.baseURI)
+  const icon = hostIconResponse(url) // colour icons (CONTRACT §12) from assets/*.json
+  if (icon) return icon
   if (url.pathname.endsWith('/task-discovery/api/channels')) {
     return new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
   }

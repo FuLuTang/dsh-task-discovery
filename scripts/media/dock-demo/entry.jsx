@@ -17,6 +17,7 @@ import { installModalityTracker } from '../../../client/src/ui/input-guard.js'
 import { HOVER_QUERY } from '../../../client/src/ui/hooks.js'
 import { installSidebarBadges } from '../../../client/src/sidebar/badges.js'
 import { Shell } from '../shell/Shell.jsx'
+import { installHostIcons } from '../host-icons.js'
 
 const config = window.__DEMO_CONFIG__
 if (!config) throw new Error('window.__DEMO_CONFIG__ missing')
@@ -138,6 +139,8 @@ function App() {
 
 // Plugin side effects the real client entry installs (client/src/index.jsx): stylesheet,
 // input-modality tracker, sidebar badges (counts from content.js).
+// Colour icons come from the Host (CONTRACT §12): serve the two routes from assets/*.json.
+installHostIcons()
 const fakeCtx = { effect: fn => fn() }
 injectStyles(fakeCtx)
 installModalityTracker(document)

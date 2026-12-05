@@ -29,6 +29,8 @@ export function launchBrowser() {
 
 const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 const RIPPLE_MS = 450
+/** Virtual time run after a page opens, before the first captured frame. */
+const WARMUP_MS = 600
 
 export class Recorder {
   /**
@@ -36,7 +38,9 @@ export class Recorder {
    * @param {{name:string, width?:number, height?:number, hover?:boolean, fps?:number, label?:string|null}} options
    *   hover: true = mouse pass (fine hover pointer); false = touch pass (hasTouch context, CDP touch).
    */
-  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null }) {
+  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null, dpr = 1, extraCss = '' }) {
+    this.dpr = dpr
+    this.extraCss = extraCss
     this.browser = browser
     this.name = name
     this.width = width
@@ -53,7 +57,7 @@ export class Recorder {
   async open(url, config) {
     this.context = await this.browser.newContext({
       viewport: { width: this.width, height: this.height },
-      deviceScaleFactor: 1,
+      deviceScaleFactor: this.dpr,
       hasTouch: !this.hover,
       colorScheme: 'light',
       reducedMotion: 'no-preference',
@@ -66,10 +70,26 @@ export class Recorder {
     this.page.on('pageerror', error => console.error(`[${this.name}] page error:`, error))
     this.page.on('console', (msg) => { if (msg.type() === 'error' || msg.type() === 'warning') console.error(`[${this.name}] console.${msg.type()}:`, msg.text()) })
     await this.page.goto(url)
+    if (this.extraCss) {
+      await this.page.addStyleTag({ content: this.extraCss })
+      await this.page.evaluate(async () => { document.body.offsetHeight; await document.fonts.ready })
+    }
     await this.page.waitForFunction(() => window.__demo?.ready === true)
     if (!this.hover) this.cdp = await this.context.newCDPSession(this.page)
     await this.page.evaluate(() => window.__vt.settle())
+    // Let mount-time motion finish before the first captured frame: the dock grows in when it
+    // mounts (presence 'enter', 180 ms), which would otherwise show as a one-frame flash of an
+    // empty dock wherever a pass starts (mouse → touch, and the loop back to the start).
+    await this.warmup(WARMUP_MS)
     await this.overlay()
+  }
+
+  /** Advance virtual time frame by frame without capturing. */
+  async warmup(ms) {
+    for (let left = ms; left > 0.5; left -= this.dt) {
+      await this.page.evaluate(n => window.__vt.advance(n), Math.min(this.dt, left))
+      await this.page.evaluate(() => window.__vt.settle())
+    }
   }
 
   /** Virtual now (ms) in the page. */

@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { OUT_WIDTH } from '../lib/output.mjs'
 import { writeGif } from '../lib/gif.mjs'
 import { DOCS_MEDIA, TMP_ROOT } from '../lib/paths.mjs'
 import { launchBrowser } from '../lib/recorder.mjs'
@@ -51,10 +52,10 @@ try {
     const { frames, keyframes, awayMs } = await recordQuiet(browser, { name, lang })
     const looped = await crossFade(frames, name)
     const out = join(DOCS_MEDIA, `${name}.gif`)
-    let info = await writeGif(looped, out, { name })
+    let info = await writeGif(looped, out, { name, outWidth: OUT_WIDTH })
     if (info.bytes > MAX_BYTES) {
       console.warn(`${name}: ${(info.bytes / 1048576).toFixed(2)} MB > 3 MB, retrying with 128 colours`)
-      info = await writeGif(looped, out, { name, colors: 128 })
+      info = await writeGif(looped, out, { name, colors: 128, outWidth: OUT_WIDTH })
     }
     console.log(`${out}  ${(info.bytes / 1048576).toFixed(2)} MB  ${info.frames} frames  ${(info.ms / 1000).toFixed(2)} s  (away from the conversation ${(awayMs / 1000).toFixed(2)} s; ${((Date.now() - started) / 1000).toFixed(0)} s to render)`)
     for (const k of keyframes) console.log(`  ${k}`)

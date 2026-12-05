@@ -18,7 +18,7 @@ export async function loadContent() {
  * @param {'new'|'row'} options.page - page shown first.
  * @param {number} [options.sidebarWidth]
  */
-export async function demoConfig({ lang, hover, page, sidebarWidth = 236 }) {
+export async function demoConfig({ lang, hover, page, sidebarWidth = 280 }) {
   const c = await loadContent()
   const sidebar = c.SIDEBAR[lang]
   return {
