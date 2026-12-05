@@ -14,8 +14,20 @@
  * @property {number} addedAt
  */
 
-/** Optional `-C <dir>` / `-c key=val` options before a git subcommand. */
-const GIT_PRE = String.raw`git(?: -C \S+| -c \S+| --no-pager)*`
+/**
+ * Global options before a git subcommand that change nothing outside:
+ * -C <dir> (where to run), --no-pager, --git-dir/--work-tree (which
+ * repository), --literal-pathspecs, and -c only for display settings
+ * (color.*, core.quotepath, column.ui, i18n.logOutputEncoding,
+ * log.showSignature, safe.directory). Other -c keys are refused: some make git
+ * run programs (core.sshCommand, core.pager, core.fsmonitor, diff.external,
+ * credential.helper…).
+ */
+const GIT_PRE = String.raw`git(?: -C \S+| --no-pager| --literal-pathspecs| --git-dir=\S+| --work-tree=\S+| -c (?:color\.[A-Za-z.]+|core\.quotepath|column\.ui|i18n\.logOutputEncoding|log\.showSignature|safe\.directory)=\S*)*`
+/** bili global options that only shape the output: --pretty/--compact (JSON indentation) and --raw (unabridged API data). --dry-run and --wait concern writes only and are not included. */
+const BILI_PRE = String.raw`bili(?: --pretty| --compact| --raw)*`
+/** gh options before the command naming the repository it reads: -R/--repo. */
+const GH_PRE = String.raw`gh(?: (?:-R|--repo) \S+| --repo=\S+)*`
 /** Arguments without shell-meaningful characters (they were split off already). */
 const ARGS = String.raw`(?: .*)?`
 
@@ -31,12 +43,12 @@ export const BUILTIN_CLI_RULES = Object.freeze([
   { id: 'b-awk', pattern: String.raw`awk(?!.*(?:system|getline|print[^;]*[|>]|printf[^;]*[|>]))${ARGS}`, reason: 'awk without system(), getline or output redirection' },
   { id: 'b-git-read', pattern: String.raw`${GIT_PRE} (?:status|log|diff|show|rev-list|rev-parse|ls-remote|ls-files|ls-tree|describe|blame|shortlog|cat-file|for-each-ref|grep|reflog show|remote -v|remote get-url \S+|config --get(?:-all)? \S+|config --list)${ARGS}`, reason: 'git commands that read the repository or ask a remote for its refs; none writes to a remote' },
   { id: 'b-git-branch-list', pattern: String.raw`${GIT_PRE} (?:branch|tag)(?: (?:-a|-r|-v|-vv|-l|--list|--all|--remotes|--show-current|--merged|--no-merged|--contains \S+|--points-at \S+|--sort=\S+|--format=\S+))*(?: --list \S+| -l \S+)?`, reason: 'listing branches or tags (no name to create, no -d/-m)' },
-  { id: 'b-gh-view', pattern: String.raw`gh (?:pr|issue|repo|release|run|workflow|gist|label|project|cache|ruleset|secret list|variable list) (?:view|list|status|diff|checks)${ARGS}`, reason: 'gh view/list/status/diff/checks only read' },
-  { id: 'b-gh-search', pattern: String.raw`gh search (?:repos|issues|prs|commits|code)${ARGS}`, reason: 'gh search only reads' },
+  { id: 'b-gh-view', pattern: String.raw`${GH_PRE} (?:pr|issue|repo|release|run|workflow|gist|label|project|cache|ruleset|secret list|variable list) (?:view|list|status|diff|checks)${ARGS}`, reason: 'gh view/list/status/diff/checks only read' },
+  { id: 'b-gh-search', pattern: String.raw`${GH_PRE} search (?:repos|issues|prs|commits|code)${ARGS}`, reason: 'gh search only reads' },
   { id: 'b-gh-auth-status', pattern: String.raw`gh auth status${ARGS}`, reason: 'shows the login state' },
-  { id: 'b-gh-api-get', pattern: String.raw`gh api(?!.*\s(?:-X|--method)\s*(?!GET\b)\S)(?!.*\s(?:-f|-F|--field|--raw-field|--input)(?:\s|=))${ARGS}`, reason: 'gh api with GET only (no -X other than GET, no -f/-F/--input, which would make it a POST); GitHub GET requests do not mark notifications read' },
-  { id: 'b-bili-notifications', pattern: String.raw`bili feed notifications${ARGS}`, reason: 'only the unread counts; it does not clear them' },
-  { id: 'b-bili-auth', pattern: String.raw`bili auth status${ARGS}`, reason: 'shows the login state' },
+  { id: 'b-gh-api-get', pattern: String.raw`${GH_PRE} api(?!.*\s(?:-X|--method)\s*(?!GET\b)\S)(?!.*\s(?:-f|-F|--field|--raw-field|--input)(?:\s|=))${ARGS}`, reason: 'gh api with GET only (no -X other than GET, no -f/-F/--input, which would make it a POST); GitHub GET requests do not mark notifications read' },
+  { id: 'b-bili-notifications', pattern: String.raw`${BILI_PRE} feed notifications${ARGS}`, reason: 'only the unread counts; it does not clear them' },
+  { id: 'b-bili-auth', pattern: String.raw`${BILI_PRE} auth status${ARGS}`, reason: 'shows the login state' },
   { id: 'b-help', pattern: String.raw`(?:gh|git|bili)(?: [a-z][a-z-]*)* (?:--help|-h)`, reason: 'help text of a known tool' },
   { id: 'b-version', pattern: String.raw`[A-Za-z0-9_.+-]+ (?:--version|-V)`, reason: 'version of an installed program' },
 ])

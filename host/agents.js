@@ -1791,6 +1791,20 @@ export function createAgentRuntime(deps) {
   }
 
   /**
+   * Tell the main conversation that a channel script was stopped by the
+   * command allowlist (same delivery as a channel report).
+   * @param {{channelId:string, scriptId:string, error:string}} args
+   */
+  async function notifyScriptBlocked({ channelId, scriptId, error }) {
+    const ch = store.getChannel(channelId)
+    if (!ch) return
+    const text = `Script "${scriptId}" of this channel was stopped: ${error.replace(/^blocked by the command allowlist:\s*/, '')}\nIts findings are not collected until the command is allowed (td_cli_allow, only when it changes no outside state) or the script is changed (td_channel_upsert).`
+    /** @type {import('./core/types.js').TdRelay} */
+    const r = { id: `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`, channelId, name: ch.name, at: now(), text, error: null, origin: 'plugin', kind: 'script-blocked' }
+    await deliverRelay(r, { guardStopped: false })
+  }
+
+  /**
    * Split relays into messages of at most about RELAY_BATCH_CHARS characters,
    * quiet ones (to be injected) apart from the others.
    * @param {any[]} relays
@@ -2290,6 +2304,7 @@ export function createAgentRuntime(deps) {
     setDisabledNotice: (/** @type {'none'|'inject'} */ mode) => { disabledNotice = mode === 'inject' ? 'inject' : 'none' },
     wakeChannel,
     deliverToMain,
+    notifyScriptBlocked,
     compact,
     contextTokens,
     releaseChannel,

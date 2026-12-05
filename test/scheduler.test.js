@@ -698,3 +698,34 @@ test('trial wake after a script run: wakes at once (also during the configuratio
   await h.store.transact((tx) => { tx.state.usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } } })
   assert.deepEqual(h.sched.trialWake(ch.id), { woken: false, reason: 'budget' })
 })
+
+test('a script stopped by the command allowlist is reported to the main conversation once per script, command and rules', async (t) => {
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
+  const notes = []
+  h.agents.notifyScriptBlocked = async (n) => { notes.push(n) }
+  const ch = await h.addChannel({ scripts: [script('s')] })
+  let cmd = 'bili feed replies'
+  h.runner.behaviour = () => ({ exitCode: 97, stdout: '', stderr: `\nTD-BLOCKED: execFileSync "${cmd}" — not on the command allowlist. Channel scripts may …\n` })
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 1)
+  assert.equal(notes[0].channelId, ch.id)
+  assert.equal(notes[0].scriptId, 's')
+  assert.match(notes[0].error, /blocked by the command allowlist: execFileSync "bili feed replies"/)
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 1, 'same script, same command: not again')
+  cmd = 'bili feed inbox'
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 2, 'another command: told again')
+  await ops.addCliRuleOp(h.store, { pattern: 'ls -l', reason: 'local', actor: 'ui' })
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 3, 'rules changed: told again')
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: '{"items":[]}' })
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(h.store.getState().blockedNotices[`${ch.id}/s`], undefined, 'a clean run forgets the notice')
+  h.runner.behaviour = () => ({ exitCode: 97, stdout: '', stderr: `TD-BLOCKED: execFileSync "${cmd}" — x\n` })
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 4, 'blocked again after working: told again')
+  h.runner.behaviour = () => ({ exitCode: 1, stdout: '', stderr: 'boom' })
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 4, 'ordinary failures are not reported this way')
+})

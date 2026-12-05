@@ -919,3 +919,14 @@ test('the main conversation and every channel conversation carry the state guard
     assert.ok(g({ name: 'email_read', arguments: { uid: 1, markRead: false }, definition: { parameters: { properties: {} } } }), 'older mail plugin: refused')
   }
 })
+
+test('a blocked-script notice reaches the main conversation like a channel report, marked as a plugin notice', async (t) => {
+  const { rt, f, store } = await setup(t)
+  const ch = (await ops.createChannelOp(store, { body: { name: 'B站' } })).channel
+  await rt.notifyScriptBlocked({ channelId: ch.id, scriptId: 'unread', error: 'blocked by the command allowlist: execFileSync "bili feed replies" — not on the command allowlist.' })
+  await waitFor(() => f.env.steers.length)
+  const text = steerText(f)
+  assert.match(text, /<script-blocked channel="[^"]+" name="B站"/)
+  assert.match(text, /Script "unread" of this channel was stopped: execFileSync "bili feed replies"/)
+  assert.match(text, /td_cli_allow/)
+})

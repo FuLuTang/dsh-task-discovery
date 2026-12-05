@@ -112,6 +112,7 @@
  * @property {string|null} error how the turn ended when it did not complete normally
  * @property {'plugin'|'user'|'other'} origin who started the turn
  * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard)
+ * @property {'script-blocked'} [kind] a notice from the plugin, not a channel turn: a script was stopped by the command allowlist
  */
 
 /**

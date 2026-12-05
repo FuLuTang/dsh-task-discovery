@@ -4,6 +4,7 @@
 // timer callback: the host process also runs the user's other sessions.
 
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational } from './core/config-schema.js'
 import { isScriptRoundDue, nextScriptRoundAt, selectChannelsToWake, deliveryDecision, discoveryDecision, compactionDecision, compactBeforeFirstWake, clampFutureTimestamps, FAIL_STREAK_ALERT } from './core/due.js'
@@ -111,6 +112,9 @@ export function removeDelivered(queue, delivered) {
     return true
   })
 }
+
+/** @param {string} text */
+const hashKey = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
 
 /** @param {number} ms @param {AbortSignal} [signal] */
 function defaultSleep(ms, signal) {
@@ -333,8 +337,58 @@ export function createScheduler(deps) {
         })
       }
       if (results.length) await recordScriptResults(channelId, results)
+      if (results.length) await noticeBlockedScripts(channelId, results)
       return results
     })
+  }
+
+  /**
+   * Tell the main conversation once when a script is stopped by the command
+   * allowlist; again only after the script's definition, the refused command
+   * or the rules change.
+   * @param {string} channelId
+   * @param {{scriptId:string, ok:boolean, error:string|null}[]} results
+   */
+  async function noticeBlockedScripts(channelId, results) {
+    const ch = store.getChannel(channelId)
+    if (!ch) return
+    const st = /** @type {any} */ (store.getState())
+    const seen = st.blockedNotices && typeof st.blockedNotices === 'object' ? st.blockedNotices : {}
+    const rulesKey = activeRules(st).map((r) => r.pattern).join('\n')
+    /** @type {Record<string,string|null>} */
+    const updates = {}
+    /** @type {{scriptId:string, error:string}[]} */
+    const toSend = []
+    for (const r of results) {
+      const id = `${channelId}/${r.scriptId}`
+      const blocked = !r.ok && typeof r.error === 'string' && r.error.startsWith('blocked by the command allowlist:')
+      if (!blocked) {
+        if (seen[id]) updates[id] = null
+        continue
+      }
+      const sc = ch.scripts.find((x) => x.id === r.scriptId)
+      const key = hashKey(`${JSON.stringify(sc ? [sc.argv, sc.mode, sc.timeoutSec] : null)}\n${r.error}\n${rulesKey}`)
+      if (seen[id] === key) continue
+      updates[id] = key
+      toSend.push({ scriptId: r.scriptId, error: /** @type {string} */ (r.error) })
+    }
+    if (!Object.keys(updates).length) return
+    await store.transact((tx) => {
+      const s = /** @type {any} */ (tx.state)
+      const next = { ...(s.blockedNotices ?? {}) }
+      for (const [k, v] of Object.entries(updates)) {
+        if (v === null) delete next[k]
+        else next[k] = v
+      }
+      s.blockedNotices = next
+    }, { silent: true })
+    for (const b of toSend) {
+      try {
+        await agents.notifyScriptBlocked?.({ channelId, scriptId: b.scriptId, error: b.error })
+      } catch (err) {
+        logger?.warn?.(`[task-discovery] could not tell the main conversation about a blocked script: ${/** @type {any} */ (err)?.message ?? err}`)
+      }
+    }
   }
 
   /**

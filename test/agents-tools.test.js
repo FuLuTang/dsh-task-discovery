@@ -416,7 +416,7 @@ test('the concurrency answer says the channel waits for the next round and no sl
 test('command allowlist tools: list with sources, add narrow rules with a reason; upsert refuses scripts that start commands off the list', async () => {
   const { tool, store } = await setup()
   await ops.ensureBuiltinCliRulesOp(store)
-  assert.match(await tool('td_cli_list')({ query: 'bili' }), /b-bili-notifications \[builtin\] \/bili feed notifications/)
+  assert.match(await tool('td_cli_list')({ query: 'bili' }), /b-bili-notifications \[builtin\] \/bili\(\?: --pretty\| --compact\| --raw\)\* feed notifications/)
   const added = JSON.parse(await tool('td_cli_allow')({ pattern: 'bili feed replies --peek( --limit \\d+)?', reason: 'the peek option leaves unread counts alone' }))
   assert.equal(added.added, true)
   assert.equal(added.rule.source, 'agent')

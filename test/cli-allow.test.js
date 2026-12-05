@@ -73,3 +73,23 @@ test('store: built-ins are seeded once (a removed one stays removed); rules are 
   const log = store.recentLog ? store.recentLog(10) : null
   void log
 })
+
+test('global options that change nothing are allowed before the subcommand; the others are not', () => {
+  for (const c of ['bili --compact feed notifications', 'bili --pretty --raw feed notifications', 'bili --compact auth status', 'git -C x status', 'git --no-pager -C ~/a log -1', 'git -c color.ui=never status', 'git -c core.quotepath=off -C r diff --stat', 'git --git-dir=a/.git --work-tree=a status', 'gh -R a/b pr view 3', 'gh --repo a/b issue list', 'gh --repo=a/b search prs x', 'gh -R a/b api repos/a/b']) assert.ok(ok(c), c)
+  for (const c of ['bili --dry-run feed notifications', 'bili --wait feed notifications', 'bili --compact feed replies', 'git -c core.sshCommand=evil ls-remote origin', 'git -c core.pager=x log', 'git -c diff.external=x diff', 'git -c credential.helper=x ls-remote o', 'gh -R a/b pr merge 3']) assert.ok(!ok(c), c)
+})
+
+test('stored built-in rules are refreshed when the plugin updates them; removed ones stay removed', async () => {
+  const store = createStore({ backend: createMemoryBackend() })
+  await store.load()
+  await ops.ensureBuiltinCliRulesOp(store)
+  await store.transact((tx) => {
+    tx.state.cliRules = tx.state.cliRules.map((r) => (r.id === 'b-bili-notifications' ? { ...r, pattern: 'bili feed notifications' } : r))
+  })
+  await ops.removeCliRuleOp(store, { id: 'b-find', actor: 'ui' })
+  assert.equal(await ops.ensureBuiltinCliRulesOp(store), true)
+  const rules = store.getState().cliRules
+  assert.equal(rules.find((r) => r.id === 'b-bili-notifications').pattern, BUILTIN_CLI_RULES.find((r) => r.id === 'b-bili-notifications').pattern)
+  assert.ok(!rules.some((r) => r.id === 'b-find'))
+  assert.equal(await ops.ensureBuiltinCliRulesOp(store), false)
+})

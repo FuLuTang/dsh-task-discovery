@@ -508,10 +508,17 @@ export function ensureBuiltinCliRulesOp(store) {
   const st = /** @type {any} */ (store.getState())
   const seen = new Set(Array.isArray(st.cliBuiltinSeen) ? st.cliBuiltinSeen : [])
   const missing = BUILTIN_CLI_RULES.filter((r) => !seen.has(r.id))
-  if (!missing.length) return Promise.resolve(false)
+  const stored = Array.isArray(st.cliRules) ? st.cliRules : []
+  // A built-in rule still present but changed in this version is updated in place.
+  const stale = BUILTIN_CLI_RULES.filter((b) => stored.some((/** @type {any} */ x) => x.id === b.id && x.source === 'builtin' && (x.pattern !== b.pattern || x.reason !== b.reason)))
+  if (!missing.length && !stale.length) return Promise.resolve(false)
   return store.transact((tx) => {
     const s = /** @type {any} */ (tx.state)
-    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
+    const rules = (Array.isArray(s.cliRules) ? s.cliRules : []).map((/** @type {any} */ x) => {
+      const b = x.source === 'builtin' ? BUILTIN_CLI_RULES.find((r) => r.id === x.id) : null
+      return b && (x.pattern !== b.pattern || x.reason !== b.reason) ? { ...x, pattern: b.pattern, reason: b.reason } : x
+    })
+    if (stale.length) tx.log({ target: 'cli', targetId: '*', action: 'update', summary: `built-in command rules updated: ${stale.map((r) => r.id).join(', ')}` })
     const seenNow = new Set(Array.isArray(s.cliBuiltinSeen) ? s.cliBuiltinSeen : [])
     for (const r of BUILTIN_CLI_RULES) {
       if (seenNow.has(r.id)) continue
@@ -520,7 +527,7 @@ export function ensureBuiltinCliRulesOp(store) {
     }
     s.cliRules = rules
     s.cliBuiltinSeen = [...seenNow]
-    tx.log({ target: 'cli', targetId: '*', action: 'create', summary: `built-in command rules: ${missing.map((r) => r.id).join(', ')}` })
+    if (missing.length) tx.log({ target: 'cli', targetId: '*', action: 'create', summary: `built-in command rules: ${missing.map((r) => r.id).join(', ')}` })
     return true
   })
 }
