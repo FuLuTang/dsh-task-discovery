@@ -51,9 +51,9 @@ Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine
 ## So funktioniert es
 
 ```mermaid
-flowchart TD
-  U["💡<br>Vorschläge<br>über dem Eingabefeld"] --> |ermittelt| M
-  M(("Hauptgespräch")) <--> CH
+flowchart BT
+  M--> |ermittelt| U["💡<br>Vorschläge<br>über dem Eingabefeld"]
+  CH <--> M(("Hauptgespräch"))
   subgraph CH["-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner"]
     direction TD
     A["📧 E-Mail-Plugin"]

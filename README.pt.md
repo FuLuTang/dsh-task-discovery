@@ -51,9 +51,9 @@ O painel de canais na página do plug-in: um cartão por canal, mostrando como f
 ## Como funciona
 
 ```mermaid
-flowchart TD
-  U["💡<br>Sugestões<br>acima do campo de mensagem"] --> |elabora| M
-  M(("Conversa principal")) <--> CH
+flowchart BT
+  M--> |elabora| U["💡<br>Sugestões<br>acima do campo de mensagem"]
+  CH <--> M(("Conversa principal"))
   subgraph CH["-- Canais --<br>DSH e os conectores e ferramentas desta máquina"]
     direction TD
     A["📧 Plug-in de e-mail"]

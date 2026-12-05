@@ -51,9 +51,9 @@ The channels panel on the plugin's page: one card per channel, showing how its l
 ## How it works
 
 ```mermaid
-flowchart TD
-  U["💡<br>Suggestions<br>above the composer"] --> |works out| M
-  M(("Main conversation")) <--> CH
+flowchart BT
+  M--> |works out| U["💡<br>Suggestions<br>above the composer"]
+  CH <--> M(("Main conversation"))
   subgraph CH["-- Channels --<br>connectors and tools in DSH and on this machine"]
     direction TD
     A["📧 Mail plugin"]

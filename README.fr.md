@@ -51,9 +51,9 @@ Le panneau des canaux sur la page du plugin : une carte par canal, avec le résu
 ## Comment ça marche
 
 ```mermaid
-flowchart TD
-  U["💡<br>Suggestions<br>au-dessus de la zone de saisie"] --> |déduit| M
-  M(("Conversation principale")) <--> CH
+flowchart BT
+  M--> |déduit| U["💡<br>Suggestions<br>au-dessus de la zone de saisie"]
+  CH <--> M(("Conversation principale"))
   subgraph CH["-- Canaux --<br>connecteurs et outils dans DSH et sur cette machine"]
     direction TD
     A["📧 Plugin de messagerie"]

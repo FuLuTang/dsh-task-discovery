@@ -51,9 +51,9 @@ El panel de canales de la página del plugin: una tarjeta por canal, que muestra
 ## Cómo funciona
 
 ```mermaid
-flowchart TD
-  U["💡<br>Sugerencias<br>encima del cuadro de redacción"] --> |elabora| M
-  M(("Conversación principal")) <--> CH
+flowchart BT
+  M--> |elabora| U["💡<br>Sugerencias<br>encima del cuadro de redacción"]
+  CH <--> M(("Conversación principal"))
   subgraph CH["-- Canales --<br>DSH y los conectores y herramientas de este equipo"]
     direction TD
     A["📧 Plugin de correo"]

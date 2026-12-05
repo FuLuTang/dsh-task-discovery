@@ -51,9 +51,9 @@ ChatGPT Plus/Pro の特典「**パーソナライズされたホームのおす�
 ## 仕組み
 
 ```mermaid
-flowchart TD
-  U["💡<br>おすすめ<br>入力欄の上"] --> |導き出す| M
-  M(("メインの会話")) <--> CH
+flowchart BT
+  M--> |導き出す| U["💡<br>おすすめ<br>入力欄の上"]
+  CH <--> M(("メインの会話"))
   subgraph CH["-- チャンネル --<br>DSH とこのマシン上のコネクタとツール"]
     direction TD
     A["📧 メールプラグイン"]

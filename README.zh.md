@@ -51,9 +51,9 @@
 ## 它是怎么工作的
 
 ```mermaid
-flowchart TD
-  U["💡<br>输入框上方<br>的推荐"] --> |解析| M
-  M(("主对话")) <--> CH
+flowchart BT
+  M--> |解析| U["💡<br>输入框上方<br>的推荐"]
+  CH <--> M(("主对话"))
   subgraph CH["--渠道--<br>dsh&本机的 连接器和工具"]
     direction TD
     A["📧 邮箱插件"]
