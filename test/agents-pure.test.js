@@ -337,3 +337,7 @@ test('the main context asks for user-facing text in the resolved language', asyn
   assert.match(renderMainContext({ notes: '', language: 'fr', maxItems: 3, listCap: 6 }), /in French\./)
   assert.match(renderMainContext({ notes: '', language: 'ja', maxItems: 3, listCap: 6 }), /in Japanese\./)
 })
+
+test('scripts notice changes to an item, not only that it exists', () => {
+  assert.match(MAIN_ROLE_SECTION, /- Noticing changes: a channel's scripts should notice when an item changes, not only that it exists — at least a changed modification time, size, version or revision id, better what was added\. They need not keep full copies: the channel conversation reads the content once a change is reported\./)
+})
