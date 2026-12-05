@@ -635,34 +635,42 @@
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
 
-/* "Not interested": text, thin outline and × in pure red #FF0000 on both themes. The colour is
-   the user's explicit choice (2026-12-05), hence a fixed literal instead of a public token; so is
-   the 30% white fill inside it (both themes). Hover lays the same red at low alpha over that
-   white. Never a solid red button. */
+/* "Not interested": a thumbs-down icon in the secondary text colour (like the date), no border,
+   no fill; hover / keyboard focus turn it red on a faint red fill, and a tip names it. The red is
+   Apple's system red, not a public token: the user picked this look (2026-12-05). The dark-theme
+   red is system red mixed 25% towards white, readable on the grey card. 28×28 hit area. */
 .tdx-not-interested {
-  --tdx-user-red: #ff0000;
-  --tdx-user-white: rgb(255 255 255 / 0.3);
+  --tdx-ni-red: #ff3b30;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  height: 24px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
   margin-inline-start: auto;
-  padding: 0 9px;
-  border: 1px solid var(--tdx-user-red);
-  border-radius: 999px;
-  background: var(--tdx-user-white);
-  color: var(--tdx-user-red);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: color 120ms ease, background-color 120ms ease;
 }
-.tdx-not-interested:hover {
-  background: linear-gradient(color-mix(in srgb, var(--tdx-user-red) 12%, transparent), color-mix(in srgb, var(--tdx-user-red) 12%, transparent)), var(--tdx-user-white);
+[data-ds-dark-theme] .tdx-not-interested { --tdx-ni-red: #ff746b; }
+.tdx-not-interested:hover,
+.tdx-not-interested:focus-visible {
+  background: color-mix(in srgb, var(--tdx-ni-red) 12%, transparent);
+  color: var(--tdx-ni-red);
 }
-.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-user-red); outline-offset: 2px; }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-ni-red); outline-offset: 1px; }
+/* First long press only: the name beside the icon for a moment (touch has no hover tip). */
+.tdx-not-interested-hint { animation: tdx-card-in 120ms ease-out; }
 
 /* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
 .tdx-card.tdx-tip {

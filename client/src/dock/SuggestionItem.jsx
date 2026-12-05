@@ -11,7 +11,7 @@
 // focus through onExpand and touch long presses through onLongPress.
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
-import { CloseGlyph, ExternalGlyph, Icon } from '../ui/Icon.jsx'
+import { CloseGlyph, Icon } from '../ui/Icon.jsx'
 import { FloatingCard } from '../ui/FloatingCard.jsx'
 import { useHoverCard } from '../ui/useHoverCard.js'
 import { ItemDetails } from './ItemDetails.jsx'
@@ -19,23 +19,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { plainTitle } from './inline-links.js'
 import { RichTitle } from './RichTitle.jsx'
 import { tipFor } from './tips.js'
-
-/** Pause before a link / × tip shows (a pointer passing over does not flash it). */
-const TIP_DELAY_MS = 300
-const TIP_ICONS = { link: <ExternalGlyph size={12} />, session: <Icon name="message-square" size={12} plain />, skip: <CloseGlyph size={10} /> }
-
-/** The tip of a link or the ×: the detail card's look, smaller (one or two lines). */
-function ItemTip({ target, tip, Portal }) {
-  const anchorRef = useRef(target)
-  anchorRef.current = target
-  const cardRef = useRef(null)
-  return (
-    <FloatingCard Portal={Portal} anchorRef={anchorRef} cardRef={cardRef} cardProps={{ role: 'tooltip' }} onClose={() => {}} className="tdx-card tdx-tip">
-      <span className="tdx-tip-icon" aria-hidden="true">{TIP_ICONS[tip.kind]}</span>
-      <span>{tip.text}</span>
-    </FloatingCard>
-  )
-}
+import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
 
 export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef) {
   const {
@@ -43,11 +27,15 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     openSession, onSessionFail, sessionTitle,
     measuring = false, leaving = false, phase,
   } = props
+  // Whether the open card came from a touch long press (the "Not interested" icon then says
+  // its name once; touch has no hover tip).
+  const [byTouch, setByTouch] = useState(false)
   const card = useHoverCard({
     hoverCapable,
     disabled: measuring || leaving,
-    onLongPress: onLongPress ? () => onLongPress(index) : undefined,
+    onLongPress: () => { setByTouch(true); onLongPress?.(index) },
   })
+  useEffect(() => { if (!card.open) setByTouch(false) }, [card.open])
   const plain = plainTitle(item.title)
 
   // The link or × under the pointer / keyboard focus: it shows its own tip, the card stays shut.
@@ -165,7 +153,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           point={variant === 'stack' ? card.openPoint : null}
         >
           <ErrorBoundary label="detail card" resetKey={item.id}>
-            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} />
+            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} Portal={Portal} byTouch={byTouch} />
           </ErrorBoundary>
         </FloatingCard>
       ) : null}

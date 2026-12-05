@@ -2,18 +2,38 @@
 // (inline links clickable) on top; the full prompt below in a fixed-height area whose overflow
 // fades out at the bottom; then source and verification date.
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatShortDate } from '../i18n/index.js'
-import { CloseGlyph, Icon } from '../ui/Icon.jsx'
+import { Icon, ThumbsDownGlyph } from '../ui/Icon.jsx'
+import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
+import { notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
 
-export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested }) {
+export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId)
   const promptRef = useRef(null)
   const [overflow, setOverflow] = useState(false)
   const [more, setMore] = useState(false)
+  // "Not interested" is an icon only: its name shows as a tip on hover / keyboard focus, and once
+  // as text beside it the first time a long press opens a card (touch has no hover).
+  const niRef = useRef(null)
+  const [niTip, setNiTip] = useState(false)
+  const tipTimer = useRef(null)
+  const showTip = (on) => {
+    clearTimeout(tipTimer.current)
+    if (on) tipTimer.current = setTimeout(() => setNiTip(true), TIP_DELAY_MS)
+    else setNiTip(false)
+  }
+  useEffect(() => () => clearTimeout(tipTimer.current), [])
+  const [hint, setHint] = useState(false)
+  useEffect(() => {
+    if (!byTouch || !notInterestedHintDue(globalThis.localStorage)) return undefined
+    setHint(true)
+    const timer = setTimeout(() => setHint(false), 2500)
+    return () => clearTimeout(timer)
+  }, [byTouch])
   // Recomputed whenever the prompt box or its text changes size (card re-placed or clamped by
   // the viewport, fonts loaded, locale switch), not only when the prompt string changes.
   useLayoutEffect(() => {
@@ -53,12 +73,24 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
           {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}
         </span>
         {onNotInterested ? (
-          <button type="button" className="tdx-not-interested" onClick={onNotInterested} aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}>
-            {t('card.notInterested')}
-            <CloseGlyph size={9} />
+          <button
+            ref={niRef}
+            type="button"
+            className="tdx-not-interested"
+            data-hint={hint ? 'true' : undefined}
+            onClick={onNotInterested}
+            onPointerEnter={(event) => { if (event.pointerType !== 'touch') showTip(true) }}
+            onPointerLeave={() => showTip(false)}
+            onFocus={(event) => { let v = true; try { v = event.currentTarget.matches(':focus-visible') } catch {} if (v) showTip(true) }}
+            onBlur={() => showTip(false)}
+            aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}
+          >
+            {hint ? <span className="tdx-not-interested-hint" aria-hidden="true">{t('card.notInterested')}</span> : null}
+            <ThumbsDownGlyph size={16} />
           </button>
         ) : null}
       </div>
+      {niTip && niRef.current && Portal ? <ItemTip target={niRef.current} tip={{ kind: 'not-interested', text: t('card.notInterested') }} Portal={Portal} /> : null}
     </div>
   )
 }

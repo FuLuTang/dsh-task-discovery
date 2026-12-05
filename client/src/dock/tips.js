@@ -26,3 +26,17 @@ export function tipFor(el, t, sessionTitle) {
   if (kind === 'skip') return { kind, text: t('tip.skip') }
   return null
 }
+
+const HINT_KEY = 'td-hint:not-interested'
+/**
+ * Whether the touch hint ("Not interested" spelled out beside the icon) is due: only the first
+ * time; marks it shown. Without storage it shows every time (harmless, brief).
+ * @param {Storage|null|undefined} storage
+ */
+export function notInterestedHintDue(storage) {
+  try {
+    if (storage?.getItem(HINT_KEY)) return false
+    storage?.setItem(HINT_KEY, '1')
+  } catch {}
+  return true
+}

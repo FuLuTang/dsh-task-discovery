@@ -51,19 +51,44 @@ test('no browser title tooltips on links; links, × carry data-tip; the card sta
   assert.match(css, /\.tdx-card\.tdx-tip \{[^}]*pointer-events: none;/, 'same surface as the card, never takes the pointer')
 })
 
-test('"Not interested": red outline (not filled) at the card foot, scope tag with source and date on the left; Host told the reason', async () => {
+test('"Not interested": a quiet thumbs-down at the card foot (28×28), red + tip on hover / focus; Host told the reason', async () => {
   const details = await src('client/src/dock/ItemDetails.jsx')
   assert.ok(details.indexOf('tdx-card-scope') < details.indexOf('tdx-card-source'), 'scope first, bottom left')
-  assert.match(details, /className="tdx-not-interested" onClick=\{onNotInterested\}/)
+  assert.match(details, /className="tdx-not-interested"[\s\S]*onClick=\{onNotInterested\}/)
+  assert.match(details, /<ThumbsDownGlyph size=\{16\} \/>/)
+  assert.match(details, /aria-label=\{t\('card\.notInterestedLabel', \{ title: plainTitle\(item\.title\) \}\)\}/)
+  assert.match(details, /onPointerEnter=\{\(event\) => \{ if \(event\.pointerType !== 'touch'\) showTip\(true\) \}\}/, 'no hover tip on touch: a tap acts at once')
+  assert.match(details, /<ItemTip target=\{niRef\.current\} tip=\{\{ kind: 'not-interested', text: t\('card\.notInterested'\) \}\}/)
   const css = await src('client/src/styles/dock.css')
-  assert.match(css, /\.tdx-not-interested \{[^}]*--tdx-user-red: #ff0000;[^}]*--tdx-user-white: rgb\(255 255 255 \/ 0\.3\);[^}]*border: 1px solid var\(--tdx-user-red\);[^}]*background: var\(--tdx-user-white\);[^}]*color: var\(--tdx-user-red\);/)
-  assert.match(css, /\.tdx-not-interested:hover \{\s*background: linear-gradient\(color-mix\(in srgb, var\(--tdx-user-red\) 12%, transparent\)[^;]*\), var\(--tdx-user-white\);/, 'red tint over the white')
+  const rule = css.match(/\.tdx-not-interested \{[^}]*\}/)[0]
+  assert.match(rule, /min-width: 28px;/)
+  assert.match(rule, /height: 28px;/)
+  assert.match(rule, /border: 0;/)
+  assert.match(rule, /background: transparent;/)
+  assert.match(rule, /color: var\(--dsw-alias-label-secondary\);/, 'same colour as the date')
+  assert.match(rule, /--tdx-ni-red: #ff3b30;/)
+  assert.match(css, /\[data-ds-dark-theme\] \.tdx-not-interested \{ --tdx-ni-red: #ff746b; \}/)
+  assert.match(css, /\.tdx-not-interested:hover,\s*\.tdx-not-interested:focus-visible \{[^}]*color: var\(--tdx-ni-red\);/)
+  assert.doesNotMatch(css, /#ff0000|255 255 255 \/ 0\.3/i, 'the pure red and the white fill are gone')
   const item = await src('client/src/dock/SuggestionItem.jsx')
   assert.match(item, /reason: 'not-interested'/)
   const dock = await src('client/src/dock/Dock.jsx')
   assert.match(dock, /actions\.markSkipped\(item\.id, sessionId, info\?\.reason === 'not-interested' \? 'not-interested' : 'skip'\)/)
   const store = await src('client/src/api/feed-store.js')
   assert.match(store, /body: reason \? \{ reason \} : undefined/)
+})
+
+test('touch: the first long-pressed card names the icon once, beside it', async () => {
+  const { notInterestedHintDue } = await import('../client/src/dock/tips.js')
+  const m = new Map()
+  const storage = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }
+  assert.equal(notInterestedHintDue(storage), true)
+  assert.equal(notInterestedHintDue(storage), false, 'only once')
+  assert.equal(notInterestedHintDue(null), true)
+  const item = await src('client/src/dock/SuggestionItem.jsx')
+  assert.match(item, /onLongPress: \(\) => \{ setByTouch\(true\)/)
+  const details = await src('client/src/dock/ItemDetails.jsx')
+  assert.match(details, /if \(!byTouch \|\| !notInterestedHintDue\(globalThis\.localStorage\)\) return undefined/)
 })
 
 test('tombstones tell "skipped for now" from "not interested" (both status skipped)', async () => {
