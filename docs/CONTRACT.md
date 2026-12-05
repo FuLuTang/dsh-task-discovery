@@ -595,4 +595,4 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 - 设置项 `outputLanguage` 的合法值：`auto`、`zh`、`en`、`de`、`es`、`fr`、`ja`、`pt`、`ru`（共 9 个，默认 `auto`）。其他值 `PUT /config` 回 400 `invalid-config`。管理页的下拉选项要和这 9 个值一致。
 - `auto`：跟随 DSH 界面语言（设置里 locale 的 preference）。取主语言子标签（`pt-BR` → `pt`、`ja_JP` → `ja`，大小写不敏感），是这 8 种之一就用它，否则用英文。
 - 解析结果给主 Agent 的提示词用（「Write user-facing text … in <语言名>」），语言名：zh = Simplified Chinese、en = English、de = German、es = Spanish、fr = French、ja = Japanese、pt = Portuguese、ru = Russian（`languageName`，未知值按 English）。渠道的提示词本身不带输出语言。
-- 插件自己生成的少数标签（主对话标题「主对话」、渠道对话标题前缀「渠道 ·」、回传通知摘要、停用渠道的提示）目前只有中文和英文两种：解析结果为 zh 时用中文，其他语言一律用英文。
+- 插件自己写给用户看的短文本放在 `host/labels.js` 的一张表里，8 种语言齐全，按解析后的输出语言取，未知语言用英文：插件工作区名、主对话标题、渠道对话标题前缀（「<前缀> · <渠道名>」）、回传通知摘要（单个渠道 / 多个渠道）、停用渠道的通知摘要和提示文字。不依赖前端词典。已经建好的对话标题不会改，DSH 只在创建对话时设标题。

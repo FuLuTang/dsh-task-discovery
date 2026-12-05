@@ -28,6 +28,7 @@ import {
 } from './prompts.js'
 import { createRelayCollector, turnTextsFromLog, describeTurnEnd, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
+import { labels } from './labels.js'
 import { activeRules } from './core/cli-allow.js'
 import { busyResult, channelToolFilter, isUserTypedMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
@@ -761,13 +762,13 @@ export function createAgentRuntime(deps) {
     await refreshBinding()
     if (mainBinding().state === 'ok') throw Object.assign(new Error('The main conversation is still valid; it is not replaced.'), { code: 'main-exists' })
     const dir = await canonicalWorkspaceDir()
-    const ws = (await registry.resolveByPath(dir).catch(() => undefined)) ?? (await registry.create(dir, language() === 'zh' ? '任务发现' : 'Task discovery'))
+    const ws = (await registry.resolveByPath(dir).catch(() => undefined)) ?? (await registry.create(dir, labels(language()).workspace))
     const previous = mainId()
     if (previous) await settleApprovalFor(previous)
     const created = await sc.create({ workspaceId: ws.id, agentPreset: MAIN_PRESET_ID })
     const sid = created.sessionId
     try {
-      await sc.rename({ sessionId: sid, title: language() === 'zh' ? '主对话' : 'Main conversation' })
+      await sc.rename({ sessionId: sid, title: labels(language()).mainTitle })
     } catch (err) {
       logger.warn?.(`[task-discovery] naming the main session failed: ${msg(err)}`)
     }
@@ -1062,7 +1063,7 @@ export function createAgentRuntime(deps) {
   const channelModel = (channelId) => store.getChannel(channelId)?.model ?? cfg().channelModel
 
   /** Title a channel conversation is created with. @param {string} name */
-  const channelTitle = (name) => `${language() === 'zh' ? '渠道' : 'Channel'} · ${name}`
+  const channelTitle = (name) => `${labels(language()).channelPrefix} · ${name}`
 
   /** @param {ChannelArm} arm */
   function runArmDisposers(arm) {
@@ -1546,9 +1547,9 @@ export function createAgentRuntime(deps) {
     const last = disabledNoticeAt.get(agent.id) ?? 0
     if (now() - last < 60_000) return
     disabledNoticeAt.set(agent.id, now())
-    const text = language() === 'zh' ? `[task-discovery] 渠道「${ch?.name ?? ''}」已停用，不会运行。请在插件管理页重新启用后再发消息。` : `[task-discovery] The channel "${ch?.name ?? ''}" is disabled and does not run. Switch it on in the plugin's admin page first.`
+    const text = labels(language()).channelDisabledText(ch?.name ?? '')
     try {
-      agent.inject(dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', notice: 'channel-disabled', summary: language() === 'zh' ? '渠道已停用' : 'Channel disabled' } }))
+      agent.inject(dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', notice: 'channel-disabled', summary: labels(language()).channelDisabled } }))
     } catch (err) {
       logger.warn?.(`[task-discovery] leaving the disabled-channel notice failed: ${msg(err)}`)
     }

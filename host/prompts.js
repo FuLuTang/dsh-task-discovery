@@ -3,6 +3,7 @@
 // meanings, tool purposes and necessary facts only (PLAN R9); no step lists.
 
 import { renderWakeNotice, formatLocalTime, formatAgo, fenceExternal, escapeAttr } from './core/wake.js'
+import { labels } from './labels.js'
 
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
 /** @typedef {import('./core/types.js').TdPendingItem} TdPendingItem */
@@ -195,8 +196,8 @@ export function renderRelayMessage(args) {
 /** @param {import('./core/types.js').TdRelay[]} relays @param {string} lang */
 export function relaySummary(relays, lang) {
   const names = [...new Set(relays.map((r) => r.name))]
-  if (lang === 'zh') return names.length === 1 ? `渠道「${names[0]}」汇报` : `${names.length} 个渠道汇报`
-  return names.length === 1 ? `Channel "${names[0]}" report` : `Reports from ${names.length} channels`
+  const l = labels(lang)
+  return names.length === 1 ? l.reportOne(names[0]) : l.reportMany(names.length)
 }
 
 /**
