@@ -108,7 +108,7 @@ test('delete confirmation lists three consequences and the outcome is reported h
   assert.equal(deleteOutcome({ ok: true, archived: true, filesRemoved: false }), 'filesKept')
   assert.equal(deleteOutcome({ ok: true, archived: false, filesRemoved: false }), 'bothKept')
   for (const k of ['notArchived', 'filesKept', 'bothKept']) assert.ok(en[`ch.deleteOutcome.${k}`] && zh[`ch.deleteOutcome.${k}`])
-  for (const k of ['ch.disabledTag', 'ch.manual', 'ch.manualHint', 'ch.session.archived', 'ch.session.missing', 'ch.session.none', 'banner.frozen.title']) assert.ok(en[k] && zh[k], k)
+  for (const k of ['ch.disabledTag', 'ch.manualNote', 'ch.manualA11y', 'ch.session.archived', 'ch.session.missing', 'ch.session.none', 'banner.frozen.title']) assert.ok(en[k] && zh[k], k)
 })
 
 test('width rule of the new-conversation list (CSS): longest entry wide, centred, capped by the composer', async () => {

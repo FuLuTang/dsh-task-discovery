@@ -65,3 +65,33 @@ export function takeoverCountOf(channels) {
   if (!Array.isArray(channels)) return 0
   return channels.filter(c => c?.session?.state === 'ok' || c?.session?.state === 'archived').length
 }
+
+/**
+ * The one short status line of a channel row: quiet when all is well, loud when not.
+ * Priority: failed check > waiting suggestions-to-be > conversation gone > normal / never checked.
+ * A switched-off channel shows no line (its "Off" tag says it all).
+ * @param {object} channel - channel view from GET /channels.
+ * @returns {null | {tone:'error'|'pending'|'warn'|'ok'|'idle', key:string, params:object, at?:number|null}}
+ *   `at`: time to format as relative and pass as params.time.
+ */
+export function channelStatus(channel) {
+  if (channel?.enabled === false) return null
+  let latest = null
+  for (const s of channel?.scripts ?? []) {
+    if (Number.isFinite(s?.lastRunAt) && (!latest || s.lastRunAt > latest.lastRunAt)) latest = s
+  }
+  const streak = Number(channel?.failStreak) || 0
+  const error = latest?.lastError ? String(latest.lastError) : null
+  if (error || streak > 0) {
+    return streak >= 2
+      ? { tone: 'error', key: 'ch.state.failStreak', params: { count: streak, error: error ?? '' } }
+      : { tone: 'error', key: error ? 'ch.state.failed' : 'ch.state.failedNoText', params: { error: error ?? '' } }
+  }
+  const pending = Number(channel?.pendingCount) || 0
+  if (pending > 0) return { tone: 'pending', key: 'ch.state.pending', params: { count: pending } }
+  const session = channel?.session?.state
+  if (session === 'archived' || session === 'missing') return { tone: 'warn', key: `ch.session.${session}`, params: {} }
+  const at = Math.max(latest?.lastRunAt ?? -Infinity, Number.isFinite(channel?.lastWakeAt) ? channel.lastWakeAt : -Infinity)
+  if (!Number.isFinite(at)) return { tone: 'idle', key: 'ch.state.never', params: {} }
+  return { tone: 'ok', key: channel?.builtin === 'conversation' ? 'ch.state.okConversation' : 'ch.state.ok', params: {}, at }
+}

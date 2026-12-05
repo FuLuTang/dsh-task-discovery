@@ -689,30 +689,29 @@ textarea.tda-input {
 
 /* ---------- channel cards (REVISION-4) ---------- */
 
-.tda-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+.tda-ch-list {
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
   list-style: none;
 }
 
+/* One row per channel: icon, name (+ tags) over one short status line, switch on the right. */
 .tda-ch-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 136px;
-  padding: 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 12px;
 }
 
-.tda-ch-card:hover { border-color: var(--dsw-alias-border-l2); }
+.tda-ch-card + .tda-ch-card { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 
-/* The whole card opens the editor; switch and delete sit above this button. */
+/* The whole row opens the editor; the switch sits above this button. */
 .tda-ch-card-hit {
   position: absolute;
   inset: 0;
@@ -720,71 +719,79 @@ textarea.tda-input {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: inherit;
   background: transparent;
   cursor: pointer;
 }
 
-.tda-ch-card-hit:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
-.tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.tda-ch-card-hit:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); }
+.tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
 
-.tda-ch-card-head,
-.tda-ch-card-meta,
-.tda-ch-card-foot { position: relative; z-index: 1; pointer-events: none; }
+.tda-ch-card-icon,
+.tda-ch-card-text,
+.tda-ch-card-switch { position: relative; z-index: 1; pointer-events: none; }
 
-.tda-ch-card-foot > *,
-.tda-ch-card-meta a { pointer-events: auto; }
-
-.tda-ch-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tda-ch-card-switch > * { pointer-events: auto; }
 
 .tda-ch-card-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-secondary);
 }
 
-.tda-ch-card-name { overflow: hidden; min-width: 0; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tda-ch-card-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.tda-ch-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tda-ch-card-name { overflow: hidden; min-width: 0; font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 
-.tda-ch-card-meta {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
+.tda-ch-card-status {
+  overflow: hidden;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tda-ch-card-meta > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.tda-ch-card-meta [data-error='true'] { color: var(--dsw-alias-state-error-primary); }
-.tda-ch-card-meta [data-session='archived'],
-.tda-ch-card-meta [data-session='missing'],
-.tda-ch-card-warn { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
-.tda-ch-card-tags { display: flex !important; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-
-.tda-ch-card-foot { display: flex; align-items: center; gap: 8px; }
-.tda-ch-card-delete { margin-inline-start: auto; color: var(--dsw-alias-state-error-primary); }
-
-.tda-manual-mark {
-  padding: 0 6px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 6px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  line-height: 16px;
+/* Quiet when all is well; problems and waiting items stand out. */
+.tda-ch-card-status[data-tone='error'] {
+  display: -webkit-box;
+  color: var(--dsw-alias-state-error-primary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tda-ch-card-status[data-tone='pending'] { color: var(--dsw-alias-brand-primary); }
+.tda-ch-card-status[data-tone='warn'] { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
+.tda-ch-card[data-tone='error'] .tda-ch-card-icon {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+  color: var(--dsw-alias-state-error-primary);
 }
 
-/* Disabled: dashed frame, grey icon, dimmed name (plus the "Disabled" tag in the head). */
-.tda-ch-card[data-enabled='false'] { border-style: dashed; background: transparent; }
-.tda-ch-card[data-enabled='false'] .tda-ch-card-icon { filter: grayscale(1); opacity: 0.55; }
+.tda-ch-card-switch { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+
+/* Off: dimmed icon and name, plus the "Off" tag. */
+.tda-ch-card[data-enabled='false'] .tda-ch-card-icon { opacity: 0.5; }
 .tda-ch-card[data-enabled='false'] .tda-ch-card-name { color: var(--dsw-alias-label-secondary); }
-.tda-ch-card[data-failing='true'] .tda-ch-card-icon { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+
+/* Delete lives in the editor, at the bottom. */
+.tda-ch-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.tda-ch-delete { color: var(--dsw-alias-state-error-primary); }
+
 
 .tda-inline-warn { margin: 0; color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
 .tda-manual-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
