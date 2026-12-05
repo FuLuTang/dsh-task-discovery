@@ -3,3 +3,4 @@ node_modules/
 .DS_Store
 /probe/results/
 .bili-cli-state/
+.codegraph/
