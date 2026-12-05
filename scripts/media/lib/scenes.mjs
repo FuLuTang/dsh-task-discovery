@@ -7,20 +7,23 @@ import { buildDemo } from './build.mjs'
 import { demoConfig } from './config.mjs'
 import { Recorder } from './recorder.mjs'
 import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
+import { KEYS, MOVE, PAUSE } from './pacing.mjs'
 
-/** Timings (ms of virtual time). Hover / long-press delays themselves come from the plugin code. */
+/** Pacing: shared constants (pacing.mjs). Hover / long-press delays come from the plugin code. */
 const T = {
-  intro: 1200,
-  glide: 700,
-  readCard: 2600,
-  afterFill: 1800,
-  away: 500,
-  keyShow: 650,
-  restored: 1500,
-  touchIntro: 900,
-  longPressHold: 750,
-  afterLift: 2200,
-  fingerLinger: 350,
+  intro: PAUSE.state,
+  glide: MOVE.near,
+  readCard: PAUSE.readCard,
+  afterFill: PAUSE.state,
+  away: MOVE.near,
+  firstPresses: 1,
+  firstPressGap: KEYS.firstPressGap,
+  repeatMs: KEYS.repeatMs,
+  restored: PAUSE.state,
+  touchIntro: PAUSE.state,
+  afterLongPress: PAUSE.gap, // finger still down once the card is open
+  afterLift: PAUSE.state,
+  fingerLinger: PAUSE.gap,
 }
 
 /** Wait (frame by frame) until `fn` is true in the page, up to `maxMs` of virtual time. */
@@ -51,15 +54,32 @@ async function assertCardInside(rec) {
   }
 }
 
-/** Where the keycaps sit: in the composer's toolbar row, left of the send button (follows the
- * card, never over the dock). */
-const KEYS_AT = { selector: SEL.composerCard, from: 'bottom', dx: -56, dy: -13 }
-
+/**
+ * Clear the draft with real Backspace presses, character by character, from the end (no keycaps
+ * drawn). The dock comes back on its own once the draft is empty (dockMode).
+ */
 async function clearDraft(rec, kf) {
-  const at = KEYS_AT
-  await rec.key('Control+A', ['Ctrl', 'A'], at, T.keyShow)
-  await kf('select-all')
-  await rec.key('Backspace', ['⌫'], at, 250)
+  await demo.focusInput(rec.page)
+  await rec.page.keyboard.press('Control+End')
+  const chars = async () => Array.from(await demo.draft(rec.page)).length
+  const total = await chars()
+  if (total === 0) throw new Error(`[${rec.name}] nothing to clear`)
+  // Single presses first.
+  for (let i = 0; i < T.firstPresses && (await chars()) > 0; i += 1) {
+    await rec.page.keyboard.press('Backspace')
+    await rec.hold(T.firstPressGap)
+  }
+  // Auto-repeat: the same number of presses per frame until empty.
+  const frames = Math.max(1, Math.round(T.repeatMs / rec.dt))
+  const perFrame = Math.max(1, Math.ceil((await chars()) / frames))
+  let keyframed = false
+  const half = Math.floor(total / 2)
+  for (let guard = 0; (await chars()) > 0; guard += 1) {
+    if (guard > 2000) throw new Error(`[${rec.name}] draft did not clear`)
+    for (let k = 0; k < perFrame; k += 1) await rec.page.keyboard.press('Backspace')
+    await rec.step()
+    if (!keyframed && (await chars()) <= half && (await chars()) > 0) { keyframed = true; await kf('deleting') }
+  }
   await holdUntil(rec, dockBack, 1000)
   await rec.hold(T.restored)
 }
@@ -107,11 +127,11 @@ export async function recordSuggestions(browser, { name, lang, layout, width = 9
       await rec.hold(rec.dt * 3)
       await kf('hover-expanded')
     }
-    const waited = await holdUntil(rec, cardVisible, 1500)
-    await rec.hold(500)
+    await holdUntil(rec, cardVisible, 1500)
+    await rec.hold(T.readCard / 2)
     await assertCardInside(rec)
     await kf('hover-card')
-    await rec.hold(Math.max(0, T.readCard - waited - 500))
+    await rec.hold(T.readCard / 2)
 
     // Click where the pointer rests (re-measured: a row chip may have grown under it).
     await rec.click()
@@ -143,13 +163,13 @@ export async function recordSuggestions(browser, { name, lang, layout, width = 9
     const target = await bodyPoint(rec.page, itemSel, 0, fraction)
     await rec.touchDown(target.x, target.y)
     await holdUntil(rec, cardVisible, 1200)
-    await rec.hold(Math.max(0, T.longPressHold - 500))
+    await rec.hold(T.afterLongPress)
     await assertCardInside(rec)
     await kf('long-press-card')
     await rec.touchUp()
     await rec.hold(T.fingerLinger)
     rec.finger(null)
-    await rec.hold(T.afterLift - T.fingerLinger)
+    await rec.hold(T.afterLift)
     if ((await demo.draft(rec.page)) !== '') throw new Error(`[${name}] long press filled the composer`)
     if (!(await rec.page.evaluate(cardVisible))) throw new Error(`[${name}] card closed after the long press`)
     await kf('card-after-release')
@@ -160,7 +180,7 @@ export async function recordSuggestions(browser, { name, lang, layout, width = 9
     await holdUntil(rec, dockGone, 600)
     await rec.hold(T.fingerLinger)
     rec.finger(null)
-    await rec.hold(T.afterFill - T.fingerLinger)
+    await rec.hold(T.afterFill)
     if ((await demo.draft(rec.page)) === '') throw new Error(`[${name}] tap did not fill the composer`)
     await kf('tap-filled')
 

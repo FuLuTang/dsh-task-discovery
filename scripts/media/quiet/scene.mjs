@@ -17,23 +17,24 @@ import { buildDemo } from '../lib/build.mjs'
 import { demoConfig, loadContent } from '../lib/config.mjs'
 import { Recorder } from '../lib/recorder.mjs'
 import { demo, rect, SEL } from '../lib/shell-api.mjs'
+import { KEYS, MOVE, PAUSE } from '../lib/pacing.mjs'
 
-/** Virtual-time pacing (ms). */
+/** Pacing: shared constants (lib/pacing.mjs). */
 const T = {
-  intro: 1300,
-  glide: 650,
-  afterFocus: 350,
-  charZh: 133, // two frames per character at 15 fps
-  charEn: 67,
-  afterTyping: 700,
-  afterSend: 1700,
-  toSidebar: 800,
-  onTarget: 350,
-  newPage: 1700,
-  draftTyped: 1000, // step 4: the pause
-  backInRow: 1800,
-  backHome: 700,
-  tail: 500,
+  intro: PAUSE.state,
+  glide: MOVE.near,
+  afterFocus: PAUSE.gap,
+  charZh: KEYS.charZh,
+  charEn: KEYS.charEn,
+  afterTyping: PAUSE.gap,
+  afterSend: PAUSE.state,
+  toSidebar: MOVE.far,
+  onTarget: PAUSE.gap,
+  newPage: PAUSE.state,
+  draftTyped: PAUSE.state, // step 4: the pause after typing two characters
+  backInRow: PAUSE.state,
+  backHome: MOVE.far,
+  tail: PAUSE.gap,
 }
 
 const REMOUNT_GRACE_MS = 1500 // client/src/dock/visibility.js

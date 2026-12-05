@@ -36,7 +36,7 @@ export class Recorder {
    * @param {{name:string, width?:number, height?:number, hover?:boolean, fps?:number, label?:string|null}} options
    *   hover: true = mouse pass (fine hover pointer); false = touch pass (hasTouch context, CDP touch).
    */
-  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 15, label = null }) {
+  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null }) {
     this.browser = browser
     this.name = name
     this.width = width

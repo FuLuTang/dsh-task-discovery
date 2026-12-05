@@ -26,7 +26,7 @@
 | GIF 3 推荐不打扰你 | `docs/media/suggestions-quiet-{zh,en}.gif` |
 | 渠道面板 | `docs/media/channels-{zh,en}.png` |
 
-- GIF：DPR 1 渲染，宽 800–1000px，无限循环，每个尽量 ≤ 3 MB，帧率 12–15fps 左右（静止段可以合并成长帧）。
+- GIF：DPR 1 渲染，宽 800–1000px，无限循环，每个尽量 ≤ 3 MB，录制 25fps（每帧 40ms，推荐区 180ms 的出现/消失动画能留下 3–4 个中间帧；静止段合并成长帧）。停顿与按键节奏统一在 `lib/pacing.mjs`。
 - PNG：DPR 2 渲染，README 里用 `width` 按 CSS 宽度显示。
 - 关键帧截图写到 `/tmp/td-media/keyframes/<素材名>/NN-说明.png`，不提交。
 
