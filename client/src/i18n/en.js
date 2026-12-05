@@ -36,7 +36,7 @@ export default {
   'card.region': 'Suggestion details',
   'dock.openingSession': 'Opening conversation…',
   'dock.openSessionArchived': 'This conversation is archived; find it under Archived on the left and unarchive it.',
-  'card.scope.workspace': 'Current workspace',
+  'card.scope.workspace': 'Workspace',
   'card.scope.global': 'Global',
   'channel.builtin.conversation': 'Conversations',
   'tip.link': 'Go to {site}',
@@ -44,6 +44,7 @@ export default {
   'tip.session': 'Open conversation “{title}”',
   'tip.sessionNoTitle': 'Open conversation',
   'tip.skip': 'Skip',
-  'card.notInterested': 'Not interested',
-  'card.notInterestedLabel': 'Not interested: {title}',
+  'card.notInterested': 'Not for me',
+  'card.notInterestedLabel': 'Not for me: {title}',
+  'card.checked': 'checked {date}',
 }

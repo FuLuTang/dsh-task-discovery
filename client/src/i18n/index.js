@@ -43,6 +43,21 @@ export function localeIdSource(locale) {
  * @param {number|null} ms
  * @param {string} localeId - DSH locale id ('zh', 'en', ...).
  */
+/**
+ * Short date for the card foot: month and day, the year only when it is not this year
+ * ("12月5日", "Dec 5"; "2025年12月5日", "Dec 5, 2025").
+ */
+export function formatShortDate(ms, localeId, now = Date.now()) {
+  if (!Number.isFinite(ms)) return ''
+  const tag = localeId === 'zh' ? 'zh-CN' : localeId || 'en'
+  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear()
+  try {
+    return new Intl.DateTimeFormat(tag, sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(ms))
+  } catch {
+    return new Date(ms).toISOString().slice(sameYear ? 5 : 0, 10)
+  }
+}
+
 export function formatDate(ms, localeId) {
   if (!Number.isFinite(ms)) return ''
   const tag = localeId === 'zh' ? 'zh-CN' : localeId || 'en'

@@ -45,4 +45,5 @@ export default {
   'tip.skip': '跳过',
   'card.notInterested': '不感兴趣',
   'card.notInterestedLabel': '不感兴趣：{title}',
+  'card.checked': '{date} 核实',
 }

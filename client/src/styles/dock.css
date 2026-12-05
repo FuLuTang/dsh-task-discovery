@@ -600,17 +600,19 @@
 .tdx-card-foot {
   display: flex;
   flex: none;
-  align-items: flex-end;
-  gap: 8px 12px;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
 }
 
+/* source · date on one line: the source gives way (ellipsis), the date never wraps. */
 .tdx-card-meta {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
+  align-items: baseline;
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
@@ -627,10 +629,17 @@
   white-space: nowrap;
 }
 
-.tdx-card-meta:empty { display: none; }
+/* Narrow cards: only the source gives way (ellipsis); the short date stays whole. */
+.tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.tdx-card-date { flex: none; }
+.tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
+.tdx-card-scope { flex: none; }
 
-/* "Not interested": red text with a thin red outline, never a filled button. */
+/* "Not interested": text, thin outline and × in pure red #FF0000 on both themes. The colour is
+   the user's explicit choice (2026-12-05), hence a fixed literal instead of a public token; the
+   hover fill is the same red at low alpha. Never a filled button. */
 .tdx-not-interested {
+  --tdx-user-red: #ff0000;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -638,19 +647,18 @@
   height: 24px;
   margin-inline-start: auto;
   padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 60%, transparent);
+  border: 1px solid var(--tdx-user-red);
   border-radius: 999px;
   background: transparent;
-  /* Pulled towards the text colour: lighter red on the dark card, deeper red on the light one. */
-  color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 75%, var(--dsw-alias-label-primary));
+  color: var(--tdx-user-red);
   font: inherit;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
-.tdx-not-interested:hover { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
-.tdx-not-interested:focus-visible { outline: 2px solid var(--dsw-alias-state-error-primary); outline-offset: 2px; }
+.tdx-not-interested:hover { background: color-mix(in srgb, var(--tdx-user-red) 12%, transparent); }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-user-red); outline-offset: 2px; }
 
 /* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
 .tdx-card.tdx-tip {

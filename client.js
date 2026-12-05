@@ -983,7 +983,7 @@ var en_default = {
   "card.region": "Suggestion details",
   "dock.openingSession": "Opening conversation…",
   "dock.openSessionArchived": "This conversation is archived; find it under Archived on the left and unarchive it.",
-  "card.scope.workspace": "Current workspace",
+  "card.scope.workspace": "Workspace",
   "card.scope.global": "Global",
   "channel.builtin.conversation": "Conversations",
   "tip.link": "Go to {site}",
@@ -991,8 +991,9 @@ var en_default = {
   "tip.session": "Open conversation “{title}”",
   "tip.sessionNoTitle": "Open conversation",
   "tip.skip": "Skip",
-  "card.notInterested": "Not interested",
-  "card.notInterestedLabel": "Not interested: {title}"
+  "card.notInterested": "Not for me",
+  "card.notInterestedLabel": "Not for me: {title}",
+  "card.checked": "checked {date}"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1497,7 +1498,8 @@ var zh_default = {
   "tip.sessionNoTitle": "打开对话",
   "tip.skip": "跳过",
   "card.notInterested": "不感兴趣",
-  "card.notInterestedLabel": "不感兴趣：{title}"
+  "card.notInterestedLabel": "不感兴趣：{title}",
+  "card.checked": "{date} 核实"
 };
 
 // client/src/i18n/index.js
@@ -1517,13 +1519,14 @@ function localeIdSource(locale) {
     subscribe: (listener) => locale.subscribe(listener)
   };
 }
-function formatDate(ms, localeId) {
+function formatShortDate(ms, localeId, now = Date.now()) {
   if (!Number.isFinite(ms)) return "";
   const tag = localeId === "zh" ? "zh-CN" : localeId || "en";
+  const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear();
   try {
-    return new Intl.DateTimeFormat(tag, { year: "numeric", month: "short", day: "numeric" }).format(new Date(ms));
+    return new Intl.DateTimeFormat(tag, sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(new Date(ms));
   } catch {
-    return new Date(ms).toISOString().slice(0, 10);
+    return new Date(ms).toISOString().slice(sameYear ? 5 : 0, 10);
   }
 }
 
@@ -2130,17 +2133,19 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-card-foot {
   display: flex;
   flex: none;
-  align-items: flex-end;
-  gap: 8px 12px;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
 }
 
+/* source · date on one line: the source gives way (ellipsis), the date never wraps. */
 .tdx-card-meta {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 10px;
+  align-items: baseline;
   min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
@@ -2157,10 +2162,17 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: nowrap;
 }
 
-.tdx-card-meta:empty { display: none; }
+/* Narrow cards: only the source gives way (ellipsis); the short date stays whole. */
+.tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.tdx-card-date { flex: none; }
+.tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
+.tdx-card-scope { flex: none; }
 
-/* "Not interested": red text with a thin red outline, never a filled button. */
+/* "Not interested": text, thin outline and × in pure red #FF0000 on both themes. The colour is
+   the user's explicit choice (2026-12-05), hence a fixed literal instead of a public token; the
+   hover fill is the same red at low alpha. Never a filled button. */
 .tdx-not-interested {
+  --tdx-user-red: #ff0000;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -2168,19 +2180,18 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   height: 24px;
   margin-inline-start: auto;
   padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 60%, transparent);
+  border: 1px solid var(--tdx-user-red);
   border-radius: 999px;
   background: transparent;
-  /* Pulled towards the text colour: lighter red on the dark card, deeper red on the light one. */
-  color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 75%, var(--dsw-alias-label-primary));
+  color: var(--tdx-user-red);
   font: inherit;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
 }
-.tdx-not-interested:hover { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
-.tdx-not-interested:focus-visible { outline: 2px solid var(--dsw-alias-state-error-primary); outline-offset: 2px; }
+.tdx-not-interested:hover { background: color-mix(in srgb, var(--tdx-user-red) 12%, transparent); }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-user-red); outline-offset: 2px; }
 
 /* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
 .tdx-card.tdx-tip {
@@ -4738,7 +4749,7 @@ function itemChannelName(name2, t) {
 // client/src/dock/ItemDetails.jsx
 var import_jsx_runtime5 = require("react/jsx-runtime");
 function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested }) {
-  const date = formatDate(item.verifiedAt, localeId);
+  const date = formatShortDate(item.verifiedAt, localeId);
   const promptRef = (0, import_react8.useRef)(null);
   const [overflow, setOverflow] = (0, import_react8.useState)(false);
   const [more, setMore] = (0, import_react8.useState)(false);
@@ -4775,10 +4786,10 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
       }
     ),
     /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-foot", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "tdx-card-meta", children: [
-        item.scope ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null,
-        item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.source", { channel: itemChannelName(item.channelName, t) }) }) : null,
-        date ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { children: t("card.verified", { date }) }) : null
+      item.scope ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("span", { className: "tdx-card-meta", children: [
+        item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-source", children: itemChannelName(item.channelName, t) }) : null,
+        date ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "tdx-card-date", children: t("card.checked", { date }) }) : null
       ] }),
       onNotInterested ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("button", { type: "button", className: "tdx-not-interested", onClick: onNotInterested, "aria-label": t("card.notInterestedLabel", { title: plainTitle(item.title) }), children: [
         t("card.notInterested"),

@@ -3,14 +3,14 @@
 // fades out at the bottom; then source and verification date.
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { formatDate } from '../i18n/index.js'
+import { formatShortDate } from '../i18n/index.js'
 import { CloseGlyph, Icon } from '../ui/Icon.jsx'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
 
 export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested }) {
-  const date = formatDate(item.verifiedAt, localeId)
+  const date = formatShortDate(item.verifiedAt, localeId)
   const promptRef = useRef(null)
   const [overflow, setOverflow] = useState(false)
   const [more, setMore] = useState(false)
@@ -44,13 +44,14 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       >
         <div className="tdx-card-prompt-text">{item.prompt}</div>
       </div>
-      {/* Where it came from on the left (scope, source, date); "Not interested" on the right. */}
+      {/* One line: [scope] source · date on the left (a long source name is cut with an ellipsis;
+          the full text stays in the DOM for screen readers), "Not interested" centred on the right. */}
       <div className="tdx-card-foot">
-        <div className="tdx-card-meta">
-          {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
-          {item.channelName ? <span>{t('card.source', { channel: itemChannelName(item.channelName, t) })}</span> : null}
-          {date ? <span>{t('card.verified', { date })}</span> : null}
-        </div>
+        {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
+        <span className="tdx-card-meta">
+          {item.channelName ? <span className="tdx-card-source">{itemChannelName(item.channelName, t)}</span> : null}
+          {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}
+        </span>
         {onNotInterested ? (
           <button type="button" className="tdx-not-interested" onClick={onNotInterested} aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}>
             {t('card.notInterested')}

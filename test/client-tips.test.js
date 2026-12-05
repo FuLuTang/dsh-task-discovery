@@ -24,7 +24,8 @@ test('tips say where a link goes, which conversation opens, and what × does', (
   assert.equal(tipFor(el(undefined), t), null)
   for (const k of ['tip.link', 'tip.linkNoSite', 'tip.session', 'tip.sessionNoTitle', 'tip.skip', 'card.notInterested', 'card.notInterestedLabel']) assert.ok(zh[k] && en[k], k)
   assert.equal(en['tip.skip'], 'Skip')
-  assert.equal(en['card.notInterested'], 'Not interested')
+  assert.equal(en['card.notInterested'], 'Not for me')
+  assert.equal(zh['card.notInterested'], '不感兴趣')
 })
 
 test('conversation titles come from the client session list; unknown or untitled → null', () => {
@@ -52,10 +53,11 @@ test('no browser title tooltips on links; links, × carry data-tip; the card sta
 
 test('"Not interested": red outline (not filled) at the card foot, scope tag with source and date on the left; Host told the reason', async () => {
   const details = await src('client/src/dock/ItemDetails.jsx')
-  assert.ok(details.indexOf('tdx-card-scope') < details.indexOf("t('card.source'"), 'scope first, bottom left')
+  assert.ok(details.indexOf('tdx-card-scope') < details.indexOf('tdx-card-source'), 'scope first, bottom left')
   assert.match(details, /className="tdx-not-interested" onClick=\{onNotInterested\}/)
   const css = await src('client/src/styles/dock.css')
-  assert.match(css, /\.tdx-not-interested \{[^}]*border: 1px solid color-mix\(in srgb, var\(--dsw-alias-state-error-primary\)[^}]*background: transparent;[^}]*color: color-mix\(in srgb, var\(--dsw-alias-state-error-primary\)/)
+  assert.match(css, /\.tdx-not-interested \{[^}]*--tdx-user-red: #ff0000;[^}]*border: 1px solid var\(--tdx-user-red\);[^}]*background: transparent;[^}]*color: var\(--tdx-user-red\);/)
+  assert.match(css, /\.tdx-not-interested:hover \{ background: color-mix\(in srgb, var\(--tdx-user-red\) 12%, transparent\); \}/)
   const item = await src('client/src/dock/SuggestionItem.jsx')
   assert.match(item, /reason: 'not-interested'/)
   const dock = await src('client/src/dock/Dock.jsx')
@@ -74,4 +76,21 @@ test('tombstones tell "skipped for now" from "not interested" (both status skipp
   assert.ok(adminEn['status.skippedForNow'] && adminEn['status.notInterested'])
   const tomb = await src('client/src/admin/sections/Tombstones.jsx')
   assert.match(tomb, /\{t\(tombLabel\(ev\)\)\}/)
+})
+
+test('card foot: one line, [scope] source · short date, button centred; long sources give way', async () => {
+  const { formatShortDate } = await import('../client/src/i18n/index.js')
+  const now = Date.parse('2026-12-05T12:00:00Z')
+  assert.equal(formatShortDate(Date.parse('2026-12-05T08:00:00Z'), 'zh', now), '12月5日')
+  assert.equal(formatShortDate(Date.parse('2026-12-05T08:00:00Z'), 'en', now), 'Dec 5')
+  assert.match(formatShortDate(Date.parse('2025-12-20T08:00:00Z'), 'zh', now), /^2025年12月20日$/, 'another year: with the year')
+  assert.equal(formatShortDate(NaN, 'zh', now), '')
+  assert.equal(zh['card.checked'], '{date} 核实')
+  assert.equal(en['card.checked'], 'checked {date}')
+  const css = await src('client/src/styles/dock.css')
+  assert.match(css, /\.tdx-card-foot \{[^}]*align-items: center;/)
+  assert.doesNotMatch(css.match(/\.tdx-card-foot \{[^}]*\}/)[0], /wrap/, 'never two rows')
+  assert.match(css, /\.tdx-card-meta \{[^}]*overflow: hidden;[^}]*white-space: nowrap;/)
+  assert.match(css, /\.tdx-card-source \{ flex: 0 1 auto;[^}]*text-overflow: ellipsis;/)
+  assert.match(css, /\.tdx-card-date \{ flex: none; \}/)
 })
