@@ -1,0 +1,342 @@
+/* DSH shell look-alike for the README media. Values copied from the installed DSH packages:
+   ui-layout AppFrame.module.css, ui-sidebar SidebarRoot.module.css, ui-workspace rows/Rows.module.css,
+   ui-conversation skeleton/{ConversationRoot,HeroShell,InputBar}.module.css,
+   ui-chat chat/{ChatView,MessageItem}.module.css, ui-primitives UserMessageBubble.module.css.
+   Tokens come from ui-theme design-platform.css (+ base.css, gradient-shadow-text.css). */
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  /* User font list slot of ui-theme base.css: Noto first on this Linux renderer (the DSH stack
+     names macOS / Windows fonts; Simplified Chinese glyphs need the SC face). */
+  --dsh-font-family-text: 'Noto Sans', 'Noto Sans CJK SC';
+  font-family: var(--dsw-font-family);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+:lang(zh) body, html[lang='zh'] body { --dsh-font-family-text: 'Noto Sans CJK SC', 'Noto Sans'; }
+button, textarea { font: inherit; }
+*, *::before, *::after { box-sizing: border-box; }
+
+/* ---------- AppFrame ---------- */
+.sh-frame {
+  display: grid;
+  height: 100%;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+}
+
+/* ---------- Sidebar (SidebarRoot.module.css) ---------- */
+.sh-sidebar {
+  --dsh-sidebar-inline-padding: 8px;
+  --dsh-sidebar-row-padding: 12px;
+  --dsh-sidebar-label-gap: 6px;
+  --dsh-sidebar-paint-inset: 3px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  padding: 6px var(--dsh-sidebar-inline-padding);
+  overflow: hidden;
+  border-right: 0.5px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-specific-sidebar-fill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+}
+.sh-logo-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 8px 0 8px 8px;
+}
+.sh-brand { display: inline-flex; align-items: center; gap: 5px; height: 24px; color: var(--dsw-alias-label-primary); }
+.sh-new-row { flex: none; display: flex; margin: 0 calc(var(--dsh-sidebar-paint-inset) + 1px) 6px; }
+.sh-new {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  cursor: pointer;
+}
+.sh-new:hover { background: var(--dsw-alias-button-floating-hover); }
+.sh-section {
+  margin: 10px 0 2px;
+  padding: 0 var(--dsh-sidebar-row-padding);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 24px;
+}
+.sh-tree { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+
+/* Rows.module.css */
+.sh-project-row,
+.sh-session-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dsh-sidebar-label-gap);
+  height: 32px;
+  padding: 0 8px;
+  padding-inline-start: calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+  border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
+  border-radius: var(--dsw-radius-md);
+  background-clip: padding-box;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.sh-session-row { gap: 0; }
+.sh-session-row.sh-selected { background-color: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .sh-project-row:hover, .sh-session-row:hover { background-color: var(--dsw-alias-interactive-bg-hover); }
+}
+.sh-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.sh-folder-active { color: var(--dsw-alias-state-business-primary); }
+.sh-project-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sh-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+.sh-session-row .sh-title { flex: 1; margin: 0 12px 0 var(--dsh-sidebar-label-gap); }
+/* Desktop: the row's action strip shows on hover only; it holds nothing in the mock-up. */
+.sh-row-actions { flex: none; display: none; }
+
+/* ---------- Main column (ConversationRoot.module.css) ---------- */
+.sh-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  background: var(--dsw-alias-bg-base);
+}
+.sh-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  padding: 10px 28px 10px 20px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+.sh-header-title {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 30px;
+}
+.sh-header-blank { height: 40px; padding: 0; border-bottom: none; }
+
+.sh-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  /* The adaptive width axis with the default preference: 680–880px from 64% of the column. */
+  --dsh-chat-content-width: clamp(680px, 64cqw, 880px);
+  --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 32px);
+  --dsh-composer-side-clearance: 16px;
+  --dsh-composer-dock-inset: 8px;
+}
+.sh-scroll-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sh-center[data-phase='hero'] .sh-scroll-body { justify-content: center; }
+
+.sh-composer-seat {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  background: linear-gradient(to bottom, transparent, var(--dsw-alias-bg-base) 24px);
+  --dsh-composer-text-max-height: 336px;
+}
+.sh-center[data-phase='active'] .sh-composer-seat { margin-top: auto; padding-top: 16px; }
+.sh-composer-stack {
+  --dsh-composer-stack-gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsh-composer-stack-gap);
+}
+.sh-composer-hero {
+  align-self: center;
+  gap: 8px;
+  padding-bottom: 32px;
+  width: min(calc(var(--dsh-composer-card-max-width) + 2 * var(--dsh-composer-side-clearance)), 100%);
+}
+
+/* ---------- Hero (HeroShell.module.css) ---------- */
+.sh-hero { display: flex; justify-content: center; padding: 0 24px 4px; }
+.sh-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 10px;
+  row-gap: 12px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 32px;
+}
+.sh-fish-hitbox { display: inline-flex; align-items: center; }
+.sh-title-group { display: flex; align-items: center; column-gap: 7px; }
+.sh-preview-badge {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 7px 0;
+  border: 0.5px solid var(--dsw-alias-interactive-bg-hover);
+  border-radius: 999px;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-label-primary-bluish);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.sh-hero-workspace-row { display: flex; align-items: center; gap: 2px; margin-top: 4px; padding: 0 16px 0 20px; }
+.sh-workspace-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.sh-workspace-chip svg:last-child { color: var(--dsw-alias-label-caption); }
+
+/* ---------- Messages (ChatView / MessageItem / UserMessageBubble) ---------- */
+.sh-chat-column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: var(--dsh-chat-content-width);
+  margin: 0 auto;
+  padding: 24px 16px 8px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.sh-user-row { display: flex; justify-content: flex-end; }
+.sh-bubble {
+  max-width: min(calc(var(--dsh-chat-content-width) * 0.702), 82%);
+  padding: 10px 16px;
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-specific-bubble);
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+}
+.sh-assistant { color: var(--dsw-alias-label-primary); white-space: pre-wrap; }
+
+/* ---------- Composer (InputBar.module.css) ---------- */
+.sh-input-root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--dsh-composer-side-clearance) 4px;
+}
+.sh-hero-input { padding: 0 var(--dsh-composer-side-clearance); }
+.sh-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  padding-top: 8px;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-specific-input-major);
+  box-shadow: var(--dsw-elevation-soft);
+  font-size: 14px;
+  line-height: 24px;
+}
+.sh-scroll { max-height: var(--dsh-composer-text-max-height); overflow-y: auto; margin-right: 4px; scrollbar-width: none; }
+.sh-grow { position: relative; }
+.sh-input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 4px 8px 0 14px;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-size: inherit;
+  line-height: inherit;
+  caret-color: var(--dsw-alias-state-business-primary);
+}
+.sh-hero-input .sh-input { min-height: 52px; }
+.sh-input::selection { background: var(--dsw-alias-bg-document-selection); }
+.sh-placeholder {
+  position: absolute;
+  inset: 4px 8px auto 14px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  user-select: none;
+}
+.sh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 8px 8px; }
+.sh-tools, .sh-trailing { display: flex; align-items: center; gap: 12px; }
+.sh-trailing { margin-left: auto; }
+.sh-add, .sh-primary {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+}
+.sh-add { background: var(--dsw-specific-selector); color: var(--dsw-alias-label-primary); }
+.sh-primary { background: var(--dsw-alias-button-info-fill); color: var(--dsw-alias-label-on-color); cursor: pointer; }
+.sh-primary:disabled { opacity: 0.4; cursor: default; }
+/* Statistics row below the docked card (InputBar .dock, min-height 22px). */
+.sh-dock-row { min-height: 22px; padding-top: 4px; }

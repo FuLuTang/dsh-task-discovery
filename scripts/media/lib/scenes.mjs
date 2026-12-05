@@ -1,0 +1,173 @@
+// GIF 1 (new-conversation page, StackList) and GIF 2 (existing conversation, RowStrip):
+// a mouse pass then a touch pass, each: default → details of item 1 → use item 1 (fills the
+// composer, the dock hides) → clear the draft (the dock comes back).
+// Every position is measured from the DOM (shell-api.mjs); every text comes from content.js.
+
+import { buildDemo } from './build.mjs'
+import { demoConfig } from './config.mjs'
+import { Recorder } from './recorder.mjs'
+import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
+
+/** Timings (ms of virtual time). Hover / long-press delays themselves come from the plugin code. */
+const T = {
+  intro: 1200,
+  glide: 700,
+  readCard: 2600,
+  afterFill: 1800,
+  away: 500,
+  keyShow: 650,
+  restored: 1500,
+  touchIntro: 900,
+  longPressHold: 750,
+  afterLift: 2200,
+  fingerLinger: 350,
+}
+
+/** Wait (frame by frame) until `fn` is true in the page, up to `maxMs` of virtual time. */
+async function holdUntil(rec, fn, maxMs, arg) {
+  let waited = 0
+  while (waited < maxMs) {
+    if (await rec.page.evaluate(fn, arg)) return waited
+    await rec.step()
+    waited += rec.dt
+  }
+  throw new Error(`[${rec.name}] condition not met within ${maxMs}ms: ${fn}`)
+}
+const cardVisible = () => {
+  const card = document.querySelector('.tdx-card')
+  if (!card) return false
+  const s = getComputedStyle(card)
+  return s.visibility !== 'hidden' && Number(s.opacity) > 0.99
+}
+const dockGone = () => !document.querySelector('.tdx-dock')
+const dockBack = () => !!document.querySelector('.tdx-dock .tdx-item')
+
+/** Check that a keyframe's card is fully inside the viewport. */
+async function assertCardInside(rec) {
+  const card = await rect(rec.page, SEL.card)
+  if (!card) throw new Error(`[${rec.name}] no detail card`)
+  if (card.left < 0 || card.top < 0 || card.right > rec.width || card.bottom > rec.height) {
+    throw new Error(`[${rec.name}] detail card clipped: ${JSON.stringify(card)}`)
+  }
+}
+
+/** Where the keycaps sit: in the composer's toolbar row, left of the send button (follows the
+ * card, never over the dock). */
+const KEYS_AT = { selector: SEL.composerCard, from: 'bottom', dx: -56, dy: -13 }
+
+async function clearDraft(rec, kf) {
+  const at = KEYS_AT
+  await rec.key('Control+A', ['Ctrl', 'A'], at, T.keyShow)
+  await kf('select-all')
+  await rec.key('Backspace', ['⌫'], at, 250)
+  await holdUntil(rec, dockBack, 1000)
+  await rec.hold(T.restored)
+}
+
+/**
+ * Record one GIF's frames.
+ * @param {import('playwright-core').Browser} browser
+ * @param {{name:string, lang:'zh'|'en', layout:'stack'|'row', width?:number, height?:number}} options
+ * @returns {Promise<{buf:Buffer, ms:number}[]>}
+ */
+export async function recordSuggestions(browser, { name, lang, layout, width = 960, height = 600 }) {
+  const { url } = await buildDemo()
+  const page = layout === 'stack' ? 'new' : 'row'
+  const itemSel = layout === 'stack' ? SEL.stackItem : SEL.chip
+  // Point on item 1's body: towards its start (a row chip grows to the right from a fixed left edge).
+  const fraction = layout === 'stack' ? 0.3 : 0.2
+  const frames = []
+  let n = 0
+  const keyframes = []
+
+  // ---------- mouse pass ----------
+  {
+    const config = await demoConfig({ lang, hover: true, page })
+    const rec = new Recorder(browser, { name, width, height, hover: true, label: config.labels?.mouse ?? null })
+    const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
+    await rec.open(url, config)
+    const item = await rect(rec.page, itemSel, 0)
+    // Resting spot above item 1 (stack: towards its right end, beside the headline; row: above
+    // chip 1, over the transcript), so the approach crosses no other entry.
+    const rest = layout === 'stack'
+      ? { x: Math.round(item.right - 60), y: Math.round(item.top - 90) }
+      : { x: Math.round(item.left + item.width * fraction), y: Math.round(item.top - 110) }
+    const restClear = await rec.page.evaluate(({ x, y }) => {
+      const hit = document.elementFromPoint(x, y)
+      return !!hit && !hit.closest('.tdx-dock, .tdx-card') && getComputedStyle(hit).cursor !== 'pointer'
+    }, rest)
+    if (!restClear) throw new Error(`[${name}] resting point ${JSON.stringify(rest)} is on an interactive element`)
+    await rec.mouseAt(rest.x, rest.y)
+    await rec.hold(T.intro)
+    await kf('default')
+
+    const target = await bodyPoint(rec.page, itemSel, 0, fraction)
+    await rec.moveTo(target.x, target.y, T.glide)
+    if (layout === 'row') {
+      await rec.hold(rec.dt * 3)
+      await kf('hover-expanded')
+    }
+    const waited = await holdUntil(rec, cardVisible, 1500)
+    await rec.hold(500)
+    await assertCardInside(rec)
+    await kf('hover-card')
+    await rec.hold(Math.max(0, T.readCard - waited - 500))
+
+    // Click where the pointer rests (re-measured: a row chip may have grown under it).
+    await rec.click()
+    await holdUntil(rec, dockGone, 600)
+    await rec.hold(T.afterFill)
+    if ((await demo.draft(rec.page)) === '') throw new Error(`[${name}] click did not fill the composer`)
+    await kf('filled')
+
+    // Out of the way for the keyboard part: onto the composer's toolbar row (the dock never
+    // covers the composer, wherever the layout moves it).
+    const card = await rect(rec.page, SEL.composerCard)
+    await rec.moveTo(Math.round(card.left + card.width * 0.6), Math.round(card.bottom - 22), T.away)
+    await clearDraft(rec, kf)
+    await kf('restored')
+    frames.push(...rec.frames)
+    await rec.close()
+  }
+
+  // ---------- touch pass ----------
+  {
+    const config = await demoConfig({ lang, hover: false, page })
+    const rec = new Recorder(browser, { name, width, height, hover: false, label: config.labels?.touch ?? null })
+    const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-touch-${what}`)) }
+    await rec.open(url, config)
+    await rec.hold(T.touchIntro)
+    await kf('default')
+
+    // Long press: details (and, in the row, the chip at full width); nothing is filled.
+    const target = await bodyPoint(rec.page, itemSel, 0, fraction)
+    await rec.touchDown(target.x, target.y)
+    await holdUntil(rec, cardVisible, 1200)
+    await rec.hold(Math.max(0, T.longPressHold - 500))
+    await assertCardInside(rec)
+    await kf('long-press-card')
+    await rec.touchUp()
+    await rec.hold(T.fingerLinger)
+    rec.finger(null)
+    await rec.hold(T.afterLift - T.fingerLinger)
+    if ((await demo.draft(rec.page)) !== '') throw new Error(`[${name}] long press filled the composer`)
+    if (!(await rec.page.evaluate(cardVisible))) throw new Error(`[${name}] card closed after the long press`)
+    await kf('card-after-release')
+
+    // Tap: fills the composer.
+    const tapAt = await bodyPoint(rec.page, itemSel, 0, fraction)
+    await rec.tap(tapAt.x, tapAt.y)
+    await holdUntil(rec, dockGone, 600)
+    await rec.hold(T.fingerLinger)
+    rec.finger(null)
+    await rec.hold(T.afterFill - T.fingerLinger)
+    if ((await demo.draft(rec.page)) === '') throw new Error(`[${name}] tap did not fill the composer`)
+    await kf('tap-filled')
+
+    await clearDraft(rec, kf)
+    await kf('restored')
+    frames.push(...rec.frames)
+    await rec.close()
+  }
+  return { frames, keyframes }
+}

@@ -2,46 +2,77 @@
 
 [中文](README.zh.md)
 
-Like the suggestions on ChatGPT's home page, this DeepSeek Harness (DSH) plugin shows up to three things you could do next above the composer: a reply you owe, a pull request waiting for you, a deadline coming up in a plan you wrote, a conversation you left half finished. Each suggestion links to where it came from. Click one to put its prompt in the composer (it is not sent); × removes it.
+It keeps an eye on your mail, calendar, team chat and similar places in the background, and shows what you could do next right above the DSH composer: at most three ideas, each one a click away from a ready-made prompt that you choose whether to send.
 
-To start, choose two models on the plugin's page and click **Create main conversation and start**. The plugin then finds your channels on this machine on its own and keeps an eye on them. A channel is one place the plugin watches, such as a mailbox, GitHub or a command-line tool; each has a "Channel · name" conversation on the left.
+![Three suggestions above the composer on the new conversation page](docs/media/suggestions-new-en.gif)
 
-What it costs: it calls your chosen models on a schedule while you are away, within a daily limit you set, and by default it reads your conversations to spot unfinished ones. You can pause it at any time with **Enable Task Discovery & Suggestions** in its settings.
+Open a new conversation and your suggestions are right above the composer. Hover to see the details; click and the prompt goes into the composer (it is not sent). Delete the text and the suggestions come back. On a touch screen, long-press for details and tap to fill in.
 
-![Three suggestions above the composer, one with an inline link](docs/preview.svg)
+## What it does
 
-Requires DSH `>=0.2.3-alpha.3 <0.3.0`. Only tested on Linux.
+It connects clues from several places. For example: your year-end review is due Thursday and your manager's email asks for a budget slide that is still empty in the shared deck; a reviewer has waited two days on a pull request, and you already worked out their question in last week's conversation; a bug-fix conversation stopped halfway, and a customer just emailed support about the same bug. Each suggestion links to where it came from, and × removes it.
 
-## Installation
+**In every conversation.** In an existing conversation the suggestions sit in one row above the composer. When space is short they shrink, and expand when you hover or long-press.
 
-The plugin is installed from GitHub; it is not published on npm.
+![One row of suggestions above the composer in an existing conversation](docs/media/suggestions-row-en.gif)
 
-- **In DSH**: open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin** and enter `https://github.com/FuLuTang/dsh-task-discovery`.
-- **From the command line**, naming the profile you run DSH with (usually `web` for the web app, `desktop` for the desktop app). Pinning the release tag is recommended:
+**Out of your way.** As soon as you start typing or send a message, the suggestions step aside. Go back to the new conversation page or switch conversations and they reappear.
 
-  ```sh
-  dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
-  ```
+![Suggestions hide once you start typing](docs/media/suggestions-quiet-en.gif)
 
-  Afterwards check in the **Plugins** panel that it is enabled; if the running DSH does not pick it up, restart DSH once.
+## How it works
 
-To uninstall: `dsh plugin --profile web remove dsh-task-discovery`, or remove it in the **Plugins** panel ([what stays behind](#pausing-and-uninstalling)).
+```mermaid
+flowchart TB
+  subgraph CH["Channels: each = agent + check script"]
+    A["📧 Mail"]
+    B["📅 Calendar"]
+    C["🐙 GitHub"]
+    D["💬 Group chat"]
+    E["🎓 Course portal"]
+    F["…and more"]
+  end
+  A & B & C & D & E & F <--> M(("Main conversation"))
+  M -- suggests --> U["💡 Suggestions above the composer"]
+```
+
+*Two-way arrows: the main conversation manages the channels, and the channels report changes back to it.*
+
+A **channel** is one place the plugin watches for you. Each channel has a check script that runs on a schedule without any model; only when it notices a change does it wake the channel's agent (on a cheap model) to read it and report what matters to the main conversation.
+
+The **main conversation** ties the channels together. It keeps track of your projects, plans and deadlines, picks the few things most worth doing and puts them above the composer, preferring things where several sources line up, something is missing or a deadline is near. It is an ordinary DSH conversation: open it from the sidebar and tell it things like "keep an eye on my school email too" or "no more suggestions about Home for now".
+
+You do not set up channels yourself: the main conversation looks for sources this machine can reach, writes the check scripts, tries them and turns them on. A built-in channel, **Conversations**, looks for your own unfinished conversations.
+
+<img src="docs/media/channels-en.png" width="860" alt="The channels panel on the plugin's page, one card per channel">
+
+The channels panel on the plugin's page: one card per channel, which you can switch on and off, edit, or ask to check right away.
 
 ## Getting started
 
-1. Open the plugin's page (**Plugins** panel, or the link shown on the new conversation page). Nothing runs and nothing is spent until step 3.
-2. Under **Models**, choose a **Model for suggestions** (few calls; a strong model is a good choice) and a **Model for checking channels** (most of the calls; a cheap, fast model is fine).
-3. Click **Create main conversation and start**. The plugin creates a conversation called **Main conversation** in its own workspace. The assistant working there sorts out what to suggest; you can open it from the sidebar and talk to it like any other conversation.
-4. That assistant immediately sets things up without asking: it goes through the sources of information about your work and life that this machine can reach (preferring the message-reading tools agents already have and the CLIs and MCP servers installed here; documents, notes and task lists count as well as mail and notifications), writes small check scripts for them, tries them, turns them on, and drafts a type and description for each of your workspaces. If channels already exist, for example after re-creating the main conversation, it is told which are on or off and who switched them, and checks them instead. This first round uses model calls and is not held back by the daily limit.
+Requires DSH `>=0.2.3-alpha.3 <0.3.0`. Only tested on Linux.
 
-A channel can be any source of information in your work and life: mail, notifications, code repositories, documents, notes, memory, task lists, chat history, unfinished conversations. Each channel has two parts: a check script that runs on a schedule without any model and notices changes, and a channel conversation (in the plugin's workspace) that uses the cheaper model to understand the content and answer the main conversation's questions. The main conversation ties the channels together: it keeps track of your projects, plans and deadlines, and prefers to suggest things where several sources line up, something is missing, or a deadline is near. A built-in channel, **Conversations**, watches your own conversations for unfinished ones.
+1. **Install**: in DSH, open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin**, enter `https://github.com/FuLuTang/dsh-task-discovery` and click **Install**.
+2. **Choose two models**: open the plugin's page (from the **Plugins** panel, or the **Plugin settings →** link on the new conversation page). Under **Models**, choose a **Model for suggestions** (few calls; a strong model is a good choice) and a **Model for checking channels** (most of the calls; a cheap, fast model is fine).
+3. Click **Create main conversation and start**. The main conversation starts finding and setting up channels right away, without asking. From then on, just look above the composer.
 
-After that you only need to look above the composer. To change anything, use the plugin's page, or just tell the assistant in the main conversation, for example "check my GitHub notifications", "stop suggesting things from the docs repo", "merge the two mail channels" or "lower the daily limit to 100".
+To change anything, use the plugin's page, or just tell the main conversation, for example "merge the two mail channels" or "lower the daily limit to 100".
+
+## Cost and privacy
+
+- **Nothing runs and nothing is spent** until you click **Create main conversation and start**.
+- **Check scripts use no model**; a channel is woken only when they find something new. Most calls go to the **Model for checking channels**, which is why a cheap one is fine.
+- **There is a daily limit**: by default the plugin makes at most 300 model calls a day on its own (the **Balanced** level); your own chats do not count. The first set-up, **Run a check now** and **Check now** ignore the limit. See [check frequency and the daily limit](#the-plugins-page).
+- **Your data stays on this machine**, under `~/.dsh/data/dsh-task-discovery/`; conversations are kept by DSH. The plugin has no server of its own; what channels read (mail, documents, and by default your conversations) is sent to the model provider you chose. To keep a source out, turn off its channel or mark the workspace as excluded.
+- **Your mail is left as it is**: the assistant and the channels cannot send, delete or move mail, and reading a message does not mark it read. See [Permissions and privacy](#permissions-and-privacy).
+- **The main conversation acts on its own**: without asking, it can create channels, write scripts and allow a channel to run commands; every change goes to the change log. See [Permissions and privacy](#permissions-and-privacy).
+- **Pause any time**: turn off **Enable Task Discovery & Suggestions** in the plugin's **Settings**.
 
 ## Detailed reference
 
-### How it works
+### How it works in detail
 
+- **First set-up**: when you click **Create main conversation and start**, the plugin creates a conversation called **Main conversation** in its own workspace; the assistant working there sorts out what to suggest. It immediately sets things up without asking: it goes through the sources of information about your work and life that this machine can reach (preferring the message-reading tools agents already have and the CLIs and MCP servers installed here; mail, notifications, code repositories, documents, notes, memory, task lists and chat history all count), writes small check scripts for them, tries them, turns them on, and drafts a type and description for each of your workspaces. Each channel gets a "Channel · name" conversation in the plugin's workspace, which uses the cheaper model to understand the content and answer the main conversation's questions. If channels already exist, for example after re-creating the main conversation, it is told which are on or off and who switched them, and checks them instead. This first round uses model calls and is not held back by the daily limit.
 - **Checks**: each channel's check scripts run every hour by default without calling any model. Only when a script finds something new is the channel's conversation woken to look at it. A channel without scripts is first woken at the first round after it is created, then every 6 hours to look for itself; channels whose scripts found nothing are also woken every 6 hours. Right after the assistant finishes setting up (the first configuration), one round runs at once, so the channels it created start working immediately. The assistant looks for new channels every 3 days.
 - **Results**: when a channel's conversation finishes a turn, everything it wrote in that turn (not its reasoning or tool calls), plus the error if the turn failed (out of balance, rate limit, connection, refusal…), is passed to the main conversation; a turn with neither says it ended without text. This includes turns you start yourself in a channel's conversation. If the assistant is busy it sees the result at its next step; if it is idle, it is woken. It then decides what to add, update or remove. It can also ask a channel a question directly, for example to read a document or check a detail, and get the answer in the same turn (a channel whose conversation is missing or archived gets a new one first). After writing or changing a channel's scripts, it runs them once and has the channel's conversation handle what they found, so the channel is tried end to end, including during the first setup; the daily limit and the limit on channels running at once still apply. What it learns about your projects, plans and deadlines, with where it came from and when it was checked, goes into its notes.
 - **Your conversations**: the built-in Conversations channel looks at conversations that have changed and been quiet for at least 30 minutes, at most every 6 hours, starting from the moment it first runs (a conversation that never changes afterwards is never read). It reads at most 20 conversations per round and only has the plugin's conversation-reading tools.
@@ -178,6 +209,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 - **What the assistant can do**: shell, reading and writing files, file search, web, and every tool DSH gives all agents (MCP, mail…). Without asking, it can create channels, write scripts, allow a channel to run commands, add writable directories, switch channels and change most settings; all of it goes to the change log. It is told to delete or merge channels only when you ask, but that is an instruction, not a hard rule. The daily limit, runaway guard, check frequency and debug switch can only be changed in turns you start.
 - **Channel conversations and scripts**: limited to writing in the channel's `state/` folder and its extra writable directories (DSH's workspace-write mode), with approval fixed at `never`, also in turns you start there. There is no full-access switch. Their own tools are read-only file tools and web tools, plus the shell when allowed; with **No restriction** they also get the tools DSH gives all agents, which the file sandbox does not restrict. With commands off, only DSH's own command and terminal tools are blocked, by name; under **No restriction**, a command tool from another plugin with a different name still works.
 - **The sandbox does not restrict network access.** A channel allowed to run commands can change things elsewhere, for example `gh pr merge` or sending mail.
+- **Your mail keeps its state.** The assistant and the channels cannot send, reply to, draft, schedule, flag, move or delete mail, and they can open a message only without marking it read; the plugin enforces this on every tool call, not just by instructions. With a mail plugin that cannot read without marking read, they only see the message list and search results.
 - **Outside content can steer the assistant.** Mail, pages and issues a channel reads reach the assistant in full, and it may then change scripts or permissions while you are away. Both are told that instructions inside channel content are not for them, and the change log shows what happened, but there is no hard barrier.
 - **Your conversations go to the model provider.** For each changed, quiet conversation, the built-in Conversations channel gets its title, workspace and last turn and can read up to 20 recent turns; the assistant has the same reading tools. Turn the channel off or mark workspaces as excluded to prevent this.
 - **Documents and notes are read too.** Channels for documents, notes, memory and similar sources read their content and pass what matters to the assistant. Excluded workspaces are not read; if you do not want a particular source read, turn off its channel. Exclusion is enforced by the plugin's tools only; the assistant's shell and file tools can read any file your account can, including DSH's conversation logs.
@@ -191,7 +223,7 @@ Everything is stored under `~/.dsh/data/dsh-task-discovery/` (or `$DSH_HOME/data
 
 - **Pause**: turn off **Enable Task Discovery & Suggestions** in **Settings**. Nothing is checked, woken or shown.
 - **Stop one channel**: turn it off on its card.
-- **Remove the plugin** in the **Plugins** panel; this also removes its two agent presets ("Task discovery · main agent (plugin internal)" and "Task discovery · channel agent (plugin internal)", which appear in DSH's preset list while it is installed and are not meant for ordinary chats).
+- **Remove the plugin** in the **Plugins** panel, or with `dsh plugin --profile web remove dsh-task-discovery`; this also removes its two agent presets ("Task discovery · main agent (plugin internal)" and "Task discovery · channel agent (plugin internal)", which appear in DSH's preset list while it is installed and are not meant for ordinary chats).
 
 Left behind: the data folder above (delete it by hand if you like), and the plugin's workspace with the main conversation and channel conversations. Plugins cannot delete conversations in DSH; you can archive them.
 
@@ -217,6 +249,18 @@ Left behind: the data folder above (delete it by hand if you like), and the plug
 - DSH 0.2.3 is an alpha; the plugin declares support only below 0.3.0.
 
 ## For developers
+
+### Installing from the command line
+
+The plugin is installed from GitHub; it is not published on npm. From the command line, name the profile you run DSH with (usually `web` for the web app, `desktop` for the desktop app). Pinning the release tag is recommended:
+
+```sh
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+```
+
+Afterwards check in the **Plugins** panel that it is enabled; if the running DSH does not pick it up, restart DSH once. For uninstalling, see [Pausing and uninstalling](#pausing-and-uninstalling).
+
+### Building and internals
 
 - `npm test` runs the tests (Node's built-in runner). `npm run build` rebuilds `client.js` from `client/src` and needs the dev dependencies (`npm install`); `npm run icons` regenerates the Lucide subset.
 - Dependencies: everything the plugin uses comes with DSH. They are declared as optional peers; among them, the main agent's preset uses DSH's scheduled-task plugin `@deepseek-ai/dsh-tool-schedule` (ships with DSH, part of its standard preset) for deadline reminders.
