@@ -66,6 +66,8 @@ export function channelWakeReason(ch, { quietWakeHours, conversationWakeHours, n
     return sinceWake >= minWakeMs ? 'pending' : null
   }
   if (ch.builtin === 'conversation') return null
+  // A channel without scripts has nothing that would wake it: its first check runs at the first round.
+  if (ch.scripts.length === 0 && ch.lastWakeAt === null) return 'no-script'
   const since = ch.lastWakeAt ?? ch.createdAt
   const quietFor = since > now ? Infinity : now - since
   if (quietFor < quietWakeHours * HOUR) return null

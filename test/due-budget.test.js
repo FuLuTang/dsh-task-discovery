@@ -39,7 +39,9 @@ test('channel wake reasons: every combination', () => {
   assert.equal(channelWakeReason(ch({ scripts: [sc], lastWakeAt: o.now - 5 * HOUR }), o), null)
   assert.equal(channelWakeReason(ch({ scripts: [sc], lastWakeAt: o.now - 6 * HOUR }), o), 'self-check')
   assert.equal(channelWakeReason(ch({ lastWakeAt: o.now - 6 * HOUR }), o), 'no-script')
-  assert.equal(channelWakeReason(ch({}), { ...o, now: T0 + HOUR }), null, 'quiet measured from createdAt')
+  assert.equal(channelWakeReason(ch({}), { ...o, now: T0 + HOUR }), 'no-script', 'a channel without scripts that was never woken gets its first check at once')
+  assert.equal(channelWakeReason(ch({ scripts: [sc] }), { ...o, now: T0 + HOUR }), null, 'with scripts, quiet is measured from createdAt')
+  assert.equal(channelWakeReason(ch({ lastWakeAt: T0 + HOUR }), { ...o, now: T0 + 2 * HOUR }), null, 'after its first wake the quiet interval applies')
   assert.equal(channelWakeReason(ch({}), o), 'no-script')
   const conv = builtinConversationChannel(T0)
   const at = T0 + 100 * HOUR

@@ -277,3 +277,11 @@ test('revision 5 prompts: channels are sources of information, the main agent co
     assert.doesNotMatch(t, /sources of news/)
   }
 })
+
+test('material sources are sources; credential files are not read', () => {
+  assert.match(DISCOVERY_REACH, /memories, knowledge bases, notes, documents — are sources too/)
+  assert.match(DISCOVERY_REACH, /"it is material, not a to-do list" is not a reason to leave one out/)
+  assert.match(READ_ONLY_PROBING, /Files holding credentials, tokens or keys are not read\./)
+  assert.ok(CHANNEL_ROLE_SECTION.includes(READ_ONLY_PROBING))
+  assert.match(MAIN_ROLE_SECTION, /Files holding credentials, tokens or keys are not read, by you or by channel scripts\./)
+})

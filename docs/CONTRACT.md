@@ -506,3 +506,8 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
     - Reminders：用户已授权为跟踪的期限创建只投递到本对话的一次性提醒（`schedule_create`，target `this_session`），`schedule_list` 可查看；投递目标为已归档主对话的提醒不会生效，需删除或重建；不为其他对话创建定时任务。
   - 渠道角色：理解这个来源；回传讲清变了什么、对用户意味着什么、相关的计划与期限；回答提问时附出处与读取时间；可以在状态目录里记自己的笔记；保留只读探测要求。
   - 发现与开始配置：「sources of news」改为「sources of information about the user's work and life」；逐类过一遍来源（消息通知、代码与任务表、文档、笔记、记忆、聊天记录）；没有通知机制的来源，脚本可以只查修改时间；总结列出放弃的来源及原因；不点名任何具体工具或服务（测试中有禁词检查）。
+
+- 开始配置之后立即跑一轮脚本：`runKickoff` 这一轮跑完（或花过调用后被中止）就调 `roundSoon()`。没有轮次在跑就立即 `startRound({manual:false})`；正在跑就记一个 `roundAgain` 标记，等那一轮结束后再跑一轮。这样配置期间试跑得到的待处理条目，以及新建的渠道，不必等到下一个整点轮次。唤醒仍走 `runRound` → `queueWake` → `selectChannelsToWake` 这条原路径，当日额度规则照常生效。
+- `channelWakeReason`：没有脚本、而且从没被唤醒过（`lastWakeAt === null`）的渠道，原因直接为 `'no-script'`，在下一轮就第一次被唤醒；之后才按 quietWakeHours 计时。有脚本的渠道不变，静默时间仍从 createdAt 起算。
+- 提示词：DISCOVERY_REACH 补充「记着计划、项目、资料的地方（记忆、知识库、笔记、文档）也是来源，不能以『是资料不是待办』为由放弃」；READ_ONLY_PROBING（渠道角色和发现请求共用）与主角色都补充「不读取凭据、令牌、密钥类文件」。
+- 渠道唤醒不再让路：`channelWakeHold` 只在主对话缺失（`main-missing`）或欠着开始配置（`busy`）时挡住唤醒；主对话正忙、用户 userActiveWindowMin 内在主对话发过消息，都不再挡（回传本来就以 steer 插入）。`agentConcurrency`、主对话步数上限、每日额度和失控保护照旧。插件自己投递给主对话的消息（反馈、发现）仍按原规则等待主对话空闲、用户不活跃。

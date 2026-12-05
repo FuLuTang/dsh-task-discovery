@@ -376,28 +376,26 @@ test('delivery to main: feedback only, user active, busy, failure back-off, feed
   assert.equal(h.agents.calls.deliver.length, 3)
 })
 
-test('channel subagents yield: main busy, user active in the window, main missing', async (t) => {
+test('channel wakes do not yield to a busy main conversation or a user active there; they wait only while it is missing or its configuration is owed', async (t) => {
   const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
   const ch = await h.addChannel({ scripts: [script('s')] })
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ text: 'new' }] }) })
   h.agents.main.idle = false
-  await beat(h)
-  assert.equal(h.agents.calls.wake.length, 0, 'main busy: no channel wake')
-  assert.equal(h.store.getChannel(ch.id).pending.length, 1, 'items wait')
-  h.agents.main.idle = true
   h.agents.main.lastUserMessageAt = T0 - 5 * MIN
-  assert.deepEqual(await h.sched.wakeNow(ch.id), { started: false, reason: 'busy' }, 'user active: even a manual self-check waits')
-  h.agents.main.lastUserMessageAt = T0 - 20 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 1, 'main busy and user active: the channel is woken anyway (its report is steered in)')
+  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
   h.agents.main.ok = false
   h.agents.main.state = 'archived'
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'archived' })
   assert.deepEqual(await h.sched.wakeNow(ch.id), { started: false, reason: 'main-missing' })
   h.agents.main.ok = true
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  await h.store.transact((tx) => { /** @type {any} */ (tx.state).kickoffPending = { mainSessionId: 's', mode: 'existing', at: T0 } })
+  assert.deepEqual(await h.sched.wakeNow(ch.id), { started: false, reason: 'busy' }, 'configuration owed: channels wait')
+  await h.store.transact((tx) => { /** @type {any} */ (tx.state).kickoffPending = null })
   const r = await h.sched.wakeNow(ch.id)
   assert.equal(r.started, true)
-  assert.equal(h.agents.calls.wake.length, 1)
-  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
   assert.deepEqual(await h.sched.wakeNow('nope'), { started: false, reason: 'gone' })
 })
 
@@ -626,4 +624,48 @@ test('queued channel reports are flushed on the heartbeat when no configuration 
   h.agents.flushPendingRelays = async () => { flushed++; return 'steered' }
   await beat(h)
   assert.equal(flushed, 1)
+})
+
+test('after the configuration turn a script round runs at once: channels it created are woken with their trial-run findings, not at the next scheduled round', async (t) => {
+  const h = await setup(t, { state: kickoffState({ lastScriptRoundAt: T0 }) })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  let finish
+  h.agents.deliverToMain = async (input) => {
+    h.agents.calls.deliver.push(input)
+    input.onSent?.()
+    await new Promise((r) => { finish = r })
+    return { ok: true, calls: 5, stopped: null }
+  }
+  assert.equal(await h.sched.kickoff(), 'started')
+  // The configuration turn sets up two channels; one has a script whose trial run left an item pending.
+  const withScript = await h.addChannel({ scripts: [script('s1')] })
+  await h.store.transact((tx) => { const c = tx.getChannel(withScript.id); tx.putChannel({ ...c, pending: [{ scriptId: 's1', at: T0, externalId: 'x', url: null, time: null, text: 'found by the trial run' }] }) })
+  const noScript = await h.addChannel({})
+  assert.equal(h.agents.calls.wake.length, 0, 'nothing is woken while the turn runs')
+  finish()
+  for (let i = 0; i < 50 && h.agents.calls.wake.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  const woken = h.agents.calls.wake.map((w) => w.id).sort()
+  assert.deepEqual(woken, [withScript.id, noScript.id].sort(), 'both new channels are woken right after the turn')
+  assert.ok(h.store.getState().lastScriptRoundAt > T0 || h.runner.calls.length > 0, 'it was an ordinary script round')
+})
+
+test('a round asked for while one is running follows right after it', async (t) => {
+  const h = await setup(t, { state: kickoffState() })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  const ch = await h.addChannel({ scripts: [script('s1')] })
+  h.runner.delay = 50
+  let finish
+  h.agents.deliverToMain = async (input) => {
+    h.agents.calls.deliver.push(input)
+    input.onSent?.()
+    await new Promise((r) => { finish = r })
+    return { ok: true, calls: 1, stopped: null }
+  }
+  await h.sched.kickoff()
+  const first = h.sched.runNow()
+  finish()
+  await first
+  for (let i = 0; i < 10 && h.runner.calls.length < 2; i++) await new Promise((r) => setTimeout(r, 30))
+  assert.equal(h.runner.calls.length, 2, 'the configuration round ran after the one in progress')
+  void ch
 })

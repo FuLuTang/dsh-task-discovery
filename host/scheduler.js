@@ -382,20 +382,19 @@ export function createScheduler(deps) {
   }
 
   /**
-   * Whether channel conversations may be woken now: their reports would
-   * enter the main conversation, so they yield while it is busy or while the
-   * user was active there within the yield window.
+   * Whether channel conversations may be woken now: not while the main
+   * conversation is missing (frozen) or its configuration request is still
+   * owed. Concurrency (agentConcurrency), the budget and the runaway guard
+   * apply as before.
    * @returns {string|null} reason to hold back, or null
    */
   function channelWakeHold() {
     const m = agents.mainStatus()
     if (m.ok === false) return 'main-missing'
-    if (m.live && !m.idle) return 'busy'
     // The configuration request after creating the main conversation goes first.
     if (/** @type {any} */ (store.getState()).kickoffPending) return 'busy'
-    const cfg = config.get()
-    const t = now()
-    if (m.lastUserMessageAt !== null && m.lastUserMessageAt <= t && t - m.lastUserMessageAt < cfg.userActiveWindowMin * 60_000) return 'busy'
+    // A busy main conversation or a user active there no longer holds channels
+    // back: their reports are steered in at the next step (revision 4).
     return null
   }
 
@@ -488,6 +487,9 @@ export function createScheduler(deps) {
     await Promise.allSettled(wakeJobs)
   }
 
+  /** A round was asked for while one was running: run one more right after it. */
+  let roundAgain = false
+
   /** @param {{manual:boolean}} opts */
   function startRound(opts) {
     if (roundJob) return roundJob
@@ -495,8 +497,23 @@ export function createScheduler(deps) {
       .catch((err) => log('error', 'script round failed', err))
       .finally(() => {
         roundJob = null
+        if (roundAgain && !stopped) {
+          roundAgain = false
+          if (operational()) track(startRound({ manual: false }), 'follow-up script round')
+        }
       })
     return roundJob
+  }
+
+  /**
+   * Run a script round as soon as possible (now, or right after the one in
+   * progress): the channels the configuration turn just set up are woken with
+   * what their trial runs found, instead of at the next scheduled round.
+   */
+  function roundSoon() {
+    if (stopped || !operational()) return
+    if (roundJob) roundAgain = true
+    else track(startRound({ manual: false }), 'script round after configuration')
   }
 
   // -------------------------------------------------------------------------
@@ -699,6 +716,8 @@ export function createScheduler(deps) {
         st.mainLastActivityAt = at
       })
       if (!res?.ok) log('warn', `configuration turn stopped (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''}); not repeated`)
+      // The channels it created (and their trial-run findings) are woken now, not at the next scheduled round.
+      roundSoon()
     } else log('info', `configuration request not delivered yet (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''}); retried on the next heartbeat`)
     return { done: ran, result: res }
   }
