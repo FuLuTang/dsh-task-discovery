@@ -1632,12 +1632,10 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-stack {
   display: flex;
   flex-direction: column;
+  /* fit-content until the first entries show; then a fixed px width (StackList), capped here so
+     only a narrower window can shrink it. */
   width: fit-content;
   max-width: 100%;
-  /* Unlocking (px → fit-content) and content changes glide to the new width where the browser
-     can interpolate intrinsic sizes; elsewhere it simply snaps. */
-  interpolate-size: allow-keywords;
-  transition: width 180ms ease;
 }
 
 .tdx-stack-item {
@@ -2035,9 +2033,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
     animation: none !important;
   }
 
-  .tdx-stack {
-    transition: none;
-  }
 }
 
 /* ---------- preview layout ---------- */
@@ -3047,62 +3042,8 @@ textarea.tda-input {
 .tda-page-failed .tda-inline-error { margin: 0; }
 `;
 
-// client/src/styles/sidebar.css
-var sidebar_default = `/* Sidebar workspace badges: our own fixed layer on <body>, never inside DSH's DOM. */
-.tdb-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-
-/* A dashed outline and number in the workspace title's own text colour: --dsw-alias-label-primary
-   (the row's colour, dsh-client-ui-workspace Rows.module.css:15: white in dark, black in light),
-   replaced at runtime by the title's computed colour so they always match. No fill, no opacity: a small circle, a pill for two digits and 99+. Anchored by its right edge at the row's
-   right end, vertically centred. */
-.tdb-badge {
-  position: fixed;
-  box-sizing: border-box;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border: 1px dashed var(--dsw-alias-label-primary);
-  border-radius: 7px;
-  color: var(--dsw-alias-label-primary);
-  font-size: 9px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 11px;
-  text-align: center;
-  white-space: nowrap;
-  transform: translate(-100%, -50%);
-}
-
-.tdb-badge[data-wide='false'] { padding: 0; }
-
-/* Over a long, truncated workspace title the badge sits on the ellipsis: the sidebar's own
-   background (same as the row, not a contrasting fill) behind it, and a short fade before it.
-   Rows with a background of their own get neither (data-underlay is set only when needed). */
-.tdb-badge[data-underlay='true'] { background: var(--dsw-specific-sidebar-fill); }
-
-.tdb-badge[data-underlay='true']::before {
-  position: absolute;
-  top: -2px;
-  right: 100%;
-  bottom: -2px;
-  width: 14px;
-  background: linear-gradient(to right, transparent, var(--dsw-specific-sidebar-fill));
-  content: '';
-}
-
-/* "Preview layout" sample counts look exactly like real ones (no fading: it read as grey); the
-   preview note above the composer says they are samples. */
-`;
-
 // client/src/styles/inject.js
-var STYLESHEETS = [dock_default, admin_default, sidebar_default];
+var STYLESHEETS = [dock_default, admin_default];
 function injectStyles(ctx) {
   ctx.effect(() => {
     const el = document.createElement("style");
@@ -4612,9 +4553,10 @@ function nextSettleIn(slots, now) {
   }
   return next;
 }
-function shouldReleaseLock(rect, point, overCard, margin = 2) {
-  if (overCard) return false;
-  return point.x < rect.left - margin || point.x > rect.right + margin || point.y < rect.top - margin || point.y > rect.bottom + margin;
+function fixListWidth(current, { measured, hasItems }) {
+  if (current !== null && current !== void 0) return current;
+  if (!hasItems || !Number.isFinite(measured) || measured <= 0) return null;
+  return Math.ceil(measured);
 }
 function rowTransitions(prevIds, nextIds) {
   if (!prevIds) return { leaving: [], entering: [], staying: nextIds.slice() };
@@ -4648,28 +4590,14 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
     return () => clearTimeout(timer);
   }, [slots]);
   const listRef = (0, import_react11.useRef)(null);
-  const [locked, setLocked] = (0, import_react11.useState)(null);
-  const lock = () => {
+  const [fixedWidth, setFixedWidth] = (0, import_react11.useState)(null);
+  (0, import_react11.useLayoutEffect)(() => {
+    if (fixedWidth !== null) return;
     const el = listRef.current;
-    if (el && locked === null) setLocked(Math.ceil(el.getBoundingClientRect().width));
-  };
-  (0, import_react11.useEffect)(() => {
-    if (locked === null) return void 0;
-    const onMove = (event) => {
-      const el = listRef.current;
-      if (!el) return;
-      if (shouldReleaseLock(el.getBoundingClientRect(), { x: event.clientX, y: event.clientY }, !!event.target?.closest?.(".tdx-card"))) setLocked(null);
-    };
-    const release = () => setLocked(null);
-    document.addEventListener("pointermove", onMove, true);
-    window.addEventListener("blur", release);
-    document.documentElement.addEventListener("pointerleave", release);
-    return () => {
-      document.removeEventListener("pointermove", onMove, true);
-      window.removeEventListener("blur", release);
-      document.documentElement.removeEventListener("pointerleave", release);
-    };
-  }, [locked]);
+    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0;
+    const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 });
+    if (next !== fixedWidth) setFixedWidth(next);
+  }, [items, fixedWidth]);
   return /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "tdx-stack-frame", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
     "div",
     {
@@ -4678,11 +4606,7 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
       className,
       role: "list",
       "aria-label": env.t("dock.region"),
-      style: locked === null ? void 0 : { width: locked },
-      onPointerEnter: (event) => {
-        if (event.pointerType !== "touch") lock();
-      },
-      onPointerLeave: () => setLocked(null),
+      style: fixedWidth === null ? void 0 : { width: fixedWidth },
       children: slots.map((slot) => {
         const realIndex = items.findIndex((item) => item.id === slot.item.id);
         const leaving = slot.phase === "leave";
@@ -7960,13 +7884,10 @@ function registerAdmin(ctx, shared) {
 }
 
 // client/src/sidebar/badges.js
-var ROW_SELECTOR = '[role="treeitem"][data-row-key^="workspace:"]';
-var BURST_MS = [80, 200, 400, 700];
 var ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
-function parseWorkspaceId(rowKey) {
-  if (typeof rowKey !== "string" || !rowKey.startsWith("workspace:")) return null;
-  const id2 = rowKey.slice("workspace:".length);
-  return ID_RE.test(id2) ? id2 : null;
+var ROW = (id2) => `[role="treeitem"][data-row-key="workspace:${id2}"]`;
+function safeWorkspaceId(id2) {
+  return typeof id2 === "string" && ID_RE.test(id2);
 }
 function badgeText(count) {
   if (!Number.isFinite(count) || count <= 0) return null;
@@ -7988,143 +7909,81 @@ function sampleCounts(ids) {
   ids.forEach((id2, i) => out.set(id2, SAMPLE_COUNTS[i % SAMPLE_COUNTS.length]));
   return out;
 }
-function isTransparent(color) {
-  if (!color || color === "transparent") return true;
-  const m = /rgba?\(([^)]*)\)/.exec(color);
-  if (!m) return false;
-  const parts = m[1].split(/[\s,/]+/).filter(Boolean);
-  return parts.length === 4 && Number.parseFloat(parts[3]) === 0;
+function badgeRules(counts) {
+  const entries = [];
+  for (const [id2, count] of counts) {
+    const text = badgeText(count);
+    if (text === null || !safeWorkspaceId(id2)) continue;
+    entries.push({ id: id2, text });
+  }
+  if (entries.length === 0) return "";
+  const rows = entries.map((e) => ROW(e.id));
+  const after = rows.map((r) => `${r}::after`).join(",\n");
+  const lines = [
+    "/* dsh-task-discovery: sidebar workspace badges (generated) */",
+    // The action strip stays last, the badge sits right before it (after the title block).
+    `${rows.map((r) => `${r} > span:last-child`).join(",\n")} { order: 2; }`,
+    `${after} {`,
+    "  flex: none;",
+    "  order: 1;",
+    // A flex box centring the digits both ways; height = min-width so one digit is a circle.
+    "  display: inline-flex;",
+    "  align-items: center;",
+    "  justify-content: center;",
+    "  box-sizing: border-box;",
+    "  min-width: 14px;",
+    "  height: 14px;",
+    "  margin-inline-start: 4px;",
+    "  padding: 0;",
+    // Dashed outline + number in the row's own text colour, no fill.
+    "  border: 1px dashed currentColor;",
+    "  border-radius: 7px;",
+    "  color: inherit;",
+    // Latin digits first: CJK fonts put uneven space above and below digits.
+    '  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;',
+    "  font-size: 9px;",
+    "  font-weight: 600;",
+    "  font-variant-numeric: tabular-nums;",
+    "  letter-spacing: 0;",
+    "  line-height: 1;",
+    "  vertical-align: middle;",
+    "  white-space: nowrap;",
+    "  pointer-events: none;",
+    "}",
+    // Where supported, trim the line box to the digits (cap height to baseline) for exact centring.
+    "@supports (text-box: trim-both cap alphabetic) {",
+    `  ${after} { text-box: trim-both cap alphabetic; }`,
+    "}",
+    // Side padding only from two digits on (a pill); one digit stays a circle.
+    ...entries.map((e) => `${ROW(e.id)}::after { content: "${e.text}"; content: "${e.text}" / ""; padding-inline: ${e.text.length > 1 ? "3px" : "0"}; }`),
+    // Hover devices: the action buttons appear on hover / focus / open menu; the badge makes way.
+    "@media (hover: hover) {",
+    `  ${rows.map((r) => `${r}:hover::after,
+  ${r}:focus-within::after,
+  ${r}:has([aria-haspopup="menu"][aria-expanded="true"])::after`).join(",\n  ")} {`,
+    "    display: none;",
+    "  }",
+    "}"
+    // Hoverless devices keep the buttons; the badge simply stays to their left (order above).
+  ];
+  return lines.join("\n");
 }
-function badgeAnchor({ rowRect, paddingRight = 0, borderRight = 0, clipRight = Infinity }) {
-  const contentRight = rowRect.right - borderRight - paddingRight;
-  return {
-    left: Math.round(Math.min(contentRight, clipRight - 2)),
-    top: Math.round((rowRect.top + rowRect.bottom) / 2)
-  };
-}
-function createRowState() {
-  const hovered = /* @__PURE__ */ new Set();
-  let menuRow = null;
-  return {
-    enter: (id2) => hovered.add(id2),
-    leave: (id2) => hovered.delete(id2),
-    openMenu: (id2) => {
-      menuRow = id2;
-    },
-    closeMenu: () => {
-      menuRow = null;
-    },
-    get menuRow() {
-      return menuRow;
-    },
-    /** @param {{focused:boolean, menuButtonExpanded:boolean}} live - read from the DOM at update time. */
-    hidden(id2, live = {}) {
-      return hovered.has(id2) || menuRow === id2 || !!live.focused || !!live.menuButtonExpanded;
-    },
-    clear() {
-      hovered.clear();
-      menuRow = null;
-    }
-  };
-}
-function installSidebarBadges({ doc = document, win = window, loadCounts, subscribeRev, preview, pollMs = 6e4, scanMs = 2e3 }) {
+function installSidebarBadges({
+  doc = document,
+  loadCounts,
+  loadWorkspaceIds,
+  subscribeRev,
+  preview,
+  setInterval: setTimer = globalThis.setInterval,
+  clearInterval: clearTimer = globalThis.clearInterval,
+  pollMs = 6e4
+}) {
   let disposed = false;
-  let failed = false;
-  let debugged = false;
-  const debugOnce = (msg, err) => {
-    if (debugged) return;
-    debugged = true;
-    try {
-      console.debug(`[dsh-task-discovery] sidebar badges: ${msg}`, err ?? "");
-    } catch {
-    }
-  };
-  const guard = (fn) => (...args) => {
-    if (disposed || failed) return void 0;
-    try {
-      return fn(...args);
-    } catch (err) {
-      failed = true;
-      debugOnce("disabled after an error", err);
-      try {
-        layer.replaceChildren();
-      } catch {
-      }
-      return void 0;
-    }
-  };
-  const layer = doc.createElement("div");
-  layer.className = "tdb-layer";
-  layer.setAttribute("aria-hidden", "true");
-  layer.setAttribute("data-plugin", "dsh-task-discovery");
-  doc.body.appendChild(layer);
+  const style = doc.createElement("style");
+  style.setAttribute("data-plugin-css", "dsh-task-discovery:sidebar-badges");
+  doc.head.appendChild(style);
   let counts = /* @__PURE__ */ new Map();
-  const rowState = createRowState();
-  const badges = /* @__PURE__ */ new Map();
-  const rowListeners = /* @__PURE__ */ new Map();
-  let tree = null;
-  let mutation = null;
-  let resize = null;
-  let frame = 0;
-  const schedule = () => {
-    if (disposed || failed || frame) return;
-    frame = win.requestAnimationFrame(guard(() => {
-      frame = 0;
-      update();
-    }));
-  };
-  const watchRow = (row, id2) => {
-    const known = rowListeners.get(row);
-    if (known && known.id === id2) return;
-    known?.remove();
-    const enter = guard(() => {
-      rowState.enter(id2);
-      schedule();
-    });
-    const leave = guard(() => {
-      rowState.leave(id2);
-      schedule();
-    });
-    const menu = guard(() => {
-      rowState.openMenu(id2);
-      schedule();
-    });
-    row.addEventListener("pointerenter", enter);
-    row.addEventListener("pointerleave", leave);
-    row.addEventListener("contextmenu", menu);
-    rowListeners.set(row, {
-      id: id2,
-      remove: () => {
-        row.removeEventListener("pointerenter", enter);
-        row.removeEventListener("pointerleave", leave);
-        row.removeEventListener("contextmenu", menu);
-      }
-    });
-  };
-  let scroller = null;
-  const findScroller = (start) => {
-    for (let el = start, depth = 0; el && el !== doc.body && depth < 8; el = el.parentElement, depth += 1) {
-      const style = win.getComputedStyle?.(el);
-      if (style && /(auto|scroll|overlay)/.test(style.overflowY ?? "")) return el;
-    }
-    return null;
-  };
-  const attachTree = (next) => {
-    if (next === tree) return;
-    scroller = next ? findScroller(next) : null;
-    mutation?.disconnect();
-    resize?.disconnect();
-    tree = next;
-    if (!tree) return;
-    if (typeof win.MutationObserver === "function") {
-      mutation = new win.MutationObserver(guard(schedule));
-      mutation.observe(tree, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
-    }
-    if (typeof win.ResizeObserver === "function") {
-      resize = new win.ResizeObserver(guard(schedule));
-      resize.observe(tree);
-    }
-  };
+  let workspaceIds = [];
   const previewOn = () => {
     try {
       return !!preview?.getSnapshot();
@@ -8132,155 +7991,51 @@ function installSidebarBadges({ doc = document, win = window, loadCounts, subscr
       return false;
     }
   };
-  function update() {
-    const rows = [...doc.querySelectorAll(ROW_SELECTOR)];
-    const sample = previewOn();
-    const shown = sample ? sampleCounts(rows.map((row) => parseWorkspaceId(row.getAttribute("data-row-key"))).filter((id2) => id2 !== null)) : counts;
-    if (rows.length === 0) {
-      attachTree(null);
-      if (shown.size > 0) debugOnce("no workspace rows found (DSH sidebar structure changed or not rendered)");
-    } else {
-      attachTree(rows[0].closest('[role="tree"]') ?? rows[0].parentElement);
-    }
-    if (rowState.menuRow !== null && !doc.querySelector('[role="menu"]')) rowState.closeMenu();
-    const seen = /* @__PURE__ */ new Set();
-    const live = new Set(rows);
-    for (const [row, entry] of rowListeners) if (!live.has(row) || !row.isConnected) {
-      entry.remove();
-      rowListeners.delete(row);
-    }
-    for (const row of rows) {
-      const id2 = parseWorkspaceId(row.getAttribute("data-row-key"));
-      if (id2 === null) continue;
-      watchRow(row, id2);
-      const text = badgeText(shown.get(id2));
-      if (text === null) continue;
-      const rect = row.getBoundingClientRect();
-      const collapsed = !!row.closest("[data-sidebar-collapsed]");
-      const active = doc.activeElement;
-      const hidden = collapsed || rowState.hidden(id2, {
-        focused: !!active && active !== doc.body && row.contains(active),
-        menuButtonExpanded: !!row.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')
-      }) || rect.width === 0 || rect.height === 0 || !visibleAt(row, rect);
-      if (hidden) continue;
-      seen.add(id2);
-      let badge = badges.get(id2);
-      if (!badge) {
-        badge = doc.createElement("span");
-        badge.className = "tdb-badge";
-        badges.set(id2, badge);
-        layer.appendChild(badge);
-      }
-      if (badge.textContent !== text) badge.textContent = text;
-      badge.setAttribute("data-wide", text.length > 1 ? "true" : "false");
-      badge.setAttribute("data-sample", sample ? "true" : "false");
-      badge.setAttribute("data-underlay", needsUnderlay(row) ? "true" : "false");
-      const color = titleColor(row);
-      if (color && badge.style.color !== color) {
-        badge.style.color = color;
-        badge.style.borderColor = color;
-      }
-      const style = win.getComputedStyle?.(row);
-      const clip = scroller ? scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth : Infinity;
-      const pos = badgeAnchor({
-        rowRect: rect,
-        paddingRight: parseFloat(style?.paddingRight) || 0,
-        borderRight: parseFloat(style?.borderRightWidth) || 0,
-        clipRight: clip
-      });
-      badge.style.left = `${pos.left}px`;
-      badge.style.top = `${pos.top}px`;
-    }
-    for (const [id2, badge] of badges) if (!seen.has(id2)) {
-      badge.remove();
-      badges.delete(id2);
-    }
-  }
-  function titleColor(row) {
-    const spans = [...row.querySelectorAll("span")].filter((el) => el.children.length === 0 && el.textContent.trim());
-    const title = spans[spans.length - 1] ?? row;
-    const color = win.getComputedStyle?.(title)?.color;
-    return color && !isTransparent(color) ? color : null;
-  }
-  function needsUnderlay(row) {
-    const truncated = [...row.querySelectorAll("span")].some((el) => el.scrollWidth > el.clientWidth + 1);
-    if (!truncated) return false;
-    return isTransparent(win.getComputedStyle?.(row)?.backgroundColor);
-  }
-  function visibleAt(row, rect) {
-    if (typeof doc.elementFromPoint !== "function") return true;
-    const x = rect.right - Math.min(16, rect.width / 2);
-    const y = rect.top + rect.height / 2;
-    if (x < 0 || y < 0 || x > win.innerWidth || y > win.innerHeight) return false;
-    const hit = doc.elementFromPoint(x, y);
-    return !!hit && row.contains(hit);
-  }
-  const refresh = guard(async () => {
+  const render = () => {
+    if (disposed) return;
+    const css = badgeRules(previewOn() ? sampleCounts(workspaceIds) : counts);
+    if (style.textContent !== css) style.textContent = css;
+  };
+  const refresh = async () => {
     try {
       counts = await loadCounts();
     } catch {
       counts = /* @__PURE__ */ new Map();
     }
-    if (!disposed) schedule();
-  });
-  const onScroll = guard(schedule);
-  const onFocus = guard(schedule);
-  const burstTimers = /* @__PURE__ */ new Set();
-  const burst = guard(() => {
-    schedule();
-    if (burstTimers.size > 0) return;
-    for (const ms of BURST_MS) {
-      const id2 = win.setTimeout(() => {
-        burstTimers.delete(id2);
-        schedule();
-      }, ms);
-      burstTimers.add(id2);
+    if (previewOn() && typeof loadWorkspaceIds === "function") {
+      try {
+        workspaceIds = await loadWorkspaceIds();
+      } catch {
+        workspaceIds = [];
+      }
     }
-  });
-  doc.addEventListener("scroll", onScroll, true);
-  doc.addEventListener("focusin", onFocus);
-  doc.addEventListener("focusout", onFocus);
-  win.addEventListener("resize", burst);
-  doc.addEventListener("transitionend", burst, true);
-  doc.addEventListener("animationend", burst, true);
-  doc.addEventListener("transitionrun", burst, true);
-  const scanTimer = win.setInterval(guard(() => {
-    if ((counts.size > 0 || previewOn()) && !doc.hidden) schedule();
-  }), scanMs);
-  const unsubscribePreview = typeof preview?.subscribe === "function" ? preview.subscribe(guard(schedule)) : null;
-  const pollTimer = win.setInterval(refresh, pollMs);
-  const unsubscribe = typeof subscribeRev === "function" ? subscribeRev(refresh) : null;
-  refresh();
+    render();
+  };
+  const onPreview = () => {
+    if (previewOn() && workspaceIds.length === 0) void refresh();
+    else render();
+  };
+  const timer = setTimer(() => {
+    void refresh();
+  }, pollMs);
+  const unsubscribeRev = typeof subscribeRev === "function" ? subscribeRev(() => {
+    void refresh();
+  }) : null;
+  const unsubscribePreview = typeof preview?.subscribe === "function" ? preview.subscribe(onPreview) : null;
+  void refresh();
   return function dispose() {
     if (disposed) return;
     disposed = true;
-    if (frame) win.cancelAnimationFrame(frame);
-    win.clearInterval(scanTimer);
-    win.clearInterval(pollTimer);
+    clearTimer(timer);
     try {
-      unsubscribe?.();
+      unsubscribeRev?.();
     } catch {
     }
     try {
       unsubscribePreview?.();
     } catch {
     }
-    doc.removeEventListener("scroll", onScroll, true);
-    doc.removeEventListener("focusin", onFocus);
-    doc.removeEventListener("focusout", onFocus);
-    win.removeEventListener("resize", burst);
-    doc.removeEventListener("transitionend", burst, true);
-    doc.removeEventListener("animationend", burst, true);
-    doc.removeEventListener("transitionrun", burst, true);
-    for (const id2 of burstTimers) win.clearTimeout(id2);
-    burstTimers.clear();
-    mutation?.disconnect();
-    resize?.disconnect();
-    for (const entry of rowListeners.values()) entry.remove();
-    rowListeners.clear();
-    rowState.clear();
-    badges.clear();
-    layer.remove();
+    style.remove();
   };
 }
 
@@ -8293,6 +8048,10 @@ function registerSidebarBadges(ctx, shared) {
     const loadCounts = async () => {
       const [status, queue] = await Promise.all([apiRequest("GET", "status"), apiRequest("GET", "queue")]);
       return countsFromQueue(queue, status);
+    };
+    const loadWorkspaceIds = async () => {
+      const res = await apiRequest("GET", "workspaces");
+      return (Array.isArray(res?.workspaces) ? res.workspaces : []).filter((w) => w && !w.internal && typeof w.id === "string").map((w) => w.id);
     };
     const subscribeRev = (fn) => {
       let timer = null;
@@ -8310,7 +8069,7 @@ function registerSidebarBadges(ctx, shared) {
       const on = shared.badgesSource.getSnapshot();
       if (on && !dispose) {
         try {
-          dispose = installSidebarBadges({ loadCounts, subscribeRev, preview: shared.previewSource });
+          dispose = installSidebarBadges({ loadCounts, loadWorkspaceIds, subscribeRev, preview: shared.previewSource });
         } catch (err) {
           console.debug(`[${PACKAGE_NAME}] sidebar badges unavailable`, err);
         }

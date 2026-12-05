@@ -1,5 +1,6 @@
-// Sidebar workspace badges (see badges.js). Installed for the plugin's lifetime; ctx.effect
-// removes the layer and every listener on unload / hot reload.
+// Sidebar workspace badges (see badges.js): generated CSS rules in our own <style>. Installed for
+// the plugin's lifetime while the "Sidebar badges" switch is on; ctx.effect removes the style
+// element and every subscription on unload / hot reload.
 
 import { PACKAGE_NAME } from '../constants.js'
 import { apiRequest } from '../api/http.js'
@@ -13,6 +14,11 @@ export function registerSidebarBadges(ctx, shared) {
     const loadCounts = async () => {
       const [status, queue] = await Promise.all([apiRequest('GET', 'status'), apiRequest('GET', 'queue')])
       return countsFromQueue(queue, status)
+    }
+    // Preview samples follow the workspace list order (internal workspaces left out).
+    const loadWorkspaceIds = async () => {
+      const res = await apiRequest('GET', 'workspaces')
+      return (Array.isArray(res?.workspaces) ? res.workspaces : []).filter(w => w && !w.internal && typeof w.id === 'string').map(w => w.id)
     }
     // Refetch on the shared live rev (SSE, or its polling fallback), debounced.
     const subscribeRev = (fn) => {
@@ -29,7 +35,7 @@ export function registerSidebarBadges(ctx, shared) {
       const on = shared.badgesSource.getSnapshot()
       if (on && !dispose) {
         try {
-          dispose = installSidebarBadges({ loadCounts, subscribeRev, preview: shared.previewSource })
+          dispose = installSidebarBadges({ loadCounts, loadWorkspaceIds, subscribeRev, preview: shared.previewSource })
         } catch (err) {
           console.debug(`[${PACKAGE_NAME}] sidebar badges unavailable`, err)
         }

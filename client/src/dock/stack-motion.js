@@ -78,15 +78,16 @@ export function nextSettleIn(slots, now) {
 }
 
 /**
- * Width lock release: the pointer is outside the list (with a small margin) and not over the
- * detail card that belongs to it.
- * @param {{left:number, top:number, right:number, bottom:number}} rect - the list.
- * @param {{x:number, y:number}} point
- * @param {boolean} overCard
+ * Fixed width of the vertical list: decided once per mount, at the first render that shows
+ * entries (their natural width); never changed afterwards. Null until then.
+ * @param {number|null} current
+ * @param {{measured:number, hasItems:boolean}} input
+ * @returns {number|null}
  */
-export function shouldReleaseLock(rect, point, overCard, margin = 2) {
-  if (overCard) return false
-  return point.x < rect.left - margin || point.x > rect.right + margin || point.y < rect.top - margin || point.y > rect.bottom + margin
+export function fixListWidth(current, { measured, hasItems }) {
+  if (current !== null && current !== undefined) return current
+  if (!hasItems || !Number.isFinite(measured) || measured <= 0) return null
+  return Math.ceil(measured)
 }
 
 /**

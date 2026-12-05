@@ -215,7 +215,7 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 - 规则（`row-layout.js` `rowAlignment`）：全部条目按自然宽度放得下时整组居中（`.tdx-row[data-align='center']`）；这时任何条目都不需要伸长（`focusLayout` 返回 null），所以居中不会让指针下的条目移动。放不下而按比例缩短时，条目宽度之和就是整行宽度（取整误差几像素），保持从左边铺满，伸长展开、指针复查、死区都以固定的左边界计算，与之前完全一样。折叠成「N 条推荐」时按钮和展开列表也居中。
 - 真机确认：条目少或短时居中、条目多时与原来一样铺满；移除一条使剩余条目放得下时整组改为居中（会整体平移一次，移除后 0.4 秒/鼠标未动的拦截仍生效）；× 在每条末尾；键盘聚焦在铺满状态下照常伸长。
 
-### 4m. 左侧栏工作区角标（无公开 slot，只读 DSH DOM）
+### 4m. 左侧栏工作区角标（已被 4r 的 CSS 规则方案替换，以下为旧方案记录）
 
 **做法**：`client/src/sidebar/`。在 `document.body` 上挂我们自己的固定定位层 `.tdb-layer`（`pointer-events:none`、`aria-hidden`、z-index 1000），角标是层内的 `span`，放在工作区行的**最右端**（鼠标悬停时出现「…」和「新建会话」两个按钮的位置），垂直居中：右边界 = 行 `getBoundingClientRect().right` − 右边框 − 右内边距（`badgeAnchor`；Rows.module.css:1-16 `padding: 0 8px` + `border-inline` paint inset），且不越过侧栏滚动区的可视宽度（滚动条不被压住）。标题很长被截断时角标落在省略号处：角标外圈和左侧 14px 渐隐用侧栏自身背景色（运行时从祖先元素读出）做底衬，保证可读。**不往 DSH 管理的 DOM 插入或修改任何节点**；对 DSH 元素只加监听（行上的 pointerenter/pointerleave/contextmenu）并在卸载时移除。数据：`GET /status` + `GET /queue`（workspaces[wsId]，宿主已只给 active），随共享 SSE rev 防抖 500ms 刷新，外加 60 秒轮询；插件 disabled 时不显示（未配置/冻结时照常显示，队列属于插件）。
 
@@ -270,6 +270,15 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 4. 新对话页宽度不再适配：锁宽只在 React 的 pointerleave 里释放；点 × 后该行被移除、或卡片在指针下关闭时，浏览器不发离开事件，锁永远不放。改为锁住期间监听文档 pointermove，指针在列表外（卡片除外）就释放，另在窗口失焦/指针离开页面时释放；`.tdx-stack` 用 `interpolate-size` + 宽度过渡，释放后平滑到新宽度（不支持的浏览器直接跳到新宽度）。
 5. 单行无动画：补上。被移除的条目在原位置以绝对定位副本淡出（不占位），其余条目用 FLIP（transform 过渡）滑到新位置，新条目淡入，均 180ms；减弱动态效果时全部关闭；误点拦截照旧。
 6. 新对话页移除时高度闪：离开行 180ms 收起，补上的新行却一插入就是满高，总高度先增后减。改为新行用同样 180ms、同样缓动从 0 高度长到满高，两者相加始终是一行，高度不闪。
+
+### 4r. 侧栏角标改为生成 CSS 规则；新对话页定宽
+
+**侧栏角标（替换 4m 的覆盖层方案）**：只往我们自己的 `<style data-plugin-css="dsh-task-discovery:sidebar-badges">` 写规则，每个有计数的工作区一条 `[role="treeitem"][data-row-key="workspace:<id>"]::after { content: "3"; content: "3" / ""; }`（替代文本为空，读屏不读）；公共样式只作用于这些行的 `::after`。不读也不写 DSH DOM，没有观察器、定时复查和 computed color：角标随行原生滚动（手机零延迟），`color: inherit` + `border: 1px dashed currentColor` 与工作区标题同色（深色白、浅色黑），无填充，14px 圆（`min-width = height`），两位数/99+ 才加左右内边距变胶囊。数字居中：伪元素本身是 `inline-flex` + `align-items/justify-content: center`，`line-height: 1`、`box-sizing: border-box`、`letter-spacing: 0`，字体先取拉丁字体（中文字体的数字上下留白不对称），支持时再用 `text-box: trim-both cap alphabetic` 把行框裁到数字本身；真机需在安卓 Chrome/Edge 与桌面 Chrome/Firefox 下确认。作为行的 flex 项 `order: 1`，并给行尾按钮区（行的最后一个 `span`）`order: 2`，所以角标总在标题之后、按钮之前，标题省略号自动让位，不再覆盖文字，也不需要底衬。有悬停能力的设备（`@media (hover: hover)`，与 DSH 显示按钮区的条件一致）在行 `:hover`、`:focus-within`、或行内菜单按钮 `aria-expanded="true"`（`:has()`）时隐藏角标；无悬停设备（按钮区常驻）不隐藏，角标在按钮左侧。预览示例数字按 `GET /workspaces` 的顺序分配（1、3、0、12、99+ 循环）。总开关关、侧栏角标开关关、插件卸载时移除整个 style。workspaceId 只允许 `[A-Za-z0-9_.:-]`，否则跳过；content 只放数字或 99+。
+
+**依赖的 DSH 结构**：`role="treeitem"` + `data-row-key="workspace:<workspaceId>"`（Rows.tsx:214-216，tree.ts:367-369）；行是 flex 容器（Rows.module.css:1-16）；行的子元素依次为文件夹、箭头、`.projectText`（flex:1、min-width:0，Rows.module.css:173-179）、行尾按钮区（最后一个子 `span`，Rows.tsx:242-258）；行本身不用 `::after`/`::before`；按钮区在悬停设备上 `:hover`/菜单打开时出现、无悬停设备常驻（Rows.module.css:264-275、326-331）；菜单按钮 `aria-haspopup="menu"` + `aria-expanded`（ui-context-menu Button.tsx:40-41）。
+**相对旧方案的变化**：不再依赖行内边距/边框数值、滚动容器识别、`elementFromPoint` 遮挡检测、`data-sidebar-collapsed`；新增依赖「行是 flex 容器」「按钮区是行的最后一个子 span」「行未占用 ::after」。DSH 若改行结构，表现为角标位置变化或消失，不会报错；若 DSH 将来自己给行加 `::after`，两者会冲突（我们的规则只在有计数的行上生效）。
+
+**新对话页定宽（用户更正后的需求）**：本次挂载中第一次显示出条目时，按当时的自然宽度（最长那条 + × 位置）定成像素宽度并居中，之后移除、补位、实时推送都不变；后来更长的条目在固定宽度内省略号截断（悬停卡片可看全文）；只有窗口变窄时被 `max-width: 100%` 收窄；刷新、切换会话/工作区（重新挂载）才重新定宽。原「指针在列表内锁宽、离开释放并过渡」的逻辑已删除。预览排版的 × 演示同样适用。
 
 ## 5. 两个页面如何共用基础设施
 

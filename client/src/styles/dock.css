@@ -214,12 +214,10 @@
 .tdx-stack {
   display: flex;
   flex-direction: column;
+  /* fit-content until the first entries show; then a fixed px width (StackList), capped here so
+     only a narrower window can shrink it. */
   width: fit-content;
   max-width: 100%;
-  /* Unlocking (px → fit-content) and content changes glide to the new width where the browser
-     can interpolate intrinsic sizes; elsewhere it simply snaps. */
-  interpolate-size: allow-keywords;
-  transition: width 180ms ease;
 }
 
 .tdx-stack-item {
@@ -617,9 +615,6 @@
     animation: none !important;
   }
 
-  .tdx-stack {
-    transition: none;
-  }
 }
 
 /* ---------- preview layout ---------- */

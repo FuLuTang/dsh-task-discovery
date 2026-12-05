@@ -496,15 +496,25 @@ test('item scope: kept from the host, shown on the card, global ones look lighte
   assert.equal(pool.filter(i => i.scope === 'workspace').length, 1, 'one workspace sample to compare')
 })
 
-import { rowTransitions, shouldReleaseLock } from '../client/src/dock/stack-motion.js'
+import { fixListWidth, rowTransitions } from '../client/src/dock/stack-motion.js'
 import { pointerStillOver } from '../client/src/ui/position.js'
 
-test('width lock is released by position, also when no pointerleave ever came', () => {
-  const rect = { left: 100, top: 200, right: 500, bottom: 330 }
-  assert.equal(shouldReleaseLock(rect, { x: 300, y: 250 }, false), false, 'inside')
-  assert.equal(shouldReleaseLock(rect, { x: 501, y: 250 }, false), false, 'within the margin')
-  assert.equal(shouldReleaseLock(rect, { x: 520, y: 250 }, false), true, 'outside: release')
-  assert.equal(shouldReleaseLock(rect, { x: 300, y: 400 }, true), false, 'over the detail card: keep')
+test('vertical list width: fixed at the first non-empty render, then unchanged for the mount', () => {
+  assert.equal(fixListWidth(null, { measured: 0, hasItems: false }), null, 'nothing shown yet: no width')
+  assert.equal(fixListWidth(null, { measured: 0, hasItems: true }), null, 'not laid out yet')
+  const w = fixListWidth(null, { measured: 412.3, hasItems: true })
+  assert.equal(w, 413, 'first entries: their natural width')
+  assert.equal(fixListWidth(w, { measured: 250, hasItems: true }), 413, 'the long one removed: unchanged')
+  assert.equal(fixListWidth(w, { measured: 700, hasItems: true }), 413, 'a longer one arrives: unchanged (ellipsis)')
+  assert.equal(fixListWidth(w, { measured: 0, hasItems: false }), 413, 'emptied for a moment: unchanged')
+  assert.equal(fixListWidth(null, { measured: 300, hasItems: true }), 300, 'a remount measures again')
+})
+
+test('vertical list width: only a narrower window shrinks it (CSS cap), no transition left', async () => {
+  const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
+  const rule = css.match(/\.tdx-stack \{([^}]*)\}/)?.[1] ?? ''
+  assert.match(rule, /max-width:\s*100%/)
+  assert.doesNotMatch(rule, /transition|interpolate-size/)
 })
 
 test('a live update with the same items keeps every row (and its open card) in place', () => {

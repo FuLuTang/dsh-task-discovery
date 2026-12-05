@@ -1,16 +1,16 @@
 // Vertical list: the new-conversation layout, and the expanded "N suggestions" list.
 //
 // REVISION-4 look (after ChatGPT's home suggestions): no border, no fill (a faint fill on hover),
-// 20px icons. The group is as wide as its longest entry (plus room for ×), centred, never wider
-// than the composer: pure CSS (fit-content). While the pointer is inside, the width is locked in
-// pixels so removing the longest entry cannot re-centre the group and move × under the pointer.
+// 20px icons. The group is as wide as its longest entry (plus room for ×) when it first shows,
+// centred, never wider than the composer, and keeps that width for the rest of the mount
+// (fixListWidth): removals and refills do not re-centre it.
 // Removal and arrival animate through stack-motion.js.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SuggestionItem } from './SuggestionItem.jsx'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { useRovingRemoval } from './useRovingRemoval.js'
-import { nextSettleIn, reconcileSlots, settleSlots, shouldReleaseLock } from './stack-motion.js'
+import { fixListWidth, nextSettleIn, reconcileSlots, settleSlots } from './stack-motion.js'
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -31,32 +31,19 @@ export function StackList({ items, env, id, className = 'tdx-stack' }) {
     return () => clearTimeout(timer)
   }, [slots])
 
-  // Width lock while the pointer is inside the list. Released by a document-level check, not
-  // only by pointerleave: when the element under the pointer is removed (× on a row, the card
-  // closing under it) the browser sends no leave, and the lock used to stay for good.
+  // Fixed width (user's choice): the width is set once per mount, from the first non-empty
+  // render (longest entry + room for ×), and then stays put through removals, refills and live
+  // updates; longer later entries are cut with an ellipsis (the hover card shows them in full).
+  // Only a narrower window shrinks it (max-width: 100%). Remounting measures again.
   const listRef = useRef(null)
-  const [locked, setLocked] = useState(null)
-  const lock = () => {
+  const [fixedWidth, setFixedWidth] = useState(null)
+  useLayoutEffect(() => {
+    if (fixedWidth !== null) return
     const el = listRef.current
-    if (el && locked === null) setLocked(Math.ceil(el.getBoundingClientRect().width))
-  }
-  useEffect(() => {
-    if (locked === null) return undefined
-    const onMove = (event) => {
-      const el = listRef.current
-      if (!el) return
-      if (shouldReleaseLock(el.getBoundingClientRect(), { x: event.clientX, y: event.clientY }, !!event.target?.closest?.('.tdx-card'))) setLocked(null)
-    }
-    const release = () => setLocked(null)
-    document.addEventListener('pointermove', onMove, true)
-    window.addEventListener('blur', release)
-    document.documentElement.addEventListener('pointerleave', release)
-    return () => {
-      document.removeEventListener('pointermove', onMove, true)
-      window.removeEventListener('blur', release)
-      document.documentElement.removeEventListener('pointerleave', release)
-    }
-  }, [locked])
+    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0
+    const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 })
+    if (next !== fixedWidth) setFixedWidth(next)
+  }, [items, fixedWidth])
 
   return (
     <div className="tdx-stack-frame">
@@ -66,9 +53,7 @@ export function StackList({ items, env, id, className = 'tdx-stack' }) {
         className={className}
         role="list"
         aria-label={env.t('dock.region')}
-        style={locked === null ? undefined : { width: locked }}
-        onPointerEnter={(event) => { if (event.pointerType !== 'touch') lock() }}
-        onPointerLeave={() => setLocked(null)}
+        style={fixedWidth === null ? undefined : { width: fixedWidth }}
       >
         {slots.map(slot => {
           const realIndex = items.findIndex(item => item.id === slot.item.id)

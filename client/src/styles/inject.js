@@ -4,9 +4,8 @@
 import { PACKAGE_NAME } from '../constants.js'
 import dockCss from './dock.css'
 import adminCss from './admin.css'
-import sidebarCss from './sidebar.css'
 
-const STYLESHEETS = [dockCss, adminCss, sidebarCss]
+const STYLESHEETS = [dockCss, adminCss]
 
 export function injectStyles(ctx) {
   ctx.effect(() => {
