@@ -571,4 +571,13 @@ test('plain wording: no internal jargon in user-facing Chinese copy', () => {
   }
   assert.ok(zh['settings.firstUse.step1'].startsWith('第一步') && zh['settings.firstUse.step2'].startsWith('第二步'))
   assert.equal(zh['tomb.title'], '已处理的推荐')
+  // The user's term is 渠道, explained once in plain words where it first appears.
+  assert.equal(zh['ch.title'], '渠道')
+  assert.ok(zh['ch.desc'].startsWith('渠道 = 插件盯着的一个信息来源'))
+  assert.ok(zh['settings.after.create'].includes('渠道 = 插件盯着的一个信息来源'))
+  assert.ok(en['ch.desc'].startsWith('A channel is one place the plugin watches'))
+  for (const [key, value] of Object.entries(zh)) {
+    if (key === 'card.source' || key === 'reason.anchor-closed' || key.startsWith('preview.item')) continue
+    assert.ok(!/来源对话|检查来源/.test(value), `${key}: use 渠道: ${value}`)
+  }
 })
