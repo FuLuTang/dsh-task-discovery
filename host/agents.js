@@ -27,6 +27,7 @@ import {
   renderRelayMessage, resolveOutputLanguage,
 } from './prompts.js'
 import { createRelayCollector, turnTextsFromLog, describeTurnEnd, PLUGIN_STOP_REASONS } from './relay.js'
+import { createStateGuard, declaresMarkRead } from './state-guard.js'
 import { busyResult, channelToolFilter, isUserTypedMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
 import { sessionReadTools } from './tools-channel.js'
@@ -795,6 +796,30 @@ export function createAgentRuntime(deps) {
     return { sessionId: sid }
   }
 
+  /**
+   * Guard the agent's tool calls so the user's other software keeps its state
+   * (mail read without marking it read; no sending, filing, flagging or
+   * deleting). Applies to the agent and everything it starts.
+   * @param {any} agent
+   * @returns {(()=>void)|null} disposer
+   */
+  function installStateGuard(agent) {
+    const tools = agent?.ctx?.tools
+    if (typeof tools?.guard !== 'function') {
+      logger.warn?.(`[task-discovery] tool guards are not available: ${agent?.id} is not protected against changing mail state`)
+      return null
+    }
+    const guard = createStateGuard({
+      peekSupported: (exec) => {
+        if (exec?.definition) return declaresMarkRead(exec.definition)
+        if (exec?.schema) return declaresMarkRead(exec.schema)
+        const def = (svc('tools')?.getAll?.(exec?.agent ?? agent) ?? []).find((/** @type {any} */ t) => t?.name === 'email_read')
+        return declaresMarkRead(def)
+      },
+    })
+    return tools.guard(guard)
+  }
+
   /** @param {any} session */
   function approvalOf(session) {
     const a = svc('approval')
@@ -807,6 +832,8 @@ export function createAgentRuntime(deps) {
       if (stopped || !agent || agent.id !== mainId() || armed.has(agent.id)) return
       /** @type {(()=>void)[]} */
       const dispose = []
+      const offGuard = installStateGuard(agent)
+      if (offGuard) dispose.push(offGuard)
       if (mainRegistry) {
         mainRegistry.set(agent, [...MAIN_TOOL_NAMES])
         dispose.push(() => {
@@ -1067,6 +1094,8 @@ export function createAgentRuntime(deps) {
           arm.ownTools.push(spec.name)
         }
       }
+      const offGuard = installStateGuard(agent)
+      if (offGuard) arm.dispose.push(offGuard)
       const sp = agent.ctx.systemPrompt
       arm.dispose.push(sp.section({ name: 'task-discovery:channel-role', order: 2000, text: CHANNEL_ROLE_SECTION, interpolate: false }))
       arm.dispose.push(sp.context({

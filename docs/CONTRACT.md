@@ -515,3 +515,9 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - 开始配置那一轮的消息送达之后（`kickoffTurnRunning`），渠道回传直接 steer 进这一轮，不再排到开始配置消息后面；只有消息还没送达时才排队。
 - `td_channel_ask`：渠道还没有对话、或对话已归档时，先新建对话再提问（`ensureChannelSession`，已有行为，补了测试）。
 - 主角色提示词新增一条事实：写好或改好渠道的脚本后，运行一次，并让渠道对话处理脚本找到的内容，再看它回传的报告，以此确认渠道能用、能告诉主 Agent 什么。
+- 外部软件状态守卫（`host/state-guard.js`）：插件通过 DSH 的 `tools.guard`（在 pre-execute 之后、工具执行之前检查，只能拒绝）挂在主对话和每个渠道对话上，渠道派生的子代理也继承。
+  - email_mark、email_folder_create/delete/purge/rename、email_send、email_reply、email_draft、email_schedule 一律拒绝；
+  - email_read 只在 `markRead === false` 时放行，前提是邮件插件的 email_read 参数里声明了 markRead；没声明的旧版本一律拒绝，并提示改用 email_list 或 email_search。
+  - 拒绝理由写给模型看：说明为什么不行、可以改用什么。
+- 主角色提示词：「Equipping a channel」说明渠道只能用给它的工具，要按它的内容配齐（PDF、Office、图片、压缩包、网页、格式转换、JSON/HTML 解析），读文件的工具只读文本；「Trying a channel」扩到改了脚本、说明或工具之后都要再试一次。td_channel_upsert 的 tools、shell 参数说明同步补充。
+- td_channel_run_scripts：并发已满时，描述与返回值都写明渠道保留找到的内容，下一轮脚本时被唤醒；回传会自己插进当前这一轮，不必等待（不要 sleep）。

@@ -286,6 +286,9 @@ test('material sources are sources; credential files are not read', () => {
   assert.match(MAIN_ROLE_SECTION, /Files holding credentials, tokens or keys are not read, by you or by channel scripts\./)
 })
 
-test('trying a channel after writing its scripts is a stated goal', () => {
-  assert.match(MAIN_ROLE_SECTION, /after writing or changing a channel's scripts, run them once and have the channel conversation handle what they found, then look at the report it relays/)
+
+test('equipping and trying a channel: tools for its content, text-only file reading, retry after any change', () => {
+  assert.match(MAIN_ROLE_SECTION, /picture what handling its content takes — reading PDF or Office documents, images, archives or web pages, converting formats, parsing JSON or HTML/)
+  assert.match(MAIN_ROLE_SECTION, /The file-reading tool reads text only\./)
+  assert.match(MAIN_ROLE_SECTION, /after writing or changing a channel's scripts, instructions or tools, run its scripts once/)
 })

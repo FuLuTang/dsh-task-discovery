@@ -365,9 +365,9 @@ export function mainToolSpecs(deps) {
         },
         tools: {
           oneOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }],
-          description: 'Tool names the channel conversation may use. null = no limit, which sends the definitions of all 200+ host tools with every model call; prefer a short list such as ["read","grep","web_fetch"].',
+          description: 'Tool names the channel conversation may use: everything it needs to read and parse its content (PDF or Office documents, images, archives, web pages, JSON or HTML). The file-reading tool reads text only; binary documents need a matching tool, or shell with a converter available on this machine. null = no limit, which sends the definitions of all 200+ host tools with every model call; prefer a short list such as ["read","grep","web_fetch"].',
         },
-        shell: { type: 'boolean', description: 'Allow the channel conversation bash (or PowerShell on Windows). Default false.' },
+        shell: { type: 'boolean', description: 'Allow the channel conversation bash (or PowerShell on Windows), for example to run a converter for content the other tools cannot read. Default false.' },
         passEnv: { type: 'array', items: { type: 'string' }, description: 'Environment variable names passed to scripts (credential-like variables are stripped otherwise).' },
         writablePaths: { type: 'array', items: { type: 'string' }, description: 'Absolute directories that scripts and the channel conversation may also write.' },
         model: { oneOf: [{ type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } }, { type: 'null' }], description: 'Model of the channel conversation; null = the configured channel model.' },
@@ -478,7 +478,7 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_channel_run_scripts',
-      description: "Run a channel's scripts now and return each script's result and output. Findings are queued for the channel conversation as in a normal round. With wake, the channel conversation is then woken at once to handle them (a channel without scripts checks its source); this call does not wait for that turn, whose result reaches you as a channel report. The daily budget and the limit on channels running at once apply; the result says whether the channel was woken or why not.",
+      description: "Run a channel's scripts now and return each script's result and output. Findings are queued for the channel conversation as in a normal round. With wake, the channel conversation is then woken at once to handle them (a channel without scripts checks its source); this call does not wait for that turn, whose result reaches you as a channel report inserted into your current turn at its next step, so there is no need to wait for it (no sleep). The daily budget and the limit on channels running at once apply; the result says whether the channel was woken or why not. A channel not woken because too many are running keeps its findings and is woken at the next script round.",
       parameters: {
         id: { type: 'string', required: true, description: 'Channel id.' },
         wake: { type: 'boolean', description: 'Wake the channel conversation right after the scripts ran. Default false.' },
@@ -492,7 +492,7 @@ export function mainToolSpecs(deps) {
         let wake
         if (a.wake) {
           const w = deps.trialWake ? deps.trialWake(a.id) : { woken: false, reason: 'unavailable' }
-          const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's model-call budget is used up", concurrency: 'the most channels allowed at once are already running', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
+          const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's model-call budget is used up", concurrency: 'the most channels allowed at once are already running; it keeps its findings and is woken at the next script round, and channel reports reach your current turn by themselves, so there is no need to wait (no sleep)', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
           wake = w.woken ? { woken: true, reason: w.reason, note: 'its result arrives as a channel report' } : { woken: false, reason: w.reason, why: /** @type {any} */ (why)[w.reason] ?? w.reason }
         }
         return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) })

@@ -64,10 +64,11 @@ function fakeDsh() {
         status: 'idle',
         session: { id, log: /** @type {any[]} */ (null), snapshotEvents() { if (!this.log) throw new Error('unreadable'); return this.log }, header: { id, cwd: '/tmp', createdAt: h.createdAt ?? Date.now(), ...(h.parent ? { parentSession: h.parent } : {}), ...(h.origin ? { origin: h.origin } : {}) } },
         ctx: {
-          tools: { register: () => () => {}, restrict: (r) => { agent.restricted.push(r); return () => {} } },
+          tools: { register: () => () => {}, restrict: (r) => { agent.restricted.push(r); return () => {} }, guard: (fn) => { agent.guards.push(fn); return () => { agent.guards = agent.guards.filter((g) => g !== fn) } } },
           systemPrompt: { section: () => () => {}, context: (c) => { agent.contexts.push(c); return () => {} } },
         },
         restricted: /** @type {any[]} */ ([]),
+        guards: /** @type {any[]} */ ([]),
         contexts: /** @type {any[]} */ ([]),
         model: {
           sel: MODEL,
@@ -901,4 +902,20 @@ test('during the configuration turn channel reports go straight in; before it st
   assert.match(steerText(f), /during/, 'steered into the running configuration turn')
   f.env.endTurn(main, n)
   await p
+})
+
+test('the main conversation and every channel conversation carry the state guard: mail is read without marking it read, nothing is sent or flagged', async (t) => {
+  const { f, main, child } = await setup(t)
+  // agent/created assembles both: the main conversation (armed on the plugin's first message) and a channel conversation.
+  f.env.createdEvent(main)
+  f.env.createdEvent(child)
+  await tick()
+  for (const agent of [main, child]) {
+    assert.ok(agent.guards.length >= 1, `${agent.id} guarded`)
+    const g = agent.guards[0]
+    assert.ok(g({ name: 'email_send', arguments: {} }))
+    assert.ok(g({ name: 'email_read', arguments: { uid: 1, markRead: false }, definition: { parameters: { properties: { markRead: {} } } } }) === undefined)
+    assert.ok(g({ name: 'email_read', arguments: { uid: 1 }, definition: { parameters: { properties: { markRead: {} } } } }))
+    assert.ok(g({ name: 'email_read', arguments: { uid: 1, markRead: false }, definition: { parameters: { properties: {} } } }), 'older mail plugin: refused')
+  }
 })

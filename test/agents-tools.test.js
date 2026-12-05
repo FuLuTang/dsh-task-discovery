@@ -32,7 +32,7 @@ async function setup({ source = 'report', conversation = null, askChannel = null
     },
     channelSessionState: (id) => (store.getChannel(id)?.sessionId ? 'ok' : 'none'),
     listTools: listTools === undefined ? () => [{ name: 'read', description: 'Read a file.' }, { name: 'web_fetch', description: 'Fetch a URL.' }, { name: 'mcp__github__list_issues', description: 'List issues.' }, { name: 'mcp__github__get_pr', description: 'Get a PR.' }, { name: 'email_list', description: 'List mail.' }, { name: 'td_event_create', description: 'x' }] : listTools,
-    trialWake: (id) => { calls.trial.push(id); return id === 'conversation' ? { woken: false, reason: 'budget' } : { woken: true, reason: 'pending' } },
+    trialWake: (id) => { calls.trial.push(id); return id === 'conversation' ? { woken: false, reason: 'budget' } : id === 'ch_busy' ? { woken: false, reason: 'concurrency' } : { woken: true, reason: 'pending' } },
     askChannel: askChannel ?? (async (id, q) => { calls.asked.push([id, q]); return { ok: true, answer: 'forty-two', calls: 1 } }),
     deleteChannel: async (id, opts) => { calls.deleted.push([id, opts.mergeInto ?? null, opts.actor]); return { ok: true, archived: true, filesRemoved: true, moved: 0 } },
     moveScripts: async (args) => { calls.moved.push(args); return { ok: true, scripts: args.scriptIds, copied: ['scripts/a.js'], failed: [] } },
@@ -391,4 +391,24 @@ test('td_channel_run_scripts with wake wakes the channel right after and says so
   const plain = JSON.parse(await tool('td_channel_run_scripts')({ id }))
   assert.equal(plain.wake, undefined)
   assert.deepEqual(calls.trial, [id, 'conversation'])
+})
+
+test('td_channel_run_scripts says that a channel not woken for concurrency is woken at the next round and that reports need no waiting', async () => {
+  const t = await setup()
+  const id = JSON.parse(await t.tool('td_channel_upsert')({ name: 'G' })).channel.id
+  const spec = t.specs ? t.specs.find((x) => x.name === 'td_channel_run_scripts') : null
+  void spec
+  const desc = mainToolSpecs({ store: t.store, config: { get: () => ({}) }, now: () => 0, tz: 0, turnSource: () => 'user', channelDirs: () => ({ scripts: '', state: '' }), ensureChannelDirs: async () => {}, runChannelScripts: async () => [], listWorkspaces: () => [], conversation: () => null }).find((x) => x.name === 'td_channel_run_scripts').description
+  assert.match(desc, /inserted into your current turn at its next step, so there is no need to wait for it \(no sleep\)/)
+  assert.match(desc, /woken at the next script round/)
+  void id
+})
+
+test('the concurrency answer says the channel waits for the next round and no sleep is needed', async () => {
+  const { tool, store } = await setup()
+  await store.transact((tx) => { const c = tx.getChannel('conversation'); tx.putChannel({ ...c, id: 'ch_busy', builtin: null }) })
+  const r = JSON.parse(await tool('td_channel_run_scripts')({ id: 'ch_busy', wake: true }))
+  assert.equal(r.wake.reason, 'concurrency')
+  assert.match(r.wake.why, /woken at the next script round/)
+  assert.match(r.wake.why, /no need to wait \(no sleep\)/)
 })
