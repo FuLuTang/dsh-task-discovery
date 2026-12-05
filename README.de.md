@@ -1,52 +1,87 @@
-# Aufgabensuche & Vorschläge für DeepSeek Harness
+# Aufgabensuche & Vorschläge (DeepSeek-Harness-Plugin)
 
-[English](README.md) · [中文](README.zh.md) · Deutsch · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+[English](README.md) · [中文](README.zh.md) · **Deutsch** · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
-Das Plugin behält im Hintergrund Ihre E-Mails, Ihren Kalender, Ihren Teamchat und ähnliche Quellen im Blick. Direkt über dem Eingabefeld von DSH zeigt es, was Sie als Nächstes tun könnten. Es sind höchstens drei Ideen. Jede lässt sich mit einem Klick in eine fertige Anfrage verwandeln. Ob Sie sie abschicken, entscheiden Sie selbst.
+---
+<br>
 
-![Neues Gespräch: ein Tipp zu einem Link, die Detailkarte beim Darüberfahren und ein Klick, der die Anfrage einträgt](docs/media/suggestions-new-en.gif)
+## Ein proaktives Plugin
 
-Öffnen Sie ein neues Gespräch, dann stehen Ihre Vorschläge direkt über dem Eingabefeld. Fahren Sie mit der Maus darüber, um die Detailkarte zu sehen. Sie zeigt die vollständige Anfrage, woher sie kommt, wann sie geprüft wurde, und ein 👎 für „Kein Interesse“. Ein Klick fügt die Anfrage ins Eingabefeld ein. Sie wird dabei nicht abgeschickt. Löschen Sie den Text, kommen die Vorschläge wieder. Auf einem Touchscreen halten Sie gedrückt, um Details zu sehen, und tippen Sie, um einzufügen.
+Inspiriert von einem ChatGPT-Plus/Pro-Extra: **personalisierte Startseiten-Vorschläge** (Personalized Homepage Suggestions).
 
-## Was es tut
+Das Plugin sucht in DSH und auf diesem Rechner nach jedem Kanal, aus dem es Informationen holen kann. Es liest sie (nur lesend) und behält sie im Blick, um Arbeit zu finden, die Ihnen noch nicht aufgefallen ist.
 
-Es verbindet Hinweise aus mehreren Quellen. Zum Beispiel: Ihr Jahresrückblick ist am Donnerstag fällig, und die E-Mail Ihrer Chefin verlangt eine Budgetfolie, die im gemeinsamen Dokument noch leer ist. Ein Reviewer wartet seit zwei Tagen auf einen Pull Request, und Sie haben seine Frage im Gespräch der letzten Woche schon beantwortet. Ein Gespräch zu einem Bugfix brach mitten drin ab, und gerade hat ein Kunde den Support wegen desselben Fehlers angeschrieben. Jeder Vorschlag verlinkt auf seine Quelle. Fahren Sie mit der Maus über einen Link, um zu sehen, wohin er führt. Das farbige Symbol davor zeigt die Art des Hinweises. Ist die Quelle klar, zeigt es das Logo des Dienstes, zum Beispiel GitHub.
+## So sieht es aus
 
-**In jedem Gespräch.** In einem bestehenden Gespräch liegen die Vorschläge in einer Zeile über dem Eingabefeld. Ist wenig Platz, werden sie kleiner. Beim Darüberfahren oder langen Drücken klappen sie auf. Mit der Maus sehen Sie Details. Mit × überspringen Sie einen Vorschlag vorerst. Mit 👎 sagen Sie dem Assistenten, dass Sie ähnliche Vorschläge nicht wollen.
+<table><tr><td align="center">
 
-![Bestehendes Gespräch: ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einträgt](docs/media/suggestions-row-en.gif)
+<img src="docs/media/suggestions-new-en.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises.">
 
-**Aus dem Weg.** Sobald Sie zu tippen beginnen oder eine Nachricht senden, klappen die Vorschläge ein. Gehen Sie zurück zur neuen Gesprächsseite oder wechseln Sie das Gespräch, dann gleiten sie wieder herein.
+Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.
 
-![Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite und nach einem Wechsel des Gesprächs zurück](docs/media/suggestions-quiet-en.gif)
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-en.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
+
+In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-en.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
+
+Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.
+
+</td></tr></table>
+
+## Beliebige Kanäle
+
+Ein Kanal kann alles sein, aus dem dieser Rechner Informationen holen kann: ein E-Mail-Plugin, Ihr Kalender, ein Cloud-Laufwerk, GitHub CLI, Jira, Slack, ein weiterer MCP-Server … Beim Start versucht der Agent, Kanäle selbst zu finden.
+Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie es einfach dem **Hauptgespräch** im Arbeitsbereich des Plugins (`Aufgabensuche & Vorschläge`) in der Seitenleiste.
+
+<table><tr><td align="center">
+
+<img src="docs/media/channels-en.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Gruppenchat, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+
+Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
+
+</td></tr></table>
 
 ## So funktioniert es
 
 ```mermaid
-flowchart TB
-  subgraph CH["Kanäle: jeweils Agent + Prüfskript"]
-    A["📧 E-Mail"]
+flowchart TD
+  U["💡<br>Vorschläge<br>über dem Eingabefeld"] --> |ermittelt| M
+  M(("Hauptgespräch")) <--> CH
+  subgraph CH["-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner"]
+    direction TD
+    A["📧 E-Mail-Plugin"]
     B["📅 Kalender"]
-    C["🐙 GitHub"]
-    D["💬 Gruppenchat"]
-    E["🎓 Kursportal"]
+    C["☁️ Cloud-Laufwerk"]
+    D["🐙 GitHub CLI"]
+    E["💬 Slack"]
+    G["🔌 Weitere MCP-Server"]
     F["…und mehr"]
   end
-  A & B & C & D & E & F <--> M(("Hauptgespräch"))
-  M -- schlägt vor --> U["💡 Vorschläge über dem Eingabefeld"]
 ```
-
-*Pfeile in beide Richtungen: Das Hauptgespräch verwaltet die Kanäle, und die Kanäle melden Änderungen zurück.*
 
 Ein **Kanal** ist eine Stelle, die das Plugin für Sie beobachtet. Jeder Kanal hat ein Prüfskript. Es läuft nach Zeitplan und braucht kein Modell. Nur wenn es eine Änderung entdeckt, weckt es den Agenten des Kanals. Der liest die Änderung mit einem günstigen Modell und meldet dem Hauptgespräch, was wichtig ist.
 
-Das **Hauptgespräch** verbindet die Kanäle. Es behält Ihre Projekte, Pläne und Fristen im Blick. Es wählt die wenigen Dinge aus, die sich am meisten lohnen, und zeigt sie über dem Eingabefeld. Bevorzugt werden Dinge, bei denen mehrere Quellen übereinstimmen, etwas fehlt oder eine Frist naht. Es ist ein ganz normales DSH-Gespräch. Öffnen Sie es in der Seitenleiste und sagen Sie zum Beispiel: „Behalte auch mein Schul-E-Mail-Postfach im Auge“ oder „Vorerst keine Vorschläge mehr zu Wohnen“.
+Das **Hauptgespräch** verbindet die Kanäle. Es behält Ihre Projekte, Pläne und Fristen im Blick, wählt die wenigen Dinge aus, die sich am meisten lohnen, und zeigt sie über dem Eingabefeld. Bevorzugt werden Dinge, bei denen mehrere Quellen übereinstimmen, etwas fehlt oder eine Frist naht. Es ist ein ganz normales DSH-Gespräch. Öffnen Sie es in der Seitenleiste und sagen Sie zum Beispiel: „Behalte auch mein Schul-E-Mail-Postfach im Auge“ oder „Vorerst keine Vorschläge mehr zu Wohnen“.
 
-Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dieser Rechner erreichen kann. Es schreibt die Prüfskripte, testet sie und schaltet sie ein. Ein eingebauter Kanal, **Gespräche**, sucht nach Ihren eigenen unfertigen Gesprächen.
+Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dieser Rechner erreichen kann, schreibt die Prüfskripte, testet sie und schaltet sie ein. Ein eingebauter Kanal, **Gespräche**, sucht nach Ihren eigenen unfertigen Gesprächen. (Sein Titel in der Seitenleiste lautet „Kanal · Conversations“. Das Präfix richtet sich nach der Ausgabesprache zum Zeitpunkt der Erstellung.)
 
-<img src="docs/media/channels-en.png" width="860" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Gruppenchat, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+<br><br>
 
-Das Kanal-Panel auf der Plugin-Seite: Jeder Kanal hat eine Karte, die zeigt, wie seine letzte Prüfung lief. Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
+---
+
+---
+
+<br>
+
+<table align="center"><tr><td align="center"><strong>Alles darunter ist KI-geschrieben; Sie können es überspringen.</strong></td></tr></table>
+
 
 ## Erste Schritte
 

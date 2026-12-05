@@ -1,52 +1,86 @@
-# Descoberta de tarefas e sugestões para o DeepSeek Harness
+# Descoberta de tarefas e sugestões (plug-in do DeepSeek Harness)
 
-[English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · Português · [Русский](README.ru.md)
+[English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · **Português** · [Русский](README.ru.md)
 
-Ele fica de olho no seu e-mail, na sua agenda, no chat da equipe e em lugares parecidos, em segundo plano. E mostra o que você pode fazer a seguir, logo acima do campo de mensagem do DSH: no máximo três ideias. Cada uma leva a um prompt pronto, que você escolhe se quer enviar.
+---
+<br>
 
-![Página de nova conversa: uma dica em um link, o cartão de detalhes ao passar o mouse e um clique que preenche o prompt](docs/media/suggestions-new-en.gif)
+## Um plug-in proativo
 
-Abra uma nova conversa e as suas sugestões aparecem logo acima do campo de mensagem. Passe o mouse para ver o cartão de detalhes: o prompt completo, de onde ele veio, quando foi verificado, e um 👎 para "sem interesse". Clique e o prompt entra no campo de mensagem, mas não é enviado. Apague o texto e as sugestões voltam. Em tela sensível ao toque, mantenha o dedo pressionado para ver os detalhes e toque para preencher.
+Inspirado em um benefício do ChatGPT Plus/Pro: **sugestões personalizadas na página inicial** (Personalized Homepage Suggestions).
 
-## O que faz
+O plug-in procura todos os canais dentro do DSH e nesta máquina dos quais consegue tirar informações, lê cada um deles (somente leitura) e fica de olho, para achar o trabalho que você ainda não notou.
 
-Ele junta pistas de vários lugares. Por exemplo: a sua avaliação de fim de ano vence na quinta-feira, e o e-mail do seu gestor pede um slide de orçamento que ainda está vazio no documento compartilhado; um revisor espera há dois dias por um pull request, e você já resolveu a dúvida dele na conversa da semana passada; uma conversa sobre a correção de um bug parou no meio, e um cliente acabou de escrever para o suporte sobre o mesmo bug. Cada sugestão aponta para a origem. Passe o mouse sobre o link para ver para onde ele leva. O ícone colorido na frente mostra que tipo de coisa é. Quando a origem está clara, o ícone é o logotipo do serviço (o GitHub, por exemplo).
+## Como fica na tela
 
-**Em qualquer conversa.** Em uma conversa já existente, as sugestões ficam em uma única linha acima do campo de mensagem. Quando falta espaço, elas encolhem, e se expandem quando você passa o mouse ou mantém o dedo pressionado. Passe o mouse para ver os detalhes. O × pula uma sugestão por enquanto, e o 👎 avisa o assistente que você não quer sugestões desse tipo.
+<table><tr><td align="center">
 
-![Conversa existente: uma sugestão se expande, o cartão de detalhes, a dica "Dispensar" no ×, e um clique que preenche o prompt](docs/media/suggestions-row-en.gif)
+<img src="docs/media/suggestions-new-en.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é.">
 
-**Sem atrapalhar.** Assim que você começa a digitar ou envia uma mensagem, as sugestões são recolhidas. Volte para a página de nova conversa ou troque de conversa e elas voltam a aparecer.
+Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.
 
-![As sugestões são recolhidas quando você digita ou envia, e voltam na página de nova conversa e depois de trocar de conversa](docs/media/suggestions-quiet-en.gif)
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-en.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
+
+Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-en.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
+
+Assim que você começa a trabalhar, ele sai do caminho.
+
+</td></tr></table>
+
+## Qualquer canal
+
+Um canal pode ser qualquer coisa que esta máquina consiga usar como fonte: um plug-in de e-mail, sua agenda, um armazenamento em nuvem, o GitHub CLI, o WhatsApp, o Gmail, outro servidor MCP… Quando começa, o agente tenta achar os canais sozinho.
+Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **Conversa principal** no espaço de trabalho do plug-in (`Descoberta de tarefas e sugestões`) na barra lateral.
+
+<table><tr><td align="center">
+
+<img src="docs/media/channels-en.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Documentos na nuvem, GitHub, Chat de grupo, Portal de cursos e o canal embutido Conversas, um cartão para cada um">
+
+O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
+
+</td></tr></table>
 
 ## Como funciona
 
 ```mermaid
-flowchart TB
-  subgraph CH["Canais: cada um = agente + script de verificação"]
-    A["📧 E-mail"]
+flowchart TD
+  U["💡<br>Sugestões<br>acima do campo de mensagem"] --> |elabora| M
+  M(("Conversa principal")) <--> CH
+  subgraph CH["-- Canais --<br>DSH e os conectores e ferramentas desta máquina"]
+    direction TD
+    A["📧 Plug-in de e-mail"]
     B["📅 Agenda"]
-    C["🐙 GitHub"]
-    D["💬 Chat de grupo"]
-    E["🎓 Portal de cursos"]
+    C["☁️ Armazenamento em nuvem"]
+    D["🐙 GitHub CLI"]
+    E["💬 WhatsApp"]
+    G["🔌 Outros servidores MCP"]
     F["…e mais"]
   end
-  A & B & C & D & E & F <--> M(("Conversa principal"))
-  M -- sugere --> U["💡 Sugestões acima do campo de mensagem"]
 ```
 
-*Setas nos dois sentidos: a conversa principal gerencia os canais, e os canais devolvem as mudanças para ela.*
-
-Um **canal** é um lugar que o plugin observa para você. Cada canal tem um script de verificação que roda em agenda, sem usar nenhum modelo. Só quando ele percebe uma mudança é que acorda o agente do canal (em um modelo barato) para ler e relatar à conversa principal o que importa.
+Um **canal** é um lugar que o plug-in observa por você. Cada canal tem um script de verificação que roda em agenda, sem usar nenhum modelo. Só quando ele percebe uma mudança é que acorda o agente do canal (em um modelo barato) para ler e informar à conversa principal o que importa.
 
 A **conversa principal** junta os canais. Ela acompanha os seus projetos, planos e prazos, escolhe as poucas coisas que mais valem a pena fazer e as coloca acima do campo de mensagem. Dá preferência a coisas em que várias fontes batem, algo está faltando ou um prazo está perto. É uma conversa comum do DSH: abra pela barra lateral e diga coisas como "continue de olho no meu e-mail da escola também" ou "por enquanto, nada de sugestões sobre Casa".
 
-Você não precisa configurar os canais sozinho. A conversa principal procura fontes que esta máquina consegue acessar, escreve os scripts de verificação, testa e liga tudo. Há um canal embutido, **Conversas**, que procura as suas conversas que ficaram sem terminar.
+Você não precisa configurar os canais sozinho: a conversa principal procura fontes que esta máquina consegue acessar, escreve os scripts de verificação, testa e liga tudo. Há um canal embutido, **Conversas**, que procura as suas conversas que ficaram sem terminar (o título dele na barra lateral é "Canal · Conversations"; o prefixo fica no idioma de saída da época em que foi criado).
 
-<img src="docs/media/channels-en.png" width="860" alt="O painel de canais na página do plugin: E-mail, Agenda, Documentos na nuvem, GitHub, Chat de grupo, Portal de cursos e o canal embutido Conversas, um cartão para cada um">
+<br><br>
 
-O painel de canais na página do plugin: um cartão por canal, mostrando como foi a última verificação. Você pode ligar e desligar, editar ou pedir uma verificação na hora.
+---
+
+---
+
+<br>
+
+<table align="center"><tr><td align="center"><strong>Tudo abaixo foi escrito por IA; pessoas podem pular esta parte.</strong></td></tr></table>
 
 ## Primeiros passos
 

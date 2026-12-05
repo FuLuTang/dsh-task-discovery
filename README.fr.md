@@ -1,52 +1,87 @@
-# Découverte des tâches et suggestions pour DeepSeek Harness
+# Découverte de tâches & suggestions (plugin pour DeepSeek Harness)
 
-[English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · Français · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+[English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Français** · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
-Ce plugin surveille en arrière-plan vos mails, votre agenda, vos messageries d'équipe et d'autres outils similaires. Il affiche ce que vous pourriez faire ensuite, juste au-dessus de la zone de saisie de DSH : trois idées au maximum. Chaque idée est à un clic d'un texte prêt à l'emploi, que vous choisissez d'envoyer ou non.
+---
+<br>
 
-![Page de nouvelle conversation : un conseil sur un lien, la fiche de détails au survol, et un clic qui remplit le texte](docs/media/suggestions-new-en.gif)
+## Un plugin proactif
 
-Ouvrez une nouvelle conversation : vos suggestions sont juste au-dessus de la zone de saisie. Passez la souris dessus pour voir la fiche de détails : le texte complet, d'où vient la suggestion, la date de la vérification, et un 👎 pour « pas intéressé ». Cliquez, et le texte apparaît dans la zone de saisie (il n'est pas envoyé). Effacez le texte et les suggestions reviennent. Sur un écran tactile, faites un appui long pour voir les détails, puis touchez pour remplir le texte.
+Inspiré d'un avantage de ChatGPT Plus/Pro : les **suggestions personnalisées sur la page d'accueil** (Personalized Homepage Suggestions).
 
-## Ce que ça fait
+Le plugin repère tous les canaux de DSH et de cette machine dont il peut tirer des informations, les lit (en lecture seule) et reste à l'affût, pour trouver le travail que vous n'avez pas encore remarqué.
 
-Le plugin relie des indices venus de plusieurs endroits. Par exemple : votre bilan annuel doit être rendu jeudi, et votre responsable demande par mail une diapositive sur le budget, alors que la présentation partagée est encore vide ; un relecteur attend depuis deux jours une pull request, et vous aviez déjà trouvé sa question dans une conversation de la semaine dernière ; une conversation sur la correction d'un bug s'est arrêtée au milieu, et un client vient d'écrire au support pour le même bug. Chaque suggestion renvoie à sa source ; passez la souris sur un lien pour voir où il mène. L'icône colorée devant indique le type de chose, et quand la source est claire, c'est le logo de ce service (GitHub, par exemple).
+## À quoi ça ressemble
 
-**Dans chaque conversation.** Dans une conversation existante, les suggestions sont sur une seule ligne au-dessus de la zone de saisie. Quand la place manque, elles rétrécissent, et elles s'agrandissent quand vous passez la souris ou faites un appui long. Survolez pour voir les détails ; × écarte une suggestion pour le moment, et 👎 indique à l'assistant que vous ne voulez pas ce genre de suggestion.
+<table><tr><td align="center">
 
-![Conversation existante : une suggestion s'agrandit, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte](docs/media/suggestions-row-en.gif)
+<img src="docs/media/suggestions-new-en.gif" alt="Page de nouvelle conversation : survolez une suggestion pour afficher sa fiche de détails (texte complet, source, date de vérification, 👎 pour « pas intéressé ») ; un clic remplit la zone de saisie sans envoyer le message ; effacez le texte et les suggestions reviennent. Les liens indiquent leur destination, et l'icône colorée ou le logo du service indique le type de chose.">
 
-**Hors de votre chemin.** Dès que vous commencez à écrire ou envoyez un message, les suggestions se replient. Revenez à la page de nouvelle conversation ou changez de conversation : elles reviennent.
+Sur la page d'accueil : les 3 choses les plus importantes pour l'espace de travail en cours.<br>Quand celui-ci en compte peu, les éléments globaux complètent la liste.
 
-![Les suggestions se replient quand vous écrivez ou envoyez, et reviennent sur la page de nouvelle conversation et après un changement de conversation](docs/media/suggestions-quiet-en.gif)
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-en.gif" alt="Conversation existante : une suggestion se déploie, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte">
+
+Dans une conversation existante, les suggestions se trouvent juste au-dessus de la zone de saisie.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-en.gif" alt="Les suggestions se replient dès que vous écrivez ou envoyez un message, et reviennent sur la page de nouvelle conversation ou dans une autre conversation">
+
+Dès que vous passez au travail, elles s'effacent.
+
+</td></tr></table>
+
+## N'importe quel canal
+
+Un canal peut être n'importe quel moyen que cette machine utilise pour obtenir des informations : un plugin de messagerie, votre agenda, un espace de stockage en ligne, GitHub CLI, Slack, Jira, WhatsApp, un autre serveur MCP… Au démarrage, l'agent essaie de trouver les canaux tout seul.
+S'il en a raté un, ou si vous voulez en ajouter un, dites-le simplement à la **Conversation principale** dans l'espace de travail du plugin (`Découverte de tâches & suggestions`), dans la barre latérale.
+
+<table><tr><td align="center">
+
+<img src="docs/media/channels-en.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Documents en ligne, GitHub, Discussion de groupe, Portail de cours et le canal intégré Conversations, une carte pour chacun">
+
+Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification.<br>Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.
+
+</td></tr></table>
 
 ## Comment ça marche
 
 ```mermaid
-flowchart TB
-  subgraph CH["Canaux : chacun = agent + script de contrôle"]
-    A["📧 Mail"]
+flowchart TD
+  U["💡<br>Suggestions<br>au-dessus de la zone de saisie"] --> |déduit| M
+  M(("Conversation principale")) <--> CH
+  subgraph CH["-- Canaux --<br>connecteurs et outils dans DSH et sur cette machine"]
+    direction TD
+    A["📧 Plugin de messagerie"]
     B["📅 Agenda"]
-    C["🐙 GitHub"]
-    D["💬 Discussion de groupe"]
-    E["🎓 Portail de cours"]
-    F["…et d'autres"]
+    C["☁️ Espace de stockage en ligne"]
+    D["🐙 GitHub CLI"]
+    E["💬 Slack"]
+    G["🔌 Autres serveurs MCP"]
+    F["…et plus"]
   end
-  A & B & C & D & E & F <--> M(("Conversation principale"))
-  M -- suggère --> U["💡 Suggestions au-dessus de la zone de saisie"]
 ```
 
-*Flèches dans les deux sens : la conversation principale gère les canaux, et les canaux lui signalent les changements.*
+Un **canal** est un endroit que le plugin surveille pour vous. Chaque canal a un script de contrôle qui tourne selon un planning, sans aucun modèle ; seulement quand il repère un changement, il réveille l'agent de ce canal (sur un modèle peu coûteux) pour lire le changement et signaler à la conversation principale ce qui compte.
 
-Un **canal** est un endroit que le plugin surveille pour vous. Chaque canal a un script de contrôle qui tourne selon un planning, sans aucun modèle. Seulement quand il repère un changement, il réveille l'agent du canal (sur un modèle peu coûteux) pour lire le changement et signaler à la conversation principale ce qui compte.
+La **conversation principale** relie les canaux entre eux. Elle suit vos projets, vos plans et vos échéances, choisit les quelques choses les plus utiles à faire et les affiche au-dessus de la zone de saisie, en privilégiant celles où plusieurs sources concordent, où il manque quelque chose, ou où une échéance approche. C'est une conversation DSH ordinaire : ouvrez-la depuis la barre latérale et dites-lui par exemple « surveille aussi la boîte mail de mon école » ou « plus de suggestions sur la maison pour l'instant ».
 
-La **conversation principale** relie les canaux entre eux. Elle suit vos projets, vos plans et vos échéances, choisit les quelques choses les plus utiles à faire et les affiche au-dessus de la zone de saisie. Elle préfère les choses où plusieurs sources concordent, où il manque quelque chose, ou où une échéance approche. C'est une conversation DSH ordinaire : ouvrez-la depuis la barre latérale et dites-lui par exemple « surveille aussi la boîte mail de mon école » ou « plus de suggestions sur la maison pour l'instant ».
+Vous n'installez pas les canaux vous-même : la conversation principale cherche les sources accessibles depuis cette machine, écrit les scripts de contrôle, les teste et les active. Un canal intégré, **Conversations**, cherche vos propres conversations non terminées (son titre dans la barre latérale est « Canal · Conversations » ; le préfixe est dans la langue de sortie au moment de sa création).
 
-Vous n'installez pas les canaux vous-même : la conversation principale cherche les sources accessibles depuis cette machine, écrit les scripts de contrôle, les teste et les active. Un canal intégré, **Conversations**, cherche vos propres conversations non terminées.
+<br><br>
 
-<img src="docs/media/channels-en.png" width="860" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Documents en ligne, GitHub, Discussion de groupe, Portail de cours et le canal intégré Conversations, une carte pour chacun">
+---
 
-Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification. Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.
+---
+
+<br>
+
+<table align="center"><tr><td align="center"><strong>Tout ce qui suit a été écrit par une IA ; les humains peuvent le sauter.</strong></td></tr></table>
+
 
 ## Pour commencer
 

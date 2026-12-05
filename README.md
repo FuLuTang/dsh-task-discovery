@@ -1,52 +1,87 @@
-# Task Discovery & Suggestions for DeepSeek Harness
+# Task Discovery & Suggestions (a DeepSeek Harness plugin)
 
-English · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+**English** · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
-It keeps an eye on your mail, calendar, team chat and similar places in the background, and shows what you could do next right above the DSH composer: at most three ideas, each one a click away from a ready-made prompt that you choose whether to send.
+---
+<br>
 
-![New conversation page: a tip on a link, the details card on hover, and a click that fills in the prompt](docs/media/suggestions-new-en.gif)
+## A proactive plugin
 
-Open a new conversation and your suggestions are right above the composer. Hover to see the details card: the full prompt, where it came from and when it was checked, and a 👎 for "not interested". Click and the prompt goes into the composer (it is not sent). Delete the text and the suggestions come back. On a touch screen, long-press for details and tap to fill in.
+Inspired by a ChatGPT Plus/Pro perk: **personalized homepage suggestions**.
 
-## What it does
+The plugin looks for every channel inside DSH and on this machine that it can get information from, reads them (read-only) and keeps watch, to find the work you have not noticed yet.
 
-It connects clues from several places. For example: your year-end review is due Thursday and your manager's email asks for a budget slide that is still empty in the shared deck; a reviewer has waited two days on a pull request, and you already worked out their question in last week's conversation; a bug-fix conversation stopped halfway, and a customer just emailed support about the same bug. Each suggestion links to where it came from; hover a link to see where it goes. The colour icon in front shows what kind of thing it is, and when the source is clear it is that service's logo (GitHub, for example).
+## What it looks like
 
-**In every conversation.** In an existing conversation the suggestions sit in one row above the composer. When space is short they shrink, and expand when you hover or long-press. Hover for details; × skips one for now, and 👎 tells the assistant you don't want suggestions like it.
+<table><tr><td align="center">
 
-![Existing conversation: a suggestion expands, its details card, the "Skip" tip on ×, and a click that fills in the prompt](docs/media/suggestions-row-en.gif)
+<img src="docs/media/suggestions-new-en.gif" alt="New conversation page: hover a suggestion for its details card (full prompt, source, date checked, 👎 for not interested); click and the prompt goes into the composer, not sent; delete the text and the suggestions come back. Links show where they go, and the colour icon or service logo shows what kind of thing it is.">
 
-**Out of your way.** As soon as you start typing or send a message, the suggestions fold away. Go back to the new conversation page or switch conversations and they slide back in.
+On the start page: the 3 most important things for the current workspace.<br>When the workspace has little of its own, global items fill in.
 
-![Suggestions fold away when you type or send, and come back on the new conversation page and after switching conversations](docs/media/suggestions-quiet-en.gif)
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-en.gif" alt="Existing conversation: a suggestion expands, its details card, the Skip tip on ×, and a click that fills in the prompt">
+
+In an existing conversation, suggestions sit just above the composer.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-en.gif" alt="Suggestions fold away as soon as you type or send, and come back on the new conversation page or in another conversation">
+
+Once you get to work, it steps aside.
+
+</td></tr></table>
+
+## Any channel
+
+A channel can be anything this machine can get information from: a mail plugin, your calendar, a cloud drive, GitHub CLI, Slack, another MCP server… When it starts, the agent tries to find channels on its own.
+If it missed one, or you want to add another, just tell the **Main conversation** in the plugin's workspace (`Task Discovery & Suggestions`) in the sidebar.
+
+<table><tr><td align="center">
+
+<img src="docs/media/channels-en.png" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each">
+
+The channels panel on the plugin's page: one card per channel, showing how its last check went.<br>Switch it on or off, edit it, or have it check right away.
+
+</td></tr></table>
 
 ## How it works
 
 ```mermaid
-flowchart TB
-  subgraph CH["Channels: each = agent + check script"]
-    A["📧 Mail"]
+flowchart TD
+  U["💡<br>Suggestions<br>above the composer"] --> |works out| M
+  M(("Main conversation")) <--> CH
+  subgraph CH["-- Channels --<br>connectors and tools in DSH and on this machine"]
+    direction TD
+    A["📧 Mail plugin"]
     B["📅 Calendar"]
-    C["🐙 GitHub"]
-    D["💬 Group chat"]
-    E["🎓 Course portal"]
+    C["☁️ Cloud drive"]
+    D["🐙 GitHub CLI"]
+    E["💬 Slack"]
+    G["🔌 Other MCP servers"]
     F["…and more"]
   end
-  A & B & C & D & E & F <--> M(("Main conversation"))
-  M -- suggests --> U["💡 Suggestions above the composer"]
 ```
-
-*Two-way arrows: the main conversation manages the channels, and the channels report changes back to it.*
 
 A **channel** is one place the plugin watches for you. Each channel has a check script that runs on a schedule without any model; only when it notices a change does it wake the channel's agent (on a cheap model) to read it and report what matters to the main conversation.
 
 The **main conversation** ties the channels together. It keeps track of your projects, plans and deadlines, picks the few things most worth doing and puts them above the composer, preferring things where several sources line up, something is missing or a deadline is near. It is an ordinary DSH conversation: open it from the sidebar and tell it things like "keep an eye on my school email too" or "no more suggestions about Home for now".
 
-You do not set up channels yourself: the main conversation looks for sources this machine can reach, writes the check scripts, tries them and turns them on. A built-in channel, **Conversations**, looks for your own unfinished conversations.
+You do not set up channels yourself: the main conversation looks for sources this machine can reach, writes the check scripts, tries them and turns them on. A built-in channel, **Conversations**, looks for your own unfinished conversations (its title in the sidebar is "Channel · Conversations": the prefix is in the output language at the time it was created).
 
-<img src="docs/media/channels-en.png" width="860" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each">
+<br><br>
 
-The channels panel on the plugin's page: one card per channel, showing how its last check went; you can switch it on and off, edit it, or ask it to check right away.
+---
+
+---
+
+<br>
+
+<table align="center"><tr><td align="center"><strong>Everything below is AI-written; humans can skip it.</strong></td></tr></table>
+
 
 ## Getting started
 
