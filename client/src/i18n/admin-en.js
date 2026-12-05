@@ -420,4 +420,5 @@ export default {
   'settings.firstUse.other': 'Other settings (change them later)',
   'main.effect.first': 'Creates a “Main conversation” on the left that starts finding your channels by itself; this run is outside the daily limit.',
   'main.effect.again': 'Creates a new “Main conversation” on the left that re-checks your setup; the old one is kept.',
+  'turn.schedule': 'while handling a reminder',
 }

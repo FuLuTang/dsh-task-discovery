@@ -581,3 +581,8 @@ test('plain wording: no internal jargon in user-facing Chinese copy', () => {
     assert.ok(!/来源对话|检查来源/.test(value), `${key}: use 渠道: ${value}`)
   }
 })
+
+test('change log: the "schedule" turn source (a DSH reminder woke the main conversation) has copy', () => {
+  assert.equal(zh['turn.schedule'], '处理到期提醒时')
+  assert.equal(en['turn.schedule'], 'while handling a reminder')
+})

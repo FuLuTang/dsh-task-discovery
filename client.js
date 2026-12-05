@@ -894,7 +894,8 @@ var admin_en_default = {
   "settings.firstUse.step2": "Step 2: click “Create main conversation and start”",
   "settings.firstUse.other": "Other settings (change them later)",
   "main.effect.first": "Creates a “Main conversation” on the left that starts finding your channels by itself; this run is outside the daily limit.",
-  "main.effect.again": "Creates a new “Main conversation” on the left that re-checks your setup; the old one is kept."
+  "main.effect.again": "Creates a new “Main conversation” on the left that re-checks your setup; the old one is kept.",
+  "turn.schedule": "while handling a reminder"
 };
 
 // client/src/i18n/en.js
@@ -1348,7 +1349,8 @@ var admin_zh_default = {
   "settings.firstUse.step2": "第二步：点「创建主对话并开始」",
   "settings.firstUse.other": "其他设置（可以以后再改）",
   "main.effect.first": "会在左侧新建一个「主对话」，它会自动开始找你的渠道；这一次不受每日上限。",
-  "main.effect.again": "会在左侧新建一个「主对话」并自动检查现有设置，原来的对话保留。"
+  "main.effect.again": "会在左侧新建一个「主对话」并自动检查现有设置，原来的对话保留。",
+  "turn.schedule": "处理到期提醒时"
 };
 
 // client/src/i18n/zh.js
