@@ -20,11 +20,13 @@
 
 在 DSH 界面里：打开**插件**面板，点**添加插件**，选**安装第三方插件**，输入 `https://github.com/FuLuTang/dsh-task-discovery`。
 
-用命令行安装时，要指明你运行 DSH 用的 profile（示例里是 `web`）：
+用命令行安装时，要指明你运行 DSH 用的 profile（网页版常见为 `web`，桌面版为 `desktop`）。建议钉住发布的版本标签：
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
 ```
+
+命令行安装后，到**插件**面板确认它已开启；正在运行的 DSH 没有立刻加载时，重启一次 DSH。界面里的**添加插件**不需要这一步。
 
 卸载用 `dsh plugin --profile web remove dsh-task-discovery`；卸载后会留下什么，见[停用与卸载](#停用与卸载)。
 
