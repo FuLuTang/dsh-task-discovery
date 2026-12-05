@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Aufgabensuche & Vorschläge",
+    "description": "Schlägt über dem Eingabefeld bis zu drei nächste Schritte vor, aus Kanälen (E-Mail, GitHub …) und unerledigten Gesprächen. Wählen Sie zwei Modelle und klicken Sie auf „Hauptgespräch erstellen und starten“. Danach arbeiten die Agenten ohne Aufsicht, lesen ruhige Gespräche und rufen Modelle innerhalb eines Tageslimits auf. Zum Stoppen schalten Sie „Aufgabensuche & Vorschläge aktivieren“ aus.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -3,6 +3,8 @@
 // language switches; code outside the render path uses `ctx.locale.bind(LOCALE_NS)`.
 
 import { LOCALE_NS } from '../constants.js'
+import { apiRequest } from '../api/http.js'
+import { createRemoteLocales } from './remote.js'
 import en from './en.js'
 import zh from './zh.js'
 
@@ -25,6 +27,15 @@ export const DICTIONARIES = Object.freeze({ en: withAppName(en), zh: withAppName
  */
 export function registerLocale(ctx) {
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh: DICTIONARIES.zh, en: DICTIONARIES.en }), 'dsh-task-discovery: dictionaries')
+  // de / es / fr / ja / pt / ru come from the Host when needed (i18n/remote.js).
+  ctx.effect(() => createRemoteLocales({
+    locale: ctx.locale,
+    ns: LOCALE_NS,
+    load: async (lang, v) => (await apiRequest('GET', `i18n/${lang}`, { query: { v } }))?.dict ?? null,
+    storage: typeof localStorage === 'undefined' ? null : localStorage,
+    // Entries write {app}; the translated product name is the file's own 'app.name'.
+    prepare: dict => withAppName({ 'app.name': DICTIONARIES.en['app.name'], ...dict }),
+  }).dispose, 'dsh-task-discovery: extra-language dictionaries')
 }
 
 /**

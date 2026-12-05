@@ -1,5 +1,7 @@
 // Date and time formatting for the management page. Pure: covered by node:test.
 
+import { pluralPick } from '../i18n/plural.js'
+
 const tagFor = localeId => (localeId === 'zh' ? 'zh-CN' : localeId || 'en')
 
 /** "Dec 4, 14:05" style; empty string for missing values. */
@@ -64,13 +66,11 @@ export function knownText(t, key, fallback) {
 }
 
 /**
- * Count-aware translation: uses `${key}.one` for a count of 1 when the dictionary has it,
- * else `key`. Both get {count} plus any extra params.
+ * Count-aware translation: `${key}.<plural category>` (one, few, many…, per Intl.PluralRules of
+ * the active language) when the dictionary has it, else `key`. Gets {count} plus extra params.
  */
-export function tc(t, key, count, params = {}) {
-  const one = `${key}.one`
-  const useOne = count === 1 && t(one) !== one
-  return t(useOne ? one : key, { ...params, count })
+export function tc(t, key, count, params = {}, lang) {
+  return t(pluralPick(t, key, count, key, lang), { ...params, count })
 }
 
 /** Status label key of a tombstone; a skip says whether it was "for now" or "not interested". */

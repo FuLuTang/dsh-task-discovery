@@ -596,3 +596,21 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 - `auto`：跟随 DSH 界面语言（设置里 locale 的 preference）。取主语言子标签（`pt-BR` → `pt`、`ja_JP` → `ja`，大小写不敏感），是这 8 种之一就用它，否则用英文。
 - 解析结果给主 Agent 的提示词用（「Write user-facing text … in <语言名>」），语言名：zh = Simplified Chinese、en = English、de = German、es = Spanish、fr = French、ja = Japanese、pt = Portuguese、ru = Russian（`languageName`，未知值按 English）。渠道的提示词本身不带输出语言。
 - 插件自己写给用户看的短文本放在 `host/labels.js` 的一张表里，8 种语言齐全，按解析后的输出语言取，未知语言用英文：插件工作区名、主对话标题、渠道对话标题前缀（「<前缀> · <渠道名>」）、回传通知摘要（单个渠道 / 多个渠道）、停用渠道的通知摘要和提示文字。不依赖前端词典。已经建好的对话标题不会改，DSH 只在创建对话时设标题。
+
+## 15. 界面的其余语言（de、es、fr、ja、pt、ru；2026-12-05）
+
+DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、en、ja、es、fr、de、ru、pt，后 6 种的回退语言都是 en。插件的字典可以按语言单独、随时注册（`ctx.locale.register(ns, lang, dict)`），已挂载的界面会用上晚到的字典；某个键缺失时按 de → en 逐键回退。
+
+- **打包**：zh、en 仍打包在 `client.js` 里；其余 6 种放在 `assets/i18n/<lang>.json`（扁平的「键 → 译文」，键与 `en.js`（含 `admin-en.js`）完全一致，占位符一致，`{app}` 由文件自己的 `app.name` 填入）。
+- **HTTP**：`GET /task-discovery/api/i18n/:lang` → `{ lang, version, dict }`。
+  - `lang` 只接受上面 6 种，文件不存在或格式不对时回 404（`no-store`）。
+  - `version` 是文件内容 SHA-256 的前 12 位。
+  - 成功响应带 `Cache-Control: public, max-age=604800, immutable` 和 `ETag: "<lang>-<version>"`，`If-None-Match` 一致时回 304。
+  - 文件在第一次请求时读入并保留。
+- **前端**：
+  - 启动时和每次切换界面语言时，如果当前语言是这 6 种之一、并且在 `client/src/i18n/remote-versions.generated.js` 的索引里，就请求 `i18n/<lang>?v=<version>`，取到后注册。
+  - 缓存放内存和 localStorage（键 `td-i18n:<lang>:<version>`）。
+  - 没取到或取失败时显示英文（DSH 逐键回退），下次切换到该语言再试。
+- **索引**：由 `node scripts/gen-i18n-index.mjs` 生成。翻译文件改动后要重跑，`test/client-i18n-remote.test.js` 会检查索引与文件一致。
+- **插件名与简介**：`locale/<lang>.json`（`meta.title`、`meta.description`，`meta.detail` 仍指向英文的 `docs/DETAIL.md`）。DSH 会读取 `locale/` 目录下所有 `<语言>.json`，不用另外登记。
+- **发布包**：`package.json` 的 `files` 已包含 `assets`（含 `assets/i18n`）和 `locale/*.json`。

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Descoberta de tarefas e sugestões",
+    "description": "Sugere até três próximos passos acima do campo de mensagem, a partir de canais (e-mail, GitHub…) e de conversas não concluídas. Escolha dois modelos e clique em Criar conversa principal e começar. Os agentes rodam sem supervisão, leem conversas paradas e chamam modelos dentro de um limite diário. Para parar, desative Ativar descoberta de tarefas e sugestões.",
+    "detail": "docs/DETAIL.md"
+  }
+}

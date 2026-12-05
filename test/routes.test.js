@@ -525,3 +525,30 @@ test('skip with a reason: no body or "skip" is a plain skip; "not-interested" is
   assert.equal(store.getEvent(b).status, 'skipped')
   assert.deepEqual(store.getState().feedbackQueue.map((f) => [f.eventId, f.kind, f.reason]), [[a, 'skipped', 'skip'], [b, 'skipped', 'not-interested'], [c, 'skipped', 'skip']])
 })
+
+test('i18n route: extra languages only, cacheable JSON with ETag / 304; unknown or missing → 404 no-store', async (t) => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { createI18nAssets, i18nVersion } = await import('../host/i18n-assets.js')
+  const dir = mkdtempSync(join(tmpdir(), 'td-i18n-'))
+  const text = JSON.stringify({ 'app.name': 'Aufgaben', 'dock.region': 'Vorschläge' })
+  writeFileSync(join(dir, 'de.json'), text)
+  writeFileSync(join(dir, 'zh.json'), '{}')
+  writeFileSync(join(dir, 'fr.json'), '[1]')
+  const { call } = await setup(t, { deps: { i18n: createI18nAssets({ dir }) } })
+  const r = await call('GET', '/i18n/de')
+  assert.equal(r.status, 200)
+  assert.equal(r.body.lang, 'de')
+  assert.equal(r.body.dict['dock.region'], 'Vorschläge')
+  assert.equal(r.body.version, i18nVersion(text))
+  assert.equal(r.headers.get('cache-control'), 'public, max-age=604800, immutable')
+  const etag = `"de-${i18nVersion(text)}"`
+  assert.equal(r.headers.get('etag'), etag)
+  assert.equal((await call('GET', '/i18n/de', undefined, { 'if-none-match': etag })).status, 304)
+  for (const p of ['/i18n/zh', '/i18n/en', '/i18n/xx', '/i18n/es', '/i18n/fr', '/i18n/..%2Fpackage']) {
+    const x = await call('GET', p)
+    assert.equal(x.status, 404, p)
+    assert.equal(x.headers.get('cache-control'), 'no-store', p)
+  }
+})

@@ -288,6 +288,8 @@
 .tda-rows > .tda-row:last-child { border-bottom: 0; }
 
 .tda-row[data-stacked='true'] { flex-direction: column; align-items: stretch; }
+/* In a column the 240px basis would become a 240px-tall gap under the text. */
+.tda-row[data-stacked='true'] > .tda-row-text { flex: none; }
 
 .tda-row-text {
   display: flex;

@@ -27,3 +27,24 @@ test('relay notice summaries follow the output language', () => {
   assert.equal(relaySummary([r('A'), r('B')], 'es'), 'Informes de 2 canales')
   assert.equal(relaySummary([r('A')], 'xx'), 'Channel "A" report')
 })
+
+test('Host labels use the interface words: workspace = product name, main title = main.title; DSH address', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { existsSync } = await import('node:fs')
+  const zh = (await import('../client/src/i18n/zh.js')).default
+  const en = (await import('../client/src/i18n/en.js')).default
+  const dicts = { zh, en }
+  for (const lang of ['de', 'es', 'fr', 'ja', 'pt', 'ru']) {
+    const file = new URL(`../assets/i18n/${lang}.json`, import.meta.url)
+    if (existsSync(file)) dicts[lang] = JSON.parse(await readFile(file, 'utf8'))
+  }
+  for (const [lang, d] of Object.entries(dicts)) {
+    assert.equal(LABELS[lang].workspace, d['app.name'], `${lang}.workspace`)
+    assert.equal(LABELS[lang].mainTitle, d['main.title'], `${lang}.mainTitle`)
+  }
+  assert.equal(LABELS.de.mainTitle, 'Hauptgespräch')
+  assert.match(LABELS.de.channelDisabledText('X'), /Aktivieren Sie/, 'de: Sie, as DSH')
+  assert.match(LABELS.fr.channelDisabledText('X'), /Réactivez-le/, 'fr: vous, as DSH')
+  assert.match(LABELS.es.channelDisabledText('X'), /complemento/)
+  assert.match(LABELS.pt.channelDisabledText('X'), /plug-in/)
+})

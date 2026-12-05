@@ -489,6 +489,57 @@ function createFeedStore(options = {}) {
   };
 }
 
+// client/src/i18n/remote-versions.generated.js
+var REMOTE_I18N = { "de": "bf28808ad2a6", "es": "eae99284d13c", "fr": "2bdd5fe96928", "ja": "f5a3c336bd17", "pt": "c188174651d8", "ru": "fc7267691d3e" };
+
+// client/src/i18n/remote.js
+function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
+  const done = /* @__PURE__ */ new Map();
+  const disposers = [];
+  let disposed = false;
+  const register = (lang, dict) => {
+    if (disposed) return false;
+    disposers.push(locale.register(ns, lang, prepare(dict)));
+    return true;
+  };
+  const ensure = (lang) => {
+    const version = versions[lang];
+    if (!version) return Promise.resolve(false);
+    if (done.has(lang)) return done.get(lang);
+    const slot = `td-i18n:${lang}:${version}`;
+    let cached = null;
+    try {
+      cached = JSON.parse(storage?.getItem(slot) ?? "null");
+    } catch {
+    }
+    const job = cached && typeof cached === "object" ? Promise.resolve(register(lang, cached)) : load(lang, version).then((dict) => {
+      if (!dict || typeof dict !== "object") return false;
+      try {
+        storage?.setItem(slot, JSON.stringify(dict));
+      } catch {
+      }
+      return register(lang, dict);
+    }, () => false);
+    done.set(lang, job.then((ok) => {
+      if (!ok) done.delete(lang);
+      return ok;
+    }));
+    return done.get(lang);
+  };
+  const unsubscribe = locale.subscribe(() => {
+    void ensure(locale.getSnapshot().active);
+  });
+  void ensure(locale.getSnapshot().active);
+  return {
+    ensure,
+    dispose() {
+      disposed = true;
+      unsubscribe?.();
+      for (const d of disposers.splice(0)) d();
+    }
+  };
+}
+
 // client/src/i18n/admin-en.js
 var admin_en_default = {
   "admin.summary": "Status, settings, channels and usage of {app}",
@@ -1512,6 +1563,14 @@ function withAppName(dict) {
 var DICTIONARIES = Object.freeze({ en: withAppName(en_default), zh: withAppName(zh_default) });
 function registerLocale(ctx) {
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh: DICTIONARIES.zh, en: DICTIONARIES.en }), "dsh-task-discovery: dictionaries");
+  ctx.effect(() => createRemoteLocales({
+    locale: ctx.locale,
+    ns: LOCALE_NS,
+    load: async (lang, v) => (await apiRequest("GET", `i18n/${lang}`, { query: { v } }))?.dict ?? null,
+    storage: typeof localStorage === "undefined" ? null : localStorage,
+    // Entries write {app}; the translated product name is the file's own 'app.name'.
+    prepare: (dict) => withAppName({ "app.name": DICTIONARIES.en["app.name"], ...dict })
+  }).dispose, "dsh-task-discovery: extra-language dictionaries");
 }
 function localeIdSource(locale) {
   return {
@@ -2622,6 +2681,8 @@ var admin_default = `/* dsh-task-discovery — management page (plugins.bundle.c
 .tda-rows > .tda-row:last-child { border-bottom: 0; }
 
 .tda-row[data-stacked='true'] { flex-direction: column; align-items: stretch; }
+/* In a column the 240px basis would become a 240px-tall gap under the text. */
+.tda-row[data-stacked='true'] > .tda-row-text { flex: none; }
 
 .tda-row-text {
   display: flex;
@@ -3652,6 +3713,20 @@ function useLatest(value) {
 // client/src/dock/ConfigHint.jsx
 var import_react4 = require("react");
 
+// client/src/i18n/plural.js
+function pluralCategory(count, lang = globalThis.document?.documentElement?.lang || "en") {
+  try {
+    return new Intl.PluralRules(lang).select(count);
+  } catch {
+    return count === 1 ? "one" : "other";
+  }
+}
+function pluralPick(t, base, count, other, lang) {
+  const category = pluralCategory(count, lang);
+  const key = `${base}.${category}`;
+  return category !== "other" && t(key) !== key ? key : other;
+}
+
 // client/src/i18n/problems.js
 var PROBLEM_CODES = Object.freeze([
   "no-main-model",
@@ -3680,8 +3755,9 @@ function joinSentences(parts, separator) {
   const ascii = /^[\x20-\x7e]+$/.test(separator);
   return parts.map((part, i) => i > 0 && ascii && /^[A-Z][a-z]/.test(part) ? part[0].toLowerCase() + part.slice(1) : part).join(separator);
 }
-function pluralKey(base, count) {
-  return `${base}.${count === 1 ? "one" : "other"}`;
+function pluralKey(base, count, t, lang) {
+  if (!t) return `${base}.${count === 1 ? "one" : "other"}`;
+  return pluralPick(t, base, count, `${base}.other`, lang);
 }
 
 // client/src/ui/Icon.jsx
@@ -5539,7 +5615,7 @@ function RowStrip({ items, env }) {
   };
   let body = null;
   if (plan?.collapsed) {
-    const label = listOpen ? env.t("dock.more.collapse") : env.t(pluralKey("dock.more", items.length), { count: items.length });
+    const label = listOpen ? env.t("dock.more.collapse") : env.t(pluralKey("dock.more", items.length, env.t), { count: items.length });
     body = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
       "div",
       {
@@ -6257,10 +6333,8 @@ function knownText(t, key, fallback) {
   const text = t(key);
   return text === key ? fallback : text;
 }
-function tc(t, key, count, params = {}) {
-  const one = `${key}.one`;
-  const useOne = count === 1 && t(one) !== one;
-  return t(useOne ? one : key, { ...params, count });
+function tc(t, key, count, params = {}, lang) {
+  return t(pluralPick(t, key, count, key, lang), { ...params, count });
 }
 function tombLabel(ev) {
   if (ev.status === "skipped") return ev.statusReason === "not-interested" ? "status.notInterested" : "status.skippedForNow";
@@ -6893,6 +6967,8 @@ function ManualModel({ value, onChange, labelledBy, disabled }) {
 
 // client/src/admin/sections/Settings.jsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
+var OUTPUT_LANGUAGES = Object.freeze(["auto", "zh", "en", "de", "es", "fr", "ja", "pt", "ru"]);
+var LANGUAGE_NAMES = { zh: "中文", en: "English", de: "Deutsch", es: "Español", fr: "Français", ja: "日本語", pt: "Português", ru: "Русский" };
 var MORE_NUMBER_KEYS = [
   "maxItems",
   "listCap",
@@ -7266,7 +7342,7 @@ function MoreSettings({ cfg, write }) {
               value: cfg.outputLanguage ?? "auto",
               labelledBy: ids.labelId,
               describedBy: ids.descId,
-              options: ["auto", "zh", "en"].map((v) => ({ value: v, label: t(`lang.${v}`) })),
+              options: OUTPUT_LANGUAGES.map((v) => ({ value: v, label: LANGUAGE_NAMES[v] ?? t(`lang.${v}`) })),
               onChange: (value) => runLang(() => write({ outputLanguage: value }))
             }
           ),

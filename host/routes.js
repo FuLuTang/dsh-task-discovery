@@ -8,6 +8,7 @@ import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
 import { activeRules } from './core/cli-allow.js'
 import { findBrandIcon, findColorIcon, iconAssets } from './icon-assets.js'
+import { i18nAsset } from './i18n-assets.js'
 import { dailyStatus, systemTzOffset, usageReport } from './core/budget.js'
 import { nextScriptRoundAt } from './core/due.js'
 import { isFiniteNumber, isPlainObject, makeId } from './core/util.js'
@@ -206,6 +207,7 @@ export function createApiHandler(deps) {
   const maxSse = deps.maxSseClients ?? DEFAULT_MAX_SSE_CLIENTS
   const version = deps.version ?? '0.0.0'
   const icons = deps.icons ?? iconAssets
+  const i18n = deps.i18n ?? i18nAsset
   /** @param {string} raw */
   const safeDecode = (raw) => {
     try {
@@ -517,6 +519,17 @@ export function createApiHandler(deps) {
         const found = findColorIcon(icons(), safeDecode(params[0]))
         if (!found) throw new HttpError(404, 'not-found', 'No such icon')
         return { etag: `"${found.version}-${found.icon.key}"`, value: found.icon }
+      },
+    },
+    {
+      method: 'GET',
+      path: /^\/i18n\/([^/]+)$/,
+      cache: true,
+      handle({ params }) {
+        // Interface dictionary of an extra language (CONTRACT §15); zh / en ship in client.js.
+        const found = i18n(safeDecode(params[0]))
+        if (!found) throw new HttpError(404, 'not-found', 'No such language')
+        return { etag: `"${found.lang}-${found.version}"`, value: found }
       },
     },
     {

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Découverte de tâches & suggestions",
+    "description": "Propose jusqu’à trois prochaines étapes au-dessus de la zone de saisie, à partir des canaux (mail, GitHub…) et des conversations inachevées. Choisissez deux modèles, puis cliquez sur « Créer la conversation principale et démarrer ». Les agents tournent sans surveillance, lisent les conversations calmes et appellent les modèles dans une limite quotidienne. Pour arrêter, désactivez « Activer la découverte de tâches & suggestions ».",
+    "detail": "docs/DETAIL.md"
+  }
+}

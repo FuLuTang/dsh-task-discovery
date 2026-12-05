@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Búsqueda de tareas y sugerencias",
+    "description": "Sugiere hasta tres próximos pasos encima del cuadro de redacción, a partir de canales (correo, GitHub…) y conversaciones sin terminar. Elige dos modelos y pulsa «Crear la conversación principal y empezar». Después, los agentes trabajan sin supervisión, leen las conversaciones tranquilas y llaman a modelos dentro de un límite diario. Para detenerlo, desactiva «Activar Búsqueda de tareas y sugerencias».",
+    "detail": "docs/DETAIL.md"
+  }
+}

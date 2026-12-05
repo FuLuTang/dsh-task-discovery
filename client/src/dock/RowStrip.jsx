@@ -336,7 +336,7 @@ export function RowStrip({ items, env }) {
   if (plan?.collapsed) {
     const label = listOpen
       ? env.t('dock.more.collapse')
-      : env.t(pluralKey('dock.more', items.length), { count: items.length })
+      : env.t(pluralKey('dock.more', items.length, env.t), { count: items.length })
     body = (
       <div
         className="tdx-more-wrap"

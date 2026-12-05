@@ -1,4 +1,6 @@
 // Map ItemsResponse.problems to localized text. Pure: covered by node:test.
+import { pluralPick } from './plural.js'
+
 
 /** Problem codes the Host may send (CONTRACT §4). */
 export const PROBLEM_CODES = Object.freeze([
@@ -45,7 +47,11 @@ export function joinSentences(parts, separator) {
     .join(separator)
 }
 
-/** Pick the plural key for a count (zh has one form; en distinguishes one). */
-export function pluralKey(base, count) {
-  return `${base}.${count === 1 ? 'one' : 'other'}`
+/**
+ * Plural key for a count: `<base>.<category>` when the dictionary has it, else `<base>.other`.
+ * Without t (tests, callers that cannot look up), one / other only.
+ */
+export function pluralKey(base, count, t, lang) {
+  if (!t) return `${base}.${count === 1 ? 'one' : 'other'}`
+  return pluralPick(t, base, count, `${base}.other`, lang)
 }

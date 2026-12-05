@@ -17,6 +17,10 @@ import { NumberField } from '../controls/NumberField.jsx'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { ModelPicker } from './ModelPicker.jsx'
 
+/** outputLanguage values (CONTRACT §14). Each language is named in itself, whatever the UI language. */
+export const OUTPUT_LANGUAGES = Object.freeze(['auto', 'zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'])
+const LANGUAGE_NAMES = { zh: '中文', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ja: '日本語', pt: 'Português', ru: 'Русский' }
+
 const MORE_NUMBER_KEYS = [
   'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin',
   'idleCompactMin', 'compactMinTokens', 'userActiveWindowMin',
@@ -429,7 +433,7 @@ function MoreSettings({ cfg, write }) {
                 value={cfg.outputLanguage ?? 'auto'}
                 labelledBy={ids.labelId}
                 describedBy={ids.descId}
-                options={['auto', 'zh', 'en'].map(v => ({ value: v, label: t(`lang.${v}`) }))}
+                options={OUTPUT_LANGUAGES.map(v => ({ value: v, label: LANGUAGE_NAMES[v] ?? t(`lang.${v}`) }))}
                 onChange={value => runLang(() => write({ outputLanguage: value }))}
               />
             )}
