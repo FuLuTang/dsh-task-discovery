@@ -636,10 +636,12 @@
 .tdx-card-scope { flex: none; }
 
 /* "Not interested": text, thin outline and × in pure red #FF0000 on both themes. The colour is
-   the user's explicit choice (2026-12-05), hence a fixed literal instead of a public token; the
-   hover fill is the same red at low alpha. Never a filled button. */
+   the user's explicit choice (2026-12-05), hence a fixed literal instead of a public token; so is
+   the 30% white fill inside it (both themes). Hover lays the same red at low alpha over that
+   white. Never a solid red button. */
 .tdx-not-interested {
   --tdx-user-red: #ff0000;
+  --tdx-user-white: rgb(255 255 255 / 0.3);
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -649,7 +651,7 @@
   padding: 0 9px;
   border: 1px solid var(--tdx-user-red);
   border-radius: 999px;
-  background: transparent;
+  background: var(--tdx-user-white);
   color: var(--tdx-user-red);
   font: inherit;
   font-size: 12px;
@@ -657,7 +659,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.tdx-not-interested:hover { background: color-mix(in srgb, var(--tdx-user-red) 12%, transparent); }
+.tdx-not-interested:hover {
+  background: linear-gradient(color-mix(in srgb, var(--tdx-user-red) 12%, transparent), color-mix(in srgb, var(--tdx-user-red) 12%, transparent)), var(--tdx-user-white);
+}
 .tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-user-red); outline-offset: 2px; }
 
 /* Tips of links and ×: the detail card's surface, smaller; never takes the pointer. */
