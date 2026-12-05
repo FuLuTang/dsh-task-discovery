@@ -1,0 +1,101 @@
+// Channel turn collection for the relay to the main conversation (REVISION-4).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRelayCollector, describeTurnEnd, stoppedByGuard, turnTextsFromLog } from '../host/relay.js'
+import { parseTitleLinks, visibleTitle, validateEventInput, dshSessionOf } from '../host/core/events.js'
+
+const extract = (content) => content.filter((b) => b.type === 'text').map((b) => b.text).join('')
+
+function harness({ info = () => ({ skip: false, origin: 'plugin' }), log = null } = {}) {
+  const out = []
+  let n = 0
+  const c = createRelayCollector({
+    channelOf: (sid) => (sid === 's_ch' ? { id: 'ch_1', name: 'GitHub' } : undefined),
+    turnInfo: info,
+    readTurnTexts: () => log,
+    extractText: extract,
+    now: () => 1000,
+    newId: () => `r${++n}`,
+    onRelay: (r, ctx) => out.push({ ...r, ...ctx }),
+  })
+  const ev = (sid, type, data) => c.onEvent({ id: sid }, { type, data })
+  return { out, ev }
+}
+
+const msg = (turn, ...blocks) => ({ turn, message: { content: blocks } })
+const text = (t) => ({ type: 'text', text: t })
+
+test('one relay per turn: all visible texts in order, no thinking or tools', () => {
+  const h = harness()
+  h.ev('s_ch', 'turn/start', { turn: 3 })
+  h.ev('s_ch', 'assistant/message', msg(3, { type: 'thinking', thinking: 'hmm' }, text('First.'), { type: 'tool_use', name: 'read' }))
+  h.ev('s_ch', 'assistant/message', msg(3, text('  ')))
+  h.ev('s_ch', 'assistant/message', msg(3, text('Second.')))
+  h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'completed' } })
+  assert.equal(h.out.length, 1)
+  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', guardStopped: false })
+})
+
+test('errors are relayed with code and message; an empty turn is relayed too; blocked and ask turns are not', () => {
+  const h = harness({ info: (sid, turn) => ({ skip: turn === 9, origin: turn === 2 ? 'user' : 'plugin' }) })
+  h.ev('s_ch', 'turn/start', { turn: 1 })
+  h.ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'error', error: { code: 'insufficient_balance', message: 'top up' } } })
+  h.ev('s_ch', 'turn/start', { turn: 2 })
+  h.ev('s_ch', 'turn/end', { turn: 2, reason: { kind: 'completed' } })
+  h.ev('s_ch', 'turn/start', { turn: 8 })
+  h.ev('s_ch', 'turn/end', { turn: 8, reason: { kind: 'blocked' } })
+  h.ev('s_ch', 'turn/start', { turn: 9 })
+  h.ev('s_ch', 'assistant/message', msg(9, text('answer')))
+  h.ev('s_ch', 'turn/end', { turn: 9, reason: { kind: 'completed' } })
+  h.ev('other', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  assert.deepEqual(h.out.map((r) => [r.text, r.error, r.origin]), [['', 'error: insufficient_balance: top up', 'plugin'], ['', null, 'user']])
+})
+
+test('a turn that started before this instance is read from the log; the guard stop is flagged', () => {
+  const h = harness({ log: ['from log'] })
+  h.ev('s_ch', 'assistant/message', msg(5, text('late')))
+  h.ev('s_ch', 'turn/end', { turn: 5, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } } })
+  assert.equal(h.out[0].text, 'from log')
+  assert.equal(h.out[0].guardStopped, true)
+  assert.match(h.out[0].error, /aborted \(task-discovery: runaway guard\)/)
+})
+
+test('turn end descriptions and log reading', () => {
+  assert.equal(describeTurnEnd({ kind: 'completed' }), null)
+  assert.equal(describeTurnEnd({ kind: 'interrupted' }), 'interrupted')
+  assert.equal(describeTurnEnd({ kind: 'max-tokens' }), 'stopped at the output token limit')
+  assert.equal(stoppedByGuard({ kind: 'aborted', reason: { kind: 'user' } }), false)
+  const events = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'assistant/message', data: { turn: 1, message: { content: [text('a')] } } },
+    { type: 'assistant/message', data: { turn: 2, message: { content: [text('b')] } } },
+  ]
+  assert.deepEqual(turnTextsFromLog(events, 1, extract), ['a'])
+  assert.equal(turnTextsFromLog(events, 7, extract), null)
+})
+
+test('event titles: inline http(s) links, several allowed, length counted on visible text', () => {
+  assert.deepEqual(parseTitleLinks('Fix [PR 1](https://g/1) and [PR 2](http://g/2)'), [
+    { type: 'text', text: 'Fix ' }, { type: 'link', text: 'PR 1', url: 'https://g/1' }, { type: 'text', text: ' and ' }, { type: 'link', text: 'PR 2', url: 'http://g/2' },
+  ])
+  assert.equal(visibleTitle('a [x](javascript:alert(1)) b'), 'a [x](javascript:alert(1)) b', 'only http(s) targets are links')
+  const long = `${'x'.repeat(190)} [here](https://example.com/${'y'.repeat(500)})`
+  assert.equal(validateEventInput({ title: long, prompt: 'p', channelId: 'c' }).ok, true, 'link targets do not count')
+  assert.equal(validateEventInput({ title: 'z'.repeat(201), prompt: 'p', channelId: 'c' }).ok, false)
+  assert.equal(validateEventInput({ title: '[](https://x)', prompt: 'p', channelId: 'c' }).ok, true)
+})
+
+test('event titles: dsh://session/<id> links open a DSH conversation; other schemes stay text; length on visible text', () => {
+  assert.deepEqual(parseTitleLinks('Back to [this chat](dsh://session/session-9773_ab) now'), [
+    { type: 'text', text: 'Back to ' }, { type: 'link', text: 'this chat', url: 'dsh://session/session-9773_ab' }, { type: 'text', text: ' now' },
+  ])
+  for (const bad of ['dsh://session/a.b', 'dsh://session/', 'dsh://workspace/x', 'file:///etc/passwd', `dsh://session/${'a'.repeat(129)}`]) {
+    assert.equal(parseTitleLinks(`[x](${bad})`).length, 1, bad)
+    assert.equal(parseTitleLinks(`[x](${bad})`)[0].type, 'text', bad)
+  }
+  assert.equal(dshSessionOf('dsh://session/s-1'), 's-1')
+  assert.equal(dshSessionOf('https://x'), null)
+  assert.equal(visibleTitle('[A](dsh://session/s1) and [B](https://b)'), 'A and B')
+  const long = `${'x'.repeat(195)} [here](dsh://session/${'s'.repeat(128)})`
+  assert.equal(validateEventInput({ title: long, prompt: 'p', channelId: 'c' }).ok, true)
+})

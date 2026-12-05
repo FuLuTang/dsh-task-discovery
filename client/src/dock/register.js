@@ -1,0 +1,42 @@
+// Register the suggestions dock into conversation.input.dock.
+
+import { DOCK_ENTRY_ID, DOCK_ORDER, DOCK_SLOT, LOCALE_NS } from '../constants.js'
+import { SafeDock as Dock } from './Dock.jsx'
+
+/**
+ * @param {object} ctx - Client plugin context (slots, locale injected).
+ * @param {object} shared - surfaces' shared services, see index.jsx.
+ */
+export function registerDock(ctx, shared) {
+  const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, sampleSessionId, t } = shared
+
+  // One stable actions object: the inject factory may run per binding, and identity
+  // churn would defeat the component's memoization.
+  const actions = Object.freeze({
+    markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
+    markSkipped: (id, sessionId) => { void store.markSkipped(id, sessionId) },
+    focusInput: (sessionId) => { conversationInput(sessionId)?.focus() },
+    openConfig,
+    openSessionDetailed: (id, options) => openSessionDetailed(id, options),
+    notifyOpenFailed: (sessionId, reason) => {
+      const input = sessionId ? conversationInput(sessionId) : undefined
+      const text = t(reason === 'archived' ? 'dock.openSessionArchived' : 'dock.openSessionFailed')
+      if (input && typeof input.notify === 'function') input.notify('error', text)
+      else console.warn(`[dsh-task-discovery] ${text}`)
+    },
+    setPreview: value => previewSource.set(value),
+    sampleSessionId: current => sampleSessionId(current),
+  })
+
+  ctx.slots.inject(DOCK_SLOT, () => ctx.slots.register({
+    name: DOCK_SLOT,
+    id: DOCK_ENTRY_ID,
+    order: DOCK_ORDER,
+    label: () => t('dock.region'),
+    locale: LOCALE_NS,
+    inject: sessionId => ({
+      hooks: { feed: store.sourceFor(sessionId), localeId: localeIdSource, preview: previewSource },
+      actions,
+    }),
+  }, Dock))
+}

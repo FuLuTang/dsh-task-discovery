@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Task Discovery & Suggestions",
+    "description": "Suggests up to three next steps above the composer, from channels (mail, GitHub…) and unfinished chats. Pick two models and click Create main conversation and start. Agents run unattended, read quiet chats and call models within a daily limit. To stop, turn off Enable Task Discovery & Suggestions.",
+    "detail": "docs/DETAIL.md"
+  }
+}

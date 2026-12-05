@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Task discovery probes",
+    "description": "Temporary developer probes for the Task discovery plugin. Idle until a request file appears in /tmp/td-probe; then it runs the requested API checks, which may create hidden side sessions and call the selected model with very short prompts. Remove after testing."
+  }
+}

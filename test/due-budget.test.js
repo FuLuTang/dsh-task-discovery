@@ -1,0 +1,168 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  isScriptRoundDue, nextScriptRoundAt, channelWakeReason, selectChannelsToWake, deliveryDecision, discoveryDecision,
+  compactionDecision, compactBeforeFirstWake, failingChannels,
+} from '../host/core/due.js'
+import * as due from '../host/core/due.js'
+import {
+  localDateKey, nextLocalMidnight, recordUsage, pruneUsage, dailyStatus, usageReport, canStartWake, checkGuard, remainingToday, crossedDailyLimit,
+} from '../host/core/budget.js'
+import { newChannel, builtinConversationChannel } from '../host/core/channels.js'
+import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
+import { HOUR, MINUTE, DAY } from '../host/core/util.js'
+
+const T0 = Date.UTC(2026, 11, 4, 10, 0, 0)
+const sc = { id: 's', argv: ['x'], mode: 'json', description: '', timeoutSec: 60, progress: null, lastRunAt: null, lastError: null }
+const pend = { scriptId: 's', at: T0, externalId: null, url: null, time: null, text: 't' }
+const ch = (over = {}) => ({ ...newChannel({ id: over.id ?? 'c', fields: {}, now: T0 }), ...over })
+
+test('script round due / next', () => {
+  assert.ok(isScriptRoundDue({ lastScriptRoundAt: null, scriptIntervalMin: 60, now: T0 }))
+  assert.ok(!isScriptRoundDue({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0 + 59 * MINUTE }))
+  assert.ok(isScriptRoundDue({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0 + 60 * MINUTE }))
+  assert.ok(isScriptRoundDue({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0 + 10 * DAY }), 'overdue after sleep runs once')
+  assert.equal(nextScriptRoundAt({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0, operational: true }), T0 + HOUR)
+  assert.equal(nextScriptRoundAt({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0 + 2 * HOUR, operational: true }), T0 + 2 * HOUR)
+  assert.equal(nextScriptRoundAt({ lastScriptRoundAt: null, scriptIntervalMin: 60, now: T0, operational: true }), T0)
+  assert.equal(nextScriptRoundAt({ lastScriptRoundAt: T0, scriptIntervalMin: 60, now: T0, operational: false }), null)
+})
+
+test('channel wake reasons: every combination', () => {
+  const o = { quietWakeHours: 6, conversationWakeHours: 6, now: T0 + 10 * HOUR }
+  assert.equal(channelWakeReason(ch({ enabled: false, pending: [pend] }), o), null)
+  assert.equal(channelWakeReason(ch({ deleted: true, pending: [pend] }), o), null)
+  assert.equal(channelWakeReason(ch({ pending: [pend] }), o), 'pending', 'never woken')
+  assert.equal(channelWakeReason(ch({ pending: [pend], lastWakeAt: o.now - 1, minWakeIntervalMin: 0 }), o), 'pending')
+  assert.equal(channelWakeReason(ch({ pending: [pend], lastWakeAt: o.now - 30 * MINUTE, minWakeIntervalMin: 60 }), o), null, 'pending but too soon')
+  assert.equal(channelWakeReason(ch({ pending: [pend], lastWakeAt: o.now - 60 * MINUTE, minWakeIntervalMin: 60 }), o), 'pending')
+  assert.equal(channelWakeReason(ch({ scripts: [sc], lastWakeAt: o.now - 5 * HOUR }), o), null)
+  assert.equal(channelWakeReason(ch({ scripts: [sc], lastWakeAt: o.now - 6 * HOUR }), o), 'self-check')
+  assert.equal(channelWakeReason(ch({ lastWakeAt: o.now - 6 * HOUR }), o), 'no-script')
+  assert.equal(channelWakeReason(ch({}), { ...o, now: T0 + HOUR }), null, 'quiet measured from createdAt')
+  assert.equal(channelWakeReason(ch({}), o), 'no-script')
+  const conv = builtinConversationChannel(T0)
+  const at = T0 + 100 * HOUR
+  assert.equal(channelWakeReason(conv, { ...o, now: at }), null, 'conversation channel never self-checks')
+  assert.equal(channelWakeReason({ ...conv, pending: [pend], lastWakeAt: at - 5 * HOUR }, { ...o, now: at }), null, 'conversationWakeHours minimum')
+  assert.equal(channelWakeReason({ ...conv, pending: [pend], lastWakeAt: at - 6 * HOUR }, { ...o, now: at }), 'pending')
+  assert.equal(channelWakeReason({ ...conv, pending: [pend], lastWakeAt: at - 2 * HOUR, minWakeIntervalMin: 9999 }, { ...o, conversationWakeHours: 2, now: at }), 'pending', 'record value ignored for the builtin')
+})
+
+test('selectChannelsToWake orders pending first and honours budget', () => {
+  const now = T0 + 10 * HOUR
+  const channels = [ch({ id: 'a', lastWakeAt: T0 }), ch({ id: 'b', pending: [pend], lastWakeAt: T0 + HOUR }), ch({ id: 'c', scripts: [sc], lastWakeAt: T0 - HOUR }), ch({ id: 'd', scripts: [sc], lastWakeAt: now })]
+  assert.deepEqual(selectChannelsToWake({ channels, config: DEFAULT_CONFIG, now }), [
+    { channelId: 'b', reason: 'pending' }, { channelId: 'c', reason: 'self-check' }, { channelId: 'a', reason: 'no-script' },
+  ])
+  assert.deepEqual(selectChannelsToWake({ channels, config: DEFAULT_CONFIG, now, wakeAllowed: false }), [])
+})
+
+test('delivery decision: reports, or feedback after feedbackWakeHours', () => {
+  const base = { reportCount: 0, feedbackCount: 0, mainLastWakeAt: T0 - HOUR, feedbackWakeHours: 6, mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 15, now: T0 }
+  assert.deepEqual(deliveryDecision(base), { deliver: false, trigger: null, reason: 'empty' })
+  assert.deepEqual(deliveryDecision({ ...base, reportCount: 2 }), { deliver: true, trigger: 'reports', reason: null })
+  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1 }), { deliver: false, trigger: null, reason: 'feedback-waiting' })
+  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1, mainLastWakeAt: T0 - 6 * HOUR }), { deliver: true, trigger: 'feedback', reason: null })
+  assert.equal(deliveryDecision({ ...base, feedbackCount: 1, mainLastWakeAt: null }).trigger, 'feedback', 'never woken')
+  assert.equal(deliveryDecision({ ...base, feedbackCount: 1, reportCount: 1 }).trigger, 'reports', 'reports do not wait')
+  for (const extra of [{ reportCount: 1 }, { feedbackCount: 1, mainLastWakeAt: null }]) {
+    assert.equal(deliveryDecision({ ...base, ...extra, mainBusy: true }).reason, 'main-busy')
+    assert.equal(deliveryDecision({ ...base, ...extra, mainLastUserMessageAt: T0 - 14 * MINUTE }).reason, 'user-active')
+    assert.equal(deliveryDecision({ ...base, ...extra, mainLastUserMessageAt: T0 - 15 * MINUTE }).deliver, true)
+    assert.equal(deliveryDecision({ ...base, ...extra, wakeAllowed: false }).reason, 'budget')
+  }
+})
+
+test('discovery decision', () => {
+  const b = { operational: true, firstDiscoveryDone: true, lastDiscoveryAt: T0, discoveryIntervalDays: 3, now: T0 + 3 * DAY }
+  assert.deepEqual(discoveryDecision({ ...b, operational: false, firstDiscoveryDone: false }), { due: false, reason: null })
+  assert.deepEqual(discoveryDecision({ ...b, firstDiscoveryDone: false, discoveryIntervalDays: 0 }), { due: true, reason: 'first' })
+  assert.deepEqual(discoveryDecision(b), { due: true, reason: 'periodic' })
+  assert.equal(discoveryDecision({ ...b, now: T0 + 2 * DAY }).due, false)
+  assert.equal(discoveryDecision({ ...b, discoveryIntervalDays: 0 }).due, false)
+  assert.equal(discoveryDecision({ ...b, lastDiscoveryAt: null }).due, true)
+})
+
+test('compaction decision: four conditions', () => {
+  const b = { inMemory: true, idle: true, lastActivityAt: T0, lastCompactedAt: null, contextTokens: 9000, idleCompactMin: 50, compactMinTokens: 8000, now: T0 + 50 * MINUTE }
+  assert.deepEqual(compactionDecision(b), { due: true, reason: null })
+  assert.equal(compactionDecision({ ...b, inMemory: false }).reason, 'not-live')
+  assert.equal(compactionDecision({ ...b, idle: false }).reason, 'busy')
+  assert.equal(compactionDecision({ ...b, lastActivityAt: null }).reason, 'no-activity')
+  assert.equal(compactionDecision({ ...b, now: T0 + 49 * MINUTE }).reason, 'recently-active')
+  assert.equal(compactionDecision({ ...b, lastCompactedAt: T0 }).reason, 'nothing-new')
+  assert.equal(compactionDecision({ ...b, lastCompactedAt: T0 - 1 }).due, true)
+  assert.equal(compactionDecision({ ...b, contextTokens: 7999 }).reason, 'too-small')
+  assert.equal(compactionDecision({ ...b, contextTokens: null }).reason, 'too-small')
+  assert.equal(compactBeforeFirstWake({ ...b, inMemory: undefined }).due, true)
+})
+
+test('no expiry sweep; failing channels', () => {
+  assert.equal(due.isExpirySweepDue, undefined)
+  assert.deepEqual(failingChannels([ch({ id: 'a', failStreak: 3 }), ch({ id: 'b', failStreak: 2 }), ch({ id: 'c', failStreak: 5, deleted: true })]), ['a'])
+})
+
+test('local dates with injected offsets (including function / DST form)', () => {
+  const t = Date.UTC(2026, 11, 4, 23, 30)
+  assert.equal(localDateKey(t, 0), '2026-12-04')
+  assert.equal(localDateKey(t, 60), '2026-12-05')
+  assert.equal(localDateKey(t, -600), '2026-12-04')
+  assert.equal(localDateKey(Date.UTC(2026, 11, 4, 0, 30), -60), '2026-12-03')
+  assert.equal(nextLocalMidnight(t, 60), Date.UTC(2026, 11, 5, 23, 0))
+  assert.equal(nextLocalMidnight(t, 0), Date.UTC(2026, 11, 5, 0, 0))
+  // offset switching from +60 to +120 at a fixed instant
+  const dst = (/** @type {number} */ ms) => (ms >= Date.UTC(2026, 2, 29, 1) ? 120 : 60)
+  assert.equal(nextLocalMidnight(Date.UTC(2026, 2, 28, 12), dst), Date.UTC(2026, 2, 28, 23))
+  assert.equal(localDateKey(Date.UTC(2026, 2, 29, 22, 30), dst), '2026-03-30')
+})
+
+test('usage across local day boundary, prune (30 days), daily cap, 30-day report', () => {
+  const tz = 60
+  const lateUtc = Date.UTC(2026, 11, 4, 22, 59) // 23:59 local
+  const afterMidnight = Date.UTC(2026, 11, 4, 23, 1) // 00:01 local next day
+  let u = recordUsage({}, { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 }, lateUtc, tz)
+  u = recordUsage(u, { calls: 1, inputTokens: -5, outputTokens: NaN }, afterMidnight, tz)
+  assert.deepEqual(u, {
+    '2026-12-04': { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 },
+    '2026-12-05': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 },
+  })
+  // old buckets without cacheReadTokens are upgraded on write
+  assert.equal(recordUsage({ '2026-12-04': { calls: 1, inputTokens: 0, outputTokens: 0 } }, { cacheReadTokens: 2 }, lateUtc, tz)['2026-12-04'].cacheReadTokens, 2)
+  assert.equal(dailyStatus(u, 3, lateUtc, tz).exhausted, true)
+  assert.equal(dailyStatus(u, 3, afterMidnight, tz).exhausted, false, 'new local day resets')
+  assert.equal(dailyStatus(u, 3, lateUtc, tz).resetsAt, Date.UTC(2026, 11, 4, 23, 0))
+  assert.equal(dailyStatus({}, 0, T0, 0).exhausted, true, 'limit 0 blocks automation')
+  assert.equal(remainingToday(u, 10, lateUtc, tz), 7)
+  assert.equal(remainingToday(u, 2, lateUtc, tz), 0, 'never negative')
+  const old = { '2026-11-01': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, '2026-11-06': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+  const pruned = pruneUsage({ ...old, ...u }, undefined, afterMidnight, tz)
+  assert.deepEqual(Object.keys(pruned).sort(), ['2026-11-06', '2026-12-04', '2026-12-05'], '30 days kept')
+  const rep = usageReport({ ...old, ...u }, 300, afterMidnight, tz)
+  assert.equal(rep.days.length, 30)
+  assert.equal(rep.days[0].date, '2026-11-06')
+  assert.equal(rep.days[29].date, '2026-12-05')
+  assert.equal(rep.days[28].cacheReadTokens, 50)
+  assert.deepEqual(rep.days[10], { date: '2026-11-16', calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, 'gaps filled')
+  assert.deepEqual(rep.today, { date: '2026-12-05', calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, limit: 300 })
+  // across a DST change the dates stay contiguous
+  const dst = (/** @type {number} */ ms) => (ms >= Date.UTC(2026, 9, 25, 1) ? 60 : 120)
+  const r2 = usageReport({}, 1, Date.UTC(2026, 10, 1, 12), dst).days.map((d) => d.date)
+  assert.equal(new Set(r2).size, 30)
+  assert.equal(r2.at(-1), '2026-11-01')
+  assert.equal(r2[0], '2026-10-03')
+})
+
+test('daily cap blocks new wakes only; single-turn runaway guard', () => {
+  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+  assert.equal(canStartWake({ usage, config: DEFAULT_CONFIG, now: T0, tz: 0 }).allowed, false)
+  assert.equal(canStartWake({ usage, config: DEFAULT_CONFIG, now: T0, tz: 0, manual: true }).allowed, true)
+  assert.equal(canStartWake({ usage: {}, config: DEFAULT_CONFIG, now: T0, tz: 0 }).allowed, true)
+  const c = { startedAt: T0, config: DEFAULT_CONFIG }
+  assert.deepEqual(checkGuard({ ...c, calls: 99, now: T0 + 39 * MINUTE }), { exceeded: false, reason: null })
+  assert.deepEqual(checkGuard({ ...c, calls: 100, now: T0 + MINUTE }), { exceeded: true, reason: 'calls' })
+  assert.deepEqual(checkGuard({ ...c, calls: 1, now: T0 + 40 * MINUTE }), { exceeded: true, reason: 'time' })
+  assert.equal(crossedDailyLimit(299, 300, 300), true)
+  assert.equal(crossedDailyLimit(300, 301, 300), false)
+  assert.equal(crossedDailyLimit(10, 11, 300), false)
+})

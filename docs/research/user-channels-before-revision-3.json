@@ -1,0 +1,32 @@
+[
+ {
+  "id": "conversation",
+  "name": "Conversations",
+  "enabled": true,
+  "tools": [],
+  "shell": false,
+  "model": null
+ },
+ {
+  "id": "ch_e3hfauibzmsw",
+  "name": "GitHub",
+  "enabled": true,
+  "tools": [
+   "web_fetch"
+  ],
+  "shell": false,
+  "model": null
+ },
+ {
+  "id": "ch_so77qowyvj0y",
+  "name": "邮件",
+  "enabled": true,
+  "tools": [
+   "email_watch",
+   "email_list",
+   "email_read"
+  ],
+  "shell": false,
+  "model": null
+ }
+]

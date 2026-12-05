@@ -1,0 +1,493 @@
+# 接口约定（实现各部分时共同遵守）
+
+本文件是并行开发的唯一接口依据。规格来源是 [PLAN.md](PLAN.md)；DSH API 事实在 [research/](research/)；探针实测结论在 [dev-notes.md](dev-notes.md)（与 research 冲突时以 dev-notes 为准）。
+
+改动本文件里的任何形状之前，先告诉负责集成的人（lead），不要各自改。
+
+## 1. 仓库布局与归属
+
+```
+package.json  cordis.patch.yml  .gitignore        lead 维护，其他人不改
+index.js                    Host 入口，只做装配
+host/core/*.js              纯逻辑：不 import 任何 DSH 包、不碰文件系统和时钟（时间由参数传入）
+host/store.js               持久化（后端可换）
+host/config.js routes.js scheduler.js probe.js conversation.js agents.js
+host/presets.js prompts.js tools-main.js tools-channel.js budget.js compaction.js
+client/src/**               前端源码（JSX）
+client.js                   esbuild 产物，随包发布，不手改
+scripts/build-client.mjs    前端构建
+scripts/gen-icons.mjs       生成 Lucide 子集
+locale/en.json zh.json      bundle 显示元数据（meta.title / meta.description / meta.detail）
+icon.svg  docs/DETAIL.md  docs/DETAIL.zh.md  docs/preview.svg
+test/*.test.js              node --test
+probe/                      阶段 0 探针 bundle（独立包，不随正式包发布）
+```
+
+- 包名与 Client 模块 id：`dsh-task-discovery`。
+- Host 半：纯 ESM JavaScript，不构建，用 JSDoc 写类型。代码注释、工具描述、agent 提示词用英文；`docs/` 下的开发文档用中文。
+- 时间一律用 epoch 毫秒（number）。id 一律字符串。
+
+## 2. 数据形状
+
+```js
+/** @typedef {'active'|'skipped'|'clicked'|'invalid'} EventStatus   后三种是墓碑 */
+/** @typedef {'anchor-closed'|'closed-by-agent'|'closed-by-user'|'workspace-removed'|null} StatusReason   clicked / skipped 时为 null */
+
+/** @typedef {object} TdEvent
+ * @property {string} id                 'ev_' + 随机串
+ * @property {string} title              前端那一行，短描述
+ * @property {string} prompt             点击后填进输入框的完整提示词（写明核实日期）
+ * @property {string} channelId
+ * @property {string|null} icon          内置图标名或任意 emoji；null 或认不出的值用渠道图标
+ * @property {{externalId:string,url:string|null}|null} anchor
+ * @property {number} createdAt
+ * @property {number} verifiedAt
+ * @property {number|null} firstShownAt  首次被 /items 返回给前端的时间
+ * @property {number|null} lastShownAt
+ * @property {number} shownDays          被显示过的本地自然日天数
+ * @property {EventStatus} status
+ * @property {StatusReason} statusReason
+ * @property {number|null} statusAt
+ */
+
+/** @typedef {'dedicated'|'general'|'excluded'} WorkspaceType   专用 / 万能 / 排除 */
+
+/** @typedef {object} TdWorkspace
+ * @property {string} id                 DSH workspace id
+ * @property {WorkspaceType} type        未分类时为 'general'
+ * @property {string} description
+ * @property {boolean} classified
+ * @property {string[]} eventIds         有序，只含 active 事件
+ */
+
+/** @typedef {object} TdLists
+ * @property {string[]} global           有序，只含 active 事件
+ * @property {Record<string,TdWorkspace>} workspaces
+ */
+
+/** @typedef {object} TdScript
+ * @property {string} id
+ * @property {string[]} argv             argv[0]==='node' 时替换为宿主 Node
+ * @property {'json'|'snapshot'} mode
+ * @property {string} description
+ * @property {number} timeoutSec         默认 60
+ * @property {unknown} progress          json 模式：脚本自己返回的水位线；snapshot 模式：{hash}
+ * @property {number|null} lastRunAt
+ * @property {string|null} lastError
+ */
+
+/** @typedef {object} TdPendingItem     脚本产出、等渠道 agent 处理的内容
+ * @property {string} scriptId
+ * @property {number} at
+ * @property {string|null} externalId
+ * @property {string|null} url
+ * @property {number|null} time          外部对象的时间
+ * @property {string} text
+ */
+
+/** @typedef {object} TdChannel
+ * @property {string} id                 'ch_' + 随机串；内置对话渠道固定为 'conversation'
+ * @property {string} name
+ * @property {string} icon               内置图标名或任意 emoji
+ * @property {string} instructions       每次唤醒注入的说明
+ * @property {TdScript[]} scripts
+ * @property {string[]|null} tools       工具白名单（DSH 工具名）；null 表示不限制
+ * @property {boolean} shell             是否放行 bash
+ * @property {string[]} passEnv          需要透传给脚本的环境变量名
+ * @property {string[]} writablePaths    额外可写目录（绝对路径）；agent 与脚本都适用
+ * @property {{provider:string,model:string}|null} model   null 用配置的渠道模型
+ * @property {number} minWakeIntervalMin 普通渠道 0；内置对话渠道忽略此值，取配置 conversationWakeHours
+ * @property {boolean} enabled
+ * @property {boolean} deleted
+ * @property {'conversation'|null} builtin
+ * @property {string|null} sessionId
+ * @property {number|null} lastWakeAt
+ * @property {number|null} lastActivityAt
+ * @property {number|null} lastCompactedAt
+ * @property {number} failStreak
+ * @property {TdPendingItem[]} pending
+ * @property {unknown} [progress]        仅内置对话渠道：零模型探测的水位线，不经 HTTP 暴露
+ * @property {number} createdAt
+ */
+
+/** @typedef {object} TdReport          渠道 agent 通过 td_report 交的一份汇报
+ * @property {string} channelId
+ * @property {number} at
+ * @property {string} text               自由文本
+ */
+
+/** @typedef {object} TdFeedback        用户操作，攒着等主 Agent
+ * @property {number} at
+ * @property {'clicked'|'skipped'} kind
+ * @property {string} eventId
+ * @property {string} title
+ * @property {'global'|string} scope     事件当时所在的列表
+ * @property {string|null} workspaceId   操作发生的会话所属工作区
+ */
+
+/** @typedef {object} TdState          单例
+ * @property {TdLists} lists
+ * @property {string} notes            主 Agent 笔记
+ * @property {string|null} mainSessionId
+ * @property {string|null} mainWorkspaceId
+ * @property {number|null} lastScriptRoundAt
+ * @property {number|null} lastDiscoveryAt
+ * @property {boolean} firstDiscoveryDone
+ * @property {number|null} mainLastWakeAt   主 Agent 上次被插件唤醒的时间
+ * @property {number|null} mainLastActivityAt
+ * @property {number|null} mainLastCompactedAt
+ * @property {TdReport[]} reportQueue  待投递给主 Agent 的汇报
+ * @property {TdFeedback[]} feedbackQueue  待投递给主 Agent 的用户反馈
+ * @property {Record<string,{calls:number,inputTokens:number,outputTokens:number,cacheReadTokens:number}>} usage  键为本地日期 'YYYY-MM-DD'，至少保留 30 天
+ * @property {number} rev              任何影响前端显示的变更都 +1
+ */
+
+/** @typedef {object} TdLogEntry       变更日志
+ * @property {number} at
+ * @property {'ui'|'main-agent'|'system'} actor
+ * @property {'user'|'report'|'feedback'|'discovery'|null} turnSource   actor 为 main-agent 时所在回合的来源
+ * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'} target
+ * @property {string} targetId
+ * @property {string} action          如 'create' 'update' 'enable' 'disable' 'delete' 'purge'
+ * @property {string} summary
+ */
+```
+
+### 配置（DSH 插件 Config；键名即 HTTP 里的字段名）
+
+| 键 | 类型 | 默认 |
+|---|---|---|
+| `enabled` | boolean | `true`（总开关） |
+| `mainModel` / `channelModel` | `{provider,model}` 或 `null` | `null`（任一为 null 即「未配置」） |
+| `intensity` | `'frugal'\|'balanced'\|'active'\|'custom'` | `'balanced'` |
+| `scriptIntervalMin` | number | 60 |
+| `quietWakeHours` | number | 6 |
+| `conversationWakeHours` | number | 6 |
+| `feedbackWakeHours` | number | 6 |
+| `discoveryIntervalDays` | number | 3（0 关闭） |
+| `budgetDaily` | number | 300 |
+| `idleCompactMin` / `compactMinTokens` | number | 50 / 8000 |
+| `userActiveWindowMin` | number | 15 |
+| `maxItems` / `listCap` | number | 3 / 6 |
+| `scriptConcurrency` / `agentConcurrency` | number | 4 / 2 |
+| `guardCalls` / `guardMin` | number | 100 / 40（单回合失控保护） |
+| `outputLanguage` | `'auto'\|'zh'\|'en'` | `'auto'` |
+| `debug` | boolean | `false`（打开才提供 `/dev/*` 接口） |
+
+强度预设管六个键：
+
+| 键 | frugal | balanced | active |
+|---|---|---|---|
+| `scriptIntervalMin` | 120 | 60 | 30 |
+| `quietWakeHours` | 12 | 6 | 3 |
+| `conversationWakeHours` | 12 | 6 | 2 |
+| `feedbackWakeHours` | 12 | 6 | 2 |
+| `discoveryIntervalDays` | 7 | 3 | 1 |
+| `budgetDaily` | 120 | 300 | 800 |
+
+更新规则：补丁里带 `intensity` 且为前三档之一 → 同时写入该档的六个值（补丁里同时给出的这六个键被忽略）。补丁里不带 `intensity` 但改了六个键中的任何一个 → `intensity` 变为 `'custom'`。
+
+## 3. 显示规则（由宿主计算，前端不复制）
+
+输入：会话 id（可空）、配置、TdState、全部 active 事件。
+
+- 插件状态不是 `ok` → 不返回条目。
+- 会话属于 `excluded` 工作区 → 空。
+- `dedicated`：先取该工作区列表，不足 `maxItems` 用全局列表补（去重）。
+- `general`、未分类、会话不属于任何工作区、没有会话 → 只取全局列表。
+- 只返回 `status==='active'` 的事件。
+- 实际返回给某个会话的事件要记显示事实：首次显示时间、最近显示时间、显示过的天数。这次写入不增加 `rev`。
+
+## 4. HTTP 接口
+
+前缀 `/task-discovery/api`，默认要求登录。请求和响应体都是 JSON（UTF-8）。失败时返回 4xx/5xx 加 `{ error: { code, message } }`。前端用 `new URL('task-discovery/api/...', document.baseURI)` 拼地址，`credentials: 'same-origin'`。
+
+### 前端显示用
+
+| 方法与路径 | 请求 | 响应 |
+|---|---|---|
+| GET `/items?sessionId=` | | `ItemsResponse` |
+| POST `/items/:id/click?sessionId=` | | `{ ok: true }`（幂等：已是墓碑也回 200） |
+| POST `/items/:id/skip?sessionId=` | | `{ ok: true }`（幂等） |
+| GET `/stream` | SSE | 事件 `changed`，data 为 `{ rev }`；连上先发一次；每 25 秒发注释行保活 |
+
+```js
+/** @typedef {object} ItemsResponse
+ * @property {'ok'|'unconfigured'|'error'|'disabled'} state
+ * @property {{code:string,message:string}[]} problems   state 为 unconfigured / error 时非空
+ * @property {number} rev
+ * @property {number} max
+ * @property {{id:string,title:string,prompt:string,icon:string,channelName:string,url:string|null,verifiedAt:number}[]} items
+ */
+```
+
+`problems[].code` 取值：`no-main-model`、`no-channel-model`、`model-unavailable`、`sandbox-unavailable`、`preset-failed`、`store-failed`。`message` 是英文兜底文本，前端按 code 取本地化文案。
+
+### 管理页用
+
+| 方法与路径 | 请求 | 响应 |
+|---|---|---|
+| GET `/status` | | `StatusResponse` |
+| GET `/config` | | 第 2 节配置表的全部键 |
+| PUT `/config` | 部分键 | 更新后的完整配置 |
+| GET `/models` | | `{ models: {provider,model,label}[] }` |
+| GET `/workspaces` | | `{ workspaces: {id,path,title,type,description,classified,internal}[] }`（`internal` 标记插件自己的工作区） |
+| PUT `/workspaces/:id` | `{type?,description?}` | 更新后的那一项 |
+| GET `/channels` | | `{ channels: TdChannel[] }`（不含 `deleted`；`pending` 只给条数 `pendingCount`） |
+| POST `/channels` | TdChannel 的可编辑字段 | 新建的渠道 |
+| PUT `/channels/:id` | 可编辑字段的子集 | 更新后的渠道 |
+| DELETE `/channels/:id` | | `{ ok: true }`（标记删除） |
+| POST `/channels/:id/run` | | `{ results: {scriptId,ok,error,itemCount,durationMs}[] }` |
+| GET `/queue` | | `{ global: TdEvent[], workspaces: Record<string,TdEvent[]> }` |
+| PUT `/queue` | `{ scope:'global'\|workspaceId, eventIds:string[] }` | `{ ok: true }` |
+| POST `/events/:id/close` | | `{ ok: true }`（管理页手动关闭有效条目） |
+| GET `/tombstones?q=&offset=&limit=` | | `{ total, items: TdEvent[] }` |
+| POST `/tombstones/purge` | `{ before:number }` | `{ removed:number }` |
+| GET `/usage` | | `{ today:{date,calls,inputTokens,outputTokens,cacheReadTokens,limit}, days:{date,calls,inputTokens,outputTokens,cacheReadTokens}[] }`（近 30 天，含没有用量的日期，旧的在前） |
+| GET `/log?offset=&limit=` | | `{ total, items: TdLogEntry[] }`（新的在前） |
+| POST `/run` | | `{ started: true }`（立即跑一轮脚本轮，不受每日上限阻挡） |
+| POST `/main/open` | | `{ sessionId }`（确保主会话存在并返回 id，前端自己跳转） |
+| POST `/channels/:id/open` | | `{ sessionId }` 或 404（渠道还没有会话） |
+| POST `/dev/events` | `{ scope, title, prompt, channelId?, icon?, anchor? }` | 新事件；仅 `debug` 打开时可用，否则 404 |
+
+渠道可编辑字段：`name icon instructions scripts tools shell passEnv writablePaths model minWakeIntervalMin enabled`。
+
+`/items` 的 `sessionId` 用来确定工作区；轮询退路会不带 `sessionId` 调用，必须便宜且不报错。事件和渠道里的链接只接受 http 和 https，其他一律拒绝。
+
+```js
+/** @typedef {object} StatusResponse
+ * @property {'ok'|'unconfigured'|'error'|'disabled'} state
+ * @property {{code:string,message:string}[]} problems
+ * @property {boolean} budgetExhausted
+ * @property {string|null} mainSessionId
+ * @property {number|null} lastScriptRoundAt
+ * @property {number|null} nextScriptRoundAt
+ * @property {number|null} lastDiscoveryAt
+ * @property {boolean} roundRunning
+ * @property {string} version
+ */
+```
+
+## 5. 事件状态机与建事件的规则（`host/core/events.js` 必须保证）
+
+原则：代码只执行行为规则，不替主 Agent 做判断。除下面两条外，建事件一律成功，并在返回里给出相关事实。
+
+- `active → clicked`（用户点击）、`active → skipped`（用户点 ×）、`active → invalid`（锚点结束 / 主 Agent 关闭 / 用户在管理页关闭 / 所在工作区被删除）。
+- 墓碑不会回到 `active`，也不会被自动删除。
+- 进入墓碑状态时同时从所有列表移除，`rev` +1。点击和 × 另外往 `feedbackQueue` 追加一条。
+- 没有过期，没有相似度判断。
+
+建事件：
+1. 目标列表已满 `listCap` → 拒绝，原因码 `list-full`，附当前列表。
+2. 有锚点且同 `externalId` 已有 active 事件 → 不新建，把传入的字段更新到那一条（保留它所在的列表和位置），返回 `{ event, updated: true }`。
+3. 其余情况照常创建，返回 `{ event, updated: false, relatedTombstones }`：
+   - 有锚点：同 `externalId` 的全部墓碑（状态、原因、时间、标题）。
+   - 无锚点：同渠道最近 10 条墓碑（同上字段）。
+
+核实：锚点报告 open，或主 Agent 更新事件时 → `verifiedAt = now`。
+
+DSH 里删除工作区：该工作区的 active 事件转 `invalid`，原因 `workspace-removed`，不迁移到全局列表。
+
+## 6. 脚本输入输出（`host/core/script-io.js` 负责解析与校验）
+
+stdin（JSON）：`{ progress, anchors: {externalId,url}[], now }`。
+
+json 模式 stdout：
+
+```json
+{ "items": [{ "externalId": "…", "url": "…", "time": 1733300000000, "text": "…" }],
+  "anchors": { "<externalId>": "open" },
+  "progress": {} }
+```
+
+- `items` 可省略或为空（无变化）；`anchors` 可省略；值只能是 `open` / `closed` / `unknown`。
+- `progress` 省略则保持原值。
+- 失败（不推进 progress）：非零退出、超时、输出超 256 KB、JSON 不合法、形状不对。
+
+snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变化，产出一条 `TdPendingItem`（`text` 截到 16 KB）。首次运行只记哈希、不算变化。
+
+## 7. 宿主内部接口（调度与 agent 两部分之间）
+
+两部分由不同的人实现，只通过下面的接口互相调用。入口 `index.js` 负责把它们接起来。
+
+### `host/agents.js`：`createAgentRuntime(deps) → AgentRuntime`
+
+```js
+/** @typedef {object} WakeResult
+ * @property {boolean} ok                 回合正常结束
+ * @property {number} calls               本回合的模型调用次数
+ * @property {number} inputTokens         不含缓存命中
+ * @property {number} outputTokens
+ * @property {number} cacheReadTokens
+ * @property {number} durationMs
+ * @property {null|'guard'|'aborted'|'error'|'busy'} stopped   非正常结束的原因
+ * @property {string} [error]
+ */
+
+/** @typedef {object} AgentRuntime
+ * @property {() => Promise<void>} start            注册预设、专属工具、监听；不主动创建或恢复任何会话
+ * @property {() => Promise<void>} stop
+ * @property {() => {code:string,message:string}[]} problems   'preset-failed' / 'model-unavailable'
+ * @property {() => Promise<{provider:string,model:string,label:string}[]>} listModels
+ * @property {(sel:{provider:string,model:string}) => boolean} isModelAvailable
+ * @property {() => Promise<{sessionId:string}>} ensureMain     建主工作区目录、登记工作区、建主会话（已有则直接返回）
+ * @property {() => {exists:boolean, live:boolean, idle:boolean, lastUserMessageAt:number|null}} mainStatus
+ * @property {(channelId:string) => {sessionId:string|null, live:boolean, idle:boolean}} channelStatus
+ * @property {(channelId:string, input:ChannelWakeInput) => Promise<WakeResult>} wakeChannel
+ * @property {(input:MainWakeInput) => Promise<WakeResult>} deliverToMain
+ * @property {(target:'main'|string) => Promise<{ok:boolean, compacted:boolean}>} compact
+ * @property {(target:'main'|string) => number|null} contextTokens   当前上下文占用，取不到为 null
+ */
+
+/** @typedef {object} ChannelWakeInput
+ * @property {'pending'|'quiet'|'no-script'} reason
+ * @property {import('./core/types.js').TdPendingItem[]} pending
+ * @property {{externalId:string,url:string|null,title:string}[]} anchors   该渠道在用的锚点
+ * @property {number} remainingBudget     当日剩余调用次数
+ * @property {AbortSignal} [signal]
+ */
+
+/** @typedef {object} MainWakeInput
+ * @property {'report'|'feedback'|'discovery'} source
+ * @property {import('./core/types.js').TdReport[]} reports
+ * @property {import('./core/types.js').TdFeedback[]} feedback
+ * @property {object} wakeContext         host/core/wake.js 生成的结构化数据
+ * @property {{id:string,name:string,failStreak:number}[]} failingChannels
+ * @property {number} remainingBudget
+ * @property {boolean} firstDiscovery     source 为 discovery 且是首次时为 true
+ * @property {AbortSignal} [signal]
+ */
+```
+
+约定：
+- `wakeChannel` / `deliverToMain` 各跑一个回合并等它结束。渠道 agent 调 `td_report` 时由 agent 运行时把汇报追加进 `reportQueue`。主 Agent 的工具直接调用 `host/ops.js`。
+- 用量由 agent 运行时在回合进行中记入库（只记插件发起的回合和压缩）；失控保护也由它执行，触发时 `stopped: 'guard'`。目标正忙时不排队，返回 `stopped: 'busy'`。
+- 调度方在 `deliverToMain` 返回 `ok` 后才把这次投递的汇报和反馈从队列里删掉，并写 `mainLastWakeAt`；`wakeChannel` 返回 `ok` 后才清空该渠道的 `pending`、写 `lastWakeAt`。失败则累加 `failStreak`，内容留到下次。
+- `deps` 至少包含：`ctx`、`store`、`config`、`logger`、`dataDir`、`now`，以及调度方提供的 `runChannelScripts(channelId)`（给主 Agent 的试跑工具用）和 `conversation`（见下）。
+
+### `host/scheduler.js`：`createScheduler(deps) → { start(), stop(), runNow(), runChannelScripts(channelId), isRoundRunning(), nextScriptRoundAt() }`
+
+每分钟一次心跳，按 PLAN 第 5 节的顺序判断并执行。`deps` 至少包含 `store`、`config`、`agents`（上面的 `AgentRuntime`）、`runScript`（`host/probe.js`）、`conversation`、`logger`、`now`、`setInterval/clearInterval`（可注入，便于测试）。
+
+### `host/probe.js`：`createScriptRunner({ ctx, logger }) → { available(): Promise<boolean>, run(spec): Promise<RunOutput> }`
+
+`spec`：`{ argv, stdin, cwd, writableRoots, env, timeoutMs, maxBytes, signal }`；`RunOutput`：`{ ok, exitCode, stdout, stderr, truncated, timedOut, durationMs, error? }`。沙箱不可用时 `available()` 为 false，`run` 直接返回失败，不退回无沙箱执行。
+
+### `host/conversation.js`：`createConversationSource({ ctx, store, config, logger, now }) → { detect(): Promise<TdPendingItem[]>, changedSessions(sinceMs), sessionTail(sessionId, turns), workspaceActivity(): Promise<Record<string, number|null>> }`
+
+`detect` 是内置对话渠道的零模型探测，由调度方在脚本轮里调用，结果并入 `conversation` 渠道的 `pending`。另外三个函数给会话工具和工作区索引用。
+
+### 用量字段
+
+`inputTokens` 不含缓存命中；缓存命中记在 `cacheReadTokens`。
+
+### `ItemsResponse.items[]` 追加可选字段
+
+`channelIcon`：来源渠道的图标，事件自己的 `icon` 为空或认不出时前端用它。
+
+## 8. 实现过程中确定的补充（与前文冲突时以本节为准）
+
+- `TdState` 另有：`approvalRestore: {sessionId, policy, hadOverride}|null`（插件回合期间切换审批前的原值，崩溃后启动时据此恢复）、`reportsDropped` / `feedbackDropped`（队列溢出丢弃的条数，下次投递时告诉主 Agent 后清零）、`conversationToolsMigrated`。
+- 队列上限：`reportQueue` 50、`feedbackQueue` 100，超出丢最旧。一次唤醒最多交付 50 条待处理内容，成功后只清掉已交付的。
+- `problems[].code` 另有 `sandbox-partial`：沙箱强制程度不完整的提示，不改变 `state`。`state` 为 `ok` 时 `problems` 也可能非空。
+- `GET /channels` 每项另有 `warnings: {code, message}[]`。目前只有 `writable-paths-ignored-by-scripts`。
+- `POST /run` 返回 `{ started: true }` 或 `{ started: false, reason }`。
+- 脚本 `timeoutSec` 上限 600。
+- 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具和汇报工具）。`tools: null` 表示不限制。
+- 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`debug`。
+- 插件回合期间，由该会话派生的子会话（逐层）的模型调用计入该回合的用量和失控保护；渠道会话的后代沿用该渠道的工具限制。
+- 开发令牌：只对来自回环地址、不带转发头的请求生效；`/dev/*` 只在 `debug` 打开时存在，会话类动作只能操作插件自己的会话。
+- 配置存在插件自己的库里，不走 DSH 的插件 Config（阶段 0 第 5 项的退路）。存储用自带的 JSON 文件后端，位于 DSH 数据目录下 `dsh-task-discovery/store/`。
+
+## 9. 第三轮修订
+
+渠道 agent 改为官方子代理后的接口与数据变化见 [REVISION-3.md](REVISION-3.md) 第 4.9 节，与前文冲突时以它为准。宿主内部接口（第 7 节）里与汇报队列、`td_report`、渠道独立会话相关的部分随之作废，实现后在此补记最终形状。
+
+### 修订 3 实现后的最终形状
+
+- `GET /status` 另有 `main: { sessionId, state }`，`state` 取 `ok / never-created / archived / workspace-missing / log-missing`。主对话不是 `ok` 时插件状态为 `unconfigured`，`problems` 里有 `main-missing`（带 `reason`）。
+- `POST /main/open`：只返回现有主对话的 id；缺失时 404 `main-missing`。
+- `POST /main/create`：创建并绑定主对话，再为现存渠道各建一个子代理，随后立即投递一条「开始配置」消息（不计入每日上限、不受让位限制，失控保护照常）；返回 `{sessionId, kickoff: 'started'|'deferred'|'none'}`，`deferred` 时留有持久化标记，稍后自动重试；主对话仍有效时 409 `main-exists`。
+- `POST /channels/:id/wake`：立即唤醒该渠道做一次自查，返回 `{ started, reason? }`。
+- `POST /channels/:id/open`：返回 `{ parentSessionId, childSessionId, mode: 'continuable' }`；渠道还没有子代理时 404。
+- `POST /run` 与 `/wake` 没启动时的 `reason` 取值：`running`、`busy`、`unconfigured`、`disabled`、`error`、`main-missing`、`nothing`、`gone`、`unsupported`、`stopped`。
+- 渠道记录：`sessionId` 是子代理的会话 id；另有 `agentName`、`agentParentId`（所属主对话）、`agentRecordedAt`；`lastCompactedAt` 删除。已删除的渠道保留这些字段，它的子代理照常受工具限制并计入用量。
+- 单例状态：`reportQueue`、`reportsDropped` 删除；新增 `revision3Migrated`。
+- 主 Agent 的工具：`td_channel_ask` 删除（改用 DSH 自带的 `send_message` / `list_agents` / `wait_agent`）；`td_channel_upsert` 创建时返回 `agentName`（失败时带 `agentError`）；`td_channel_list` 每项带子代理名字。渠道 agent 不再有 `td_report`。
+- 第 7 节里 `wakeChannel` 的语义改为：经官方接口唤醒该渠道的子代理并等这一回合结束；结果由官方完成通知送达主对话。`deliverToMain` 只用于反馈和找新渠道。`compact` 只对主对话有效。
+
+## 10. 第四轮修订（以本节为准，取代第 9 节中与渠道子代理有关的条目）
+
+规格见 `docs/REVISION-4.md`。
+
+### HTTP
+- `GET /status` 新增 `frozen: boolean`：主对话不是 `ok` 时为 true。冻结期间不跑脚本、不唤醒任何 agent、不发开始配置；条目照常显示可点。
+- `GET /items`：`items[]` 删除 `url`。链接只能写在 `title` 里，格式为 `[文字](http(s)://…)`，可以有多个。
+- `GET /channels` 每项：
+  - 删除 `agentName`、`agentParentId`、`agentRecordedAt`；
+  - 新增 `enabledBy: 'user'|'agent'|null`（最后一次开关是谁改的，只记录不锁定）、`title`（渠道对话创建时的标题）、`session: {state: 'ok'|'archived'|'missing'|'none'}`；
+  - `sessionId` 是渠道对话的会话 id（插件工作区里的普通对话）。
+- `PATCH /channels/:id`（与 PUT 同义，都是部分更新）：改 `enabled` 时记 `enabledBy: 'user'`。
+- `DELETE /channels/:id`：停止并归档渠道对话，删除脚本与渠道目录，保留只含 id 与名称的墓碑。
+  - 返回 `{ ok, archived, filesRemoved }`；
+  - 内置渠道返回 400 `builtin-channel`；不存在的渠道返回 404。
+- `POST /channels/:id/open`：先确保渠道对话存在（失效则新建），再返回 `{ sessionId }`；建不出来时返回 409 `no-session`。
+- `POST /run` 与 `POST /channels/:id/wake`：主对话缺失时返回 `{started: false, reason: 'main-missing'}`（第 9 节里「脚本照跑」那一半撤回）。
+- `POST /main/create`：
+  - 新主对话标题为「主对话」；
+  - 不重建渠道；从没有过对话的启用渠道当场建对话；
+  - `kickoff` 形状不变。开始配置消息分两种：完全初始化（没有非内置渠道）和已有渠道（列出启用、停用、`enabledBy` 和对话状态）。冻结期间排队的渠道回传随这条消息一起交付。
+
+### 数据
+- 渠道记录新增 `enabledBy`、`sessionTitle`，墓碑另有 `deletedAt`；删除 `agentName`、`agentParentId`、`agentRecordedAt`。
+- 单例状态：
+  - 新增 `pendingRelays: TdRelay[]`（上限 50，超出丢最旧）、`pendingRelaysDropped`、`revision4Migrated`；
+  - `kickoffPending` 改为 `{mainSessionId, mode: 'init'|'existing', at}`。
+- `TdRelay = {id, channelId, name, at, text, error: string|null, origin: 'plugin'|'user'|'other'}`。
+- 事件 `title` 最多 200 个可见字符（链接文字计入，链接地址不计），原始长度最多 2000 字符。`anchor.url` 只交给脚本，不再显示给用户。
+- 迁移 `migrateRevision4Op`：
+  - 清空旧的子代理 `sessionId`；
+  - 删除渠道上的子代理字段；
+  - 已删除的渠道转为墓碑；
+  - 有效事件的锚点链接以 `[link](url)` 追加到标题末尾；
+  - 改写 `kickoffPending` 的形状。
+
+### 主 Agent 的工具
+- `td_channel_list`：
+  - 停用渠道照常列出；每行带启用状态、`(by user|agent)`、`conversation=<状态> "<标题>"`；
+  - 完整视图带 `enabledBy`、`conversation: {state, sessionId, title}`。
+- `td_channel_upsert`：
+  - 新建默认启用，并当场建对话（失败时结果里带 `conversationError`）；
+  - 改 `enabled` 时记 `enabledBy: 'agent'`。
+- `td_channel_delete({channelId, mergeInto?})`：与管理页删除同义；带 `mergeInto` 时，被删渠道的有效事件连同锚点改归目标渠道。
+- 新增 `td_channel_scripts_move({from, to, scriptIds})`：
+  - 脚本连同进度和最近结果一起移动，这些脚本找到的待处理条目随行；
+  - 脚本引用的、位于源渠道目录内的文件复制到目标渠道的相同位置。
+- 恢复 `td_channel_ask({channelId, question})`：
+  - 在同一轮里等答案，答案作为工具结果返回（该轮全部正文），不再回传；
+  - 停用渠道报错。
+- 删除 DSH 的 `send_message`、`list_agents`、`wait_agent`（主预设去掉了 `tool-subagent-control`）。
+
+### 内部接口（`createAgentRuntime`）
+- 新增：
+  - `ensureChannelSession(id) → {sessionId, agent, created}`：按渠道串行。新建时依次 `sessionController.create({workspaceId, agentPreset})`、`sessionTitle.rename`、`workingDirectory.set(状态目录)`、`model.select`。
+  - `channelSessionState(id)`、`deleteChannel(id, {mergeInto, actor})`、`moveScripts`、`askChannel`、`flushPendingRelays`、`ensureMissingSessions`、`setDisabledNotice`（调试用）。
+- 删除：`ensureChannelAgent`、`ensureAllChannelAgents`、`verifyChannelAgents`。
+- `openChannel(ch)` 改为异步，返回 `{sessionId}|null`。
+- 回传（`host/relay.js`）：
+  - 每个渠道回合结束时，取该回合全部可见正文与错误结局（`error` / `interrupted` / `max-tokens` / `aborted`）。
+  - 以下情况不回传：`blocked` 回合、`td_channel_ask` 发起的回合。
+  - 投递到主对话：用 `steer`；当日额度用完或回合被失控保护中止时用 `inject`（不唤醒）；主对话无效时进 `pendingRelays`。
+  - 回传不受用户活跃让路限制。
+- 停用渠道：插件的 `agent/pre-step` 对该对话返回 `reject`，在任何模型调用之前拦住。
+- 事件标题的文内链接目标有两种：`http(s)://…`，以及 `dsh://session/<sessionId>`（sessionId 只能含 `[A-Za-z0-9_-]`，最长 128 个字符），后者打开对应的 DSH 对话（只能定位到对话，不能定位到消息）。其他 scheme 按原文显示。宿主不检查该对话是否存在。解析函数为 `host/core/events.js` 的 `parseTitleLinks` 和 `dshSessionOf`。
+- 提示词审查后的补充：
+  - 新增只读工具 `td_tools_list({query?, group?})`：列出可写进渠道白名单的工具（取自主对话可见的工具集，排除 `td_` 工具），按 MCP 服务器（`mcp:<server>`）或名称前缀分组，每个工具附一句描述，最多返回 120 个。
+  - `td_channel_upsert` 的结果在白名单里有不存在的名字时带 `unknownTools: string[]`。`enabled: false` 新建的渠道不当场建对话。
+  - `td_channel_delete` 和 `td_channel_ask` 的参数名统一为 `id`，仍兼容 `channelId`。
+  - `kickoffPending` 可带 `afterFreeze: true`（新建时已有过主对话）；此时开始配置消息开头会说明冻结期间脚本没跑、也没有唤醒任何渠道。
+  - 发给模型的文字一律英文，回传无正文时写「The turn ended without any text.」；只有通知摘要本地化。
+- 第四轮已删除 `isOwnerMessage` / `isUserTypedMessage` 里的 `td-wake-` 判定，以及跟踪器的 `rpcId` 路径。
+
+### 10.x `GET /items` 的 `scope`（2026-12-05）
+每条 item 新增 `scope: 'workspace' | 'global'`：该条在当前会话所在工作区里来自它自己的列表（`workspace`，仅专属工作区）还是全局列表（`global`）。没有会话 id 时一律 `global`。

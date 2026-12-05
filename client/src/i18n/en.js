@@ -1,0 +1,43 @@
+// English UI dictionary. Sentence case for labels, per DSH convention.
+import admin from './admin-en.js'
+
+export default {
+  ...admin,
+  // The product name; other entries say {app} and get it at registration (i18n/index.js).
+  'app.name': 'Task Discovery & Suggestions',
+  'dock.region': 'Suggested next steps',
+  'dock.dismiss': 'Dismiss suggestion: {title}',
+  'dock.openLink': 'Open link: {title}',
+  'dock.use': 'Put in the composer: {title}',
+  'dock.more.one': '{count} suggestion',
+  'dock.more.other': '{count} suggestions',
+  'dock.more.collapse': 'Hide suggestions',
+  'card.source': 'From {channel}',
+  'card.verified': 'Verified as of {date}',
+  // The no-break space keeps one space before the link inside the flex line.
+  'hint.lead': 'To enable {app}, go to\u00a0',
+  'hint.link': 'Plugin settings →',
+  'hint.error': '{app} error: {reason}',
+  'hint.errorLink': 'Go to plugin settings →',
+  'hint.separator': '; ',
+  'problem.no-main-model': 'No model is selected for the main agent',
+  'problem.no-channel-model': 'No model is selected for channel conversations',
+  'problem.main-missing': 'The main conversation is missing or no longer usable',
+  'problem.model-unavailable': 'The selected model is unavailable',
+  'problem.sandbox-unavailable': 'The sandbox is unavailable on this machine, so channels with scripts cannot run',
+  'problem.preset-failed': 'The plugin could not register its agent presets',
+  'problem.store-failed': 'The plugin cannot read or write its data store',
+  'problem.unknown': 'An unknown problem occurred',
+  'notice.clickFailed': '{app} could not record that this suggestion was used. It may appear again.',
+  'notice.skipFailed': 'Could not dismiss the suggestion. Try again later.',
+  'dock.openLinkTip': 'Open',
+  'card.prompt': 'Full prompt',
+  'dock.openSessionTip': 'Open conversation',
+  'dock.openSession': 'Open conversation: {title}',
+  'dock.openSessionFailed': 'Could not open this conversation; find it in the list on the left.',
+  'card.region': 'Suggestion details',
+  'dock.openingSession': 'Opening conversation…',
+  'dock.openSessionArchived': 'This conversation is archived; find it under Archived on the left and unarchive it.',
+  'card.scope.workspace': 'Current workspace',
+  'card.scope.global': 'Global',
+}

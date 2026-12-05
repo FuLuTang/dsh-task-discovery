@@ -1,0 +1,381 @@
+// Main-agent and channel tool bodies against an in-memory store.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createStore, createMemoryBackend } from '../host/store.js'
+import { createConfigService, storeConfigBackend } from '../host/config.js'
+import * as ops from '../host/ops.js'
+import { visibleTitle } from '../host/core/events.js'
+import { toolGroup, unknownToolNames, mainToolSpecs, MAIN_TOOL_NAMES } from '../host/tools-main.js'
+import { sessionReadTools, parseTime } from '../host/tools-channel.js'
+
+const NOW = Date.UTC(2026, 11, 4, 12)
+
+async function setup({ source = 'report', conversation = null, askChannel = null, listTools = undefined } = {}) {
+  const store = createStore({ backend: createMemoryBackend({ config: { listCap: 2 } }), now: () => NOW })
+  await store.load()
+  await ops.ensureBuiltinChannelsOp(store)
+  await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
+  const config = createConfigService({ backend: storeConfigBackend(store) })
+  let n = 0
+  const calls = { ensured: [], ran: [], agents: [], asked: [], deleted: [], moved: [] }
+  const specs = mainToolSpecs({
+    store, config, now: () => NOW, tz: 0, newId: (p) => `${p}_${++n}`,
+    turnSource: () => source,
+    isUserTurn: () => source === 'user',
+    channelDirs: (id) => ({ scripts: `/ws/channels/${id}/scripts`, state: `/ws/channels/${id}/state` }),
+    ensureChannelDirs: async (id) => { calls.ensured.push(id) },
+    runChannelScripts: async (id) => { calls.ran.push(id); return [{ scriptId: 's', ok: true, stdout: 'x' }] },
+    ensureChannelSession: async (id) => {
+      calls.agents.push(id)
+      await ops.patchChannelRuntimeOp(store, { id, patch: { sessionId: `s_${id}`, sessionTitle: '渠道 · GitHub' } })
+      return `s_${id}`
+    },
+    channelSessionState: (id) => (store.getChannel(id)?.sessionId ? 'ok' : 'none'),
+    listTools: listTools === undefined ? () => [{ name: 'read', description: 'Read a file.' }, { name: 'web_fetch', description: 'Fetch a URL.' }, { name: 'mcp__github__list_issues', description: 'List issues.' }, { name: 'mcp__github__get_pr', description: 'Get a PR.' }, { name: 'email_list', description: 'List mail.' }, { name: 'td_event_create', description: 'x' }] : listTools,
+    askChannel: askChannel ?? (async (id, q) => { calls.asked.push([id, q]); return { ok: true, answer: 'forty-two', calls: 1 } }),
+    deleteChannel: async (id, opts) => { calls.deleted.push([id, opts.mergeInto ?? null, opts.actor]); return { ok: true, archived: true, filesRemoved: true, moved: 0 } },
+    moveScripts: async (args) => { calls.moved.push(args); return { ok: true, scripts: args.scriptIds, copied: ['scripts/a.js'], failed: [] } },
+    listWorkspaces: () => [{ id: 'w1', path: '/p', title: 'P' }, { id: 'w2', path: '/q', title: 'Q' }],
+    conversation: () => conversation,
+  })
+  const tool = (name) => {
+    const s = specs.find((x) => x.name === name)
+    assert.ok(s, name)
+    return async (args) => s.execute(args, {})
+  }
+  return { store, config, tool, calls, specs }
+}
+
+test('tool list matches the declared names and every name has the td_ prefix', async () => {
+  const { specs } = await setup()
+  assert.deepEqual(specs.map((s) => s.name), [...MAIN_TOOL_NAMES])
+  for (const s of specs) {
+    assert.match(s.name, /^td_[a-z_]+$/)
+    assert.ok(s.description.length > 10)
+  }
+})
+
+test('event create: create, same anchor updates, tombstones reported, list full', async () => {
+  const { store, tool } = await setup()
+  const create = tool('td_event_create')
+  const r1 = JSON.parse(await create({ scope: 'global', title: 'Review PR 12', prompt: 'Review PR 12 (verified today)', channelId: 'conversation', anchorId: 'gh:12', anchorUrl: 'https://github.com/x/y/pull/12' }))
+  assert.equal(r1.created, true)
+  assert.deepEqual(r1.relatedTombstones, [])
+  const r2 = JSON.parse(await create({ scope: 'global', title: 'Review PR 12 again', prompt: 'p2', channelId: 'conversation', anchorId: 'gh:12' }))
+  assert.equal(r2.updated, true)
+  assert.equal(r2.event.id, r1.event.id)
+  assert.equal(r2.event.url, 'https://github.com/x/y/pull/12', 'omitted url kept')
+  const log = store.listLog({ limit: 5 }).items
+  assert.equal(log[0].actor, 'main-agent')
+  assert.equal(log[0].turnSource, 'report')
+  // tombstone with the same anchor
+  await ops.transitionEventOp(store, { id: r1.event.id, to: 'skipped' })
+  const r3 = JSON.parse(await create({ scope: 'global', title: 'PR 12', prompt: 'p3', channelId: 'conversation', anchorId: 'gh:12' }))
+  assert.equal(r3.created, true)
+  assert.equal(r3.relatedTombstones.length, 1)
+  assert.equal(r3.relatedTombstones[0].status, 'skipped')
+  await create({ scope: 'global', title: 'Other', prompt: 'p', channelId: 'conversation' })
+  await assert.rejects(create({ scope: 'global', title: 'Third', prompt: 'p', channelId: 'conversation' }), /list-full/)
+  await assert.rejects(create({ scope: 'global', title: 'x', prompt: 'p', channelId: 'c', anchorUrl: 'https://a' }), /needs anchorId/)
+  await assert.rejects(create({ scope: 'global', title: 'x', prompt: 'p', channelId: 'c', anchorId: 'a', anchorUrl: 'javascript:alert(1)' }), /http/)
+})
+
+test('event update, close, search and lists', async () => {
+  const { tool } = await setup()
+  const ev = JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'A', prompt: 'pa', channelId: 'conversation' })).event
+  const up = JSON.parse(await tool('td_event_update')({ id: ev.id, title: 'A2' }))
+  assert.equal(up.event.title, 'A2')
+  const list = JSON.parse(await tool('td_list_get')({ scope: 'w1' }))
+  assert.equal(list.events[0].prompt, 'pa')
+  assert.equal(list.cap, 2)
+  await assert.rejects(tool('td_list_get')({ scope: 'nope' }), /unknown scope/)
+  assert.equal(await tool('td_list_set')({ scope: 'global', eventIds: [ev.id] }), 'ok')
+  const closed = JSON.parse(await tool('td_event_close')({ ids: [ev.id, 'ev_missing'] }))
+  assert.equal(closed[ev.id], 'closed')
+  assert.equal(closed.ev_missing, 'not-found')
+  const s = JSON.parse(await tool('td_event_search')({ query: 'a2', status: 'tombstone' }))
+  assert.equal(s.total, 1)
+  assert.equal(s.events[0].status, 'invalid')
+  assert.equal(s.events[0].reason, 'closed-by-agent')
+  assert.equal(JSON.parse(await tool('td_event_search')({ status: 'active' })).total, 0)
+})
+
+test('channel upsert creates dirs, updates, deletes; run scripts and ask delegate', async () => {
+  const { tool, calls, store } = await setup()
+  const c = JSON.parse(await tool('td_channel_upsert')({ name: 'GitHub', icon: 'github', tools: ['read'], shell: false }))
+  assert.equal(c.created, true)
+  const id = c.channel.id
+  assert.deepEqual(calls.agents, [id], 'creating a channel creates its conversation at once')
+  assert.deepEqual(c.channel.conversation, { state: 'ok', sessionId: `s_${id}`, title: '渠道 · GitHub' })
+  assert.equal(c.channel.enabled, true, 'new channels are enabled')
+  assert.equal(c.channel.scriptsDir, `/ws/channels/${id}/scripts`)
+  assert.deepEqual(calls.ensured, [id])
+  const u = JSON.parse(await tool('td_channel_upsert')({ id, scripts: [{ argv: ['node', 'scripts/gh.js'] }], tools: null }))
+  assert.equal(u.channel.scripts[0].mode, 'json')
+  assert.equal(u.channel.tools, null)
+  await assert.rejects(tool('td_channel_upsert')({ id, writablePaths: ['relative'] }), /writablePaths/)
+  await assert.rejects(tool('td_channel_upsert')({}), /name/)
+  JSON.parse(await tool('td_channel_upsert')({ id, enabled: false }))
+  assert.equal(store.getChannel(id).enabled, false)
+  assert.equal(store.getChannel(id).enabledBy, 'agent', 'a switch by the main agent is recorded as its own')
+  await assert.rejects(tool('td_channel_ask')({ channelId: id, question: 'q' }), /disabled/)
+  const listed = (await tool('td_channel_list')({})).split('\n')
+  assert.match(listed[1], new RegExp(`^${id} "GitHub" disabled \\(by agent\\) conversation=ok`), 'disabled channels are listed')
+  await tool('td_channel_upsert')({ id, enabled: true })
+  assert.deepEqual(calls.agents, [id], 'changing a channel does not create another conversation')
+  assert.match(await tool('td_channel_ask')({ channelId: id, question: 'how many?' }), /forty-two/)
+  assert.deepEqual(calls.asked, [[id, 'how many?']])
+  assert.match(await tool('td_channel_run_scripts')({ id }), /"ok":true/)
+  assert.deepEqual(calls.ran, [id])
+  const lines = (await tool('td_channel_list')({})).split('\n')
+  assert.equal(lines.length, 2)
+  assert.match(lines[1], new RegExp(`^${id} "GitHub" enabled \\(by agent\\) conversation=ok "渠道 · GitHub" scripts=`))
+  const full = JSON.parse(await tool('td_channel_list')({ id }))
+  assert.equal(full.scriptsDir, `/ws/channels/${id}/scripts`)
+  assert.equal(full.enabledBy, 'agent')
+  const moved = JSON.parse(await tool('td_channel_scripts_move')({ from: id, to: 'ch_x', scriptIds: ['sc_1'] }))
+  assert.deepEqual(moved, { moved: ['sc_1'], filesCopied: ['scripts/a.js'] })
+  assert.deepEqual(JSON.parse(await tool('td_channel_delete')({ channelId: id, mergeInto: 'conversation' })), { deleted: true, archived: true, filesRemoved: true, eventsMoved: 0 })
+  assert.deepEqual(calls.deleted, [[id, 'conversation', 'main-agent']])
+})
+
+test('workspaces, notes, config', async () => {
+  const { tool, store } = await setup({ conversation: { workspaceActivity: async () => ({ w1: NOW }) } })
+  const ws = JSON.parse(await tool('td_workspace_list')({}))
+  assert.equal(ws[0].lastUserMessage, '2026-12-04 12:00')
+  assert.equal(ws[1].type, 'general')
+  const set = JSON.parse(await tool('td_workspace_set')({ id: 'w2', type: 'dedicated', description: 'repo Q' }))
+  assert.equal(set.type, 'dedicated')
+  await assert.rejects(tool('td_workspace_set')({ id: 'w9', type: 'dedicated' }), /unknown-workspace/)
+  assert.match(await tool('td_notes_write')({ text: 'prefers short titles' }), /saved/)
+  assert.equal(store.getState().notes, 'prefers short titles')
+  const cfg = JSON.parse(await tool('td_config')({}))
+  assert.equal(cfg.listCap, 2)
+  await assert.rejects(tool('td_config')({ patch: { budgetDaily: 50 } }), /only in a turn the user started/)
+  const ch = JSON.parse(await tool('td_config')({ patch: { maxItems: 2 } }))
+  assert.deepEqual(ch.changed, ['maxItems'])
+  const entry = store.listLog({ limit: 1 }).items[0]
+  assert.equal(entry.target, 'config')
+  assert.equal(entry.actor, 'main-agent')
+})
+
+test('user-turn tool calls are logged with turnSource user; user-only config keys allowed there', async () => {
+  const { tool, store } = await setup({ source: 'user' })
+  await tool('td_event_create')({ scope: 'global', title: 'U', prompt: 'p', channelId: 'conversation' })
+  assert.equal(store.listLog({ limit: 1 }).items[0].turnSource, 'user')
+  const ch = JSON.parse(await tool('td_config')({ patch: { budgetDaily: 50 } }))
+  assert.deepEqual(ch.changed.sort(), ['budgetDaily', 'intensity'])
+  await assert.rejects(tool('td_config')({ patch: { budgetDaily: -1 } }), /budgetDaily/)
+})
+
+test('session tools', async () => {
+  const seen = []
+  const [changed, tail] = sessionReadTools({
+    conversation: () => ({ changedSessions: async (s) => { seen.push(s); return [{ id: 's1' }] }, sessionTail: async (id, n) => (id === 's1' ? { id, n } : null) }),
+    now: () => NOW,
+  })
+  assert.match(await changed.execute({}), /s1/)
+  assert.equal(seen[0], NOW - 24 * 3600_000)
+  await changed.execute({ since: '2026-12-01T00:00:00Z' })
+  assert.equal(seen[1], Date.UTC(2026, 11, 1))
+  assert.match(await tail.execute({ sessionId: 's1', turns: 99 }), /"n":20/)
+  await assert.rejects(async () => tail.execute({ sessionId: 'nope' }), /not found/)
+  assert.throws(() => parseTime('garbage', 0), /ISO 8601/)
+  const [noSrc] = sessionReadTools({ conversation: () => null, now: () => NOW })
+  await assert.rejects(async () => noSrc.execute({}), /not available/)
+})
+
+test('ops: usage and runtime fields are silent bookkeeping', async () => {
+  const { store } = await setup()
+  const rev = store.getState().rev
+  await ops.recordUsageOp(store, { delta: { calls: 2, inputTokens: 5 }, tz: 0 })
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 's' })
+  await ops.patchChannelRuntimeOp(store, { id: 'conversation', patch: { sessionId: 'x' } })
+  assert.equal(store.getState().rev, rev)
+  assert.equal(store.getState().usage['2026-12-04'].calls, 2)
+  assert.equal(store.getChannel('conversation').sessionId, 'x')
+})
+
+test('notes writes are logged with the turn source; queues can be cleared', async () => {
+  const { store } = await setup()
+  assert.equal(await ops.writeNotesOp(store, { text: 'n1', actor: 'main-agent', turnSource: 'feedback' }), true)
+  assert.equal(await ops.writeNotesOp(store, { text: 'n1', actor: 'main-agent', turnSource: 'feedback' }), false, 'unchanged text is not logged again')
+  const e = store.listLog({ limit: 1 }).items[0]
+  assert.equal(e.target, 'notes')
+  assert.equal(e.turnSource, 'feedback')
+  await store.transact((tx) => { tx.state.feedbackQueue.push({ kind: 'clicked', eventId: 'e', title: 't', scope: 'global', workspaceId: null, at: NOW }) })
+  const n = store.getState().feedbackQueue.length
+  assert.deepEqual(await ops.clearQueuesOp(store, { feedback: true }), { feedback: n, relays: 0 })
+  assert.equal(store.getState().feedbackQueue.length, 0)
+})
+
+test('revision 3 migration: channel sessions retired, report queue fields removed, runs once', async () => {
+  const { store } = await setup()
+  await store.transact((tx) => {
+    tx.state.reportQueue = [{ channelId: 'c', at: 1, text: 't' }]
+    tx.state.reportsDropped = 2
+    const c = tx.getChannel('conversation')
+    tx.putChannel({ ...c, sessionId: 'old-side-session', lastCompactedAt: 5 })
+  })
+  assert.equal(await ops.migrateRevision3Op(store), true)
+  const st = store.getState()
+  assert.equal(st.reportQueue, undefined)
+  assert.equal(st.reportsDropped, undefined)
+  const c = store.getChannel('conversation')
+  assert.equal(c.sessionId, null)
+  assert.equal(c.lastCompactedAt, undefined)
+  assert.equal(await ops.migrateRevision3Op(store), false)
+})
+
+test('revision 4 migration: subagent records dropped, tombstones, anchor links into titles, kickoff shape, once', async () => {
+  const { store } = await setup()
+  const gh = (await ops.createChannelOp(store, { body: { name: 'GitHub', scripts: [{ argv: ['gh'] }] } })).channel
+  const old = (await ops.createChannelOp(store, { body: { name: 'Old', instructions: 'x' } })).channel
+  const ev = await ops.createEventOp(store, { input: { title: 'Review PR 12', prompt: 'p', channelId: gh.id, anchor: { externalId: 'pr12', url: 'https://g/pr/12' } }, scope: 'global', config: { listCap: 6 } })
+  await store.transact((tx) => {
+    tx.putChannel({ ...tx.getChannel(gh.id), sessionId: 'session-sub-1', agentName: 'github-ab12', agentParentId: 's_main', agentRecordedAt: 5 })
+    tx.putChannel({ ...tx.getChannel(old.id), deleted: true })
+    tx.state.kickoffPending = { mainSessionId: 's', first: true, at: 1, channels: [] }
+  })
+  assert.equal(await ops.migrateRevision4Op(store), true)
+  const c = store.getChannel(gh.id)
+  assert.equal(c.sessionId, null, 'a subagent is not a channel conversation')
+  assert.ok(!('agentName' in c) && !('agentParentId' in c) && !('agentRecordedAt' in c))
+  assert.equal(c.enabledBy, null)
+  assert.equal(c.scripts.length, 1, 'settings stay')
+  const t = store.getChannel(old.id)
+  assert.equal(t.deleted, true)
+  assert.equal(t.name, 'Old')
+  assert.equal(t.instructions, '', 'tombstone keeps only id and name')
+  assert.equal(store.getEvent(ev.event.id).title, 'Review PR 12 [链接](https://g/pr/12)')
+  assert.deepEqual(store.getState().kickoffPending, { mainSessionId: 's', mode: 'existing', at: 1 })
+  assert.deepEqual(store.getState().pendingRelays, [])
+  assert.equal(await ops.migrateRevision4Op(store), false)
+})
+
+test('channel switches record who made them; delete with mergeInto moves active events; scripts move with progress and pending', async () => {
+  const { store } = await setup()
+  const a = (await ops.createChannelOp(store, { body: { name: 'A', scripts: [{ argv: ['node', 'scripts/a.js'] }, { argv: ['b'] }] } })).channel
+  const b = (await ops.createChannelOp(store, { body: { name: 'B' } })).channel
+  await ops.updateChannelOp(store, { id: a.id, body: { enabled: false }, actor: 'ui' })
+  assert.equal(store.getChannel(a.id).enabledBy, 'user')
+  await ops.updateChannelOp(store, { id: a.id, body: { instructions: 'x' }, actor: 'main-agent' })
+  assert.equal(store.getChannel(a.id).enabledBy, 'user', 'only switches are recorded')
+  await ops.updateChannelOp(store, { id: a.id, body: { enabled: true }, actor: 'main-agent' })
+  assert.equal(store.getChannel(a.id).enabledBy, 'agent')
+  const sid = store.getChannel(a.id).scripts[0].id
+  await store.transact((tx) => {
+    const c = tx.getChannel(a.id)
+    tx.putChannel({ ...c, scripts: c.scripts.map((s, i) => (i === 0 ? { ...s, progress: { n: 3 } } : s)), pending: [{ scriptId: sid, at: 1, externalId: 'x', url: null, time: null, text: 't' }] })
+  })
+  const mv = await ops.moveScriptsOp(store, { from: a.id, to: b.id, scriptIds: [sid], rewriteArgv: (argv) => argv.map((x) => x.replace('a.js', 'a2.js')) })
+  assert.equal(mv.ok, true)
+  assert.deepEqual(store.getChannel(b.id).scripts.map((s) => [s.id, s.argv, s.progress]), [[sid, ['node', 'scripts/a2.js'], { n: 3 }]])
+  assert.equal(store.getChannel(b.id).pending.length, 1)
+  assert.equal(store.getChannel(a.id).scripts.length, 1)
+  assert.equal((await ops.moveScriptsOp(store, { from: a.id, to: b.id, scriptIds: ['nope'] })).ok, false)
+  const ev = await ops.createEventOp(store, { input: { title: 'E', prompt: 'p', channelId: a.id, anchor: { externalId: 'e1' } }, scope: 'global', config: { listCap: 6 } })
+  assert.equal((await ops.deleteChannelOp(store, { id: a.id, mergeInto: a.id })).ok, false)
+  const del = await ops.deleteChannelOp(store, { id: a.id, mergeInto: b.id, actor: 'ui' })
+  assert.equal(del.ok, true)
+  assert.equal(del.moved, 1)
+  assert.equal(store.getEvent(ev.event.id).channelId, b.id)
+  assert.equal(store.getChannel(a.id).deleted, true)
+  assert.equal(store.getChannel(a.id).scripts.length, 0)
+  assert.equal((await ops.deleteChannelOp(store, { id: 'conversation' })).code, 'builtin-channel')
+})
+
+test('relay queue keeps the newest and counts drops', async () => {
+  const { store } = await setup()
+  for (let i = 0; i < ops.RELAY_QUEUE_MAX + 2; i++) await ops.queueRelayOp(store, { id: `r${i}`, channelId: 'c', name: 'C', at: i, text: 't', error: null, origin: 'plugin' })
+  const st = store.getState()
+  assert.equal(st.pendingRelays.length, ops.RELAY_QUEUE_MAX)
+  assert.equal(st.pendingRelays[0].id, 'r2')
+  assert.equal(st.pendingRelaysDropped, 2)
+  await ops.takeRelaysOp(store, { ids: ['r2', 'r3'], droppedTold: 2 })
+  assert.equal(store.getState().pendingRelays.length, ops.RELAY_QUEUE_MAX - 2)
+  assert.equal(store.getState().pendingRelaysDropped, 0)
+})
+
+test('5: omitted list events and clipped prompts point to a call that returns them in full', async () => {
+  const { tool } = await setup()
+  const ev = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Long', prompt: 'x'.repeat(3000), channelId: 'conversation' })).event
+  const list = JSON.parse(await tool('td_list_get')({ scope: 'global' }))
+  assert.equal(list.events[0].promptTruncated, true)
+  assert.match(list.more, /td_event_search with their ids/)
+  const full = JSON.parse(await tool('td_event_search')({ ids: [ev.id, 'ev_nope'] }))
+  assert.equal(full.events[0].prompt.length, 3000)
+  assert.deepEqual(full.notFound, ['ev_nope'])
+})
+
+test('5: td_sessions_changed pages to older sessions with `before`', async () => {
+  const base = Date.UTC(2026, 11, 4)
+  const sessions = Array.from({ length: 400 }, (_, i) => ({ sessionId: `s${i}`, title: 'x'.repeat(80), workspaceId: null, updatedAt: base + i * 1000, running: false }))
+  const { tool } = await setup({ conversation: { changedSessions: async () => sessions } })
+  const first = JSON.parse(await tool('td_sessions_changed')({ since: '2026-12-01T00:00:00Z' }))
+  assert.ok(first.omitted > 0)
+  const before = /before="([^"]+)"/.exec(first.more)[1]
+  const second = JSON.parse(await tool('td_sessions_changed')({ since: '2026-12-01T00:00:00Z', before }))
+  const ids1 = new Set(first.sessions.map((s) => s.sessionId))
+  assert.ok(second.sessions.length > 0 && second.sessions.every((s) => !ids1.has(s.sessionId)), 'the next page holds the older sessions')
+})
+
+test('migration link rule: plain http(s) as [链接](url), anything else as text, visible length kept within 200', () => {
+  assert.equal(ops.titleWithLink('A', 'https://x/y'), 'A [链接](https://x/y)')
+  assert.equal(ops.titleWithLink('A', 'https://x/a b'), 'A https://x/a b')
+  assert.equal(ops.titleWithLink('A', 'https://x/(1)'), 'A https://x/(1)')
+  const long = ops.titleWithLink('t'.repeat(200), 'https://x/y')
+  assert.ok(long.endsWith(' [链接](https://x/y)'))
+  assert.ok(visibleTitle(long).length <= 200)
+  assert.equal(ops.titleWithLink('A', `https://x/${'y'.repeat(300)} z`), null)
+})
+
+test('a channel created switched off records who did it', async () => {
+  const { store } = await setup()
+  const a = (await ops.createChannelOp(store, { body: { name: 'A', enabled: false }, actor: 'ui' })).channel
+  const b = (await ops.createChannelOp(store, { body: { name: 'B', enabled: false }, actor: 'main-agent' })).channel
+  const c = (await ops.createChannelOp(store, { body: { name: 'C' }, actor: 'ui' })).channel
+  assert.deepEqual([a.enabledBy, b.enabledBy, c.enabledBy], ['user', 'agent', null])
+})
+
+test('td_channel_ask returns the text of a turn that failed after writing, with how it ended', async () => {
+  const { tool, store } = await setup()
+  const id = JSON.parse(await tool('td_channel_upsert')({ name: 'G' })).channel.id
+  void store
+  const t2 = await setup({ askChannel: async () => ({ ok: false, answer: 'partial', error: 'turn ended: max-tokens', calls: 1 }) })
+  const id2 = JSON.parse(await t2.tool('td_channel_upsert')({ name: 'G' })).channel.id
+  assert.match(await t2.tool('td_channel_ask')({ channelId: id2, question: 'q' }), /partial[\s\S]*did not complete: turn ended: max-tokens/)
+  const t3 = await setup({ askChannel: async () => ({ ok: false, answer: '', error: 'boom', calls: 0 }) })
+  const id3 = JSON.parse(await t3.tool('td_channel_upsert')({ name: 'G' })).channel.id
+  await assert.rejects(t3.tool('td_channel_ask')({ channelId: id3, question: 'q' }), /boom/)
+  void id
+})
+
+test('td_tools_list groups the tools a channel can be given, filters, hides td_ tools; upsert names unknown tools; id is the parameter name', async () => {
+  const { tool } = await setup()
+  const all = await tool('td_tools_list')({})
+  assert.match(all, /^5 tools/)
+  assert.match(all, /\[mcp:github\]\nmcp__github__get_pr: Get a PR\.\nmcp__github__list_issues: List issues\./)
+  assert.match(all, /\[email\]\nemail_list: List mail\./)
+  assert.doesNotMatch(all, /td_event_create/)
+  assert.match(await tool('td_tools_list')({ query: 'issues' }), /^1 tools[\s\S]*list_issues/)
+  assert.match(await tool('td_tools_list')({ group: 'email' }), /^1 tools/)
+  const c = JSON.parse(await tool('td_channel_upsert')({ name: 'G', tools: ['read', 'mcp__github__list_isues'] }))
+  assert.deepEqual(c.unknownTools, ['mcp__github__list_isues'])
+  const ok = JSON.parse(await tool('td_channel_upsert')({ id: c.channel.id, tools: ['read'] }))
+  assert.equal(ok.unknownTools, undefined)
+  assert.match(await tool('td_channel_ask')({ id: c.channel.id, question: 'q' }), /forty-two/)
+  assert.match(await tool('td_channel_ask')({ channelId: c.channel.id, question: 'q' }), /forty-two/, 'channelId still accepted')
+  const off = JSON.parse(await tool('td_channel_upsert')({ name: 'Off', enabled: false }))
+  assert.equal(off.channel.conversation.state, 'none', 'a channel created switched off gets no conversation')
+  const none = await setup({ listTools: () => null })
+  await assert.rejects(none.tool('td_tools_list')({}), /not available/)
+})
+
+test('tool groups', () => {
+  assert.equal(toolGroup('mcp__redfox__ai_search_baidu'), 'mcp:redfox')
+  assert.equal(toolGroup('email_list'), 'email')
+  assert.equal(toolGroup('read'), 'read')
+  assert.deepEqual(unknownToolNames(['a', 'b'], [{ name: 'a' }]), ['b'])
+  assert.deepEqual(unknownToolNames(null, [{ name: 'a' }]), [])
+})

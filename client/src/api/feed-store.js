@@ -1,0 +1,240 @@
+// One cache of /items responses shared by every mounted dock (all sessions, all panes)
+// and, through stream.js, by every tab. Components read it through per-session
+// observable sources that the slot renderer turns into `useFeed(selector)`.
+
+import { MARK_RETRY_DELAYS_MS } from '../constants.js'
+import { apiRequest, ApiError } from './http.js'
+import { isStale, normalizeItemsResponse, shouldAccept, visibleItems } from './feed-state.js'
+import { createRevStream } from './stream.js'
+
+/** Keep the stream open this long after the last dock unmounts (session switches remount). */
+const STREAM_LINGER_MS = 30_000
+
+const EMPTY_SNAPSHOT = Object.freeze({ status: 'loading', data: null, items: Object.freeze([]) })
+
+/**
+ * @param {object} [options]
+ * @param {(kind:'click'|'skip', sessionId:string|undefined) => void} [options.onMarkFailed]
+ */
+export function createFeedStore(options = {}) {
+  /** @type {Map<string, {data:object|null, status:string, inflight:Promise<void>|null, again:boolean, listeners:Set<Function>, snapshot:object}>} */
+  const entries = new Map()
+  const sources = new Map()
+  const hidden = new Set()
+  let knownRev = 0
+  const revListeners = new Set()
+  const bumpRev = (rev) => {
+    if (!(rev > knownRev)) return false
+    knownRev = rev
+    for (const listener of revListeners) listener()
+    return true
+  }
+  let refs = 0
+  let stream = null
+  let lingerTimer = null
+  let disposed = false
+
+  const entryFor = (key) => {
+    let entry = entries.get(key)
+    if (!entry) {
+      entry = { data: null, status: 'loading', inflight: null, again: false, listeners: new Set(), snapshot: EMPTY_SNAPSHOT }
+      entries.set(key, entry)
+    }
+    return entry
+  }
+
+  const publish = (entry) => {
+    const items = visibleItems(entry.data, hidden)
+    const prev = entry.snapshot
+    const sameItems = prev.items.length === items.length && prev.items.every((it, i) => it === items[i])
+    if (prev.status === entry.status && prev.data === entry.data && sameItems) return
+    entry.snapshot = Object.freeze({ status: entry.status, data: entry.data, items: sameItems ? prev.items : Object.freeze(items) })
+    for (const listener of entry.listeners) listener()
+  }
+  const publishAll = () => { for (const entry of entries.values()) publish(entry) }
+
+  const refresh = (key) => {
+    const entry = entryFor(key)
+    if (entry.inflight) {
+      entry.again = true
+      return entry.inflight
+    }
+    entry.inflight = (async () => {
+      try {
+        const raw = await apiRequest('GET', 'items', { query: { sessionId: key || undefined } })
+        if (disposed) return
+        const data = normalizeItemsResponse(raw)
+        bumpRev(data.rev)
+        if (shouldAccept(entry.data, data)) {
+          entry.data = data
+          entry.status = 'ready'
+        }
+      } catch {
+        if (disposed) return
+        // Keep showing the last good data; a later rev or poll retries.
+        if (entry.data === null) entry.status = 'error'
+      } finally {
+        entry.inflight = null
+      }
+      publish(entry)
+      if (entry.again && !disposed) {
+        entry.again = false
+        void refresh(key)
+      }
+    })()
+    return entry.inflight
+  }
+
+  const refreshWatched = (onlyStale) => {
+    for (const [key, entry] of entries) {
+      if (entry.listeners.size === 0) continue
+      if (!onlyStale || isStale(entry.data, knownRev)) void refresh(key)
+    }
+  }
+
+  const onRev = (rev) => {
+    bumpRev(rev)
+    refreshWatched(true)
+  }
+
+  const setHidden = (id, on, broadcast) => {
+    if (on === hidden.has(id)) return
+    if (on) hidden.add(id)
+    else hidden.delete(id)
+    if (broadcast) stream?.post({ type: on ? 'hide' : 'unhide', id })
+    publishAll()
+  }
+
+  const ensureStream = () => {
+    if (lingerTimer !== null) {
+      clearTimeout(lingerTimer)
+      lingerTimer = null
+    }
+    if (stream || disposed) return
+    stream = createRevStream({
+      onRev,
+      onPeerMessage(message) {
+        if ((message.type === 'hide' || message.type === 'unhide') && typeof message.id === 'string') {
+          setHidden(message.id, message.type === 'hide', false)
+        }
+      },
+      async pollRev() {
+        const raw = await apiRequest('GET', 'items')
+        return normalizeItemsResponse(raw).rev
+      },
+      onResume() { refreshWatched(false) },
+    })
+  }
+
+  const releaseStream = () => {
+    if (refs > 0 || !stream || lingerTimer !== null) return
+    lingerTimer = setTimeout(() => {
+      lingerTimer = null
+      if (refs === 0 && stream) {
+        stream.dispose()
+        stream = null
+      }
+    }, STREAM_LINGER_MS)
+  }
+
+  /**
+   * Observable source for one session (stable identity per key, as the renderer caches by identity).
+   * @param {string|undefined} sessionId
+   */
+  const sourceFor = (sessionId) => {
+    const key = sessionId ?? ''
+    let source = sources.get(key)
+    if (source) return source
+    source = {
+      getSnapshot: () => entryFor(key).snapshot,
+      subscribe(listener) {
+        const entry = entryFor(key)
+        entry.listeners.add(listener)
+        refs += 1
+        ensureStream()
+        if (entry.data === null || isStale(entry.data, knownRev)) void refresh(key)
+        return () => {
+          entry.listeners.delete(listener)
+          refs -= 1
+          releaseStream()
+        }
+      },
+    }
+    sources.set(key, source)
+    return source
+  }
+
+  /**
+   * Observable newest rev, for surfaces (the management page) that refetch on change.
+   * Subscribing keeps the shared stream open like a mounted dock does.
+   */
+  const revSource = {
+    getSnapshot: () => knownRev,
+    subscribe(listener) {
+      revListeners.add(listener)
+      refs += 1
+      ensureStream()
+      return () => {
+        revListeners.delete(listener)
+        refs -= 1
+        releaseStream()
+      }
+    },
+  }
+
+  /** POST a mark with bounded retries. */
+  const mark = async (kind, id, sessionId) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        // Idempotent on the Host (CONTRACT §4): a tombstone also answers 200.
+        await apiRequest('POST', `items/${encodeURIComponent(id)}/${kind}`, { query: { sessionId } })
+        return true
+      } catch (error) {
+        if (disposed) return true
+        // An unknown id cannot come back either: treat it as done.
+        if (error instanceof ApiError && error.status === 404) return true
+        // Other 4xx (auth, validation) will not heal by retrying.
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false
+        const delay = MARK_RETRY_DELAYS_MS[attempt]
+        if (delay === undefined) return false
+        await new Promise(r => setTimeout(r, delay))
+      }
+    }
+  }
+
+  return {
+    sourceFor,
+    revSource,
+    /** Re-read every watched session now (e.g. after the management page changed what they show). */
+    refreshAll: () => refreshWatched(false),
+
+    /** Optimistically hide, then tell the Host. A failed click stays hidden: the prompt is already in use. */
+    async markClicked(id, sessionId) {
+      setHidden(id, true, true)
+      const ok = await mark('click', id, sessionId)
+      if (!ok) options.onMarkFailed?.('click', sessionId)
+      else void refreshWatched(false)
+    },
+
+    /** Optimistically hide; restore the entry if the Host never accepts the skip. */
+    async markSkipped(id, sessionId) {
+      setHidden(id, true, true)
+      const ok = await mark('skip', id, sessionId)
+      if (!ok) {
+        setHidden(id, false, true)
+        options.onMarkFailed?.('skip', sessionId)
+      } else {
+        void refreshWatched(false)
+      }
+    },
+
+    dispose() {
+      disposed = true
+      if (lingerTimer !== null) clearTimeout(lingerTimer)
+      stream?.dispose()
+      stream = null
+      for (const entry of entries.values()) entry.listeners.clear()
+      revListeners.clear()
+    },
+  }
+}

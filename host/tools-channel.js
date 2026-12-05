@@ -1,0 +1,161 @@
+// The two conversation-reading tools (td_sessions_changed, td_session_tail),
+// used by the built-in conversation channel and by the main agent. Tool specs
+// are plain objects {name, description, parameters, execute}; agents.js wraps
+// them with DSH defineTool. Results are compact text for the model.
+
+import { clip } from './prompts.js'
+
+/**
+ * @typedef {object} ToolSpec
+ * @property {string} name
+ * @property {string} description
+ * @property {Record<string, any>} parameters  DSH ParameterSchemaSpec
+ * @property {number} [timeoutMs]
+ * @property {(args:any, exec?:any)=>Promise<string>|string} execute
+ */
+
+export const SESSION_TAIL_MAX_TURNS = 20
+export const TOOL_RESULT_MAX = 24_000
+
+/**
+ * Serialize a small, bounded value. Long free text is clipped as text; JSON
+ * is never cut mid-structure (lists go through fitList).
+ * @param {unknown} v
+ */
+export const compact = (v) => (typeof v === 'string' ? clip(v, TOOL_RESULT_MAX) : JSON.stringify(v))
+
+/**
+ * Bound one value: when its JSON is larger than `maxChars`, clip its long
+ * string fields (longest budget first), marking each clip in the text, until
+ * it fits. Objects that had text clipped carry `truncated: true`.
+ * @param {unknown} value
+ * @param {number} maxChars
+ */
+export function boundValue(value, maxChars) {
+  if (JSON.stringify(value).length <= maxChars) return value
+  /** @param {unknown} v @param {number} lim @returns {[unknown, boolean]} */
+  const clipDeep = (v, lim) => {
+    if (typeof v === 'string') return v.length > lim ? [clip(v, lim), true] : [v, false]
+    if (Array.isArray(v)) {
+      let any = false
+      const out = v.map((x) => {
+        const [y, c] = clipDeep(x, lim)
+        any ||= c
+        return y
+      })
+      return [out, any]
+    }
+    if (v && typeof v === 'object') {
+      let any = false
+      /** @type {Record<string, unknown>} */
+      const out = {}
+      for (const [k, x] of Object.entries(v)) {
+        const [y, c] = clipDeep(x, lim)
+        any ||= c
+        out[k] = y
+      }
+      if (any) out.truncated = true
+      return [out, any]
+    }
+    return [v, false]
+  }
+  let lim = Math.max(64, Math.floor(maxChars / 2))
+  let out = value
+  for (let i = 0; i < 12; i++) {
+    out = clipDeep(value, lim)[0]
+    if (JSON.stringify(out).length <= maxChars || lim <= 64) break
+    lim = Math.max(64, Math.floor(lim / 2))
+  }
+  if (JSON.stringify(out).length > maxChars) return { truncated: true, note: 'element too large to show' }
+  return out
+}
+
+/**
+ * Keep whole list elements while the serialized result stays within
+ * `maxChars`; report how many were left out and how to get them.
+ * @template T
+ * @param {T[]} items
+ * @param {{maxChars?:number, from?:'start'|'end', hint?:string}} [opts]
+ *   from 'end' keeps the newest (last) elements
+ * @returns {{items:T[], omitted:number, more?:string}}
+ */
+export function fitList(items, { maxChars = TOOL_RESULT_MAX, from = 'start', hint } = {}) {
+  const src = (from === 'end' ? [...items].reverse() : items).map((it) => /** @type {T} */ (boundValue(it, Math.max(256, maxChars - 2))))
+  /** @type {T[]} */
+  const kept = []
+  let size = 2
+  for (const it of src) {
+    const n = JSON.stringify(it).length + 1
+    if (size + n > maxChars && kept.length) break
+    kept.push(it)
+    size += n
+  }
+  const out = from === 'end' ? kept.reverse() : kept
+  const omitted = items.length - out.length
+  return omitted ? { items: out, omitted, ...(hint ? { more: hint } : {}) } : { items: out, omitted: 0 }
+}
+
+/**
+ * Parse a time argument: ISO-8601 string or epoch milliseconds.
+ * @param {unknown} v
+ * @param {number} fallback
+ */
+export function parseTime(v, fallback) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v
+  if (typeof v === 'string' && v.trim()) {
+    const t = Date.parse(v)
+    if (Number.isFinite(t)) return t
+    throw new Error(`Cannot parse time "${v}"; use ISO 8601 such as 2026-12-01T09:00:00Z`)
+  }
+  return fallback
+}
+
+/**
+ * td_sessions_changed / td_session_tail over the conversation source.
+ * @param {{conversation:()=>any, now:()=>number}} deps
+ * @returns {ToolSpec[]}
+ */
+export function sessionReadTools({ conversation, now }) {
+  return [
+    {
+      name: 'td_sessions_changed',
+      description: "List the user's DSH conversations that changed in a time window, newest first, with workspace, title and last activity. The plugin's own sessions and excluded workspaces are left out.",
+      parameters: {
+        since: { type: 'string', description: 'ISO 8601 start of the window; default 24 hours ago.' },
+        before: { type: 'string', description: 'ISO 8601 end of the window (exclusive); default now. Use the value given in `more` to page to older sessions.' },
+      },
+      async execute(args) {
+        const since = parseTime(args?.since, now() - 24 * 3600_000)
+        const before = parseTime(args?.before, Infinity)
+        const src = conversation()
+        if (!src || typeof src.changedSessions !== 'function') throw new Error('Conversation reading is not available yet.')
+        const raw = (await src.changedSessions(since, 1000)) ?? []
+        const list = (Array.isArray(raw) ? raw : []).filter((x) => typeof x?.updatedAt !== 'number' || x.updatedAt < before).sort((a, b) => (b?.updatedAt ?? 0) - (a?.updatedAt ?? 0))
+        const fit = fitList(list)
+        if (!fit.omitted) return JSON.stringify({ sessions: fit.items })
+        const oldestShown = /** @type {any} */ (fit.items.at(-1))?.updatedAt
+        const more = typeof oldestShown === 'number' ? `older sessions: call again with before="${new Date(oldestShown).toISOString()}"` : 'narrow the window'
+        return JSON.stringify({ sessions: fit.items, omitted: fit.omitted, more })
+      },
+    },
+    {
+      name: 'td_session_tail',
+      description: 'Read the last turns of one conversation (user and assistant text; tool calls summarized).',
+      parameters: {
+        sessionId: { type: 'string', required: true, description: 'Session id from td_sessions_changed or an event anchor.' },
+        turns: { type: 'integer', description: `Number of trailing turns, 1-${SESSION_TAIL_MAX_TURNS}; default 3.` },
+      },
+      async execute(args) {
+        const src = conversation()
+        if (!src || typeof src.sessionTail !== 'function') throw new Error('Conversation reading is not available yet.')
+        const turns = Math.max(1, Math.min(SESSION_TAIL_MAX_TURNS, Number.isInteger(args?.turns) ? args.turns : 3))
+        const out = await src.sessionTail(String(args?.sessionId ?? ''), turns)
+        if (out === null || out === undefined) throw new Error(`Session ${args?.sessionId} not found or not readable.`)
+        if (out.ok === false) throw new Error(out.message ?? out.code ?? 'not readable')
+        const msgs = Array.isArray(out.messages) ? out.messages : []
+        const fit = fitList(msgs, { from: 'end', hint: 'oldest messages left out; ask for fewer turns' })
+        return JSON.stringify({ ...out, messages: fit.items, ...(fit.omitted ? { omitted: fit.omitted, more: fit.more } : {}) })
+      },
+    },
+  ]
+}

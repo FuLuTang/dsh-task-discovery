@@ -1,0 +1,838 @@
+// Agent runtime (revision 4) against a fake DSH: channels are ordinary
+// conversations in the plugin workspace. Turns follow the real log protocol:
+// turn/start, admitted user/message events, assistant/message with the turn
+// number, turn/end. Each channel turn is relayed to the main conversation
+// (steer, or inject when the budget is used up); unattended main turns are
+// adopted in agent/pre-step.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm, mkdir, writeFile, readFile, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createStore, createMemoryBackend } from '../host/store.js'
+import { createConfigService, storeConfigBackend } from '../host/config.js'
+import * as ops from '../host/ops.js'
+import { createAgentRuntime, mainBindingState } from '../host/agents.js'
+import { buildMainWakeContext } from '../host/core/wake.js'
+
+const MODEL = { provider: 'p', model: 'm' }
+
+function fakeDsh() {
+  /** @type {Record<string, Function[]>} */
+  const listeners = {}
+  const live = new Map()
+  let seq = 0
+  let msgN = 0
+  let sessN = 0
+  const turnN = new Map()
+  const env = {
+    followups: /** @type {any[]} */ ([]),
+    steers: /** @type {any[]} */ ([]),
+    injects: /** @type {any[]} */ ([]),
+    cancels: /** @type {string[]} */ ([]),
+    cancelOpts: /** @type {any[]} */ ([]),
+    removed: /** @type {string[]} */ ([]),
+    approval: new Map(),
+    approvalWrites: /** @type {[string,string][]} */ ([]),
+    selections: /** @type {[string, any][]} */ ([]),
+    created: /** @type {any[]} */ ([]),
+    titles: /** @type {[string,string][]} */ ([]),
+    cwds: /** @type {[string,string][]} */ ([]),
+    archived: /** @type {string[]} */ ([]),
+    missing: new Set(),
+    emitting: false,
+    emit(session, type, data = {}) {
+      env.emitting = true
+      try {
+        for (const fn of listeners['session/event'] ?? []) fn(session, { type, seq: ++seq, time: Date.now(), data })
+      } finally {
+        env.emitting = false
+      }
+    },
+    createdEvent(agent) {
+      for (const fn of listeners['agent/created'] ?? []) fn({ agent })
+    },
+    async preStep(agent, messages, turn) {
+      let r = { kind: 'enter', messages }
+      for (const fn of listeners['agent/pre-step'] ?? []) r = await fn({ agent, messages, turn, step: 1 }, async () => r)
+      return r
+    },
+    /** @param {string} id @param {{parent?:string, origin?:string, createdAt?:number}} [h] */
+    agent(id, h = {}) {
+      const agent = {
+        id,
+        status: 'idle',
+        session: { id, log: /** @type {any[]} */ (null), snapshotEvents() { if (!this.log) throw new Error('unreadable'); return this.log }, header: { id, cwd: '/tmp', createdAt: h.createdAt ?? Date.now(), ...(h.parent ? { parentSession: h.parent } : {}), ...(h.origin ? { origin: h.origin } : {}) } },
+        ctx: {
+          tools: { register: () => () => {}, restrict: (r) => { agent.restricted.push(r); return () => {} } },
+          systemPrompt: { section: () => () => {}, context: (c) => { agent.contexts.push(c); return () => {} } },
+        },
+        restricted: /** @type {any[]} */ ([]),
+        contexts: /** @type {any[]} */ ([]),
+        model: {
+          sel: MODEL,
+          current() { return this.sel },
+          select(s) {
+            this.sel = s
+            env.selections.push([id, s])
+            env.emit(agent.session, 'model/selection', s)
+          },
+        },
+        inbox: {
+          nextTurn: /** @type {any[]} */ ([]),
+          nextStep: /** @type {any[]} */ ([]),
+          remove(mid) {
+            for (const q of [agent.inbox.nextTurn, agent.inbox.nextStep]) {
+              const j = q.findIndex((m) => m.id === mid)
+              if (j >= 0 && q === agent.inbox.nextStep) {
+                q.splice(j, 1)
+                env.removed.push(mid)
+                return true
+              }
+            }
+            const i = agent.inbox.nextTurn.findIndex((m) => m.id === mid)
+            if (i < 0) return false
+            agent.inbox.nextTurn.splice(i, 1)
+            env.removed.push(mid)
+            return true
+          },
+        },
+        followup(m) {
+          env.followups.push({ id, msg: m })
+          agent.inbox.nextTurn.push(m)
+        },
+        steer(m) { env.steers.push({ id, msg: m }) },
+        inject(m) { env.injects.push({ id, msg: m }) },
+        cancel(_c, opts) {
+          env.cancels.push(id)
+          env.cancelOpts.push(opts ?? null)
+        },
+        whenIdle: async () => {},
+      }
+      live.set(id, agent)
+      return agent
+    },
+    /** Start a turn whose admitted messages are `msgs`. */
+    startTurn(agent, ...msgs) {
+      const n = (turnN.get(agent.id) ?? 0) + 1
+      turnN.set(agent.id, n)
+      agent.status = 'running'
+      const ids = new Set(msgs.map((m) => m.id))
+      agent.inbox.nextTurn = agent.inbox.nextTurn.filter((m) => !ids.has(m.id))
+      env.emit(agent.session, 'turn/start', { turn: n })
+      for (const m of msgs) env.emit(agent.session, 'user/message', m)
+      return n
+    },
+    call(agent, turn, usage = {}, textOut = 'ok') { env.emit(agent.session, 'assistant/message', { turn, usage, message: { content: textOut === null ? [] : [{ type: 'text', text: textOut }] } }) },
+    endTurn(agent, turn, kind = 'completed', extra = {}) {
+      agent.status = 'idle'
+      env.emit(agent.session, 'turn/end', { turn, reason: { kind, ...extra } })
+    },
+    live,
+  }
+  const services = {
+    agents: { get: (id) => live.get(id), list: () => [...live.values()] },
+    tools: { getAll: () => [{ name: 'read' }, { name: 'bash' }], include: () => () => {} },
+    agentPresets: { register: async () => async () => {}, mount: async () => {}, list: async () => [] },
+    approval: { overrideOf: (s) => env.approval.get(s.id), config: { policy: 'ask' } },
+    sandboxPolicy: { overrideOf: () => 'workspace-write' },
+    sessionPersistence: { list: async () => [], stat: async (id) => (id === 'gone' || env.missing.has(id) ? undefined : { id }) },
+    workspaceRegistry: {
+      get: (id) => (id === 'w' ? { id: 'w', path: '/tmp', sessionIds: [] } : undefined),
+      resolveByPath: async () => ({ id: 'w', path: '/tmp', sessionIds: [] }),
+      get archivedSessionIds() { return env.archived },
+      async archiveSession(id, opts) {
+        env.archived.push(id)
+        if (opts?.stopActivity) live.get(id)?.cancel({ kind: 'archive' })
+      },
+    },
+    sessionController: {
+      resolveAgent: async (id) => ({ agent: live.get(id) ?? (env.missing.has(id) ? undefined : env.agent(id)) }),
+      async create(req) {
+        const sid = `s_new_${++sessN}`
+        env.created.push({ sid, ...req })
+        return { sessionId: sid }
+      },
+      rename: async ({ sessionId, title }) => { env.titles.push([sessionId, title]) },
+    },
+    sessionTitle: { rename: (session, title) => { env.titles.push([session.id, title]) } },
+    workingDirectory: {
+      async set(agent, path) {
+        env.cwds.push([agent.id, path])
+        agent.inbox.nextStep.push({ id: `wd_${agent.id}`, source: { kind: 'working-directory' } })
+        return path
+      },
+    },
+  }
+  const ctx = {
+    get: (name) => services[name],
+    on(name, fn) {
+      ;(listeners[name] ??= []).push(fn)
+      return () => {
+        listeners[name] = (listeners[name] ?? []).filter((f) => f !== fn)
+      }
+    },
+  }
+  const dshModules = {
+    defineTool: (spec) => spec,
+    createUserMessage: (m) => ({ ...m, id: `msg_${++msgN}` }),
+    setApprovalPolicy: (session, policy) => {
+      // Like DSH: a session cannot append while it is publishing an event.
+      if (env.emitting) throw new Error('append during event publication')
+      env.approval.set(session.id, policy)
+      env.approvalWrites.push([session.id, policy])
+    },
+    setSandboxMode: () => {},
+  }
+  return { env, ctx, dshModules, services }
+}
+
+/** Runtime with a bound main conversation 's_main' and one channel 'T' with its conversation 's_ch'. */
+async function setup(t, { config = {}, bind = true, withChannel = true } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'td-rt-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config } }) })
+  await store.load()
+  await ops.ensureBuiltinChannelsOp(store)
+  await ops.migrateRevision4Op(store)
+  // the built-in channel already has its conversation in these tests
+  await ops.patchChannelRuntimeOp(store, { id: 'conversation', patch: { sessionId: 's_conv', sessionTitle: '渠道 · Conversations' } })
+  const f = fakeDsh()
+  const main = bind ? f.env.agent('s_main') : null
+  f.env.agent('s_conv')
+  if (bind) await ops.patchStateRuntimeOp(store, { mainSessionId: 's_main', mainWorkspaceId: 'w' })
+  let chId = null
+  let child = null
+  if (withChannel) {
+    const res = await ops.createChannelOp(store, { body: { name: 'T', tools: ['read'], shell: false } })
+    chId = res.channel.id
+    await ops.patchChannelRuntimeOp(store, { id: chId, patch: { sessionId: 's_ch', sessionTitle: '渠道 · T' } })
+    child = f.env.agent('s_ch')
+  }
+  const cfg = createConfigService({ backend: storeConfigBackend(store) })
+  const clock = { offset: 0 }
+  const rt = createAgentRuntime({ ctx: f.ctx, store, config: cfg, logger: {}, dataDir: dir, dshModules: f.dshModules, now: () => Date.now() + clock.offset })
+  await rt.start()
+  t.after(() => rt.stop())
+  return { store, rt, f, main, child, chId, cfg, clock, dir }
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 5))
+const calls = (store) => Object.values(store.getState().usage).reduce((n, d) => n + d.calls, 0)
+async function waitFor(fn) {
+  for (let i = 0; i < 100 && !fn(); i++) await tick()
+}
+const wakeInput = { reason: 'no-script', pending: [], anchors: [], remainingBudget: 10 }
+const ctxOf = (store) => buildMainWakeContext({ state: store.getState(), eventsById: new Map(), channels: [], dshWorkspaces: [], config: { budgetDaily: 300 }, now: Date.now(), tz: 0 })
+const steerText = (f, i = 0) => f.env.steers[i]?.msg.content[0].text ?? ''
+
+// ---------------------------------------------------------------------------
+
+test('binding states (pure)', () => {
+  const base = { sessionId: 's', workspaceId: 'w', archived: false, workspaceExists: true, logExists: true }
+  assert.equal(mainBindingState(base), 'ok')
+  assert.equal(mainBindingState({ ...base, sessionId: null }), 'never-created')
+  assert.equal(mainBindingState({ ...base, archived: true }), 'archived')
+  assert.equal(mainBindingState({ ...base, workspaceExists: false }), 'workspace-missing')
+  assert.equal(mainBindingState({ ...base, logExists: false }), 'log-missing')
+  assert.equal(mainBindingState({ ...base, logExists: null }), 'ok', 'unknown log state is not treated as missing')
+})
+
+// ---------------------------------------------------------------------------
+// channel conversations
+
+test('a new channel gets an ordinary conversation in the plugin workspace: channel preset, title, state directory as working directory, channel model', async (t) => {
+  const { store, rt, f, dir } = await setup(t, { config: { channelModel: { provider: 'p', model: 'cheap' } } })
+  const res = await ops.createChannelOp(store, { body: { name: 'GitHub', tools: ['read'] } })
+  const out = await rt.ensureChannelSession(res.channel.id)
+  assert.equal(out.created, true)
+  const req = f.env.created.at(-1)
+  assert.deepEqual([req.workspaceId, req.agentPreset], ['w', 'task-discovery-channel'])
+  const ch = store.getChannel(res.channel.id)
+  assert.equal(ch.sessionId, out.sessionId)
+  assert.equal(ch.sessionTitle, 'Channel · GitHub')
+  assert.deepEqual(f.env.titles.at(-1), [out.sessionId, 'Channel · GitHub'])
+  assert.deepEqual(f.env.cwds.at(-1), [out.sessionId, join(dir, 'workspace', 'channels', res.channel.id, 'state')])
+  assert.deepEqual(f.env.live.get(out.sessionId).model.current(), { provider: 'p', model: 'cheap' })
+  assert.ok(f.env.live.get(out.sessionId).restricted.some((r) => Array.isArray(r.allow) && r.allow.includes('read') && !r.allow.includes('bash')), 'whitelist in force')
+  // idempotent while the conversation is usable
+  assert.equal((await rt.ensureChannelSession(res.channel.id)).sessionId, out.sessionId)
+  assert.equal(f.env.created.length, 1)
+  assert.equal(rt.channelSessionState(res.channel.id), 'ok')
+})
+
+test('a channel whose conversation was archived or lost gets a new one the next time it runs', async (t) => {
+  const { store, rt, f, chId } = await setup(t)
+  f.env.archived.push('s_ch')
+  assert.equal(rt.channelSessionState(chId), 'archived')
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const sid = store.getChannel(chId).sessionId
+  assert.notEqual(sid, 's_ch')
+  const agent = f.env.live.get(sid)
+  const n = f.env.startTurn(agent, f.env.followups[0].msg)
+  f.env.endTurn(agent, n)
+  assert.equal((await p).ok, true)
+  f.env.missing.add(sid)
+  await rt.refreshBinding()
+  assert.equal(rt.channelSessionState(chId), 'missing')
+  await rt.ensureChannelSession(chId)
+  assert.notEqual(store.getChannel(chId).sessionId, sid)
+})
+
+test('wake: a plugin message in the channel conversation; the turn that admits it is metered; context notices do not make it busy', async (t) => {
+  const { store, rt, f, child, chId } = await setup(t)
+  child.inbox.nextStep.push({ id: 'wd', source: { kind: 'working-directory' } })
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const m = f.env.followups[0].msg
+  assert.equal(m.source.kind, 'task-discovery')
+  const n = f.env.startTurn(child, m)
+  f.env.call(child, n)
+  f.env.call(child, n)
+  f.env.endTurn(child, n)
+  const r = await p
+  assert.equal(r.ok, true)
+  assert.equal(r.calls, 2)
+  await tick()
+  assert.equal(calls(store), 2)
+  assert.equal(rt.channelStatus(chId).idle, true)
+})
+
+test('wake: one target is never woken twice at once; a running conversation is busy', async (t) => {
+  const { rt, f, child, chId } = await setup(t)
+  const p1 = rt.wakeChannel(chId, wakeInput)
+  const r2 = await rt.wakeChannel(chId, wakeInput)
+  assert.equal(r2.stopped, 'busy')
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.endTurn(child, n)
+  await p1
+  child.status = 'running'
+  f.env.emit(child.session, 'turn/start', { turn: 9 })
+  assert.equal((await rt.wakeChannel(chId, wakeInput)).stopped, 'busy')
+  assert.equal(f.env.followups.length, 1)
+})
+
+test('frozen: no main conversation, no channel wake', async (t) => {
+  const { rt, f, chId } = await setup(t)
+  f.env.archived.push('s_main')
+  const r = await rt.wakeChannel(chId, wakeInput)
+  assert.equal(r.ok, false)
+  assert.match(r.error, /main conversation missing/)
+  assert.equal(f.env.followups.length, 0)
+})
+
+test('a disabled channel does not run: its steps are stopped before any model call (the user\'s own message too); it cannot be woken or asked', async (t) => {
+  const { store, rt, f, child, chId } = await setup(t)
+  await ops.updateChannelOp(store, { id: chId, body: { enabled: false }, actor: 'ui' })
+  const userMsg = { id: 'u', source: { kind: 'user', rpcId: 'gui' } }
+  assert.deepEqual(await f.env.preStep(child, [userMsg], 1), { kind: 'reject' })
+  assert.equal((await f.env.preStep(f.env.live.get('s_main'), [userMsg], 1)).kind, 'enter', 'other conversations are not affected')
+  assert.match((await rt.wakeChannel(chId, wakeInput)).error, /disabled/)
+  assert.equal((await rt.askChannel(chId, 'q')).code, 'disabled')
+  assert.equal(f.env.followups.length, 0)
+  // the stopped turn is not relayed
+  f.env.emit(child.session, 'turn/start', { turn: 1 })
+  f.env.endTurn(child, 1, 'blocked')
+  await tick()
+  assert.equal(f.env.steers.length, 0)
+  // optional visible notice
+  rt.setDisabledNotice('inject')
+  await f.env.preStep(child, [userMsg], 2)
+  assert.equal(f.env.injects.length, 1)
+  assert.match(f.env.injects[0].msg.content[0].text, /disabled/)
+  // switched on again: a notice still waiting in the inbox is removed before the next turn
+  child.inbox.nextStep.push(f.env.injects[0].msg)
+  await ops.updateChannelOp(store, { id: chId, body: { enabled: true }, actor: 'ui' })
+  await tick()
+  assert.ok(!child.inbox.nextStep.some((m) => m.source?.notice === 'channel-disabled'))
+})
+
+// ---------------------------------------------------------------------------
+// relaying channel turns
+
+test('relay: a scheduled channel turn is steered into the main conversation as one notice with all its text', async (t) => {
+  const { rt, f, child, chId } = await setup(t)
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.call(child, n, {}, 'Found PR #12.')
+  f.env.call(child, n, {}, null)
+  f.env.call(child, n, {}, 'It needs a review.')
+  f.env.endTurn(child, n)
+  await p
+  await waitFor(() => f.env.steers.length)
+  assert.equal(f.env.steers.length, 1)
+  assert.equal(f.env.steers[0].id, 's_main')
+  const m = f.env.steers[0].msg
+  assert.deepEqual(m.source, { kind: 'task-discovery', form: 'notice', summary: 'Channel "T" report' })
+  assert.match(steerText(f), new RegExp(`<channel-report channel="${chId}" name="T" at="[^"]+" started="plugin">\\nFound PR #12.\\n\\nIt needs a review.\\n</channel-report>`))
+})
+
+test('relay: the user\'s own turn in a channel conversation is relayed; an empty turn says so; an error is stated', async (t) => {
+  const { store, f, child } = await setup(t)
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n, {}, 'Here is what I found.')
+  f.env.endTurn(child, n)
+  await waitFor(() => f.env.steers.length)
+  assert.match(steerText(f), /started="user">\nHere is what I found\./)
+  await tick()
+  assert.equal(calls(store), 0, "the user's own turn is not metered")
+  const n2 = f.env.startTurn(child, { id: 'u2', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.endTurn(child, n2)
+  await waitFor(() => f.env.steers.length === 2)
+  assert.match(steerText(f, 1), /The turn ended without any text\./)
+  const n3 = f.env.startTurn(child, { id: 'u3', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.endTurn(child, n3, 'error', { error: { code: 'rate_limit', message: 'slow down' } })
+  await waitFor(() => f.env.steers.length === 3)
+  assert.match(steerText(f, 2), /ended="error: rate_limit: slow down">\n\n<\/channel-report>/)
+})
+
+test('relay: td_channel_ask returns the whole turn\'s text as the answer and is not relayed again', async (t) => {
+  const { rt, f, child, chId } = await setup(t)
+  const p = rt.askChannel(chId, 'How many items?')
+  await waitFor(() => f.env.followups.length)
+  assert.match(f.env.followups[0].msg.content[0].text, /Question from the main agent/)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.call(child, n, {}, 'Two.')
+  f.env.call(child, n, {}, 'Both new.')
+  f.env.endTurn(child, n)
+  const r = await p
+  assert.equal(r.ok, true)
+  assert.equal(r.answer, 'Two.\n\nBoth new.')
+  await tick()
+  assert.equal(f.env.steers.length, 0)
+})
+
+test('relay: injected without waking when today\'s budget is used up or the guard stopped the turn', async (t) => {
+  const { store, f, child } = await setup(t, { config: { budgetDaily: 1 } })
+  await ops.recordUsageOp(store, { delta: { calls: 1 }, tz: 0 })
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n, {}, 'x')
+  f.env.endTurn(child, n)
+  await waitFor(() => f.env.injects.length)
+  assert.equal(f.env.steers.length, 0)
+  assert.equal(f.env.injects[0].id, 's_main')
+})
+
+test('relay: queued while the main conversation is missing; carried on when it is back', async (t) => {
+  const { store, rt, f, child } = await setup(t)
+  f.env.archived.push('s_main')
+  await rt.refreshBinding()
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n, {}, 'while frozen')
+  f.env.endTurn(child, n)
+  await waitFor(() => (store.getState().pendingRelays ?? []).length)
+  assert.equal(store.getState().pendingRelays[0].text, 'while frozen')
+  assert.equal(f.env.steers.length, 0)
+  f.env.archived.length = 0
+  await rt.refreshBinding()
+  await waitFor(() => f.env.steers.length)
+  assert.match(steerText(f), /while frozen/)
+  await waitFor(() => !(store.getState().pendingRelays ?? []).length)
+  assert.deepEqual(store.getState().pendingRelays, [])
+})
+
+test('a channel report opens an unattended main turn: approval never, metered, restored once', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const notice = { id: 'n1', source: { kind: 'task-discovery', form: 'notice', summary: 'Channel "T" report' } }
+  const n = f.env.startTurn(main, notice)
+  await f.env.preStep(main, [notice], n)
+  assert.equal(f.env.approval.get('s_main'), 'never')
+  assert.equal(rt.currentTurnSourceForTest(), 'report')
+  f.env.call(main, n)
+  f.env.endTurn(main, n)
+  await waitFor(() => !store.getState().approvalRestore)
+  assert.equal(f.env.approval.get('s_main'), 'ask')
+  await tick()
+  assert.equal(calls(store), 1)
+})
+
+// ---------------------------------------------------------------------------
+// delete and merge
+
+test('delete: the conversation is stopped and archived, files removed, tombstone kept; merge moves events; built-in refused', async (t) => {
+  const { store, rt, f, chId, dir } = await setup(t)
+  const other = (await ops.createChannelOp(store, { body: { name: 'U' } })).channel
+  const chDir = join(dir, 'workspace', 'channels', chId)
+  await mkdir(join(chDir, 'scripts'), { recursive: true })
+  await writeFile(join(chDir, 'scripts', 'a.js'), 'x')
+  const ev = await ops.createEventOp(store, { input: { title: 'E', prompt: 'p', channelId: chId }, scope: 'global', config: { listCap: 6 } })
+  const res = await rt.deleteChannel(chId, { mergeInto: other.id, actor: 'ui' })
+  assert.deepEqual(res, { ok: true, archived: true, filesRemoved: true, moved: 1 })
+  assert.ok(f.env.archived.includes('s_ch'))
+  assert.ok(f.env.cancels.includes('s_ch'), 'stopped')
+  await assert.rejects(stat(chDir))
+  assert.equal(store.getEvent(ev.event.id).channelId, other.id)
+  const tomb = store.getChannel(chId)
+  assert.deepEqual([tomb.deleted, tomb.name, tomb.sessionId, tomb.scripts.length], [true, 'T', null, 0])
+  assert.equal((await rt.deleteChannel('conversation')).code, 'builtin-channel')
+  assert.equal((await rt.deleteChannel(chId)).code, 'not-found')
+})
+
+test('scripts move with their progress; the files they name are copied under the target', async (t) => {
+  const { store, rt, chId, dir } = await setup(t)
+  const to = (await ops.createChannelOp(store, { body: { name: 'U' } })).channel
+  const fromDir = join(dir, 'workspace', 'channels', chId)
+  await mkdir(join(fromDir, 'scripts'), { recursive: true })
+  await writeFile(join(fromDir, 'scripts', 'gh.js'), 'console.log(1)')
+  await ops.updateChannelOp(store, { id: chId, body: { scripts: [{ argv: ['node', 'scripts/gh.js'] }, { argv: ['node', join(fromDir, 'scripts', 'gh.js')] }] } })
+  const ids = store.getChannel(chId).scripts.map((s) => s.id)
+  const res = await rt.moveScripts({ from: chId, to: to.id, scriptIds: ids })
+  assert.equal(res.ok, true)
+  assert.deepEqual(res.copied, ['scripts/gh.js'])
+  assert.equal(await readFile(join(dir, 'workspace', 'channels', to.id, 'scripts', 'gh.js'), 'utf8'), 'console.log(1)')
+  assert.deepEqual(store.getChannel(to.id).scripts.map((s) => s.argv), [['node', 'scripts/gh.js'], ['node', join(dir, 'workspace', 'channels', to.id, 'scripts', 'gh.js')]])
+  assert.equal(store.getChannel(chId).scripts.length, 0)
+})
+
+// ---------------------------------------------------------------------------
+// plugin wakes of the main agent (feedback, discovery): approval on every path
+
+const restored = async (store, f) => {
+  await waitFor(() => !store.getState().approvalRestore)
+  assert.equal(store.getState().approvalRestore ?? null, null)
+  assert.equal(f.env.approval.get('s_main'), 'ask')
+  assert.equal(f.env.approvalWrites.filter(([sid, p]) => sid === 's_main' && p === 'ask').length, 1, 'restored exactly once')
+}
+
+test('plugin wake: completed turn restores approval once; the user slipping in first is not metered', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const p = rt.deliverToMain({ source: 'feedback', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 10 })
+  await waitFor(() => f.env.followups.length)
+  assert.equal(f.env.approval.get('s_main'), 'never')
+  const u = f.env.startTurn(main, { id: 'u1', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(main, u)
+  f.env.endTurn(main, u)
+  // the plugin message is still queued behind the user's turn: it runs next
+  await tick()
+  assert.equal(calls(store), 0, "the user's turn is not metered")
+  const n = f.env.startTurn(main, f.env.followups[0].msg)
+  f.env.call(main, n)
+  f.env.endTurn(main, n)
+  const r = await p
+  assert.equal(r.ok, true)
+  assert.equal(r.calls, 1)
+  await restored(store, f)
+})
+
+test('plugin wake: cancelled turn restores approval', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const p = rt.deliverToMain({ source: 'feedback', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 10 })
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(main, f.env.followups[0].msg)
+  f.env.endTurn(main, n, 'aborted')
+  assert.equal((await p).stopped, 'aborted')
+  await restored(store, f)
+})
+
+test('plugin wake: the plugin stopping mid-turn restores approval; cancels keep the inbox', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const p = rt.deliverToMain({ source: 'feedback', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 10 })
+  await waitFor(() => f.env.followups.length)
+  f.env.startTurn(main, f.env.followups[0].msg)
+  await rt.stop()
+  await p
+  assert.ok(f.env.cancelOpts.every((o) => o && o.keepInbox === true))
+  await restored(store, f)
+})
+
+test('plugin wake: a leftover record after a crash is restored when the main agent appears', async (t) => {
+  const { store, f, rt, main } = await setup(t, { bind: true })
+  f.env.approval.set('s_main', 'never')
+  await ops.patchStateRuntimeOp(store, { approvalRestore: { sessionId: 's_main', policy: 'ask' } })
+  void main
+  await rt.settleApprovalForTest('s_main')
+  await restored(store, f)
+})
+
+test('plugin wake: busy main is not woken and leaves no record', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  main.status = 'running'
+  const r = await rt.deliverToMain({ source: 'feedback', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 10 })
+  assert.equal(r.stopped, 'busy')
+  assert.equal(store.getState().approvalRestore ?? null, null)
+  assert.equal(f.env.followups.length, 0)
+})
+
+test('feedback drop counts: only what the wake reported is subtracted', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  await store.transact((tx) => { tx.state.feedbackDropped = 3 })
+  const wakeContext = ctxOf(store)
+  assert.equal(wakeContext.dropped.feedback, 3)
+  await store.transact((tx) => { tx.state.feedbackDropped = 5 })
+  const p = rt.deliverToMain({ source: 'feedback', reports: [], feedback: [], wakeContext, remainingBudget: 10 })
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(main, f.env.followups[0].msg)
+  f.env.endTurn(main, n)
+  assert.equal((await p).ok, true)
+  await waitFor(() => store.getState().feedbackDropped !== 5)
+  assert.equal(store.getState().feedbackDropped, 2)
+})
+
+// ---------------------------------------------------------------------------
+// main binding
+
+test('binding: a valid main conversation is never replaced; a new one is titled, owes a configuration request, keeps the channels and their conversations', async (t) => {
+  const { store, rt, f, chId } = await setup(t)
+  await assert.rejects(rt.createMain(), (e) => e.code === 'main-exists')
+  f.env.archived.push('s_main')
+  assert.equal(rt.mainBinding().state, 'archived')
+  assert.equal(rt.openMain(), null)
+  const fresh = (await ops.createChannelOp(store, { body: { name: 'New' } })).channel
+  const { sessionId } = await rt.createMain()
+  assert.notEqual(sessionId, 's_main')
+  assert.deepEqual(f.env.titles.find(([s]) => s === sessionId), [sessionId, 'Main conversation'])
+  assert.deepEqual(store.getState().kickoffPending, { mainSessionId: sessionId, mode: 'existing', at: store.getState().kickoffPending.at, afterFreeze: true })
+  assert.equal(store.getChannel(chId).sessionId, 's_ch', 'channel conversations carry on')
+  assert.ok(store.getChannel(fresh.id).sessionId, 'a channel that never had a conversation gets one')
+})
+
+test('binding: with no channels of its own the configuration request is a full initialisation', async (t) => {
+  const { store, rt, f } = await setup(t, { withChannel: false })
+  f.env.archived.push('s_main')
+  await rt.createMain()
+  assert.equal(store.getState().kickoffPending.mode, 'init')
+})
+
+test('binding: never created; a log that disappeared is detected', async (t) => {
+  const { store, rt } = await setup(t, { bind: false })
+  assert.deepEqual(rt.mainBinding(), { sessionId: null, state: 'never-created' })
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 'gone', mainWorkspaceId: 'w' })
+  await rt.refreshBinding()
+  assert.equal(rt.mainBinding().state, 'log-missing')
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 'x', mainWorkspaceId: 'w-removed' })
+  await rt.refreshBinding()
+  assert.equal(rt.mainBinding().state, 'workspace-missing')
+})
+
+
+// ---------------------------------------------------------------------------
+// model sync
+
+test('model sync: settings switch the loaded conversations; a cold channel switches when it next comes up; user switches are written back', async (t) => {
+  const { store, f, main, chId, cfg } = await setup(t)
+  const B = { provider: 'p', model: 'b' }
+  await cfg.update({ mainModel: B })
+  await waitFor(() => f.env.selections.some(([s]) => s === 's_main'))
+  assert.deepEqual(main.model.current(), B)
+  await tick()
+  assert.deepEqual(cfg.get().mainModel, B)
+  f.env.live.delete('s_ch')
+  await cfg.update({ channelModel: B })
+  const cold = f.env.agent('s_ch')
+  f.env.createdEvent(cold)
+  assert.deepEqual(cold.model.current(), B, 'applied when the conversation comes up')
+  const C = { provider: 'p', model: 'c' }
+  f.env.emit(main.session, 'model/selection', C)
+  await waitFor(() => cfg.get().mainModel?.model === 'c')
+  f.env.emit(cold.session, 'model/selection', { provider: 'p', model: 'd' })
+  await waitFor(() => store.getChannel(chId).model?.model === 'd')
+  assert.deepEqual(store.getChannel(chId).model, { provider: 'p', model: 'd' })
+})
+
+test('standing context lists channels with who switched them and their conversation state', async (t) => {
+  const { store, rt, chId, f } = await setup(t)
+  await ops.updateChannelOp(store, { id: chId, body: { enabled: false }, actor: 'ui' })
+  f.env.archived.push('s_conv')
+  const text = await rt.standingTextForTest()
+  assert.match(text, /name="T" disabled \(by user\)/)
+  assert.match(text, /name="Conversations" enabled conversation=archived/)
+})
+
+test('a plugin selection mark expires and is dropped on failure: the user\'s later switch is written back', async (t) => {
+  const { rt, f, main, cfg, clock } = await setup(t)
+  void rt
+  const B = { provider: 'p', model: 'b' }
+  // selecting throws: the mark must not survive
+  const realSelect = main.model.select
+  main.model.select = () => { throw new Error('rejected') }
+  await cfg.update({ mainModel: B })
+  await tick()
+  main.model.select = realSelect
+  // the user picks B in the conversation right after
+  f.env.emit(main.session, 'model/selection', B)
+  await tick()
+  assert.deepEqual(cfg.get().mainModel, B)
+  // a mark whose event never came expires
+  const C = { provider: 'p', model: 'c' }
+  main.model.select = (s) => { main.model.sel = s } // no event
+  await cfg.update({ mainModel: C })
+  await tick()
+  await cfg.update({ mainModel: MODEL })
+  clock.offset = 120_000
+  f.env.emit(main.session, 'model/selection', C)
+  await waitFor(() => cfg.get().mainModel?.model === 'c')
+  assert.deepEqual(cfg.get().mainModel, C, 'the expired mark did not swallow the user\'s switch')
+})
+
+test('a retry turn is the user\'s; a user turn already open before a reload is read from the log', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  const retry = { id: 'r', source: { kind: 'retry', rpcId: 'gui-r' }, content: [] }
+  const n = f.env.startTurn(main, retry)
+  await f.env.preStep(main, [retry], n)
+  assert.equal(rt.isUserTurnForTest(), true)
+  assert.equal(f.env.approval.get('s_main'), undefined)
+  f.env.endTurn(main, n)
+  // reload in the middle of a user turn: the new instance saw no turn/start
+  const t2 = { type: 'turn/start', data: { turn: 7 } }
+  main.session.log = [t2, { type: 'user/message', data: { id: 'u', source: { kind: 'user', rpcId: 'gui' } } }]
+  main.status = 'running'
+  const rt2 = createAgentRuntime({ ctx: f.ctx, store, config: createConfigService({ backend: storeConfigBackend(store) }), logger: {}, dataDir: '/tmp/td-rt-x', dshModules: f.dshModules })
+  await rt.stop()
+  await rt2.start()
+  t.after(() => rt2.stop())
+  await f.env.preStep(main, [], 7)
+  assert.equal(f.env.approval.get('s_main'), undefined, 'no approval switch in the user\'s turn')
+  f.env.call(main, 7)
+  await tick()
+  assert.equal(calls(store), 0, 'not metered')
+  // unreadable log: unknown, left alone
+  main.session.log = null
+  f.env.endTurn(main, 7)
+  main.status = 'running'
+  await f.env.preStep(main, [], 8)
+  assert.equal(f.env.approval.get('s_main'), undefined)
+})
+
+test('the configuration turn is not cut by the daily cap; the runaway guard applies; queued channel reports go with it', async (t) => {
+  const { store, rt, f, main } = await setup(t, { config: { budgetDaily: 1, guardCalls: 3 } })
+  let sent = false
+  const relays = [{ id: 'r1', channelId: 'c', name: 'Mail', at: Date.now(), text: 'queued report', error: null, origin: 'user' }]
+  const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [], relays }, ignoreDailyCap: true, onSent: () => { sent = true } })
+  await waitFor(() => f.env.followups.length)
+  assert.equal(sent, true)
+  const text = f.env.followups[0].msg.content[0].text
+  assert.match(text, /the plugin has no channels yet/)
+  assert.match(text, /queued report/)
+  const n = f.env.startTurn(main, f.env.followups[0].msg)
+  assert.equal(rt.currentTurnSourceForTest(), 'discovery')
+  f.env.call(main, n)
+  f.env.call(main, n)
+  f.env.call(main, n)
+  assert.ok(f.env.cancels.includes('s_main'), 'the runaway guard still stops it')
+  f.env.endTurn(main, n, 'aborted')
+  assert.equal((await p).calls, 3)
+})
+
+// ---------------------------------------------------------------------------
+// review fixes (revision 4)
+
+test('a conversation whose state cannot be checked, or that does not come up, is retried later and never replaced', async (t) => {
+  const { store, rt, f, chId } = await setup(t)
+  const statOrig = f.services.sessionPersistence.stat
+  f.services.sessionPersistence.stat = async () => { throw new Error('io') }
+  await assert.rejects(rt.ensureChannelSession(chId), (e) => e.code === 'retry')
+  f.services.sessionPersistence.stat = statOrig
+  f.env.live.delete('s_ch')
+  f.services.sessionController.resolveAgent = async () => ({ error: new Error('busy disk') })
+  await assert.rejects(rt.ensureChannelSession(chId), (e) => e.code === 'retry')
+  assert.equal(store.getChannel(chId).sessionId, 's_ch')
+  assert.equal(f.env.created.length, 0, 'no replacement conversation')
+})
+
+test('a new conversation whose record cannot be written is archived', async (t) => {
+  const { store, rt, f } = await setup(t)
+  const ch = (await ops.createChannelOp(store, { body: { name: 'N' } })).channel
+  const orig = store.transact.bind(store)
+  store.transact = (body, opts) => (opts?.silent ? Promise.reject(new Error('disk full')) : orig(body, opts))
+  await assert.rejects(rt.ensureChannelSession(ch.id), /disk full/)
+  store.transact = orig
+  assert.equal(f.env.created.length, 1)
+  assert.ok(f.env.archived.includes(f.env.created[0].sid), 'the unrecorded conversation is archived')
+})
+
+test('deletion stops when the conversation cannot be archived; nothing is deleted', async (t) => {
+  const { store, rt, f, chId, dir } = await setup(t)
+  await mkdir(join(dir, 'workspace', 'channels', chId, 'scripts'), { recursive: true })
+  f.services.workspaceRegistry.archiveSession = async () => { throw new Error('locked') }
+  const res = await rt.deleteChannel(chId)
+  assert.equal(res.ok, false)
+  assert.equal(res.code, 'archive-failed')
+  assert.equal(store.getChannel(chId).deleted, false)
+  await stat(join(dir, 'workspace', 'channels', chId, 'scripts'))
+})
+
+test('relay: very long text is clipped with a note; queued reports are delivered in batches; quiet ones are injected', async (t) => {
+  const { store, rt, f, child } = await setup(t)
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n, {}, 'x'.repeat(20_000))
+  f.env.endTurn(child, n)
+  await waitFor(() => f.env.steers.length)
+  assert.match(steerText(f), /truncated: 4000 more characters; the full text is in the channel conversation/)
+  const big = (i, quiet = false) => ({ id: `q${i}`, channelId: 'c', name: 'C', at: Date.now(), text: 'y'.repeat(15_000), error: null, origin: 'user', ...(quiet ? { quiet: true } : {}) })
+  await store.transact((tx) => { tx.state.pendingRelays = [big(1), big(2), big(3), big(4, true)] })
+  f.env.steers.length = 0
+  await rt.flushPendingRelays()
+  assert.equal(f.env.steers.length, 2, 'about 32k characters per message')
+  assert.equal(f.env.injects.length, 1, 'a quiet report is injected')
+  assert.deepEqual(store.getState().pendingRelays, [])
+})
+
+test('relay: turns the plugin itself cancels (reload, deletion) are not relayed; the guard stop is, quietly, also from the queue', async (t) => {
+  const { store, rt, f, child } = await setup(t)
+  for (const why of ['plugin stopping', 'channel deleted']) {
+    const n = f.env.startTurn(child, { id: `u${why}`, source: { kind: 'user', rpcId: 'gui' } })
+    f.env.call(child, n, {}, 'half')
+    f.env.endTurn(child, n, 'aborted', { reason: { kind: 'hook', reason: `task-discovery: ${why}` } })
+  }
+  await tick()
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  f.env.archived.push('s_main')
+  await rt.refreshBinding()
+  const n = f.env.startTurn(child, { id: 'g', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.endTurn(child, n, 'aborted', { reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } })
+  await waitFor(() => (store.getState().pendingRelays ?? []).length)
+  assert.equal(store.getState().pendingRelays[0].quiet, true)
+})
+
+test('relay: a channel switched off midway relays what it wrote; the wake is not a failure', async (t) => {
+  const { store, rt, f, child, chId } = await setup(t)
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.call(child, n, {}, 'first part')
+  await ops.updateChannelOp(store, { id: chId, body: { enabled: false }, actor: 'ui' })
+  f.env.endTurn(child, n, 'blocked')
+  const r = await p
+  assert.equal(r.ok, true)
+  await waitFor(() => f.env.steers.length)
+  assert.match(steerText(f), /ended="stopped: the channel was switched off during the turn">\nfirst part/)
+})
+
+test('ask: a question that outlives the wait is relayed when it ends; a stop during an ask is not relayed', async (t) => {
+  const { rt, f, child, chId } = await setup(t)
+  const p = rt.askChannel(chId, 'q?')
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.call(child, n, {}, 'answer')
+  f.env.endTurn(child, n, 'aborted', { reason: { kind: 'hook', reason: 'task-discovery: plugin stopping' } })
+  await p
+  await tick()
+  assert.equal(f.env.steers.length, 0)
+})
+
+test('script moves and deletions take the channel lock (both channels, fixed order)', async (t) => {
+  const { store, rt, chId } = await setup(t)
+  const other = (await ops.createChannelOp(store, { body: { name: 'U' } })).channel
+  const order = []
+  rt.setChannelLock(async (id, fn) => { order.push(id); return fn() })
+  await rt.moveScripts({ from: other.id, to: chId, scriptIds: [] }).catch(() => {})
+  assert.deepEqual(order, [chId, other.id].sort())
+  order.length = 0
+  await rt.deleteChannel(other.id)
+  assert.deepEqual(order, [other.id])
+})
+
+test('automatic compaction of a channel conversation is metered (not in the user\'s own turn)', async (t) => {
+  const { store, f, child } = await setup(t)
+  f.env.emit(child.session, 'compaction/summary', { usage: { inputTokens: 10, outputTokens: 2 } })
+  await tick()
+  assert.equal(calls(store), 1)
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.emit(child.session, 'compaction/summary', { usage: { inputTokens: 10, outputTokens: 2 } })
+  f.env.endTurn(child, n)
+  await tick()
+  assert.equal(calls(store), 1)
+})

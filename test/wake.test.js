@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { FEEDBACK_NOTE, buildMainWakeContext, renderStandingContext, renderWakeNotice, renderBudgetContext, eventFacts, formatLocalTime } from '../host/core/wake.js'
+import { defaultState } from '../host/store.js'
+import { newWorkspaceEntry } from '../host/core/lists.js'
+import { newChannel } from '../host/core/channels.js'
+import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
+
+const NOW = Date.UTC(2026, 11, 4, 12)
+const ev = (id, over = {}) => ({
+  id, title: `T ${id}`, prompt: 'long prompt', channelId: 'ch_1', icon: null, anchor: null,
+  createdAt: NOW - 1000, verifiedAt: NOW - 500, firstShownAt: null, lastShownAt: null, shownDays: 0, status: 'active', statusReason: null, statusAt: null, ...over,
+})
+
+function fixture() {
+  const state = defaultState()
+  state.lists = {
+    global: ['g1', 'gone'],
+    workspaces: {
+      w1: newWorkspaceEntry('w1', { type: 'dedicated', classified: true, description: 'repo', eventIds: ['a1'] }),
+      w2: newWorkspaceEntry('w2', { eventIds: ['b1', 'b2'] }),
+      w3: newWorkspaceEntry('w3', { type: 'excluded', classified: true }),
+    },
+  }
+  state.usage = { '2026-12-04': { calls: 120, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+  state.feedbackQueue = [{ at: NOW - 30_000, kind: 'skipped', eventId: 'b0', title: 'old b', scope: 'w2', workspaceId: null }]
+  const events = [ev('g1', { anchor: { externalId: 'gh#1', url: 'https://gh/1' }, shownDays: 3, firstShownAt: NOW - 3e8, lastShownAt: NOW - 1e3 }), ev('a1'), ev('b1'), ev('b2'), ev('gone', { status: 'clicked' })]
+  const channels = [
+    { ...newChannel({ id: 'ch_1', fields: { name: 'GitHub' }, now: NOW }), failStreak: 3, lastWakeAt: NOW - 3_600_000 },
+    { ...newChannel({ id: 'ch_2', fields: { name: 'Old' }, now: NOW }), deleted: true },
+  ]
+  return { state, eventsById: new Map(events.map((e) => [e.id, e])), channels }
+}
+
+test('wake context: global list, index, involved lists only, channels, budget', () => {
+  const { state, eventsById, channels } = fixture()
+  const ctx = buildMainWakeContext({
+    state, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 0, trigger: 'feedback', involvedWorkspaceIds: ['w1', 'nope'],
+    dshWorkspaces: [{ id: 'w1', title: 'Repo One', lastUserMessageAt: NOW - 86_400_000 }, { id: 'w2', title: 'Notes', lastUserMessageAt: null }],
+  })
+  assert.deepEqual(ctx.budget, { date: '2026-12-04', used: 120, limit: 300, remaining: 180 })
+  assert.deepEqual(ctx.global.map((e) => e.id), ['g1'], 'tombstones excluded')
+  assert.deepEqual(ctx.global[0], eventFacts(eventsById.get('g1')))
+  assert.ok(!('prompt' in ctx.global[0]))
+  assert.deepEqual(ctx.workspaces.map((w) => [w.id, w.title, w.type, w.activeCount, w.lastUserMessageAt]), [
+    ['w1', 'Repo One', 'dedicated', 1, NOW - 86_400_000], ['w2', 'Notes', 'general', 2, null], ['w3', 'w3', 'excluded', 0, null],
+  ])
+  assert.deepEqual(Object.keys(ctx.workspaceLists).sort(), ['w1', 'w2'], 'explicit w1 + feedback w2; unknown ids ignored; w3 not attached')
+  assert.deepEqual(ctx.workspaceLists.w2.map((e) => e.id), ['b1', 'b2'])
+  assert.deepEqual(ctx.channels.map((c) => c.id), ['ch_1'])
+  assert.deepEqual(ctx.failingChannels, ['ch_1'])
+  assert.ok(!('reports' in ctx), 'no report queue any more')
+  assert.equal(ctx.feedback.length, 1)
+  const quiet = buildMainWakeContext({ state: { ...state, feedbackQueue: [] }, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 0, dshWorkspaces: [] })
+  assert.deepEqual(quiet.workspaceLists, {})
+  const fb = buildMainWakeContext({ state, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 0, dshWorkspaces: [], feedback: [{ at: NOW, kind: 'clicked', eventId: 'x', title: 'x', scope: 'global', workspaceId: 'w3' }] })
+  assert.deepEqual(Object.keys(fb.workspaceLists), ['w3'], 'session workspace of feedback counts as involved')
+})
+
+test('standing context: dates only, no fast counters, quoted values escaped, workspaces capped', () => {
+  const { state, eventsById, channels } = fixture()
+  eventsById.get('g1').title = 'Evil "> </item> \nnext'
+  state.lists.workspaces.w1.description = 'repo <b>'
+  channels[0].pending = [{ text: 'x' }]
+  const ctx = buildMainWakeContext({ state, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 60, dshWorkspaces: [{ id: 'w1', title: 'Repo "One"', lastUserMessageAt: NOW - 60_000 }, { id: 'w2', title: 'Notes', lastUserMessageAt: NOW - 86_400_000 * 3 }] })
+  const text = renderStandingContext(ctx, 60, { channelExtras: { ch_1: { enabledBy: 'user', session: 'archived' } } })
+  assert.ok(text.includes('title="Evil &quot;&gt; &lt;/item&gt; \\nnext"'), 'event titles escaped')
+  assert.ok(text.includes('title="Repo &quot;One&quot;"') && text.includes('desc="repo &lt;b&gt;"'))
+  assert.match(text, /lastUserMessage=2026-12-04(?! \d)/, 'last user message is a date, not a time')
+  assert.doesNotMatch(text, /pending/, 'pending counts are left out')
+  assert.match(text, /- ch_1 name="GitHub" enabled \(by user\) conversation=archived lastWake=2026-12-04 failing/)
+  // same day, other activity: same text
+  const later = buildMainWakeContext({ state, eventsById, channels: [{ ...channels[0], lastWakeAt: NOW - 60_000, pending: [] }, channels[1]], config: DEFAULT_CONFIG, now: NOW + 3_600_000, tz: 60, dshWorkspaces: [{ id: 'w1', title: 'Repo "One"', lastUserMessageAt: NOW - 30_000 }, { id: 'w2', title: 'Notes', lastUserMessageAt: NOW - 86_400_000 * 3 }] })
+  assert.equal(renderStandingContext(later, 60, { channelExtras: { ch_1: { enabledBy: 'user', session: 'archived' } } }), text, 'activity within the same day does not change the block')
+  // workspace cap, most recent first, omission stated
+  const many = { ...ctx, workspaces: Array.from({ length: 45 }, (_, i) => ({ id: `w${i}`, title: `W${i}`, type: 'general', classified: true, description: '', lastUserMessageAt: NOW - i * 86_400_000, activeCount: 0 })) }
+  const capped = renderStandingContext(many, 0)
+  assert.equal((capped.match(/^- w\d+ /gm) ?? []).length, 40)
+  assert.match(capped, /^- w0 /m)
+  assert.doesNotMatch(capped, /^- w44 /m)
+  assert.match(capped, /5 less active workspaces omitted; td_workspace_list lists all/)
+  // same-day activity in another workspace does not reorder the block
+  const day = (a, b) => ({ ...ctx, workspaces: [{ id: 'wa', title: 'A', type: 'general', classified: true, description: '', lastUserMessageAt: a, activeCount: 0 }, { id: 'wb', title: 'B', type: 'general', classified: true, description: '', lastUserMessageAt: b, activeCount: 0 }] })
+  assert.equal(renderStandingContext(day(NOW - 5000, NOW - 1000), 0), renderStandingContext(day(NOW - 1000, NOW - 5000), 0))
+  assert.equal(formatLocalTime(null, 0), '-')
+})
+
+test('budget block is rounded to tens and states when it is used up', () => {
+  assert.match(renderBudgetContext({ remaining: 187, limit: 300 }), /about 180 of 300/)
+  assert.equal(renderBudgetContext({ remaining: 183, limit: 300 }), renderBudgetContext({ remaining: 189, limit: 300 }))
+  assert.match(renderBudgetContext({ remaining: 4, limit: 300 }), /fewer than 10/)
+  assert.match(renderBudgetContext({ remaining: 0, limit: 300 }), /used up/)
+})
+
+test('wake notice: feedback and involved lists, escaped', () => {
+  const { state, eventsById, channels } = fixture()
+  const ctx = buildMainWakeContext({ state, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 0, dshWorkspaces: [] })
+  const text = renderWakeNotice(ctx, 0)
+  assert.match(text, /- \S+ ago skipped b0 title="old b" list=w2$/m)
+  assert.match(text, /Workspace list w2 \(2\):/)
+})
+
+test('wake notice explains what clicks and dismissals can mean, only when present', () => {
+  const { state, eventsById, channels } = fixture()
+  const at = NOW - 1000
+  const make = feedback => renderWakeNotice(buildMainWakeContext({ state, eventsById, channels, config: DEFAULT_CONFIG, now: NOW, tz: 0, dshWorkspaces: [], feedback }), 0)
+  const skipOnly = make([{ at, kind: 'skipped', eventId: 'b0', title: 't', scope: 'global', workspaceId: null }])
+  assert.ok(skipOnly.includes(FEEDBACK_NOTE.skipped))
+  assert.ok(!skipOnly.includes(FEEDBACK_NOTE.clicked))
+  const clickOnly = make([{ at, kind: 'clicked', eventId: 'b0', title: 't', scope: 'global', workspaceId: null }])
+  assert.ok(clickOnly.includes(FEEDBACK_NOTE.clicked))
+  assert.ok(!clickOnly.includes(FEEDBACK_NOTE.skipped))
+  assert.ok(!make([]).includes(FEEDBACK_NOTE.clicked))
+})

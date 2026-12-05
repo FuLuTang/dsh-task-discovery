@@ -1,0 +1,217 @@
+// Shared JSDoc type definitions. The data shapes mirror docs/CONTRACT.md section 2;
+// change them only together with the contract.
+
+/** @typedef {'active'|'skipped'|'clicked'|'invalid'} EventStatus */
+/** @typedef {'anchor-closed'|'closed-by-agent'|'closed-by-user'|'workspace-removed'|null} StatusReason */
+
+/**
+ * @typedef {object} TdAnchor
+ * @property {string} externalId
+ * @property {string|null} url
+ */
+
+/**
+ * @typedef {object} TdEvent
+ * @property {string} id
+ * @property {string} title
+ * @property {string} prompt
+ * @property {string} channelId
+ * @property {string|null} icon
+ * @property {TdAnchor|null} anchor
+ * @property {number} createdAt
+ * @property {number} verifiedAt
+ * @property {number|null} firstShownAt
+ * @property {number|null} lastShownAt
+ * @property {number} shownDays
+ * @property {EventStatus} status
+ * @property {StatusReason} statusReason
+ * @property {number|null} statusAt
+ */
+
+/** @typedef {'dedicated'|'general'|'excluded'} WorkspaceType */
+
+/**
+ * @typedef {object} TdWorkspace
+ * @property {string} id
+ * @property {WorkspaceType} type
+ * @property {string} description
+ * @property {boolean} classified
+ * @property {string[]} eventIds
+ */
+
+/**
+ * @typedef {object} TdLists
+ * @property {string[]} global
+ * @property {Record<string,TdWorkspace>} workspaces
+ */
+
+/**
+ * @typedef {object} TdScript
+ * @property {string} id
+ * @property {string[]} argv
+ * @property {'json'|'snapshot'} mode
+ * @property {string} description
+ * @property {number} timeoutSec
+ * @property {unknown} progress
+ * @property {number|null} lastRunAt
+ * @property {string|null} lastError
+ */
+
+/**
+ * @typedef {object} TdPendingItem
+ * @property {string} scriptId
+ * @property {number} at
+ * @property {string|null} externalId
+ * @property {string|null} url
+ * @property {number|null} time
+ * @property {string} text
+ */
+
+/**
+ * @typedef {object} TdModelRef
+ * @property {string} provider
+ * @property {string} model
+ */
+
+/**
+ * @typedef {object} TdChannel
+ * @property {string} id
+ * @property {string} name
+ * @property {string} icon
+ * @property {string} instructions
+ * @property {TdScript[]} scripts
+ * @property {string[]|null} tools null = no restriction
+ * @property {boolean} shell
+ * @property {string[]} passEnv
+ * @property {string[]} writablePaths absolute paths
+ * @property {TdModelRef|null} model
+ * @property {number} minWakeIntervalMin
+ * @property {boolean} enabled
+ * @property {boolean} deleted
+ * @property {'conversation'|null} builtin
+ * @property {'user'|'agent'|null} [enabledBy] who last switched it on or off (recorded, not enforced)
+ * @property {string|null} sessionId     the channel's conversation: an ordinary session in the plugin workspace
+ * @property {string|null} [sessionTitle] title the conversation was created with
+ * @property {number} [deletedAt]        set on tombstones
+ * @property {number|null} lastWakeAt
+ * @property {number|null} lastActivityAt
+ * @property {number} failStreak
+ * @property {TdPendingItem[]} pending
+ * @property {number} createdAt
+ * @property {unknown} [progress] probe watermark of the built-in conversation channel (not exposed over HTTP)
+ */
+
+/**
+ * One channel turn's result, relayed to the main conversation.
+ * @typedef {object} TdRelay
+ * @property {string} id
+ * @property {string} channelId
+ * @property {string} name channel name at the time
+ * @property {number} at
+ * @property {string} text the turn's visible text, in order ('' when none)
+ * @property {string|null} error how the turn ended when it did not complete normally
+ * @property {'plugin'|'user'|'other'} origin who started the turn
+ * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard)
+ */
+
+/**
+ * @typedef {object} TdFeedback
+ * @property {number} at
+ * @property {'clicked'|'skipped'} kind
+ * @property {string} eventId
+ * @property {string} title
+ * @property {string} scope 'global' or workspace id the event was listed in
+ * @property {string|null} workspaceId workspace of the session where it happened
+ */
+
+/**
+ * @typedef {object} TdUsageDay
+ * @property {number} calls
+ * @property {number} inputTokens
+ * @property {number} outputTokens
+ * @property {number} cacheReadTokens
+ */
+
+/**
+ * @typedef {object} TdState
+ * @property {TdLists} lists
+ * @property {string} notes
+ * @property {string|null} mainSessionId
+ * @property {string|null} mainWorkspaceId
+ * @property {number|null} lastScriptRoundAt
+ * @property {number|null} lastDiscoveryAt
+ * @property {boolean} firstDiscoveryDone
+ * @property {{mainSessionId:string, mode:'init'|'existing', at:number, afterFreeze?:boolean}|null} [kickoffPending] configuration request owed to a just-created main conversation
+ * @property {TdRelay[]} [pendingRelays] channel turn results waiting for a valid main conversation
+ * @property {number} [pendingRelaysDropped] relays discarded because the queue was full
+ * @property {number|null} mainLastWakeAt
+ * @property {number|null} mainLastActivityAt
+ * @property {number|null} mainLastCompactedAt
+ * @property {TdFeedback[]} feedbackQueue
+ * @property {Record<string,TdUsageDay>} usage
+ * @property {number} rev
+ */
+
+/**
+ * @typedef {object} TdLogEntry
+ * @property {number} at
+ * @property {'ui'|'main-agent'|'system'} actor
+ * @property {'user'|'report'|'feedback'|'discovery'|null} turnSource
+ * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'} target
+ * @property {string} targetId
+ * @property {string} action
+ * @property {string} summary
+ */
+
+/**
+ * Plugin configuration (CONTRACT section 2, config table).
+ * @typedef {object} TdConfig
+ * @property {boolean} enabled
+ * @property {TdModelRef|null} mainModel
+ * @property {TdModelRef|null} channelModel
+ * @property {'frugal'|'balanced'|'active'|'custom'} intensity
+ * @property {number} scriptIntervalMin
+ * @property {number} quietWakeHours
+ * @property {number} conversationWakeHours
+ * @property {number} feedbackWakeHours
+ * @property {number} discoveryIntervalDays
+ * @property {number} budgetDaily
+ * @property {number} idleCompactMin
+ * @property {number} compactMinTokens
+ * @property {number} userActiveWindowMin
+ * @property {number} maxItems
+ * @property {number} listCap
+ * @property {number} scriptConcurrency
+ * @property {number} agentConcurrency
+ * @property {number} guardCalls
+ * @property {number} guardMin
+ * @property {'auto'|'zh'|'en'} outputLanguage
+ * @property {boolean} debug
+ */
+
+/** @typedef {'ok'|'unconfigured'|'error'|'disabled'} PluginState */
+
+/**
+ * @typedef {'no-main-model'|'no-channel-model'|'model-unavailable'|'sandbox-unavailable'|'preset-failed'|'store-failed'} ProblemCode
+ */
+
+/**
+ * @typedef {object} Problem
+ * @property {ProblemCode|string} code
+ * @property {string} message
+ */
+
+/**
+ * Display item returned by GET /items.
+ * @typedef {object} ItemView
+ * @property {string} id
+ * @property {string} title
+ * @property {string} prompt
+ * @property {string} icon
+ * @property {string} channelName
+ * @property {string|null} channelIcon
+ * @property {string|null} url
+ * @property {number} verifiedAt
+ */
+
+export {}

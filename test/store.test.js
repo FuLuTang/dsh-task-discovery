@@ -1,0 +1,316 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createStore, createMemoryBackend, createJsonFileBackend, StoreError, STORE_VERSION, monthBucket } from '../host/store.js'
+import { createConfigService, storeConfigBackend, ConfigValidationError } from '../host/config.js'
+import * as ops from '../host/ops.js'
+import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
+
+const T0 = Date.UTC(2026, 10, 20)
+const ev = (id, over = {}) => ({
+  id, title: id, prompt: 'p', channelId: 'ch', icon: null, anchor: null,
+  createdAt: T0, verifiedAt: T0, firstShownAt: null, lastShownAt: null, shownDays: 0, status: 'active', statusReason: null, statusAt: null, ...over,
+})
+
+async function tmp(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'td-store-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  return dir
+}
+
+test('memory store: transaction, rev bump, frozen reads, subscribe', async () => {
+  const backend = createMemoryBackend()
+  const store = createStore({ backend, now: () => T0 })
+  await store.load()
+  const changes = []
+  store.subscribe((c) => changes.push(c))
+  await store.transact((tx) => {
+    tx.putEvent(ev('a'))
+    tx.state.lists.global.push('a')
+  })
+  assert.equal(store.getState().rev, 1)
+  assert.deepEqual(store.getState().lists.global, ['a'])
+  assert.ok(Object.isFrozen(store.getEvent('a')))
+  assert.throws(() => { /** @type {any} */ (store.getState()).notes = 'x' })
+  assert.equal(changes.length, 1)
+  assert.ok(changes[0].revChanged)
+  assert.deepEqual(changes[0].events, ['a'])
+  // notes only: persisted, no rev bump
+  await store.transact((tx) => { tx.state.notes = 'hello' })
+  assert.equal(store.getState().rev, 1)
+  assert.equal(changes.at(-1).revChanged, false)
+  // no-op transaction does not commit
+  const before = backend.commits
+  await store.transact((tx) => { tx.getEvent('a') })
+  assert.equal(backend.commits, before)
+  // identical putEvent is not a change
+  await store.transact((tx) => { tx.putEvent(ev('a')) })
+  assert.equal(backend.commits, before)
+  // explicit bump
+  await store.transact((tx) => tx.bumpRev())
+  assert.equal(store.getState().rev, 2)
+})
+
+test('memory store: thrown body and failed commit leave memory unchanged', async () => {
+  const backend = createMemoryBackend()
+  const store = createStore({ backend, now: () => T0 })
+  await store.load()
+  await assert.rejects(store.transact((tx) => { tx.putEvent(ev('a')); throw new Error('nope') }), /nope/)
+  assert.equal(store.getEvent('a'), undefined)
+  backend.failCommits = 1
+  await assert.rejects(store.transact((tx) => { tx.putEvent(ev('b')) }), (e) => e instanceof StoreError && e.code === 'write-failed')
+  assert.equal(store.getEvent('b'), undefined)
+  assert.equal(store.getState().rev, 0)
+  // queue keeps working after a failure
+  await store.transact((tx) => { tx.putEvent(ev('c')) })
+  assert.ok(store.getEvent('c'))
+})
+
+test('transactions are serialized', async () => {
+  const store = createStore({ backend: createMemoryBackend(), now: () => T0 })
+  await store.load()
+  await Promise.all(Array.from({ length: 20 }, (_, i) => store.transact(async (tx) => {
+    const n = tx.state.notes.length
+    await new Promise((r) => setTimeout(r, 1))
+    tx.state.notes = 'x'.repeat(n + 1)
+    tx.log({ target: 'config', targetId: 'n', action: 'update', summary: String(i) })
+  })))
+  assert.equal(store.getState().notes.length, 20)
+  const log = store.listLog({ limit: 3 })
+  assert.equal(log.total, 20)
+  assert.deepEqual(log.items.map((e) => e.summary), ['19', '18', '17'])
+})
+
+test('json store: persists, reloads, buckets by month, logs, removes deleted', async (t) => {
+  const dir = await tmp(t)
+  const s1 = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s1.load()
+  assert.equal(s1.failure, null)
+  await s1.transact((tx) => {
+    tx.putEvent(ev('a'))
+    tx.putEvent(ev('old', { createdAt: Date.UTC(2026, 0, 3), status: 'skipped', statusAt: T0 }))
+    tx.state.lists.global.push('a')
+    tx.putChannel({ id: 'ch_1', name: 'x' })
+    tx.setConfig({ maxItems: 2 })
+    tx.log({ actor: 'ui', target: 'channel', targetId: 'ch_1', action: 'create', summary: 's' })
+  })
+  await s1.close()
+  const files = (await readdir(join(dir, 'events'))).sort()
+  assert.deepEqual(files, ['2026-01.json', `${monthBucket(T0)}.json`])
+  const meta = JSON.parse(await readFile(join(dir, 'meta.json'), 'utf8'))
+  assert.equal(meta.version, STORE_VERSION)
+
+  const s2 = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s2.load()
+  assert.equal(s2.failure, null)
+  assert.deepEqual(s2.getState().lists.global, ['a'])
+  assert.equal(s2.getEvent('old').status, 'skipped')
+  assert.equal(s2.getChannel('ch_1').name, 'x')
+  assert.equal(s2.getConfigRaw().maxItems, 2)
+  assert.equal(s2.listLog().total, 1)
+  assert.equal(s2.getState().rev, 1)
+
+  // modifying a recent event leaves the old bucket untouched
+  const oldText = await readFile(join(dir, 'events', '2026-01.json'), 'utf8')
+  await s2.transact((tx) => { tx.putEvent({ ...tx.getEvent('a'), title: 'renamed' }) })
+  assert.equal(await readFile(join(dir, 'events', '2026-01.json'), 'utf8'), oldText)
+  await s2.transact((tx) => { tx.deleteEvent('old'); tx.deleteChannel('ch_1') })
+  assert.ok(!(await readdir(join(dir, 'events'))).includes('2026-01.json'))
+  assert.deepEqual(await readdir(join(dir, 'channels')), [])
+  await s2.close()
+  const s3 = createStore({ backend: createJsonFileBackend({ dir }) })
+  await s3.load()
+  assert.equal(s3.getEvent('a').title, 'renamed')
+  assert.equal(s3.getEvent('old'), undefined)
+  // no temp files left behind
+  assert.ok(!(await readdir(dir)).some((n) => n.includes('.tmp-')))
+})
+
+test('json store: corrupt file is preserved and store goes read-only', async (t) => {
+  const dir = await tmp(t)
+  const s1 = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s1.load()
+  await s1.transact((tx) => { tx.putEvent(ev('a')); tx.state.lists.global.push('a') })
+  await s1.close()
+  const bucket = join(dir, 'events', `${monthBucket(T0)}.json`)
+  await writeFile(bucket, '[{"id":"a", truncated')
+  const s2 = createStore({ backend: createJsonFileBackend({ dir, now: () => 42 }), now: () => T0 })
+  await s2.load()
+  assert.ok(s2.failure)
+  assert.equal(s2.failure.code, 'store-failed')
+  assert.match(s2.failure.message, /events/)
+  const names = await readdir(join(dir, 'events'))
+  assert.ok(names.includes(`${monthBucket(T0)}.json.corrupt-42`))
+  assert.equal(await readFile(bucket, 'utf8'), '[{"id":"a", truncated', 'original kept in place')
+  await assert.rejects(s2.transact((tx) => { tx.state.notes = 'x' }), (e) => e instanceof StoreError && e.code === 'store-failed')
+  // the dangling list id is dropped in memory only
+  assert.deepEqual(s2.getState().lists.global, [])
+})
+
+test('json store: malformed records, bad state and future versions fail safely', async (t) => {
+  const dir = await tmp(t)
+  const s = createStore({ backend: createJsonFileBackend({ dir }) })
+  await s.load()
+  await s.close()
+  await writeFile(join(dir, 'state.json'), '[]')
+  const s2 = createStore({ backend: createJsonFileBackend({ dir }) })
+  await s2.load()
+  assert.match(s2.failure.message, /state must be an object/)
+
+  const dir2 = await tmp(t)
+  await writeFile(join(dir2, 'meta.json'), JSON.stringify({ format: 'dsh-task-discovery-store', version: STORE_VERSION + 1 }))
+  const s3 = createStore({ backend: createJsonFileBackend({ dir: dir2 }) })
+  await s3.load()
+  assert.match(s3.failure.message, /newer than supported/)
+
+  const dir3 = await tmp(t)
+  const s4 = createStore({ backend: createJsonFileBackend({ dir: dir3 }) })
+  await s4.load()
+  await s4.close()
+  await writeFile(join(dir3, 'events', '2026-11.json'), JSON.stringify([{ id: 'x', status: 'weird' }]))
+  const s5 = createStore({ backend: createJsonFileBackend({ dir: dir3 }) })
+  await s5.load()
+  assert.match(s5.failure.message, /malformed event/)
+})
+
+test('json store: torn log line and stale temp files are tolerated', async (t) => {
+  const dir = await tmp(t)
+  const s = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s.load()
+  await s.transact((tx) => tx.log({ target: 'config', targetId: 'c', action: 'update' }))
+  await s.close()
+  const logFile = join(dir, 'log', `${monthBucket(T0)}.jsonl`)
+  await writeFile(logFile, (await readFile(logFile, 'utf8')) + '{"at":1,"act')
+  await writeFile(join(dir, 'state.json.tmp-1-abc'), 'partial')
+  const s2 = createStore({ backend: createJsonFileBackend({ dir }) })
+  await s2.load()
+  assert.equal(s2.failure, null)
+  assert.equal(s2.listLog().total, 1)
+  assert.ok(!(await readdir(dir)).includes('state.json.tmp-1-abc'))
+})
+
+test('load repairs lists: dangling ids dropped, unlisted actives relisted up to cap', async () => {
+  const backend = createMemoryBackend({
+    state: { lists: { global: ['gone', 'a'], workspaces: {} }, rev: 7 },
+    config: { listCap: 2 },
+    events: [ev('a'), ev('b', { createdAt: T0 + 1 }), ev('c'), ev('s', { status: 'clicked' })],
+  })
+  const store = createStore({ backend })
+  await store.load()
+  assert.equal(store.getState().rev, 7)
+  assert.deepEqual(store.loadReport.droppedListIds, ['gone'])
+  assert.equal(store.getState().lists.global.length, 2)
+  assert.equal(store.loadReport.unlisted.length, 1)
+})
+
+test('config service over the store: get, update, validation, subscribe, log', async () => {
+  const store = createStore({ backend: createMemoryBackend({ config: { maxItems: 99, bogus: true } }), now: () => T0 })
+  await store.load()
+  const warnings = []
+  const config = createConfigService({ backend: storeConfigBackend(store), logger: { warn: (m) => warnings.push(m) } })
+  assert.equal(config.get().maxItems, DEFAULT_CONFIG.maxItems, 'invalid stored value falls back to default')
+  assert.equal(warnings.length, 1)
+  const seen = []
+  config.subscribe((c, changed) => seen.push(changed))
+  const r = await config.update({ maxItems: 2, mainModel: { provider: 'p', model: 'm' } }, { actor: 'main-agent', turnSource: 'user' })
+  assert.equal(r.config.maxItems, 2)
+  assert.deepEqual(seen.at(-1).sort(), ['mainModel', 'maxItems'])
+  assert.equal(store.getState().rev, 1, 'config change bumps rev')
+  const log = store.listLog().items[0]
+  assert.equal(log.actor, 'main-agent')
+  assert.equal(log.turnSource, 'user')
+  assert.equal(log.target, 'config')
+  await assert.rejects(config.update({ maxItems: 0 }), (e) => e instanceof ConfigValidationError && e.errors[0].key === 'maxItems')
+  assert.equal(config.get().maxItems, 2)
+  const commitsBefore = store.listLog().total
+  await config.update({ maxItems: 2 })
+  assert.equal(store.listLog().total, commitsBefore, 'no-op update writes nothing')
+})
+
+test('silent transactions do not bump rev or signal a rev change', async () => {
+  const store = createStore({ backend: createMemoryBackend({ events: [ev('a')] }), now: () => T0 })
+  await store.load()
+  const changes = []
+  store.subscribe((c) => changes.push(c))
+  const n = await ops.recordShownOp(store, { ids: ['a', 'missing'], tz: 0, now: T0 })
+  assert.equal(n, 1)
+  assert.equal(store.getEvent('a').shownDays, 1)
+  assert.equal(store.getState().rev, 0)
+  assert.equal(changes.length, 1)
+  assert.equal(changes[0].revChanged, false)
+  assert.equal(await ops.recordShownOp(store, { ids: ['a'], tz: 0, now: T0 + 1000 }), 0, 'same day: no transaction')
+  assert.equal(changes.length, 1)
+})
+
+test('load normalizes events and state from the first spec', async () => {
+  const backend = createMemoryBackend({
+    state: { lists: { global: ['a'], workspaces: {} }, lastExpirySweepAt: 5 },
+    events: [{ ...ev('a'), dedupeKey: 'k', expiresAt: 1 }],
+  })
+  const store = createStore({ backend })
+  await store.load()
+  assert.ok(!('dedupeKey' in store.getEvent('a')))
+  assert.deepEqual(store.getState().feedbackQueue, [])
+  assert.ok(!('lastExpirySweepAt' in store.getState()))
+  assert.equal(store.getState().mainLastWakeAt, null)
+})
+
+test('ops: create/update by anchor, feedback, workspace removal, purge, builtin channel', async () => {
+  const store = createStore({ backend: createMemoryBackend(), now: () => T0 })
+  await store.load()
+  assert.equal(await ops.ensureBuiltinChannelsOp(store), true)
+  assert.equal(await ops.ensureBuiltinChannelsOp(store), false)
+  await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
+  const cfg = { listCap: 1 }
+  const e1 = await ops.createEventOp(store, { input: { title: 'one', prompt: 'p', channelId: 'c', anchor: { externalId: 'x' } }, scope: 'global', config: cfg })
+  assert.ok(e1.ok && !e1.updated)
+  assert.deepEqual(e1.relatedTombstones, [])
+  const again = await ops.createEventOp(store, { input: { title: 'one v2', prompt: 'p', channelId: 'c', anchor: { externalId: 'x' } }, scope: 'global', config: cfg })
+  assert.ok(again.ok && again.updated)
+  assert.equal(again.event.id, e1.event.id)
+  assert.equal(store.listLog().items[0].action, 'update')
+  const full = await ops.createEventOp(store, { input: { title: 'two', prompt: 'p', channelId: 'c' }, scope: 'global', config: cfg })
+  assert.equal(full.code, 'list-full')
+  const e2 = await ops.createEventOp(store, { input: { title: 'two', prompt: 'p', channelId: 'c' }, scope: 'w1', config: cfg })
+  assert.ok(e2.ok)
+
+  const clicked = await ops.transitionEventOp(store, { id: e1.event.id, to: 'clicked', workspaceId: 'w1', actor: 'ui' })
+  assert.ok(clicked.changed)
+  assert.deepEqual(store.getState().feedbackQueue, [{ at: T0, kind: 'clicked', eventId: e1.event.id, title: 'one v2', scope: 'global', workspaceId: 'w1' }])
+  const twice = await ops.transitionEventOp(store, { id: e1.event.id, to: 'skipped', actor: 'ui' })
+  assert.ok(twice.ok && !twice.changed)
+  assert.equal(store.getState().feedbackQueue.length, 1, 'no duplicate feedback')
+  assert.equal(store.getEvent(e1.event.id).status, 'clicked')
+  const revival = await ops.createEventOp(store, { input: { title: 'one again', prompt: 'p', channelId: 'c', anchor: { externalId: 'x' } }, scope: 'global', config: cfg })
+  assert.ok(revival.ok && !revival.updated)
+  assert.equal(revival.relatedTombstones[0].id, e1.event.id)
+
+  await ops.syncWorkspacesOp(store, { workspaces: [] })
+  assert.equal(store.getEvent(e2.event.id).status, 'invalid')
+  assert.equal(store.getEvent(e2.event.id).statusReason, 'workspace-removed')
+  assert.deepEqual(store.getState().lists.global, [revival.event.id], 'nothing migrated to global')
+
+  const upd = await ops.updateEventOp(store, { id: revival.event.id, patch: { title: 'renamed' } })
+  assert.equal(upd.event.title, 'renamed')
+  const purged = await ops.purgeTombstonesOp(store, { before: T0 + 1, actor: 'ui' })
+  assert.equal(purged.removed, 2)
+  assert.equal(store.listEvents().length, 1)
+})
+
+test('close refuses new transactions at once and waits for queued ones (nothing is written after it)', async () => {
+  const store = createStore({ backend: createMemoryBackend() })
+  await store.load()
+  let release
+  const slow = store.transact(async (tx) => {
+    await new Promise((r) => { release = r })
+    tx.state.notes = 'queued'
+  })
+  const closing = store.close()
+  await assert.rejects(store.transact((tx) => { tx.state.notes = 'late' }), /closed/)
+  release()
+  await slow
+  await closing
+  assert.equal(store.getState().notes, 'queued')
+})

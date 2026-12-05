@@ -1,0 +1,463 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { createApiHandler, API_PREFIX } from '../host/routes.js'
+import { createStore, createMemoryBackend } from '../host/store.js'
+import { createConfigService, storeConfigBackend } from '../host/config.js'
+import * as ops from '../host/ops.js'
+
+const NOW = Date.UTC(2026, 11, 4, 12)
+const MODEL = { provider: 'p', model: 'm' }
+
+/**
+ * @param {import('node:test').TestContext} t
+ * @param {{config?:object, hooks?:object, deps?:object, failStore?:boolean, ready?:Promise<any>}} [opts]
+ */
+async function setup(t, opts = {}) {
+  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, debug: true, ...(opts.config ?? {}) } }), now: () => NOW })
+  await store.load()
+  await ops.ensureBuiltinChannelsOp(store)
+  await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w_ded' }, { id: 'w_exc' }] })
+  await ops.updateWorkspaceOp(store, { id: 'w_ded', patch: { type: 'dedicated' } })
+  await ops.updateWorkspaceOp(store, { id: 'w_exc', patch: { type: 'excluded' } })
+  if (opts.failStore) store.markFailed('disk on fire')
+  const config = createConfigService({ backend: storeConfigBackend(store) })
+  let n = 0
+  const api = createApiHandler({
+    ready: opts.ready ?? { store, config },
+    hooks: opts.hooks ?? {},
+    now: () => NOW,
+    tz: 0,
+    version: '9.9.9',
+    newId: (p) => `${p}_${++n}`,
+    keepAliveMs: 30,
+    maxBodyBytes: 2048,
+    ...(opts.deps ?? {}),
+  })
+  const server = http.createServer((req, res) => api.handler(req, res))
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}${API_PREFIX}`
+  t.after(async () => {
+    api.close()
+    server.closeAllConnections?.()
+    await new Promise((r) => server.close(r))
+  })
+  /** @param {string} method @param {string} path @param {unknown} [body] @param {Record<string,string>} [headers] */
+  const call = async (method, path, body, headers = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    })
+    const text = await res.text()
+    return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers }
+  }
+  return { store, config, api, base, call }
+}
+
+const devEvent = (call, body) => call('POST', '/dev/events', { prompt: 'Do it', ...body })
+
+test('items: display flow, click, skip, rev', async (t) => {
+  const { call, store } = await setup(t)
+  const r0 = await call('GET', '/items')
+  assert.equal(r0.status, 200)
+  assert.equal(r0.body.state, 'ok')
+  assert.deepEqual(r0.body.items, [])
+  assert.equal(r0.body.max, 3)
+  const a = await devEvent(call, { title: 'Reply to Alice', anchor: { externalId: 'mail-1', url: 'https://mail/1' }, channelId: 'conversation' })
+  assert.equal(a.status, 200, JSON.stringify(a.body))
+  const b = await devEvent(call, { title: 'Weekly report' })
+  const c = await devEvent(call, { title: '部署新版本', scope: 'w_ded' })
+  assert.equal(c.status, 200)
+  const items = await call('GET', '/items')
+  assert.deepEqual(items.body.items.map((i) => i.title), ['Reply to Alice', 'Weekly report'])
+  assert.equal(items.body.items[0].icon, 'messages-square')
+  assert.equal(items.body.items[0].channelName, 'Conversations')
+  assert.ok(!('url' in items.body.items[0]), 'no separate link (revision 4)')
+  const rev = items.body.rev
+  assert.equal((await call('POST', `/items/${a.body.id}/click`)).status, 200)
+  assert.equal((await call('POST', `/items/${a.body.id}/click`)).status, 200, 'idempotent')
+  assert.equal((await call('POST', `/items/${a.body.id}/skip`)).status, 200, 'idempotent on any tombstone')
+  assert.equal(store.getEvent(a.body.id).status, 'clicked', 'tombstones stay')
+  assert.equal((await call('POST', `/items/${b.body.id}/skip`)).status, 200)
+  assert.deepEqual(store.getState().feedbackQueue.map((f) => [f.kind, f.eventId, f.scope, f.workspaceId]), [['clicked', a.body.id, 'global', null], ['skipped', b.body.id, 'global', null]])
+  assert.equal((await call('POST', '/items/ev_nope/skip')).status, 404)
+  assert.equal((await call('POST', '/items/bad%20id/skip')).status, 400)
+  const after = await call('GET', '/items')
+  assert.deepEqual(after.body.items, [])
+  assert.ok(after.body.rev > rev)
+  assert.equal(store.getEvent(b.body.id).status, 'skipped')
+})
+
+test('items: session workspace resolution (dedicated / excluded)', async (t) => {
+  const hooks = { resolveSessionWorkspace: (id) => ({ s_ded: 'w_ded', s_exc: 'w_exc' })[id] ?? null }
+  const { call } = await setup(t, { hooks })
+  await devEvent(call, { title: 'global one' })
+  await devEvent(call, { title: 'dedicated one', scope: 'w_ded' })
+  assert.deepEqual((await call('GET', '/items?sessionId=s_ded')).body.items.map((i) => i.title), ['dedicated one', 'global one'])
+  assert.deepEqual((await call('GET', '/items?sessionId=s_ded')).body.items.map((i) => i.scope), ['workspace', 'global'])
+  assert.deepEqual((await call('GET', '/items?sessionId=s_other')).body.items.map((i) => i.scope), ['global'])
+  assert.deepEqual((await call('GET', '/items?sessionId=s_exc')).body.items, [])
+  assert.deepEqual((await call('GET', '/items?sessionId=s_other')).body.items.map((i) => i.title), ['global one'])
+  assert.equal((await call('GET', '/items?sessionId=../../x')).status, 400)
+})
+
+test('click / skip with sessionId records the session workspace in feedback', async (t) => {
+  const hooks = { resolveSessionWorkspace: (id) => ({ s_ded: 'w_ded' })[id] ?? null }
+  const { call, store } = await setup(t, { hooks })
+  const e = (await devEvent(call, { title: 'ded item', scope: 'w_ded' })).body
+  const g = (await devEvent(call, { title: 'glob item' })).body
+  assert.equal((await call('POST', `/items/${e.id}/skip?sessionId=s_ded`)).status, 200)
+  assert.equal((await call('POST', `/items/${g.id}/click?sessionId=s_ded`)).status, 200)
+  assert.deepEqual(store.getState().feedbackQueue.map((f) => [f.kind, f.title, f.scope, f.workspaceId]), [['skipped', 'ded item', 'w_ded', 'w_ded'], ['clicked', 'glob item', 'global', 'w_ded']])
+  assert.equal((await call('POST', `/items/${g.id}/click?sessionId=bad%20id`)).status, 400)
+})
+
+test('display facts: written when items reach a session, without rev / SSE', async (t) => {
+  const { call, store } = await setup(t)
+  const a = (await devEvent(call, { title: 'shown' })).body
+  const rev = store.getState().rev
+  const changes = []
+  store.subscribe((c) => changes.push(c))
+  await call('GET', '/items')
+  assert.equal(store.getEvent(a.id).shownDays, 0, 'session-less polling stays read-only')
+  const r = await call('GET', '/items?sessionId=s1')
+  assert.equal(r.body.rev, rev)
+  const e = store.getEvent(a.id)
+  assert.deepEqual([e.firstShownAt, e.lastShownAt, e.shownDays], [NOW, NOW, 1])
+  await call('GET', '/items?sessionId=s2')
+  assert.equal(store.getEvent(a.id).shownDays, 1, 'once per local day')
+  assert.equal(store.getState().rev, rev)
+  assert.ok(changes.every((c) => !c.revChanged))
+})
+
+test('items and status when unconfigured / disabled / store failed', async (t) => {
+  const un = await setup(t, { config: { mainModel: null } })
+  const r = await un.call('GET', '/items')
+  assert.equal(r.body.state, 'unconfigured')
+  assert.deepEqual(r.body.problems.map((p) => p.code), ['no-main-model'])
+  const st = await un.call('GET', '/status')
+  assert.equal(st.body.state, 'unconfigured')
+  assert.notEqual(st.body.nextScriptRoundAt, null, 'script rounds run without models (REVISION-3 section 9)')
+  assert.equal(st.body.version, '9.9.9')
+
+  const off = await setup(t, { config: { enabled: false } })
+  assert.equal((await off.call('GET', '/items')).body.state, 'disabled')
+
+  const failed = await setup(t, { failStore: true })
+  const fi = await failed.call('GET', '/items')
+  assert.equal(fi.body.state, 'error')
+  assert.equal(fi.body.problems[0].code, 'store-failed')
+  const w = await failed.call('PUT', '/config', { maxItems: 2 })
+  assert.equal(w.status, 503)
+  assert.equal(w.body.error.code, 'store-failed')
+})
+
+test('status fields and facts', async (t) => {
+  const { call } = await setup(t, { deps: { facts: () => ({ roundRunning: true, modelAvailable: () => false }) } })
+  const st = await call('GET', '/status')
+  assert.equal(st.body.state, 'error')
+  assert.equal(st.body.roundRunning, true)
+  assert.equal(st.body.budgetExhausted, false)
+  assert.equal(st.body.mainSessionId, null)
+  assert.deepEqual(Object.keys(st.body).sort(), ['budgetExhausted', 'frozen', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainSessionId', 'nextScriptRoundAt', 'problems', 'roundRunning', 'state', 'version'])
+  assert.equal(st.body.frozen, true, 'no main conversation: frozen')
+  assert.deepEqual(st.body.main, { sessionId: null, state: 'never-created' })
+})
+
+test('main binding: missing main makes the plugin unconfigured with main-missing', async (t) => {
+  const { call } = await setup(t, {
+    deps: { facts: () => ({ mainState: 'archived' }) },
+    hooks: { mainBinding: () => ({ sessionId: 's_main', state: 'archived' }), openMain: () => null, createMain: async () => ({ sessionId: 's_new' }) },
+  })
+  await call('PUT', '/config', { mainModel: { provider: 'p', model: 'm' }, channelModel: { provider: 'p', model: 'm' } })
+  const st = await call('GET', '/status')
+  assert.equal(st.body.state, 'unconfigured')
+  assert.deepEqual(st.body.main, { sessionId: 's_main', state: 'archived' })
+  assert.equal(st.body.problems[0].code, 'main-missing')
+  const open = await call('POST', '/main/open')
+  assert.equal(open.status, 404)
+  assert.equal(open.body.error.code, 'main-missing')
+  assert.deepEqual((await call('POST', '/main/create')).body, { sessionId: 's_new' })
+})
+
+test('POST /main/create refuses while the main conversation is valid', async (t) => {
+  const { call } = await setup(t, { hooks: { createMain: async () => { throw Object.assign(new Error('valid'), { code: 'main-exists' }) } } })
+  const r = await call('POST', '/main/create')
+  assert.equal(r.status, 409)
+  assert.equal(r.body.error.code, 'main-exists')
+})
+
+test('config get/put with validation', async (t) => {
+  const { call } = await setup(t)
+  const g = await call('GET', '/config')
+  assert.equal(g.body.maxItems, 3)
+  assert.equal(Object.keys(g.body).length, 21)
+  assert.equal(g.body.listCap, 6)
+  assert.equal(g.body.intensity, 'balanced')
+  const preset = await call('PUT', '/config', { intensity: 'frugal' })
+  assert.deepEqual([preset.body.intensity, preset.body.budgetDaily, preset.body.scriptIntervalMin], ['frugal', 120, 120])
+  const custom = await call('PUT', '/config', { budgetDaily: 200 })
+  assert.equal(custom.body.intensity, 'custom')
+  const p = await call('PUT', '/config', { maxItems: 2, outputLanguage: 'zh' })
+  assert.equal(p.status, 200)
+  assert.equal(p.body.maxItems, 2)
+  const bad = await call('PUT', '/config', { maxItems: 0, nope: 1 })
+  assert.equal(bad.status, 400)
+  assert.equal(bad.body.error.code, 'invalid-config')
+  assert.equal(bad.body.error.details.errors.length, 2)
+  assert.equal((await call('PUT', '/config', '[1]')).status, 400)
+  assert.equal((await call('PUT', '/config', '{oops')).body.error.code, 'invalid-json')
+  assert.equal((await call('GET', '/config')).body.maxItems, 2)
+})
+
+test('missing hooks answer 501; present hooks are used', async (t) => {
+  const none = await setup(t)
+  for (const [m, p] of [['GET', '/models'], ['GET', '/workspaces'], ['POST', '/run'], ['POST', '/main/open'], ['POST', '/channels/conversation/run'], ['POST', '/channels/conversation/open'], ['DELETE', '/channels/ch_none']]) {
+    const r = await none.call(m, p)
+    assert.equal(r.status, 501, `${m} ${p}`)
+    assert.equal(r.body.error.code, 'not-implemented')
+  }
+  let ran = 0
+  const hooks = {
+    listModels: async () => [{ provider: 'p', model: 'm', label: 'M' }],
+    listWorkspaces: async () => [{ id: 'w_ded', path: '/a', title: 'A' }, { id: 'w_new', path: '/b', title: 'B' }, { id: 'w_int', path: '/c', title: 'C', internal: true }],
+    runNow: async () => { ran++ },
+    openMain: async () => 'sess_main',
+    runChannel: async (ch) => [{ scriptId: 's', ok: true, error: null, itemCount: 0, durationMs: 1, ch: ch.id }],
+    openChannel: async (ch) => (ch.sessionId ? { sessionId: ch.sessionId } : null),
+    wakeChannel: async (ch) => (ch.id === 'conversation' ? { started: false, reason: 'nothing' } : { started: true }),
+  }
+  const { call, store } = await setup(t, { hooks })
+  assert.deepEqual((await call('GET', '/models')).body, { models: [{ provider: 'p', model: 'm', label: 'M' }] })
+  const ws = (await call('GET', '/workspaces')).body.workspaces
+  assert.deepEqual(ws.map((w) => [w.id, w.type, w.classified, w.internal]), [['w_ded', 'dedicated', true, false], ['w_new', 'general', false, false], ['w_int', 'excluded', true, true]])
+  const put = await call('PUT', '/workspaces/w_new', { type: 'dedicated', description: 'repo' })
+  assert.deepEqual(put.body, { id: 'w_new', type: 'dedicated', description: 'repo', classified: true })
+  assert.equal((await call('PUT', '/workspaces/w_int', { type: 'general' })).status, 409)
+  assert.equal((await call('PUT', '/workspaces/w_zzz', { type: 'general' })).status, 404)
+  assert.equal((await call('PUT', '/workspaces/w_new', { type: 'x' })).status, 400)
+  assert.deepEqual((await call('POST', '/run')).body, { started: true })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(ran, 1)
+  assert.deepEqual((await call('POST', '/main/open')).body, { sessionId: 'sess_main' })
+  assert.equal((await call('POST', '/channels/conversation/run')).body.results[0].ch, 'conversation')
+  const noSess = await call('POST', '/channels/conversation/open')
+  assert.equal(noSess.status, 409)
+  assert.equal(noSess.body.error.code, 'no-session')
+  await store.transact((tx) => tx.putChannel({ ...tx.getChannel('conversation'), sessionId: 'sess_c' }))
+  assert.deepEqual((await call('POST', '/channels/conversation/open')).body, { sessionId: 'sess_c' })
+  assert.deepEqual((await call('POST', '/channels/conversation/wake')).body, { started: false, reason: 'nothing' })
+  assert.deepEqual((await call('POST', '/channels/ch_nope/wake')).body, { started: false, reason: 'gone' })
+  assert.equal((await call('POST', '/channels/ch_nope/run')).status, 404)
+})
+
+test('channels CRUD', async (t) => {
+  const deleted = []
+  const { call, store } = await setup(t, {
+    hooks: {
+      channelSessionState: (id) => (id === 'ch_2' ? 'archived' : 'none'),
+      deleteChannel: async (id, opts) => {
+        deleted.push([id, opts.actor])
+        return ops.deleteChannelOp(store, { id, actor: opts.actor }).then((r) => (r.ok ? { ok: true, archived: true, filesRemoved: true } : r))
+      },
+    },
+  })
+  const list0 = await call('GET', '/channels')
+  assert.equal(list0.body.channels.length, 1)
+  assert.equal(list0.body.channels[0].pendingCount, 0)
+  assert.ok(!('pending' in list0.body.channels[0]))
+  const created = await call('POST', '/channels', { name: 'GitHub', icon: 'github', scripts: [{ argv: ['gh', 'pr', 'list'] }], tools: ['web_fetch'] })
+  assert.equal(created.status, 200, JSON.stringify(created.body))
+  assert.equal(created.body.id, 'ch_2')
+  assert.equal(created.body.scripts[0].id, 'sc_1')
+  const bad = await call('POST', '/channels', { name: '', builtin: 'conversation' })
+  assert.equal(bad.status, 400)
+  assert.equal(bad.body.error.code, 'invalid-input')
+  assert.ok(bad.body.error.details.errors.length >= 2)
+  assert.equal(created.body.enabled, true)
+  assert.equal(created.body.enabledBy, null)
+  assert.deepEqual(created.body.session, { state: 'archived' })
+  const upd = await call('PATCH', '/channels/ch_2', { enabled: false })
+  assert.equal(upd.body.enabled, false)
+  assert.equal(upd.body.enabledBy, 'user', 'a switch in the admin page is the user\'s')
+  assert.equal((await call('PUT', '/channels/ch_404', { enabled: false })).status, 404)
+  const builtin = await call('DELETE', '/channels/conversation')
+  assert.equal(builtin.status, 400)
+  assert.equal(builtin.body.error.code, 'builtin-channel')
+  assert.deepEqual((await call('DELETE', '/channels/ch_2')).body, { ok: true, archived: true, filesRemoved: true })
+  assert.deepEqual(deleted, [['ch_2', 'ui']])
+  assert.equal((await call('DELETE', '/channels/ch_2')).status, 404)
+  assert.equal((await call('GET', '/channels')).body.channels.length, 1)
+  const log = (await call('GET', '/log?limit=2')).body
+  assert.equal(log.items[0].action, 'delete')
+  assert.equal(log.items[0].actor, 'ui')
+  assert.equal(log.items[1].action, 'disable')
+})
+
+test('queue, close, tombstones, purge, usage, dev gating', async (t) => {
+  const { call, store, config } = await setup(t)
+  const a = (await devEvent(call, { title: 'Alpha task' })).body
+  const b = (await devEvent(call, { title: 'Bravo item' })).body
+  const c = (await devEvent(call, { title: 'Charlie thing', scope: 'w_ded' })).body
+  const q = (await call('GET', '/queue')).body
+  assert.deepEqual(q.global.map((e) => e.id), [a.id, b.id])
+  assert.deepEqual(q.workspaces.w_ded.map((e) => e.id), [c.id])
+  assert.deepEqual((await call('PUT', '/queue', { scope: 'global', eventIds: [b.id, a.id] })).body, { ok: true })
+  assert.deepEqual(store.getState().lists.global, [b.id, a.id])
+  assert.equal((await call('PUT', '/queue', { scope: 'global', eventIds: [b.id] })).body.error.code, 'missing-ids')
+  assert.equal((await call('PUT', '/queue', { scope: 'w_nope', eventIds: [] })).status, 404)
+  assert.equal((await call('PUT', '/queue', { scope: 5 })).status, 400)
+  assert.equal((await call('POST', `/events/${a.id}/close`)).status, 200)
+  assert.equal(store.getEvent(a.id).statusReason, 'closed-by-user')
+  assert.equal(store.getState().feedbackQueue.length, 0, 'closing is not feedback')
+  // similar titles are created normally now
+  assert.equal((await devEvent(call, { title: 'Alpha task!' })).status, 200)
+  // list-full (listCap 6) answers 409 with the current list
+  for (let i = 0; i < 4; i++) assert.equal((await devEvent(call, { title: `fill ${i}` })).status, 200)
+  const full = await devEvent(call, { title: 'one too many' })
+  assert.equal(full.status, 409)
+  assert.equal(full.body.error.code, 'list-full')
+  assert.equal(full.body.error.details.list.length, 6)
+  const badLink = await devEvent(call, { title: 'x', scope: 'w_ded', anchor: { externalId: 'q', url: 'javascript:alert(1)' } })
+  assert.equal(badLink.status, 400)
+  const ts = (await call('GET', '/tombstones?q=alpha')).body
+  assert.equal(ts.total, 1)
+  assert.equal((await call('GET', '/tombstones?limit=-1')).status, 400)
+  assert.deepEqual((await call('POST', '/tombstones/purge', { before: NOW + 1 })).body, { removed: 1 })
+  assert.equal((await call('POST', '/tombstones/purge', { before: 'x' })).status, 400)
+  const usage = (await call('GET', '/usage')).body
+  assert.equal(usage.days.length, 30)
+  assert.equal(usage.days.at(-1).date, '2026-12-04')
+  assert.deepEqual(usage.today, { date: '2026-12-04', calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, limit: 300 })
+  await config.update({ debug: false })
+  assert.equal((await devEvent(call, { title: 'x' })).status, 404)
+})
+
+test('routing errors: 404, 405, body limit, handler exceptions', async (t) => {
+  const { call, base } = await setup(t, { hooks: { listModels: async () => { throw new Error('kaboom') } } })
+  assert.equal((await call('GET', '/nope')).status, 404)
+  const m = await call('DELETE', '/items')
+  assert.equal(m.status, 405)
+  assert.equal(m.headers.get('allow'), 'GET')
+  const big = await call('PUT', '/config', { x: 'y'.repeat(5000) })
+  assert.equal(big.status, 413)
+  assert.equal(big.body.error.code, 'payload-too-large')
+  const boom = await call('GET', '/models')
+  assert.equal(boom.status, 500)
+  assert.deepEqual(boom.body, { error: { code: 'internal', message: 'Internal error' } })
+  // outside prefix
+  const outside = await fetch(base.replace(API_PREFIX, '/other'))
+  assert.equal(outside.status, 404)
+})
+
+test('chunked oversized body without content-length is rejected', async (t) => {
+  const { base } = await setup(t)
+  const url = new URL(base + '/config')
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request({ host: url.hostname, port: url.port, path: url.pathname, method: 'PUT', headers: { 'content-type': 'application/json', 'transfer-encoding': 'chunked' } }, (res) => {
+      res.resume()
+      resolve(res.statusCode)
+    })
+    req.on('error', (e) => (e.code === 'ECONNRESET' || e.code === 'EPIPE' ? resolve(413) : reject(e)))
+    for (let i = 0; i < 10; i++) req.write('x'.repeat(1000))
+    req.end()
+  })
+  assert.equal(status, 413)
+})
+
+/** Read SSE events from a stream until `count` events or timeout. */
+async function readSse(res, count, timeoutMs = 2000) {
+  const reader = res.body.getReader()
+  const dec = new TextDecoder()
+  let buf = ''
+  const events = []
+  let comments = 0
+  const deadline = Date.now() + timeoutMs
+  while (events.length < count && Date.now() < deadline) {
+    const { value, done } = await Promise.race([reader.read(), new Promise((r) => setTimeout(() => r({ value: undefined, done: false }), 50))])
+    if (done) break
+    if (value) buf += dec.decode(value, { stream: true })
+    let i
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i)
+      buf = buf.slice(i + 2)
+      if (block.startsWith(':')) comments++
+      const ev = /^event: (.+)$/m.exec(block)
+      const data = /^data: (.+)$/m.exec(block)
+      if (ev && data) events.push({ event: ev[1], data: JSON.parse(data[1]) })
+    }
+  }
+  return { events, comments, reader }
+}
+
+test('SSE: initial event, change push, keep-alive, close cleanup', async (t) => {
+  const { base, call, api, store } = await setup(t)
+  const ac = new AbortController()
+  const res = await fetch(base + '/stream', { signal: ac.signal })
+  assert.equal(res.status, 200)
+  assert.match(res.headers.get('content-type'), /text\/event-stream/)
+  const first = await readSse(res, 1)
+  assert.deepEqual(first.events[0], { event: 'changed', data: { rev: store.getState().rev } })
+  assert.equal(api.streamCount, 1)
+  await devEvent(call, { title: 'push me' })
+  const more = await readSse({ body: { getReader: () => first.reader } }, 1)
+  assert.deepEqual(more.events[0], { event: 'changed', data: { rev: store.getState().rev } })
+  await new Promise((r) => setTimeout(r, 80))
+  const ka = await readSse({ body: { getReader: () => first.reader } }, 1, 100)
+  assert.ok(ka.comments >= 1, 'keep-alive comment lines')
+  first.reader.releaseLock()
+  ac.abort()
+  for (let i = 0; i < 50 && api.streamCount > 0; i++) await new Promise((r) => setTimeout(r, 10))
+  assert.equal(api.streamCount, 0)
+})
+
+test('SSE: plugin close ends streams and refuses requests; client cap', async (t) => {
+  const { base, api, call } = await setup(t, { deps: { maxSseClients: 1 } })
+  const res = await fetch(base + '/stream')
+  const r1 = await readSse(res, 1)
+  assert.equal(r1.events.length, 1)
+  const second = await call('GET', '/stream')
+  assert.equal(second.status, 503)
+  api.close()
+  const { value, done } = await r1.reader.read().then(async (x) => (x.done ? x : r1.reader.read()))
+  assert.ok(done || value === undefined)
+  assert.equal(api.streamCount, 0)
+  assert.equal((await call('GET', '/status')).status, 503)
+})
+
+test('requests wait for readiness', async (t) => {
+  let resolve
+  const ready = new Promise((r) => (resolve = r))
+  const store = createStore({ backend: createMemoryBackend(), now: () => NOW })
+  await store.load()
+  const config = createConfigService({ backend: storeConfigBackend(store) })
+  const { call } = await setup(t, { ready })
+  const pending = call('GET', '/config')
+  await new Promise((r) => setTimeout(r, 30))
+  resolve({ store, config })
+  const r = await pending
+  assert.equal(r.status, 200)
+  assert.equal(r.body.maxItems, 3)
+})
+
+test('main conversation missing: existing items are still returned; click and skip work; feedback is queued', async (t) => {
+  const { call, store } = await setup(t, {
+    deps: { facts: () => ({ mainState: 'archived' }) },
+    hooks: { mainBinding: () => ({ sessionId: 's', state: 'archived' }) },
+  })
+  await call('PUT', '/config', { mainModel: { provider: 'p', model: 'm' }, channelModel: { provider: 'p', model: 'm' } })
+  for (const title of ['A', 'B']) await ops.createEventOp(store, { input: { title, prompt: 'p', channelId: 'conversation' }, scope: 'global', config: { listCap: 6 } })
+  const r = await call('GET', '/items?sessionId=session-x')
+  assert.equal(r.body.state, 'unconfigured')
+  assert.equal(r.body.problems[0].code, 'main-missing')
+  assert.deepEqual(r.body.items.map((i) => i.title), ['A', 'B'])
+  const [a, b] = r.body.items
+  assert.equal((await call('POST', `/items/${a.id}/click`)).status, 200)
+  assert.equal((await call('POST', `/items/${b.id}/skip`)).status, 200)
+  assert.equal(store.getState().feedbackQueue.length, 2)
+  assert.deepEqual((await call('GET', '/items')).body.items, [])
+  const off = await setup(t, { config: { enabled: false } })
+  await ops.createEventOp(off.store, { input: { title: 'C', prompt: 'p', channelId: 'conversation' }, scope: 'global', config: { listCap: 6 } })
+  assert.deepEqual((await off.call('GET', '/items')).body.items, [], 'switched off: nothing shown')
+})

@@ -1,0 +1,672 @@
+/* dsh-task-discovery — suggestions dock and detail card.
+   Colors use only the public theme tokens (Theme.listTokens, dsh-client-ui-theme
+   src/client/index.ts BUILTIN_INSPECT_TOKENS): --dsw-alias-{bg-base, bg-layer-1, bg-layer-2,
+   bg-overlay, border-l1, border-l2, brand-primary, label-primary, label-secondary,
+   state-error|idle|success|warn-primary} and --dsw-specific-sidebar-fill; tints are color-mix()
+   of them. Radii, the focus ring and the mono font stack are literal. Shadows stay black-based
+   (no public shadow token; DSH's own scale is black-based too), never mixed from the text color,
+   so the dark theme gets no light halo.
+   Geometry variables (--dsh-composer-*) are published by ui-conversation on the composer
+   seat; the fallbacks match its defaults. */
+
+.tdx-dock {
+  box-sizing: border-box;
+  /* Same box as the input card: InputBar pads by the side clearance and caps the card at
+     --dsh-composer-card-max-width (ui-conversation InputBar.module.css). */
+  width: calc(100% - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-side-clearance, 16px));
+  max-width: var(--dsh-composer-card-max-width, 912px);
+  min-width: 0;
+  margin: 0 auto;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.tdx-dock :focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
+}
+
+/* ---------- shared item parts ---------- */
+
+.tdx-item {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: manipulation;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.tdx-item:hover,
+.tdx-item:focus-within {
+  border-color: var(--dsw-alias-border-l2);
+}
+
+/* Body = a fill button stretched under a face layer (icon + title). The face lets clicks fall
+   through to the button; inline links inside it sit above and stay clickable (REVISION-4). */
+.tdx-item-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.tdx-item-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tdx-dock .tdx-item-hit:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.tdx-item-face {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.tdx-inline-link {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  color: inherit;
+  text-decoration: underline dashed;
+  text-decoration-color: var(--dsw-alias-label-secondary);
+  text-underline-offset: 3px;
+  pointer-events: auto;
+  cursor: pointer;
+  /* iOS: no system link preview / callout on a long press (it opens our detail card instead). */
+  -webkit-touch-callout: none;
+}
+
+.tdx-inline-link[data-kind='session'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+}
+
+.tdx-inline-link[data-opening='true'] { cursor: progress; opacity: 0.7; }
+
+.tdx-link-spinner {
+  flex: none;
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tdx-spin 0.8s linear infinite;
+}
+
+@keyframes tdx-spin { to { transform: rotate(360deg); } }
+
+.tdx-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.tdx-inline-link svg { flex: none; align-self: center; color: var(--dsw-alias-label-secondary); }
+.tdx-inline-link:hover { text-decoration-color: currentColor; }
+.tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
+
+.tdx-item-icon {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tdx-item-title {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tdx-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.tdx-icon-btn:hover {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.tdx-dock .tdx-icon-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+/* With a hovering pointer the × appears on hover or keyboard focus; on touch it stays. */
+.tdx-dock[data-input='hover'] .tdx-dismiss {
+  opacity: 0;
+}
+
+.tdx-dock[data-input='hover'] .tdx-item:hover .tdx-dismiss,
+.tdx-dock[data-input='hover'] .tdx-item:focus-within .tdx-dismiss {
+  opacity: 1;
+}
+
+/* Emoji icons share the SVG icons' square box so rows align on one centre line. */
+.tdx-emoji {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* ---------- new-conversation page: vertical list (REVISION-4, ChatGPT-like) ---------- */
+
+/* The group is as wide as its longest entry, centred, never wider than the composer card. */
+.tdx-stack-frame {
+  display: flex;
+  justify-content: center;
+}
+
+.tdx-stack {
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: 100%;
+  /* Unlocking (px → fit-content) and content changes glide to the new width where the browser
+     can interpolate intrinsic sizes; elsewhere it simply snaps. */
+  interpolate-size: allow-keywords;
+  transition: width 180ms ease;
+}
+
+.tdx-stack-item {
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 4px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.tdx-stack-item:hover,
+.tdx-stack-item:focus-within {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+}
+
+.tdx-stack-item .tdx-item-face {
+  gap: 10px;
+  padding: 9px 4px 9px 12px;
+}
+
+/* Keyboard focus inside a row (fill button or an inline link) lets a long title wrap, so a link
+   cut off by the ellipsis becomes visible. :focus-visible only: a mouse press never reflows. */
+.tdx-stack-item:has(:focus-visible) .tdx-item-title {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Room for × is always kept, so the group width does not change on hover. */
+.tdx-stack-item .tdx-dismiss { margin-inline-start: 4px; }
+
+/* Removal / arrival: a leaving row fades and collapses (rows below slide up); a new row grows
+   from zero height over the same 180ms with the same easing while fading in, so a removal and
+   the refill that replaces it keep the group's total height steady (no bump). */
+.tdx-stack-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 180ms ease, opacity 180ms ease;
+}
+
+.tdx-stack-slot-inner { min-height: 0; overflow: hidden; }
+.tdx-stack-slot[data-phase='leave'] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.tdx-stack-slot[data-phase='enter'] { animation: tdx-slot-grow 180ms ease; }
+.tdx-stack-slot[data-phase='enter'] .tdx-stack-slot-inner { animation: tdx-row-in 180ms ease-out; }
+
+@keyframes tdx-slot-grow {
+  from { grid-template-rows: 0fr; }
+  to { grid-template-rows: 1fr; }
+}
+
+@keyframes tdx-row-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.tdx-stack-popout {
+  margin-top: 6px;
+}
+
+/* ---------- existing conversation: single row ---------- */
+
+.tdx-strip {
+  position: relative;
+  min-width: 0;
+}
+
+.tdx-row {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Removal / arrival in the single row (RowStrip): the removed chip's copy fades out in place
+   (absolutely placed, no room taken), a new chip fades in; the others glide via inline FLIP. */
+.tdx-chip-leaving {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  pointer-events: none;
+  animation: tdx-chip-out 180ms ease forwards;
+}
+
+.tdx-chip[data-phase='enter'] { animation: tdx-chip-in 180ms ease-out; }
+
+@keyframes tdx-chip-out {
+  from { opacity: 1; }
+  to { opacity: 0; transform: scaleX(0.92); }
+}
+
+@keyframes tdx-chip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Centred when everything fits (nothing can expand then); shrunk entries fill from the left so
+   expansion keeps a fixed left edge (row-layout.js rowAlignment). */
+.tdx-row[data-align='center'] {
+  justify-content: center;
+}
+
+/* Collapsed "N suggestions": the button (and its list) centred as well. */
+.tdx-more-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.tdx-more-wrap > .tdx-stack-frame {
+  align-self: stretch;
+}
+
+.tdx-row[data-measured='false'] {
+  visibility: hidden;
+}
+
+.tdx-chip {
+  flex: none;
+  gap: 2px;
+  height: 28px;
+  padding: 0 3px 0 0;
+  overflow: hidden;
+  border-radius: 14px;
+  transition: width 160ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.tdx-chip .tdx-item-body { height: 100%; }
+
+.tdx-chip .tdx-item-face {
+  gap: 6px;
+  padding: 0 2px 0 10px;
+}
+
+.tdx-chip .tdx-icon-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+}
+
+/* Touch: ↗ and × get at least a 32px hit area and 6px of dead space from the body, so a
+   tap meant for × cannot land on the irreversible "use" button. Their glyphs stay small. */
+.tdx-dock[data-input='touch'] .tdx-item-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+}
+
+.tdx-dock[data-input='touch'] .tdx-item-body + .tdx-item-action {
+  margin-inline-start: 6px;
+}
+
+.tdx-dock[data-input='touch'] .tdx-chip {
+  height: 34px;
+  padding-inline-end: 1px;
+  border-radius: 17px;
+}
+
+.tdx-dock[data-input='touch'] .tdx-stack-item {
+  padding-inline-end: 2px;
+}
+
+/* Off-screen copies at natural width; RowStrip reads their sizes. */
+.tdx-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 6px;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.tdx-measure .tdx-chip {
+  transition: none;
+}
+
+.tdx-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tdx-more:hover {
+  border-color: var(--dsw-alias-border-l2);
+}
+
+.tdx-chevron {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  transform: rotate(180deg);
+  transition: transform 120ms ease;
+}
+
+.tdx-more[aria-expanded='true'] .tdx-chevron {
+  transform: none;
+}
+
+/* ---------- unconfigured / error hint ---------- */
+
+.tdx-hint {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.tdx-hint-icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.tdx-hint[data-state='error'] .tdx-hint-icon {
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.tdx-hint-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-brand-primary);
+  font: inherit;
+  /* Always underlined (also on touch, where there is no hover to reveal it). */
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tdx-hint-link:hover {
+  text-decoration-style: solid;
+}
+
+.tdx-hint-text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.tdx-hint-sep {
+  margin-inline: 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tdx-hint-reason {
+  margin-inline-start: 6px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* ---------- detail card (portaled to document.body) ---------- */
+
+/* REVISION-4: icon + title (links clickable) on top, the full prompt below in a fixed-height
+   area whose overflow fades at the bottom (it scrolls), then source and date. Fixed height. */
+.tdx-card {
+  z-index: 1000;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  max-height: 232px;
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+  /* Black-based host shadow: never a light halo in the dark theme. */
+  box-shadow: 0 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px 0 rgb(0 0 0 / 0.08);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: start;
+  animation: tdx-card-in 120ms ease-out;
+}
+
+.tdx-card-inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.tdx-card-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tdx-card-icon { flex: none; margin-top: 1px; color: var(--dsw-alias-label-secondary); }
+
+.tdx-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.tdx-card-title .tdx-inline-link { display: inline; }
+
+.tdx-card-prompt {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  color: var(--dsw-alias-label-secondary);
+  scrollbar-width: thin;
+}
+
+/* Only a prompt taller than the card fades out at the bottom (ItemDetails sets data-overflow). */
+.tdx-card-prompt[data-overflow='true'] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.tdx-card-prompt:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; border-radius: 4px; }
+
+.tdx-card-prompt[data-overflow='true'] .tdx-card-prompt-text { padding-bottom: 24px; }
+
+.tdx-card-prompt-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tdx-card-meta {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tdx-card-scope {
+  margin-inline-start: auto;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.tdx-card-meta:empty {
+  display: none;
+}
+
+@keyframes tdx-card-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tdx-item,
+  .tdx-chip,
+  .tdx-icon-btn,
+  .tdx-chevron,
+  .tdx-stack-slot {
+    transition: none;
+  }
+
+  .tdx-card,
+  .tdx-stack-slot,
+  .tdx-stack-slot-inner,
+  .tdx-link-spinner,
+  .tdx-chip-leaving,
+  .tdx-chip[data-phase='enter'] {
+    animation: none !important;
+  }
+
+  .tdx-stack {
+    transition: none;
+  }
+}
+
+/* ---------- preview layout ---------- */
+
+.tdx-preview-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tdx-preview-tag {
+  padding: 0 6px;
+  border: 1px dashed var(--dsw-alias-state-warn-primary);
+  border-radius: 8px;
+  /* Amber text alone is ~2:1 on the light theme: mix it towards the text colour. */
+  color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
+  font-weight: 500;
+}
+
+.tdx-preview-close { margin-inline-start: auto; font-size: 12px; }
+
+.tdx-dock[data-preview='true'] .tdx-item,
+.tdx-dock[data-preview='true'] .tdx-more {
+  border-style: dashed;
+}
+
+/* Setup hint under the items on the new-conversation page (plugin not ok, REVISION-3 §9). */
+.tdx-hint-below { margin-top: 6px; }
+
+/* Global suggestions (not from this workspace's own list) look lighter: half the border and fill
+   opacity in the single row, a fainter hover fill in both layouts. Text and icons keep their
+   normal colours, so contrast is unchanged. */
+.tdx-chip[data-scope='global'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-border-l1) 50%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 50%, transparent);
+}
+
+.tdx-chip[data-scope='global']:hover,
+.tdx-chip[data-scope='global']:focus-within {
+  border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 50%, transparent);
+}
+
+.tdx-stack-item[data-scope='global']:hover,
+.tdx-stack-item[data-scope='global']:focus-within {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+}

@@ -1,0 +1,130 @@
+{
+  "name": "dsh-task-discovery",
+  "version": "0.1.0",
+  "description": "Proactively surfaces up to three things worth doing next, from external channels and unfinished conversations.",
+  "type": "module",
+  "license": "MIT",
+  "author": "FuLuTang",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FuLuTang/dsh-task-discovery.git"
+  },
+  "homepage": "https://github.com/FuLuTang/dsh-task-discovery#readme",
+  "bugs": {
+    "url": "https://github.com/FuLuTang/dsh-task-discovery/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "task-discovery",
+    "suggestions",
+    "proactive",
+    "agent"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "host",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
+    "docs/preview.svg",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.2.3-alpha.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "icons": "node scripts/gen-icons.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "lucide-static": "^0.468.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-compaction-basic": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-home-paths": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-llm": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-persona": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-sandbox": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-sandbox-policy": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-time-context": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-bash": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-fs": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-fs-search": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-pwsh": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tool-web": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-user-approval": "^0.2.3-alpha.3"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-compaction-basic": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-home-paths": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-persona": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-sandbox": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-sandbox-policy": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-time-context": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-bash": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-fs": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-fs-search": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-pwsh": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-web": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-user-approval": {
+      "optional": true
+    }
+  }
+}

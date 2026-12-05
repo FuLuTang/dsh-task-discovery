@@ -1,0 +1,592 @@
+// The main agent's td_ tools. Every write goes through host/ops.js (one
+// transaction + change log, actor 'main-agent' and the current turn source).
+// Specs are plain objects; agents.js wraps them with DSH defineTool.
+
+import * as ops from './ops.js'
+import { searchTombstones, normalizeText } from './core/events.js'
+import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
+import { formatLocalTime, formatAgo } from './core/wake.js'
+import { ICON_NAMES } from './core/icon-names.generated.js'
+import { compact, fitList, sessionReadTools } from './tools-channel.js'
+import { clip } from './prompts.js'
+import { isPlainObject } from './core/util.js'
+
+/** @typedef {import('./tools-channel.js').ToolSpec} ToolSpec */
+/** @typedef {import('./core/types.js').TdEvent} TdEvent */
+/** @typedef {import('./core/types.js').TdChannel} TdChannel */
+
+/**
+ * @typedef {object} MainToolDeps
+ * @property {import('./store.js').Store} store
+ * @property {import('./config.js').ConfigService} config
+ * @property {()=>number} now
+ * @property {import('./core/budget.js').TzOffset} tz
+ * @property {(prefix:string)=>string} [newId]
+ * @property {()=>'user'|'report'|'feedback'|'discovery'} turnSource
+ * @property {()=>boolean} [isUserTurn] true only when the open turn was started by the user's own message
+ * @property {(channelId:string)=>{scripts:string, state:string}} channelDirs
+ * @property {(channelId:string)=>Promise<void>} ensureChannelDirs
+ * @property {(channelId:string)=>Promise<unknown>} runChannelScripts
+ * @property {(channelId:string)=>Promise<string>} [ensureChannelSession] the channel's conversation (created when it has none usable); returns its session id
+ * @property {(channelId:string)=>'ok'|'archived'|'missing'|'none'} [channelSessionState]
+ * @property {(channelId:string, question:string, signal?:AbortSignal)=>Promise<{ok:boolean, answer:string, error?:string|null, calls:number, code?:string}>} [askChannel]
+ * @property {(channelId:string, opts:{mergeInto?:string|null, actor?:any, turnSource?:any})=>Promise<any>} [deleteChannel]
+ * @property {(args:{from:string, to:string, scriptIds:string[], actor?:any, turnSource?:any})=>Promise<any>} [moveScripts]
+ * @property {()=>{name:string, description:string}[]|null} [listTools] tools a channel can be given (null when unknown)
+ * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} listWorkspaces
+ * @property {()=>any} conversation
+ */
+
+/** Config keys that only a user-started turn may change (the user's commitments). */
+export const USER_ONLY_CONFIG_KEYS = Object.freeze(['budgetDaily', 'guardCalls', 'guardMin', 'intensity', 'debug'])
+
+/**
+ * One-line channel summary for td_channel_list.
+ * @param {TdChannel} c
+ * @param {()=>number} now
+ * @param {string|null} [session] state of its conversation
+ */
+export function channelLine(c, now, session = null) {
+  const ago = (/** @type {number|null} */ ms) => (ms === null ? 'never' : formatAgo(ms, now()))
+  const parts = [`${c.id} "${c.name}" ${c.enabled ? 'enabled' : 'disabled'}${c.enabledBy ? ` (by ${c.enabledBy})` : ''}`]
+  if (session) parts.push(`conversation=${session}${c.sessionTitle ? ` "${c.sessionTitle}"` : ''}`)
+  parts.push(c.scripts.length ? `scripts=${c.scripts.map((s) => s.id + (s.lastError ? '(error)' : '')).join(',')}` : 'no scripts')
+  parts.push(`tools=${c.tools === null ? 'all' : c.tools.length}`)
+  if (c.shell) parts.push('shell')
+  parts.push(`lastWake ${ago(c.lastWakeAt)}`)
+  if (c.failStreak) parts.push(`failStreak=${c.failStreak}`)
+  if (c.pending.length) parts.push(`pending=${c.pending.length}`)
+  return parts.join(' ')
+}
+
+/** Most tools td_tools_list returns per call. */
+export const TOOLS_LIST_MAX = 120
+
+/**
+ * Group of a tool name: the MCP server for mcp__<server>__<tool>, otherwise
+ * the first word of the name (email_list -> email).
+ * @param {string} name
+ */
+export function toolGroup(name) {
+  const m = /^mcp__([^_]+(?:_[^_]+)*?)__/.exec(name)
+  if (m) return `mcp:${m[1]}`
+  const i = name.indexOf('_')
+  return i > 0 ? name.slice(0, i) : name
+}
+
+/**
+ * Tool names of a whitelist that are not available here.
+ * @param {string[]|null|undefined} whitelist
+ * @param {{name:string}[]|null|undefined} available
+ */
+export function unknownToolNames(whitelist, available) {
+  if (!Array.isArray(whitelist) || !Array.isArray(available)) return []
+  const names = new Set(available.map((t) => t.name))
+  return whitelist.filter((n) => !names.has(n))
+}
+
+const ICON_HELP = `A built-in icon name or any single emoji. Built-in names: ${ICON_NAMES.join(', ')}.`
+
+/**
+ * Compact event view for tool results.
+ * @param {TdEvent} e
+ * @param {import('./core/budget.js').TzOffset} tz
+ * @param {{prompt?:boolean, fullPrompt?:boolean}} [opts]
+ */
+export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
+  const t = (/** @type {number|null} */ ms) => (ms === null || ms === undefined ? null : formatLocalTime(ms, tz))
+  /** @type {Record<string, unknown>} */
+  const v = { id: e.id, title: e.title, channel: e.channelId }
+  if (e.icon) v.icon = e.icon
+  if (e.anchor) {
+    v.anchor = e.anchor.externalId
+    if (e.anchor.url) v.url = e.anchor.url
+  }
+  if (prompt) {
+    v.prompt = fullPrompt ? e.prompt : clip(e.prompt, 1500)
+    if (!fullPrompt && e.prompt.length > 1500) v.promptTruncated = true
+  }
+  v.created = t(e.createdAt)
+  v.verified = t(e.verifiedAt)
+  if (e.status === 'active') {
+    v.firstShown = t(e.firstShownAt)
+    v.lastShown = t(e.lastShownAt)
+    v.shownDays = e.shownDays
+  } else {
+    v.status = e.status
+    if (e.statusReason) v.reason = e.statusReason
+    v.statusAt = t(e.statusAt)
+  }
+  return v
+}
+
+/**
+ * Failed op result → Error with a compact message (and data when useful).
+ * @param {any} res
+ */
+export function opFailure(res) {
+  const { ok: _ok, code, message, errors, ...rest } = res ?? {}
+  const parts = [String(code ?? 'error')]
+  if (message) parts.push(message)
+  if (errors) parts.push(errors.map((/** @type {any} */ e) => `${e.field || e.key}: ${e.reason}`).join('; '))
+  if (Object.keys(rest).length) parts.push(JSON.stringify(rest))
+  return new Error(parts.join(' — '))
+}
+
+/**
+ * Channel view for the main agent (scripts with their last result, paths).
+ * @param {TdChannel} c
+ * @param {{scripts:string, state:string}} dirs
+ * @param {import('./core/budget.js').TzOffset} tz
+ * @param {string|null} [session] state of its conversation
+ */
+export function channelView(c, dirs, tz, session = null) {
+  const t = (/** @type {number|null} */ ms) => (ms === null || ms === undefined ? null : formatLocalTime(ms, tz))
+  return {
+    id: c.id,
+    name: c.name,
+    icon: c.icon,
+    enabled: c.enabled,
+    enabledBy: c.enabledBy ?? null,
+    builtin: c.builtin ?? undefined,
+    conversation: { state: session ?? (c.sessionId ? 'ok' : 'none'), sessionId: c.sessionId ?? null, title: c.sessionTitle ?? null },
+    instructions: c.instructions,
+    scripts: c.scripts.map((s) => ({ id: s.id, argv: s.argv, mode: s.mode, description: s.description, timeoutSec: s.timeoutSec, lastRunAt: t(s.lastRunAt), lastError: s.lastError })),
+    tools: c.tools,
+    shell: c.shell,
+    passEnv: c.passEnv,
+    writablePaths: c.writablePaths,
+    model: c.model,
+    minWakeIntervalMin: c.minWakeIntervalMin,
+    lastWakeAt: t(c.lastWakeAt),
+    failStreak: c.failStreak,
+    pendingCount: c.pending.length,
+    scriptsDir: dirs.scripts,
+    stateDir: dirs.state,
+  }
+}
+
+/**
+ * @param {MainToolDeps} deps
+ * @returns {ToolSpec[]}
+ */
+export function mainToolSpecs(deps) {
+  const { store, config, now, tz } = deps
+  const actor = () => ({ actor: /** @type {const} */ ('main-agent'), turnSource: deps.turnSource(), ...(deps.newId ? { newId: deps.newId } : {}) })
+  const view = (/** @type {TdEvent} */ e, /** @type {{prompt?:boolean}} */ o = {}) => eventView(e, tz, o)
+  /** unknownTools of a channel's whitelist (omitted when none or when the tool list is unknown). @param {TdChannel} c */
+  const unknownOf = (c) => {
+    let available = null
+    try {
+      available = deps.listTools?.() ?? null
+    } catch {
+      available = null
+    }
+    const unknown = unknownToolNames(c.tools, available)
+    return unknown.length ? { unknownTools: unknown } : {}
+  }
+
+  /** @type {ToolSpec[]} */
+  const tools = [
+    {
+      name: 'td_event_create',
+      description: 'Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones: earlier events with the same anchor or, without an anchor, the latest tombstones of the same channel, with their status and reason.',
+      parameters: {
+        scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
+        title: { type: 'string', required: true, description: 'One short line shown to the user (at most 200 visible characters; link targets do not count). One or more stretches of it can link: [text](https://…) to a web page, [text](dsh://session/<sessionId>) to a DSH conversation (it opens the conversation, not a message; td_channel_list gives each channel conversation\'s sessionId). URLs containing spaces or parentheses must be percent-encoded. Other targets stay plain text.' },
+        prompt: { type: 'string', required: true, description: 'Pasted into the input on click: self-contained, and says when its facts were verified.' },
+        channelId: { type: 'string', required: true, description: 'Channel the information came from.' },
+        icon: { type: 'string', description: `${ICON_HELP} Omit to use the channel icon.` },
+        anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
+        anchorUrl: { type: 'string', description: 'http(s) address of the tracked object, handed to the channel scripts; needs anchorId. It is not shown to the user: links for the user go inline in the title.' },
+        position: { type: 'integer', description: 'Index to insert at; default the end.' },
+      },
+      async execute(a) {
+        const input = { title: a.title, prompt: a.prompt, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}) }
+        if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
+        else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
+        const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        if (res.updated) return compact({ updated: true, note: 'An active event with this anchor existed; it was updated in place.', event: view(res.event) })
+        const stones = fitList((res.relatedTombstones ?? []).map((s) => ({ ...s, statusAt: formatLocalTime(s.statusAt, tz) })), { maxChars: 8000, hint: 'td_event_search with status "tombstone" lists them all' })
+        return JSON.stringify({ created: true, event: view(res.event), relatedTombstones: stones.items, ...(stones.omitted ? { tombstonesOmitted: stones.omitted, more: stones.more } : {}) })
+      },
+    },
+    {
+      name: 'td_event_update',
+      description: 'Edit an active event; also marks it verified now.',
+      parameters: {
+        id: { type: 'string', required: true, description: 'Event id.' },
+        title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
+        prompt: { type: 'string', description: 'New prompt.' },
+        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create), or null for the channel icon.' },
+        anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
+      },
+      async execute(a) {
+        /** @type {Record<string, unknown>} */
+        const patch = {}
+        for (const k of ['title', 'prompt', 'icon', 'anchorUrl']) if (a[k] !== undefined) patch[k] = a[k]
+        const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
+      },
+    },
+    {
+      name: 'td_event_close',
+      description: 'Close active events that are no longer worth showing. They become tombstones (reason closed-by-agent) and leave their lists.',
+      parameters: {
+        ids: { type: 'array', required: true, items: { type: 'string' }, description: 'Event ids.' },
+      },
+      async execute(a) {
+        const ids = Array.isArray(a.ids) ? a.ids.slice(0, 100) : []
+        /** @type {Record<string, string>} */
+        const out = {}
+        for (const id of ids) {
+          const res = await ops.transitionEventOp(store, { id: String(id), to: 'invalid', reason: 'closed-by-agent', ...actor() })
+          out[id] = res.ok ? (res.changed ? 'closed' : `already ${res.event.status}`) : String(/** @type {any} */ (res).code)
+        }
+        return compact(out)
+      },
+    },
+    {
+      name: 'td_event_search',
+      description: 'Search events, including tombstones. Newest first; prompts are shortened to 200 characters unless `ids` is given, which returns those events with their full prompts.',
+      parameters: {
+        ids: { type: 'array', items: { type: 'string' }, description: 'Return exactly these events (any status) with full prompts; other filters are ignored.' },
+        query: { type: 'string', description: 'Text matched against title, prompt and anchor; empty matches everything.' },
+        status: { type: 'string', enum: ['active', 'tombstone', 'all'], description: 'Default all.' },
+        channelId: { type: 'string', description: 'Only this channel.' },
+        limit: { type: 'integer', description: '1-50; default 10.' },
+      },
+      execute(a) {
+        if (Array.isArray(a.ids) && a.ids.length) {
+          const found = a.ids.slice(0, 50).map((id) => store.getEvent(String(id))).filter(Boolean)
+          const fit = fitList(found.map((e) => view(/** @type {TdEvent} */ (e), { prompt: true, fullPrompt: true })))
+          const missing = a.ids.filter((id) => !store.getEvent(String(id)))
+          return JSON.stringify({ events: fit.items, ...(missing.length ? { notFound: missing } : {}), ...(fit.omitted ? { omitted: fit.omitted, more: 'ask for fewer ids at a time' } : {}) })
+        }
+        const limit = Math.max(1, Math.min(50, Number.isInteger(a.limit) ? a.limit : 10))
+        const status = a.status ?? 'all'
+        let events = store.listEvents()
+        if (a.channelId) events = events.filter((e) => e.channelId === a.channelId)
+        /** @type {TdEvent[]} */
+        let hits = []
+        if (status !== 'active') hits.push(...searchTombstones(events, { q: a.query ?? '', limit: 10_000 }).items)
+        if (status !== 'tombstone') {
+          const needle = normalizeText(a.query ?? '')
+          hits.push(...events.filter((e) => e.status === 'active' && (!needle || [e.title, e.prompt, e.anchor?.externalId, e.anchor?.url].some((s) => s && normalizeText(s).includes(needle)))))
+        }
+        const time = (/** @type {TdEvent} */ e) => (e.status === 'active' ? e.verifiedAt : e.statusAt ?? e.createdAt)
+        hits = hits.sort((x, y) => time(y) - time(x))
+        const fit = fitList(hits.slice(0, limit).map((e) => ({ ...view(e), prompt: clip(e.prompt, 200) })))
+        return JSON.stringify({ total: hits.length, events: fit.items, ...(fit.omitted || hits.length > limit ? { omitted: fit.omitted + Math.max(0, hits.length - limit), more: 'narrow the query or channelId' } : {}) })
+      },
+    },
+    {
+      name: 'td_list_get',
+      description: 'Read one list in display order, with each event\'s prompt and display facts.',
+      parameters: {
+        scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
+      },
+      execute(a) {
+        const lists = store.getState().lists
+        const ids = getList(lists, a.scope)
+        if (!ids) throw new Error(`unknown scope ${a.scope}`)
+        const ws = a.scope === GLOBAL_SCOPE ? null : lists.workspaces[a.scope]
+        const listed = ids.map((id) => store.getEvent(id)).filter((e) => e && e.status === 'active')
+        const fit = fitList(listed.map((e) => view(/** @type {TdEvent} */ (e), { prompt: true })))
+        const keptIds = new Set(fit.items.map((e) => /** @type {any} */ (e).id))
+        const left = listed.map((e) => /** @type {TdEvent} */ (e).id).filter((id) => !keptIds.has(id))
+        if (left.length) fit.more = `td_event_search with ids ${JSON.stringify(left)} returns them`
+        if (fit.items.some((e) => /** @type {any} */ (e).truncated || /** @type {any} */ (e).promptTruncated)) fit.more = `${fit.more ? `${fit.more}; ` : ''}prompts marked truncated: td_event_search with their ids returns them in full`
+        return JSON.stringify({
+          scope: a.scope,
+          ...(ws ? { type: ws.type, classified: ws.classified, description: ws.description } : {}),
+          cap: config.get().listCap,
+          events: fit.items,
+          ...(fit.omitted ? { omitted: fit.omitted } : {}),
+          ...(fit.more ? { more: fit.more } : {}),
+        })
+      },
+    },
+    {
+      name: 'td_list_set',
+      description: 'Set the complete order of one list. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
+      parameters: {
+        scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
+        eventIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Active event ids in display order.' },
+      },
+      async execute(a) {
+        const res = await ops.setListOp(store, { scope: a.scope, eventIds: a.eventIds, listCap: config.get().listCap, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return 'ok'
+      },
+    },
+    {
+      name: 'td_channel_list',
+      description: 'List channels, one line each: enabled or disabled and who switched it last (user = the user in the admin page, agent = you), the state and title of its conversation, scripts, last wake, failures, pending items. Disabled channels are listed too. With id, return that channel\'s full settings, script results and directories.',
+      parameters: { id: { type: 'string', description: 'Channel to show in full.' } },
+      execute(a) {
+        const session = (/** @type {string} */ cid) => deps.channelSessionState?.(cid) ?? null
+        if (a?.id) {
+          const c = store.getChannel(a.id)
+          if (!c || c.deleted) throw new Error(`channel ${a.id} not found`)
+          const v = channelView(c, deps.channelDirs(c.id), tz, session(c.id))
+          const scripts = fitList(v.scripts, { maxChars: 12_000, hint: 'the script files are in scriptsDir' })
+          return JSON.stringify({ ...v, instructions: clip(v.instructions, 6000), scripts: scripts.items, ...(scripts.omitted ? { scriptsOmitted: scripts.omitted, more: scripts.more } : {}) })
+        }
+        const channels = store.listChannels().filter((c) => !c.deleted).sort((x, y) => x.createdAt - y.createdAt)
+        return channels.map((c) => channelLine(c, now, session(c.id))).join('\n') || '(no channels)'
+      },
+    },
+    {
+      name: 'td_channel_upsert',
+      description: "Create a channel (omit id) or change one; fields you omit keep their values. A new channel is enabled (unless enabled:false) and, when enabled, gets its conversation at once. The result has the channel's scripts and state directories — write script files there, then set `scripts` — and unknownTools, the names in `tools` that do not exist here (td_tools_list lists the real ones). Changes apply from the channel's next turn.",
+      parameters: {
+        id: { type: 'string', description: 'Channel to change; omit to create one.' },
+        name: { type: 'string', description: 'Display name; required when creating.' },
+        icon: { type: 'string', description: 'Icon for its events: a built-in name (see td_event_create) or an emoji.' },
+        instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
+        scripts: {
+          type: 'array',
+          description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell (argv[0] "node" means the host Node), working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              id: { type: 'string', description: 'Keep the existing id to keep its progress.' },
+              argv: { type: 'array', required: true, items: { type: 'string' } },
+              mode: { type: 'string', enum: ['json', 'snapshot'], description: 'Default json.' },
+              description: { type: 'string' },
+              timeoutSec: { type: 'integer', description: '1-600; default 60.' },
+            },
+          },
+        },
+        tools: {
+          oneOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }],
+          description: 'Tool names the channel conversation may use. null = no limit, which sends the definitions of all 200+ host tools with every model call; prefer a short list such as ["read","grep","web_fetch"].',
+        },
+        shell: { type: 'boolean', description: 'Allow the channel conversation bash (or PowerShell on Windows). Default false.' },
+        passEnv: { type: 'array', items: { type: 'string' }, description: 'Environment variable names passed to scripts (credential-like variables are stripped otherwise).' },
+        writablePaths: { type: 'array', items: { type: 'string' }, description: 'Absolute directories that scripts and the channel conversation may also write.' },
+        model: { oneOf: [{ type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } }, { type: 'null' }], description: 'Model of the channel conversation; null = the configured channel model.' },
+        minWakeIntervalMin: { type: 'number', description: 'Minimum minutes between wakes for new items; default 0.' },
+        enabled: { type: 'boolean', description: 'Switch the channel on or off; recorded as switched by you (the user\'s own switches show as enabledBy user in td_channel_list). A disabled channel keeps its conversation and settings but does not run.' },
+      },
+      async execute(a) {
+        const { id, ...body } = a ?? {}
+        for (const k of Object.keys(body)) if (body[k] === undefined) delete body[k]
+        if (!id) {
+          const res = await ops.createChannelOp(store, { body, ...actor() })
+          if (!res.ok) throw opFailure(res)
+          await deps.ensureChannelDirs(res.channel.id).catch(() => {})
+          /** @type {string|null} */
+          let conversationError = null
+          try {
+            if (res.channel.enabled) await deps.ensureChannelSession?.(res.channel.id)
+          } catch (err) {
+            conversationError = String(/** @type {any} */ (err)?.message ?? err)
+          }
+          const fresh = store.getChannel(res.channel.id) ?? res.channel
+          return compact({ created: true, ...(conversationError ? { conversationError: `its conversation was not created yet (created when the channel first runs): ${conversationError}` } : {}), ...unknownOf(fresh), channel: channelView(fresh, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(fresh.id) ?? null) })
+        }
+        const res = await ops.updateChannelOp(store, { id, body, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        await deps.ensureChannelDirs(res.channel.id).catch(() => {})
+        return compact({ updated: true, ...unknownOf(res.channel), channel: channelView(res.channel, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(res.channel.id) ?? null) })
+      },
+    },
+    {
+      name: 'td_channel_delete',
+      description: "Delete a channel for good: its conversation is stopped and archived, its scripts and files are removed. Do it only when the user asks for it (merging channels included). With mergeInto, its active events (and their anchors) move to that channel first; move scripts worth keeping beforehand with td_channel_scripts_move. The built-in conversation channel cannot be deleted, only switched off.",
+      parameters: {
+        id: { type: 'string', description: 'Channel to delete (required; channelId is accepted too).' },
+        mergeInto: { type: 'string', description: 'Channel that takes over its active events.' },
+      },
+      async execute(a) {
+        const id = a.id ?? a.channelId
+        if (!id) throw new Error('id is required')
+        if (!deps.deleteChannel) throw new Error('Deleting channels is not available.')
+        const res = await deps.deleteChannel(String(id ?? ''), { mergeInto: a.mergeInto ?? null, ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return JSON.stringify({ deleted: true, archived: res.archived, filesRemoved: res.filesRemoved, ...(a.mergeInto ? { eventsMoved: res.moved } : {}) })
+      },
+    },
+    {
+      name: 'td_channel_scripts_move',
+      description: "Move scripts from one channel to another with their progress and last results; items they found that are still pending go along. Files the scripts name inside the source channel's directory are copied to the same place under the target (other files they read, and data in the source's state directory, are not).",
+      parameters: {
+        from: { type: 'string', required: true, description: 'Source channel id.' },
+        to: { type: 'string', required: true, description: 'Target channel id.' },
+        scriptIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Ids of the scripts to move.' },
+      },
+      async execute(a) {
+        if (!deps.moveScripts) throw new Error('Moving scripts is not available.')
+        if (!Array.isArray(a.scriptIds) || !a.scriptIds.length) throw new Error('scriptIds must be a non-empty array')
+        const res = await deps.moveScripts({ from: String(a.from), to: String(a.to), scriptIds: a.scriptIds.map(String), ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return JSON.stringify({ moved: res.scripts, filesCopied: res.copied, ...(res.failed?.length ? { filesNotCopied: res.failed } : {}) })
+      },
+    },
+    {
+      name: 'td_channel_ask',
+      description: "Ask a channel a question and wait for its answer (it can look things up with its own tools); the answer is this tool's result and is not relayed again. A disabled channel cannot be asked. Costs model calls from today's budget.",
+      timeoutMs: 45 * 60_000,
+      parameters: {
+        id: { type: 'string', description: 'Channel id (required; channelId is accepted too).' },
+        question: { type: 'string', required: true, description: 'The question.' },
+      },
+      async execute(a, exec) {
+        const id = String(a.id ?? a.channelId ?? '')
+        if (!id) throw new Error('id is required')
+        const ch = store.getChannel(id)
+        if (!ch || ch.deleted) throw new Error(`channel ${id} not found`)
+        if (!ch.enabled) throw new Error(`channel ${id} is disabled${ch.enabledBy === 'user' ? ' (switched off by the user)' : ''}; it cannot be asked while it is off`)
+        if (!deps.askChannel) throw new Error('Asking channels is not available.')
+        const res = await deps.askChannel(id, String(a.question ?? ''), exec?.signal)
+        if (!res.ok && !res.answer) throw new Error(`channel did not answer: ${res.code === 'busy' ? 'it is busy with another turn; ask again later' : res.error ?? 'unknown error'}`)
+        // A turn that failed after writing something: its text, with how it ended.
+        if (!res.ok) return compact(`${res.answer}\n\n[the channel's turn did not complete: ${res.error ?? res.stopped ?? 'unknown'}${/did not end in time/.test(String(res.error ?? '')) ? '; the rest arrives later as a channel report' : ''}]`)
+        return compact(res.answer || '(no answer text)')
+      },
+    },
+    {
+      name: 'td_tools_list',
+      description: 'List the tools available on this machine that a channel can be given in its `tools` whitelist, grouped by MCP server or name prefix, each with one line of description. Read-only.',
+      parameters: {
+        query: { type: 'string', description: 'Only tools whose name, group or description contains these words (all of them, case-insensitive).' },
+        group: { type: 'string', description: 'Only this group (as shown in the result, e.g. "mcp:github" or "email").' },
+      },
+      execute(a) {
+        const all = deps.listTools?.()
+        if (!all) throw new Error('The tool list is not available right now (no live main conversation).')
+        const words = String(a?.query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+        const rows = all
+          .filter((t) => !t.name.startsWith('td_'))
+          .map((t) => ({ group: toolGroup(t.name), name: t.name, description: String(t.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 140) }))
+          .filter((t) => !a?.group || t.group === a.group)
+          .filter((t) => words.every((w) => `${t.name} ${t.group} ${t.description}`.toLowerCase().includes(w)))
+          .sort((x, y) => x.group.localeCompare(y.group) || x.name.localeCompare(y.name))
+        const shown = rows.slice(0, TOOLS_LIST_MAX)
+        /** @type {Record<string, string[]>} */
+        const groups = {}
+        for (const t of shown) (groups[t.group] ??= []).push(`${t.name}: ${t.description}`)
+        const head = `${rows.length} tools${rows.length > shown.length ? ` (first ${shown.length}; narrow with query or group)` : ''}`
+        return [head, ...Object.entries(groups).map(([g, lines]) => `[${g}]\n${lines.join('\n')}`)].join('\n')
+      },
+    },
+    {
+      name: 'td_channel_run_scripts',
+      description: "Run a channel's scripts now and return each script's result and output, for testing. Findings are queued for the channel conversation as in a normal round.",
+      parameters: { id: { type: 'string', required: true, description: 'Channel id.' } },
+      async execute(a) {
+        const ch = store.getChannel(a.id)
+        if (!ch || ch.deleted) throw new Error(`channel ${a.id} not found`)
+        const results = await deps.runChannelScripts(a.id)
+        const fit = fitList(Array.isArray(results) ? results : [results])
+        return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}) })
+      },
+    },
+    {
+      name: 'td_workspace_list',
+      description: "List the user's DSH workspaces with type, description, active event count and when the user last sent a message there.",
+      parameters: {},
+      async execute() {
+        const dsh = await deps.listWorkspaces()
+        /** @type {Record<string, number|null>} */
+        let activity = {}
+        try {
+          const src = deps.conversation()
+          if (src && typeof src.workspaceActivity === 'function') activity = (await src.workspaceActivity()) ?? {}
+        } catch {
+          activity = {}
+        }
+        const { lists } = store.getState()
+        const rows = dsh.map((w) => {
+          const e = Object.hasOwn(lists.workspaces, w.id) ? lists.workspaces[w.id] : null
+          return {
+            id: w.id,
+            title: w.title,
+            path: w.path,
+            type: e?.type ?? 'general',
+            classified: e?.classified ?? false,
+            description: e?.description ?? '',
+            active: e ? e.eventIds.length : 0,
+            lastUserMessage: activity[w.id] ? formatLocalTime(/** @type {number} */ (activity[w.id]), tz) : null,
+            ...(w.internal ? { internal: true } : {}),
+          }
+        })
+        const fit = fitList(rows, { hint: 'td_list_get with a workspace id shows one workspace' })
+        return JSON.stringify(fit.omitted ? { workspaces: fit.items, omitted: fit.omitted, more: fit.more } : fit.items)
+      },
+    },
+    {
+      name: 'td_workspace_set',
+      description: "Set a workspace's type and/or description; marks it classified.",
+      parameters: {
+        id: { type: 'string', required: true, description: 'Workspace id.' },
+        type: { type: 'string', enum: [...WORKSPACE_TYPES] },
+        description: { type: 'string', description: 'What the workspace is for (helps you choose lists).' },
+      },
+      async execute(a) {
+        const patch = {}
+        if (a.type !== undefined) /** @type {any} */ (patch).type = a.type
+        if (a.description !== undefined) /** @type {any} */ (patch).description = a.description
+        const dsh = await deps.listWorkspaces()
+        const hit = dsh.find((w) => w.id === a.id)
+        if (hit && !Object.hasOwn(store.getState().lists.workspaces, a.id)) {
+          await ops.syncWorkspacesOp(store, { workspaces: dsh, internalIds: dsh.filter((w) => w.internal).map((w) => w.id) })
+        }
+        const res = await ops.updateWorkspaceOp(store, { id: a.id, patch, internal: Boolean(hit?.internal), ...actor() })
+        if (!res.ok) throw opFailure(res)
+        return compact({ id: res.workspace.id, type: res.workspace.type, description: res.workspace.description })
+      },
+    },
+    {
+      name: 'td_notes_write',
+      description: 'Replace your notes with new text (they are shown to you on every turn).',
+      parameters: { text: { type: 'string', required: true, description: 'Complete new notes, at most 20000 characters.' } },
+      async execute(a) {
+        const text = typeof a.text === 'string' ? a.text : ''
+        if (text.length > 20_000) throw new Error('notes must be at most 20000 characters')
+        await ops.writeNotesOp(store, { text, ...actor() })
+        return `saved (${text.length} chars)`
+      },
+    },
+    {
+      name: 'td_config',
+      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity and debug are the user\'s limits: they can be changed only in a turn the user started.',
+      parameters: {
+        patch: {
+          type: 'object',
+          additionalProperties: true,
+          description: 'Keys to change, e.g. {"budgetDaily":200}. intensity frugal/balanced/active rewrites scriptIntervalMin, quietWakeHours, conversationWakeHours, feedbackWakeHours, discoveryIntervalDays and budgetDaily; changing one of those sets intensity to custom.',
+        },
+      },
+      async execute(a) {
+        if (a?.patch !== undefined) {
+          if (!isPlainObject(a.patch)) throw new Error('patch must be an object')
+          const blocked = Object.keys(a.patch).filter((k) => USER_ONLY_CONFIG_KEYS.includes(k))
+          if (blocked.length && !(deps.isUserTurn ? deps.isUserTurn() : false)) {
+            throw new Error(`${blocked.join(', ')} can be changed only in a turn the user started (here, or in the plugin settings page); nothing was changed`)
+          }
+          const { config: next, changed } = await config.update(a.patch, { actor: 'main-agent', turnSource: deps.turnSource() })
+          return compact({ changed, config: next })
+        }
+        return compact(config.get())
+      },
+    },
+    ...sessionReadTools({ conversation: deps.conversation, now }),
+  ]
+  return tools
+}
+
+/** Names of every main-agent tool (stable order). */
+export const MAIN_TOOL_NAMES = Object.freeze([
+  'td_event_create', 'td_event_update', 'td_event_close', 'td_event_search',
+  'td_list_get', 'td_list_set',
+  'td_channel_list', 'td_channel_upsert', 'td_channel_delete', 'td_channel_scripts_move', 'td_channel_ask', 'td_tools_list', 'td_channel_run_scripts',
+  'td_workspace_list', 'td_workspace_set',
+  'td_notes_write', 'td_config',
+  'td_sessions_changed', 'td_session_tail',
+])
