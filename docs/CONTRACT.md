@@ -529,3 +529,11 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 脚本：td_channel_upsert 写入脚本时按同一份白名单检查，有被拒的命令就报错。argv 本身就是命令的脚本（argv[0] 不是 node、python 等解释器）按整条命令精确检查。由解释器运行的脚本：扫描文件里字面写死的 execFileSync/execFile/spawn/spawnSync/execSync/exec 调用，逐条检查；运行时才拼出来的命令只检查程序名；绝对路径调用、eval 或 new Function、读不到的脚本文件，只在结果的 `scriptWarnings` 里报出来，不拦截。`-e`/`-c` 这类内联代码直接拒绝。管理页由用户写的脚本不检查。
   - `git fetch` 不在内置规则里，原因写在 `GIT_FETCH_NOTE`。
   - 提示词：READ_ONLY_PROBING（渠道角色、发现请求、开始配置消息共用）说明服务器端的状态改变、只用确定不改状态的读法、一读就清零的内容只看未读数、命令受白名单约束；主角色写明白名单与 td_cli_allow 的使用条件；渠道角色写明被拒后可以请主对话放行。
+- 脚本运行时守卫（`host/script-guard.js`、`host/runtime-guard/`）：每次运行渠道脚本前，把当前白名单写到 `workspace/.td-guard/rules.json`，并在 `workspace/.td-guard/bin/` 生成 PATH 替身（覆盖白名单规则开头点名的程序，以及 curl、wget 等网络工具；Windows 上不生成）。脚本的环境变量里注入 `NODE_OPTIONS=--require …/preload.cjs`、`PYTHONPATH=…/python`（sitecustomize）、`PATH=<bin>:…`，以及 `TD_GUARD_RULES`、`TD_GUARD_NODE`、`TD_GUARD_DIR`。
+  - Node：child_process 的 spawn/spawnSync/execFile/execFileSync/exec/execSync 逐条检查，程序名取 basename；带 shell 选项的按整条命令字符串检查；fork 的子进程同样受守卫。fetch、http.request、https.request 只放行 GET 和 HEAD。
+  - Python：subprocess.Popen（run、call、check_output 都经过它）、os.system、os.popen、os.exec*、os.spawn*、os.posix_spawn* 通过 `node check.cjs` 检查；http.client.HTTPConnection.putrequest 只放行 GET 和 HEAD。urllib、urllib3 2.x、requests 均已实测被覆盖。同目录下系统原有的 sitecustomize 会接着执行。
+  - 替身：先检查完整命令，再用绝对路径执行真实程序；被拒时先结束父进程（shell 脚本否则会继续往下跑）。
+  - 已放行命令的子进程带 `TD_GUARD_TRUSTED=1`，它们自己的辅助进程（比如 Python 程序内部调用的 ldconfig）不再检查；fork 出来的 Node 子进程仍受守卫。
+  - 被拒：stderr 写一行 `TD-BLOCKED: <命令或请求> — <原因>…`，进程以 97 退出。`evaluateRun` 只要在 stderr 里看到 `TD-BLOCKED:`，不论退出码，这次运行都判为失败，错误为 `blocked by the command allowlist: …`。
+  - 挡不住的：绝对路径调用、改 PATH、自己设置 TD_GUARD_* 或 TD_GUARD_TRUSTED（shell 等非 Node、非 Python 脚本）；`python -I` 或 `-S`；原始 socket 和其他客户端库；本身就改状态的 GET。
+- 提示词：READ_ONLY_PROBING 补充：脚本可以用任何语言写；运行时它启动的每条命令和每个非 GET/HEAD 请求都要检查，被拒就以错误结束；GET 也可能改状态，只用确定不改状态的接口。

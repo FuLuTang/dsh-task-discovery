@@ -13,6 +13,8 @@ import { activeAnchors, applyAnchorStates } from './core/events.js'
 import { buildMainWakeContext } from './core/wake.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
+import { activeRules } from './core/cli-allow.js'
+import { guardEnv, prepareGuardDir } from './script-guard.js'
 import { PENDING_ITEMS_MAX } from './prompts.js'
 import { CHANNEL_LIMITS } from './core/channels.js'
 
@@ -161,6 +163,19 @@ export function createScheduler(deps) {
   } = deps
   const setIv = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms))
   const clearIv = deps.clearInterval ?? ((h) => clearInterval(h))
+  /**
+   * Runtime guard of channel scripts: the allowlist and the PATH shims are
+   * written before each run; the environment makes Node, Python and shimmed
+   * tools judge every command and refuse write requests. null (tests without a
+   * data directory): no guard.
+   * @returns {Record<string,string>}
+   */
+  const scriptGuardEnv = deps.scriptGuardEnv ?? (() => {
+    if (!deps.dataDir) return {}
+    const guardDir = join(deps.dataDir, 'workspace', '.td-guard')
+    prepareGuardDir(guardDir, activeRules(/** @type {any} */ (store.getState())))
+    return guardEnv({ guardDir, nodePath: process.execPath, hostPath: hostEnv.PATH ?? '' })
+  })
   const channelDirs = deps.channelDirs ?? ((id) => {
     const channelDir = join(deps.dataDir ?? '.', 'workspace', 'channels', id)
     return { channelDir, stateDir: join(channelDir, 'state') }
@@ -291,7 +306,7 @@ export function createScheduler(deps) {
             stdin: buildStdin({ progress: script.progress, anchors, now: t }),
             cwd: channelDir,
             writableRoots: [stateDir, ...ch.writablePaths],
-            env: buildScriptEnv({ passEnv: ch.passEnv, hostEnv, extra: { TD_CHANNEL_ID: channelId, TD_STATE_DIR: stateDir } }),
+            env: buildScriptEnv({ passEnv: ch.passEnv, hostEnv, extra: { TD_CHANNEL_ID: channelId, TD_STATE_DIR: stateDir, ...scriptGuardEnv() } }),
             timeoutMs: Math.min(script.timeoutSec, CHANNEL_LIMITS.maxTimeoutSec) * 1000,
             maxBytes: MAX_OUTPUT_BYTES,
             signal,

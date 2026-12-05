@@ -111,6 +111,9 @@ export function hashOutput(stdout) {
  * @property {unknown} progress new progress (equals old when unchanged)
  */
 
+/** Exit code of a script run stopped by the runtime guard (host/script-guard.js). */
+export const GUARD_BLOCKED_EXIT = 97
+
 /**
  * Turn a script run into pending items, anchor states and new progress.
  * Failures never advance progress.
@@ -125,6 +128,11 @@ export function evaluateRun({ script, outcome, now }) {
   if (outcome.spawnError) return fail(`spawn failed: ${outcome.spawnError}`)
   if (outcome.timedOut) return fail(`timed out after ${script.timeoutSec}s`)
   if (outcome.outputOverflow || byteLength(outcome.stdout) > MAX_OUTPUT_BYTES) return fail(`output exceeds ${MAX_OUTPUT_BYTES} bytes`)
+  // The runtime guard stopped something: the run fails, whatever the exit code (a shell may go on).
+  {
+    const line = String(outcome.stderr || '').split('\n').reverse().find((l) => l.startsWith('TD-BLOCKED:'))
+    if (line) return fail(`blocked by the command allowlist: ${line.slice('TD-BLOCKED:'.length).trim()}`)
+  }
   if (outcome.exitCode !== 0) {
     const tail = (outcome.stderr || '').trim().slice(-500)
     return fail(`exited with ${outcome.exitCode === null ? `signal ${outcome.signal ?? 'unknown'}` : `code ${outcome.exitCode}`}${tail ? `: ${tail}` : ''}`)

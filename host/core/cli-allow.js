@@ -38,6 +38,7 @@ export const BUILTIN_CLI_RULES = Object.freeze([
   { id: 'b-bili-notifications', pattern: String.raw`bili feed notifications${ARGS}`, reason: 'only the unread counts; it does not clear them' },
   { id: 'b-bili-auth', pattern: String.raw`bili auth status${ARGS}`, reason: 'shows the login state' },
   { id: 'b-help', pattern: String.raw`(?:gh|git|bili)(?: [a-z][a-z-]*)* (?:--help|-h)`, reason: 'help text of a known tool' },
+  { id: 'b-version', pattern: String.raw`[A-Za-z0-9_.+-]+ (?:--version|-V)`, reason: 'version of an installed program' },
 ])
 
 /** Why git fetch is not built in (documented for the main agent and the user). */
