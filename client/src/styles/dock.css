@@ -9,6 +9,36 @@
    Geometry variables (--dsh-composer-*) are published by ui-conversation on the composer
    seat; the fallbacks match its defaults. */
 
+/* Whole-dock show / hide (Dock.jsx, presence.js): the wrapper's single grid row grows from 0fr
+   to 1fr (or back) while the content fades, over the 180 ms an entry's removal takes. Its top
+   margin also eats DSH's composer-stack gap while collapsed (--tdx-stack-gap, measured), so the
+   centred new-conversation stack glides instead of jumping when the wrapper finally leaves. */
+.tdx-presence {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transition: grid-template-rows 180ms ease, opacity 180ms ease, margin-top 180ms ease;
+}
+
+.tdx-presence-inner { min-width: 0; min-height: 0; }
+
+.tdx-presence[data-phase='enter'] .tdx-presence-inner,
+.tdx-presence[data-phase='leave'] .tdx-presence-inner { overflow: hidden; }
+
+.tdx-presence[data-phase='leave'] {
+  grid-template-rows: 0fr;
+  margin-top: calc(-1 * var(--tdx-stack-gap, 0px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tdx-presence[data-phase='enter'] { animation: tdx-presence-in 180ms ease; }
+
+@keyframes tdx-presence-in {
+  from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--tdx-stack-gap, 0px)); opacity: 0; }
+  to { grid-template-rows: 1fr; margin-top: 0; opacity: 1; }
+}
+
 .tdx-dock {
   box-sizing: border-box;
   /* Same box as the input card: InputBar pads by the side clearance and caps the card at
@@ -602,10 +632,12 @@
   .tdx-chip,
   .tdx-icon-btn,
   .tdx-chevron,
-  .tdx-stack-slot {
+  .tdx-stack-slot,
+  .tdx-presence {
     transition: none;
   }
 
+  .tdx-presence,
   .tdx-card,
   .tdx-stack-slot,
   .tdx-stack-slot-inner,

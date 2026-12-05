@@ -1433,6 +1433,36 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
    Geometry variables (--dsh-composer-*) are published by ui-conversation on the composer
    seat; the fallbacks match its defaults. */
 
+/* Whole-dock show / hide (Dock.jsx, presence.js): the wrapper's single grid row grows from 0fr
+   to 1fr (or back) while the content fades, over the 180 ms an entry's removal takes. Its top
+   margin also eats DSH's composer-stack gap while collapsed (--tdx-stack-gap, measured), so the
+   centred new-conversation stack glides instead of jumping when the wrapper finally leaves. */
+.tdx-presence {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+  transition: grid-template-rows 180ms ease, opacity 180ms ease, margin-top 180ms ease;
+}
+
+.tdx-presence-inner { min-width: 0; min-height: 0; }
+
+.tdx-presence[data-phase='enter'] .tdx-presence-inner,
+.tdx-presence[data-phase='leave'] .tdx-presence-inner { overflow: hidden; }
+
+.tdx-presence[data-phase='leave'] {
+  grid-template-rows: 0fr;
+  margin-top: calc(-1 * var(--tdx-stack-gap, 0px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tdx-presence[data-phase='enter'] { animation: tdx-presence-in 180ms ease; }
+
+@keyframes tdx-presence-in {
+  from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--tdx-stack-gap, 0px)); opacity: 0; }
+  to { grid-template-rows: 1fr; margin-top: 0; opacity: 1; }
+}
+
 .tdx-dock {
   box-sizing: border-box;
   /* Same box as the input card: InputBar pads by the side clearance and caps the card at
@@ -2026,10 +2056,12 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   .tdx-chip,
   .tdx-icon-btn,
   .tdx-chevron,
-  .tdx-stack-slot {
+  .tdx-stack-slot,
+  .tdx-presence {
     transition: none;
   }
 
+  .tdx-presence,
   .tdx-card,
   .tdx-stack-slot,
   .tdx-stack-slot-inner,
@@ -5090,8 +5122,29 @@ function recentlyHidden(sessionId, now) {
   return at !== void 0 && now - at <= REMOUNT_GRACE_MS;
 }
 
+// client/src/dock/presence.js
+var PRESENCE_MS = 180;
+function presenceStep(phase, visible, reducedMotion2) {
+  if (visible) {
+    if (phase === "gone" || phase === "leave") return reducedMotion2 ? "shown" : "enter";
+    return phase;
+  }
+  if (phase === "shown" || phase === "enter") return reducedMotion2 ? "gone" : "leave";
+  return phase;
+}
+function presenceSettle(phase) {
+  if (phase === "enter") return "shown";
+  if (phase === "leave") return "gone";
+  return phase;
+}
+function presenceInitial(visible, reducedMotion2) {
+  return presenceStep("gone", visible, reducedMotion2);
+}
+
 // client/src/dock/Dock.jsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
+var useLayoutEffectSafe = typeof document === "undefined" ? import_react13.useEffect : import_react13.useLayoutEffect;
+var prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 var selectFeed = (s) => s;
 var selectSubagent = (s) => s.subagent !== null && s.subagent !== void 0;
 var selectBlank = (s) => s.blank === true;
@@ -5196,17 +5249,56 @@ function Dock(props) {
     itemCount: feed.items.length
   });
   const previewOnlyBadge = preview && mode === "hidden" && dockMode({ subagent, phase, draftEmpty, blank, status: "ready", state: "ok", itemCount: 1 }) !== "hidden";
-  if (sentHere) return null;
-  if (mode === "hidden" && !previewOnlyBadge) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "tdx-dock", "data-layout": mode, "data-input": hoverCapable ? "hover" : "touch", "data-preview": preview ? "true" : void 0, children: [
-    preview ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "tdx-preview-badge", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-preview-tag", children: t("preview.badge") }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: t("preview.note") }),
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "tdx-hint-link tdx-preview-close", onClick: () => actions.setPreview(false), children: t("preview.close") })
-    ] }) : null,
-    mode === "hidden" ? null : mode === "hint" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) : mode === "stack" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(StackList, { items: feed.items, env }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(RowStrip, { items: feed.items, env }),
-    !preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length }) ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "tdx-hint-below", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) }) : null
-  ] });
+  const visible = !sentHere && !(mode === "hidden" && !previewOnlyBadge);
+  const [presence, setPresence] = (0, import_react13.useState)(() => presenceInitial(visible, prefersReducedMotion()));
+  const nextPresence = presenceStep(presence, visible, prefersReducedMotion());
+  if (nextPresence !== presence) setPresence(nextPresence);
+  (0, import_react13.useEffect)(() => {
+    if (presence !== "enter" && presence !== "leave") return void 0;
+    const timer = setTimeout(() => setPresence((prev) => presenceSettle(prev)), PRESENCE_MS);
+    return () => clearTimeout(timer);
+  }, [presence]);
+  const presenceRef = (0, import_react13.useRef)(null);
+  const [stackGap, setStackGap] = (0, import_react13.useState)(0);
+  useLayoutEffectSafe(() => {
+    const parent = presenceRef.current?.parentElement;
+    if (!parent || typeof getComputedStyle !== "function") return;
+    const gap = parseFloat(getComputedStyle(parent).rowGap);
+    const next = Number.isFinite(gap) ? gap : 0;
+    if (next !== stackGap) setStackGap(next);
+  });
+  const lastBody = (0, import_react13.useRef)(null);
+  let body = null;
+  if (visible) {
+    body = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "tdx-dock", "data-layout": mode, "data-input": hoverCapable ? "hover" : "touch", "data-preview": preview ? "true" : void 0, children: [
+      preview ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "tdx-preview-badge", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-preview-tag", children: t("preview.badge") }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { children: t("preview.note") }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("button", { type: "button", className: "tdx-hint-link tdx-preview-close", onClick: () => actions.setPreview(false), children: t("preview.close") })
+      ] }) : null,
+      mode === "hidden" ? null : mode === "hint" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) : mode === "stack" ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(StackList, { items: feed.items, env }) : /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(RowStrip, { items: feed.items, env }),
+      !preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length }) ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "tdx-hint-below", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) }) : null
+    ] });
+    lastBody.current = body;
+  } else if (nextPresence === "leave") {
+    body = lastBody.current;
+  }
+  if (nextPresence === "gone" || body === null) {
+    lastBody.current = visible ? lastBody.current : null;
+    return null;
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    "div",
+    {
+      ref: presenceRef,
+      className: "tdx-presence",
+      "data-phase": nextPresence,
+      style: { "--tdx-stack-gap": `${stackGap}px` },
+      inert: nextPresence === "leave" ? true : void 0,
+      "aria-hidden": nextPresence === "leave" ? "true" : void 0,
+      children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "tdx-presence-inner", children: body })
+    }
+  );
 }
 function SafeDock(props) {
   const rev = typeof props.useFeed === "function" ? props.useFeed(selectRev) : 0;

@@ -11,7 +11,7 @@
 // of the feed, marked "Sample": three at a time from a pool; using one only fills the composer,
 // × brings in the next sample (all local, nothing reaches the Host).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { initialRotation, rotateAfterDismiss, rotationItems, samplePool } from './preview.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { isUseBlocked } from '../ui/input-guard.js'
@@ -20,6 +20,10 @@ import { ConfigHint } from './ConfigHint.jsx'
 import { RowStrip } from './RowStrip.jsx'
 import { StackList } from './StackList.jsx'
 import { dockMode, hintBelowItems, isDraftEmpty, recentlyHidden, rememberHidden, sentSince, submissionIds } from './visibility.js'
+import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
+
+const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
+const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const selectFeed = s => s
 const selectSubagent = s => s.subagent !== null && s.subagent !== undefined
@@ -140,28 +144,74 @@ export function Dock(props) {
   // In preview, the badge (with its close button) stays even after every sample was hidden.
   const previewOnlyBadge = preview && mode === 'hidden'
     && dockMode({ subagent, phase, draftEmpty, blank, status: 'ready', state: 'ok', itemCount: 1 }) !== 'hidden'
-  if (sentHere) return null
-  if (mode === 'hidden' && !previewOnlyBadge) return null
+  const visible = !sentHere && !(mode === 'hidden' && !previewOnlyBadge)
+
+  // Show / hide motion (presence.js): the last content collapses while it fades, new content
+  // grows in, so nothing around the composer jumps in one frame. Hooks stay above every return.
+  const [presence, setPresence] = useState(() => presenceInitial(visible, prefersReducedMotion()))
+  const nextPresence = presenceStep(presence, visible, prefersReducedMotion())
+  if (nextPresence !== presence) setPresence(nextPresence)
+  useEffect(() => {
+    if (presence !== 'enter' && presence !== 'leave') return undefined
+    const timer = setTimeout(() => setPresence(prev => presenceSettle(prev)), PRESENCE_MS)
+    return () => clearTimeout(timer)
+  }, [presence])
+  // flex gap of DSH's composer stack: collapsed, the wrapper also takes back its gap.
+  const presenceRef = useRef(null)
+  const [stackGap, setStackGap] = useState(0)
+  useLayoutEffectSafe(() => {
+    const parent = presenceRef.current?.parentElement
+    if (!parent || typeof getComputedStyle !== 'function') return
+    const gap = parseFloat(getComputedStyle(parent).rowGap)
+    const next = Number.isFinite(gap) ? gap : 0
+    if (next !== stackGap) setStackGap(next)
+  })
+
+  const lastBody = useRef(null)
+  let body = null
+  if (visible) {
+    body = (
+      <div className="tdx-dock" data-layout={mode} data-input={hoverCapable ? 'hover' : 'touch'} data-preview={preview ? 'true' : undefined}>
+        {preview ? (
+          <div className="tdx-preview-badge">
+            <span className="tdx-preview-tag">{t('preview.badge')}</span>
+            <span>{t('preview.note')}</span>
+            <button type="button" className="tdx-hint-link tdx-preview-close" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
+          </div>
+        ) : null}
+        {mode === 'hidden'
+          ? null
+          : mode === 'hint'
+            ? <ConfigHint state={feed.data.state} problems={feed.data.problems} t={t} openConfig={actions.openConfig} rev={feed.data.rev} />
+            : mode === 'stack'
+              ? <StackList items={feed.items} env={env} />
+              : <RowStrip items={feed.items} env={env} />}
+        {!preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length })
+          ? <div className="tdx-hint-below"><ConfigHint state={feed.data.state} problems={feed.data.problems} t={t} openConfig={actions.openConfig} rev={feed.data.rev} /></div>
+          : null}
+      </div>
+    )
+    lastBody.current = body
+  } else if (nextPresence === 'leave') {
+    // Same element tree as the last visible render: the lists stay mounted (no re-measure) while
+    // they collapse; inert, so nothing in them can be clicked or focused on the way out.
+    body = lastBody.current
+  }
+  if (nextPresence === 'gone' || body === null) {
+    lastBody.current = visible ? lastBody.current : null
+    return null
+  }
 
   return (
-    <div className="tdx-dock" data-layout={mode} data-input={hoverCapable ? 'hover' : 'touch'} data-preview={preview ? 'true' : undefined}>
-      {preview ? (
-        <div className="tdx-preview-badge">
-          <span className="tdx-preview-tag">{t('preview.badge')}</span>
-          <span>{t('preview.note')}</span>
-          <button type="button" className="tdx-hint-link tdx-preview-close" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
-        </div>
-      ) : null}
-      {mode === 'hidden'
-        ? null
-        : mode === 'hint'
-          ? <ConfigHint state={feed.data.state} problems={feed.data.problems} t={t} openConfig={actions.openConfig} rev={feed.data.rev} />
-          : mode === 'stack'
-            ? <StackList items={feed.items} env={env} />
-            : <RowStrip items={feed.items} env={env} />}
-      {!preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length })
-        ? <div className="tdx-hint-below"><ConfigHint state={feed.data.state} problems={feed.data.problems} t={t} openConfig={actions.openConfig} rev={feed.data.rev} /></div>
-        : null}
+    <div
+      ref={presenceRef}
+      className="tdx-presence"
+      data-phase={nextPresence}
+      style={{ '--tdx-stack-gap': `${stackGap}px` }}
+      inert={nextPresence === 'leave' ? true : undefined}
+      aria-hidden={nextPresence === 'leave' ? 'true' : undefined}
+    >
+      <div className="tdx-presence-inner">{body}</div>
     </div>
   )
 }
