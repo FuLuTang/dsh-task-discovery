@@ -117,3 +117,13 @@ test('credits: Twemoji (CC BY 4.0) and Simple Icons named on the management page
   const pkg = await readJson('package.json')
   assert.ok(pkg.files.includes('assets') && pkg.files.includes('THIRD_PARTY_NOTICES.md'))
 })
+
+test('inline link marks stay line icons (half the font size: colour would be illegible); entry icons stay colour', async () => {
+  const rich = await readFile(new URL('../client/src/dock/RichTitle.jsx', import.meta.url), 'utf8')
+  assert.match(rich, /<Icon name="message-square" size=\{10\} plain \/>/)
+  assert.doesNotMatch(rich, /<Icon (?![^>]*\bplain\b)[^>]*>/, 'every Icon in titles is plain')
+  const icon = await readFile(new URL('../client/src/ui/Icon.jsx', import.meta.url), 'utf8')
+  assert.match(icon, /const remote = plain \? null : picked\.remote/)
+  const item = await readFile(new URL('../client/src/dock/SuggestionItem.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(item, /<Icon [^>]*\bplain\b/, 'entry icons keep the colour lookup')
+})

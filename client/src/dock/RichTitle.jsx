@@ -76,7 +76,7 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
             {...linkGuards}
           >
             {segment.text}
-            {opening.has(index) ? <span className="tdx-link-spinner" aria-hidden="true" /> : <Icon name="message-square" size={10} />}
+            {opening.has(index) ? <span className="tdx-link-spinner" aria-hidden="true" /> : <Icon name="message-square" size={10} plain />}
             {opening.has(index) ? <span className="tdx-sr-only" role="status">{t('dock.openingSession')}</span> : null}
           </button>
         )

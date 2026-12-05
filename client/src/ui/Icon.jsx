@@ -8,11 +8,14 @@ import { brandInk, iconStore, pickIcon } from './icon-store.js'
  * currentColor or the system emoji. Colour icons load from the Host on first use; until then
  * (or when unavailable) the line icon / system emoji shows, so there is never a gap.
  * Decorative: hidden from assistive tech.
- * @param {{name?: unknown, fallback?: unknown, size?: number, className?: string}} props
- *   `fallback` is tried when `name` resolves to nothing (e.g. the channel icon).
+ * @param {{name?: unknown, fallback?: unknown, size?: number, className?: string, plain?: boolean}} props
+ *   `fallback` is tried when `name` resolves to nothing (e.g. the channel icon). `plain`: line icon
+ *   / system emoji only, never a colour icon (tiny inline marks, where colour would be illegible).
  */
-export const Icon = memo(function Icon({ name, fallback, size = 16, className }) {
-  const { base, remote } = pickIcon(name, fallback)
+export const Icon = memo(function Icon({ name, fallback, size = 16, className, plain = false }) {
+  const picked = pickIcon(name, fallback)
+  const base = picked.base
+  const remote = plain ? null : picked.remote
   const store = iconStore()
   const kind = remote?.kind
   const key = remote?.key

@@ -3712,8 +3712,10 @@ function iconStore() {
 
 // client/src/ui/Icon.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
-var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size = 16, className }) {
-  const { base, remote } = pickIcon(name2, fallback);
+var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size = 16, className, plain = false }) {
+  const picked = pickIcon(name2, fallback);
+  const base = picked.base;
+  const remote = plain ? null : picked.remote;
   const store = iconStore();
   const kind = remote?.kind;
   const key = remote?.key;
@@ -4541,7 +4543,7 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
       ...linkGuards,
       children: [
         segment.text,
-        opening.has(index) ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "tdx-link-spinner", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Icon, { name: "message-square", size: 10 }),
+        opening.has(index) ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "tdx-link-spinner", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(Icon, { name: "message-square", size: 10, plain: true }),
         opening.has(index) ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "tdx-sr-only", role: "status", children: t("dock.openingSession") }) : null
       ]
     },
