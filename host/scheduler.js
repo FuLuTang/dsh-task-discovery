@@ -16,6 +16,7 @@ import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
 import { activeRules } from './core/cli-allow.js'
 import { guardEnv, prepareGuardDir } from './script-guard.js'
+import { refusedRunnerReason, scriptRunner } from './core/script-check.js'
 import { PENDING_ITEMS_MAX } from './prompts.js'
 import { CHANNEL_LIMITS } from './core/channels.js'
 
@@ -303,7 +304,10 @@ export function createScheduler(deps) {
         }
         const anchors = activeAnchors(store.listEvents(), channelId)
         let out
-        try {
+        if (scriptRunner(script.argv) === 'refused') {
+          // Written before this rule: not run; the run fails with the reason and the main conversation is told once.
+          out = { ok: false, exitCode: 97, signal: null, stdout: '', stderr: `TD-BLOCKED: ${refusedRunnerReason(script.argv)}`, truncated: false, timedOut: false, aborted: false, durationMs: 0 }
+        } else try {
           await ensureDir(stateDir)
           out = await runScript.run({
             argv: script.argv,

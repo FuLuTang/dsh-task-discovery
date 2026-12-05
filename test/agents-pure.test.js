@@ -310,11 +310,11 @@ test('feedback facts: skipped = moved away this time; not-interested = does not 
   assert.match(MAIN_ROLE_SECTION, /One such signal does not yet show which aspect is unwanted \(the topic, the source, the kind of task, the timing…\); that may take more signals, so one does not rule out a whole direction\./)
 })
 
-test('read-only probing is a recommendation: weigh, try on an unimportant item; scripts in any language', () => {
+test('read-only probing is a recommendation: weigh, try on an unimportant item; scripts are node, Python or one command', () => {
   assert.match(READ_ONLY_PROBING, /^Prefer ways of reading that leave outside state alone/)
   assert.match(READ_ONLY_PROBING, /weigh it: read it if it is worth it, otherwise check the unread count first/)
   assert.match(READ_ONLY_PROBING, /try it on an unimportant item \(an old message, a minor notification\) and see whether its unread state changed/)
-  assert.match(READ_ONLY_PROBING, /Channel scripts may be in any language; commands and requests pass the plugin's command allowlist, and a refusal says why/)
+  assert.match(READ_ONLY_PROBING, /Channel scripts are node or Python programs, or a single allowed command; commands and requests pass the plugin's command allowlist, and a refusal says why/)
   assert.doesNotMatch(READ_ONLY_PROBING, /when unsure, do not run it|watch only the unread counts/)
   assert.match(MAIN_ROLE_SECTION, /once you have checked that every command it matches leaves outside state unchanged/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /looking like a read is not enough|When unsure, add nothing/)

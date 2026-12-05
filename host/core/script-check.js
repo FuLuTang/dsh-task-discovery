@@ -10,6 +10,27 @@ import { checkCommand } from './cli-allow.js'
 /** argv[0] values that run a script file rather than being the command. */
 export const INTERPRETERS = Object.freeze(['node', 'nodejs', 'deno', 'bun', 'python', 'python3', 'perl', 'ruby', 'php', 'sh', 'bash', 'zsh', 'pwsh', 'powershell'])
 
+/**
+ * Interpreters a channel script may use: the runtime guard covers Node (preload)
+ * and Python (sitecustomize) completely; other interpreters only through PATH
+ * shims, which a script can bypass.
+ * @param {string[]} argv
+ * @returns {'node'|'python'|'command'|'refused'} what argv[0] is
+ */
+export function scriptRunner(argv) {
+  const base = (String(argv?.[0] ?? '').split(/[\\/]/).pop() ?? '').replace(/\.exe$/i, '').toLowerCase()
+  if (base === 'node' || base === 'nodejs') return 'node'
+  if (/^python(?:3(?:\.\d+)?)?$/.test(base)) return 'python'
+  if (INTERPRETERS.includes(base) || /^(?:ba|z|da|k|c|tc|fi)?sh$|^(?:pwsh|powershell|ruby|perl\d*|php\d*|deno|bun|lua\d*|tclsh|osascript|cscript|wscript|cmd)$/.test(base)) return 'refused'
+  return 'command'
+}
+
+/** Why a script's interpreter is refused (model-facing). @param {string[]} argv */
+export function refusedRunnerReason(argv) {
+  const base = String(argv?.[0] ?? '').split(/[\\/]/).pop()
+  return `"${base}" scripts are not allowed: channel scripts are node or Python programs, or a single allowed command, because the runtime protection fully covers only Node and Python; rewrite it in node or Python`
+}
+
 /** @param {string} a */
 const quote = (a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)
 
@@ -101,6 +122,7 @@ export function scanScriptText(text, rules) {
 export function checkScript(script, rules, readFile) {
   const argv = Array.isArray(script?.argv) ? script.argv.map(String) : []
   if (!argv.length) return { ok: true, refused: [], warnings: [] }
+  if (scriptRunner(argv) === 'refused') return { ok: false, refused: [{ command: argv.map(quote).join(' ').slice(0, 200), why: refusedRunnerReason(argv) }], warnings: [] }
   if (!isInterpreted(argv)) {
     const command = argv.map(quote).join(' ')
     const r = checkCommand(command, rules)

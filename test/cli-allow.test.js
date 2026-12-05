@@ -93,3 +93,13 @@ test('stored built-in rules are refreshed when the plugin updates them; removed 
   assert.ok(!rules.some((r) => r.id === 'b-find'))
   assert.equal(await ops.ensureBuiltinCliRulesOp(store), false)
 })
+
+test('scripts: node, Python or a single allowed command; other interpreters are refused with the reason', async () => {
+  const { scriptRunner } = await import('../host/core/script-check.js')
+  const R = BUILTIN_CLI_RULES
+  for (const [argv, kind] of [[['node', 'a.mjs'], 'node'], [['/usr/bin/node', 'a.mjs'], 'node'], [['python3', 'a.py'], 'python'], [['python', 'a.py'], 'python'], [['/usr/bin/python3.12', 'a.py'], 'python'], [['gh', 'api', 'x'], 'command'], [['bash', 'a.sh'], 'refused'], [['sh', 'a.sh'], 'refused'], [['/bin/zsh', 'a'], 'refused'], [['ruby', 'a.rb'], 'refused'], [['perl', 'a.pl'], 'refused'], [['pwsh', 'a.ps1'], 'refused'], [['deno', 'run', 'a.ts'], 'refused']]) assert.equal(scriptRunner(argv), kind, argv.join(' '))
+  const r = checkScript({ argv: ['bash', 'scripts/a.sh'] }, R, () => 'gh api notifications')
+  assert.equal(r.ok, false)
+  assert.match(r.refused[0].why, /"bash" scripts are not allowed: channel scripts are node or Python programs, or a single allowed command, because the runtime protection fully covers only Node and Python; rewrite it in node or Python/)
+  assert.equal(checkScript({ argv: ['python3', 'scripts/a.py'] }, R, () => "import subprocess\nsubprocess.run(['gh', 'api', 'notifications'])").ok, true)
+})

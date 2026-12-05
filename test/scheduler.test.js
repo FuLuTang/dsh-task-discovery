@@ -729,3 +729,18 @@ test('a script stopped by the command allowlist is reported to the main conversa
   await h.sched.runChannelScripts(ch.id)
   assert.equal(notes.length, 4, 'ordinary failures are not reported this way')
 })
+
+test('an existing script with a refused interpreter is not run; the run fails with the reason and the main conversation is told once', async (t) => {
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
+  const notes = []
+  h.agents.notifyScriptBlocked = async (n) => { notes.push(n) }
+  const ch = await h.addChannel({ scripts: [script('old', { argv: ['bash', 'scripts/old.sh'] })] })
+  const res = await h.sched.runChannelScripts(ch.id)
+  assert.equal(h.runner.calls.length, 0, 'not run')
+  assert.equal(res[0].ok, false)
+  assert.match(res[0].error, /"bash" scripts are not allowed/)
+  assert.match(h.store.getChannel(ch.id).scripts[0].lastError, /rewrite it in node or Python/)
+  assert.equal(notes.length, 1)
+  await h.sched.runChannelScripts(ch.id)
+  assert.equal(notes.length, 1, 'told once')
+})

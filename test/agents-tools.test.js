@@ -441,3 +441,11 @@ test('icon descriptions list the brand slugs read at start and say emoji and ico
   }
   assert.match(desc('td_event_update'), /brand:<slug>/)
 })
+
+test('td_channel_upsert refuses scripts run by an interpreter other than node or Python', async () => {
+  const { tool, store } = await setup()
+  await ops.ensureBuiltinCliRulesOp(store)
+  await assert.rejects(tool('td_channel_upsert')({ name: 'S', scripts: [{ argv: ['bash', 'scripts/x.sh'] }] }), /"bash" scripts are not allowed[\s\S]*rewrite it in node or Python/)
+  const ok = JSON.parse(await tool('td_channel_upsert')({ name: 'P', scripts: [{ argv: ['python3', 'scripts/x.py'] }] }))
+  assert.equal(ok.created, true)
+})
