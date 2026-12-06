@@ -4,3 +4,6 @@ node_modules/
 /probe/results/
 .bili-cli-state/
 .codegraph/
+
+# anyaudio projects (promo video audio), local only
+.anyaudio/
