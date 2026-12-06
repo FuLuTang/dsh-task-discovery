@@ -499,5 +499,8 @@
   "card.notInterestedLabel": "Sem interesse: {title}",
   "card.checked": "verificada {date}",
   "remoteIcons.label": "Carregar online os ícones de marca que faltam",
-  "remoteIcons.desc": "As marcas que o plug-in não inclui (como Outlook ou Slack) carregam o logotipo do theSVG pelo jsDelivr, que pode ver quais nomes de serviços aparecem. Desligado: só quadrados com a inicial. Vale só para este navegador."
+  "remoteIcons.desc": "As marcas que o plug-in não inclui (como Outlook ou Slack) carregam o logotipo do theSVG pelo jsDelivr, que pode ver quais nomes de serviços aparecem. Desligado: só quadrados com a inicial. Vale só para este navegador.",
+  "hint.bar.lead": "Configure o plug-in para ativar {app}",
+  "hint.bar.mainMissing": "A conversa principal de {app} não está disponível",
+  "hint.button": "Configurar"
 }

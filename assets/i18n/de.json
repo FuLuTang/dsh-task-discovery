@@ -499,5 +499,8 @@
   "card.notInterestedLabel": "Kein Interesse: {title}",
   "card.checked": "geprüft {date}",
   "remoteIcons.label": "Fehlende Markensymbole online laden",
-  "remoteIcons.desc": "Marken, die das Plugin nicht mitbringt (etwa Outlook oder Slack), laden ihr Logo von theSVG über jsDelivr; jsDelivr sieht dabei, welche Dienstnamen angezeigt werden. Aus: nur Kacheln mit dem Anfangsbuchstaben. Gilt nur für diesen Browser."
+  "remoteIcons.desc": "Marken, die das Plugin nicht mitbringt (etwa Outlook oder Slack), laden ihr Logo von theSVG über jsDelivr; jsDelivr sieht dabei, welche Dienstnamen angezeigt werden. Aus: nur Kacheln mit dem Anfangsbuchstaben. Gilt nur für diesen Browser.",
+  "hint.bar.lead": "Richten Sie das Plugin ein, um {app} zu aktivieren",
+  "hint.bar.mainMissing": "Das Hauptgespräch von {app} ist nicht verfügbar",
+  "hint.button": "Einrichten"
 }

@@ -490,7 +490,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "fa142ca536de", "es": "6c587be85f31", "fr": "a828f47d334b", "ja": "aaf67561649c", "pt": "ec8cc2f25ce4", "ru": "293ec3e43ebd" };
+var REMOTE_I18N = { "de": "fc2080c37759", "es": "4f8e61ca5c50", "fr": "0aa62b4fe714", "ja": "27b202333ccd", "pt": "8454eeb77604", "ru": "20636f896db8" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -1049,7 +1049,10 @@ var en_default = {
   "tip.skip": "Skip",
   "card.notInterested": "Not interested",
   "card.notInterestedLabel": "Not interested: {title}",
-  "card.checked": "checked {date}"
+  "card.checked": "checked {date}",
+  "hint.bar.lead": "Set up the plugin to enable {app}",
+  "hint.bar.mainMissing": "The main conversation of {app} is unavailable",
+  "hint.button": "Set up"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1560,7 +1563,10 @@ var zh_default = {
   "tip.skip": "跳过",
   "card.notInterested": "不感兴趣",
   "card.notInterestedLabel": "不感兴趣：{title}",
-  "card.checked": "{date} 核实"
+  "card.checked": "{date} 核实",
+  "hint.bar.lead": "要启用{app}，请先完成插件配置",
+  "hint.bar.mainMissing": "{app}的主对话不可用",
+  "hint.button": "去配置"
 };
 
 // client/src/i18n/index.js
@@ -2065,24 +2071,66 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   transform: none;
 }
 
-/* ---------- unconfigured / error hint ---------- */
-
+/* ---------- unconfigured / error notice bar ---------- */
+/* A rounded bar the width of the input card: icon + sentence on the left, a compact button on the
+   right. Geometry follows DSH's new-conversation page: 13/20 text like the workspace chip, a
+   28px compact button with radius 8 (ui-primitives Button size sm) on a bar whose radius keeps the
+   6px inset concentric, a faint neutral fill like a hovered suggestion row. The button is DSH's
+   primary look: brand fill, base-colour text (brand-primary is near-black in the light theme and
+   near-white in the dark one, so the base colour always reads on it). */
 .tdx-hint {
+  box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 6px;
-  text-align: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 6px 6px 14px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  color: var(--dsw-alias-label-primary);
+  text-align: start;
 }
 
 .tdx-hint-icon {
   flex: none;
-  margin-top: 3px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tdx-hint[data-state='error'] .tdx-hint-icon {
   color: var(--dsw-alias-state-warn-primary);
 }
+
+.tdx-hint-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tdx-hint-action {
+  box-sizing: border-box;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tdx-hint-action:hover { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 85%, var(--dsw-alias-bg-base)); }
+}
+
+.tdx-dock .tdx-hint-action:focus-visible { outline-offset: 2px; }
 
 .tdx-hint-link {
   margin: 0;
@@ -2103,16 +2151,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   text-decoration-style: solid;
 }
 
-.tdx-hint-text {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-}
 
-.tdx-hint-sep {
-  margin-inline: 6px;
-  color: var(--dsw-alias-label-secondary);
-}
 
 .tdx-hint-reason {
   margin-inline-start: 6px;
@@ -4171,28 +4210,18 @@ function ConfigHint({ state, problems, t, openConfig, rev }) {
     };
   }, [mainMissing, rev]);
   let lead;
-  let link;
-  let separated = true;
   if (error) {
     lead = t("hint.error", { reason: describeProblems(problems, t) || t("problem.unknown") });
-    link = t("hint.errorLink");
   } else if (mainMissing) {
     const key = mainHintKey(mainState);
-    lead = t(key);
-    separated = key !== "hint.mainMissing";
-    link = t(separated ? "hint.errorLink" : "hint.link");
+    lead = t(key === "hint.mainMissing" ? "hint.bar.mainMissing" : key);
   } else {
-    lead = t("hint.lead");
-    link = t("hint.link");
-    separated = false;
+    lead = t("hint.bar.lead");
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "tdx-hint", "data-state": state, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Icon, { name: error ? "triangle-alert" : "settings", size: 14, className: "tdx-hint-icon" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("span", { className: "tdx-hint-text", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { children: lead }),
-      separated ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "tdx-hint-sep", "aria-hidden": "true", children: "·" }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "tdx-hint-link", onClick: openConfig, children: link })
-    ] })
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "tdx-hint", "data-state": state, role: "status", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(Icon, { name: error ? "triangle-alert" : "settings", size: 16, plain: true, className: "tdx-hint-icon" }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "tdx-hint-text", children: lead }),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("button", { type: "button", className: "tdx-hint-action", onClick: openConfig, children: t("hint.button") })
   ] });
 }
 

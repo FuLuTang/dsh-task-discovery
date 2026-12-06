@@ -47,4 +47,7 @@ export default {
   'card.notInterested': 'Not interested',
   'card.notInterestedLabel': 'Not interested: {title}',
   'card.checked': 'checked {date}',
+  'hint.bar.lead': 'Set up the plugin to enable {app}',
+  'hint.bar.mainMissing': 'The main conversation of {app} is unavailable',
+  'hint.button': 'Set up',
 }

@@ -499,5 +499,8 @@
   "card.notInterestedLabel": "興味なし：{title}",
   "card.checked": "{date}に確認",
   "remoteIcons.label": "不足しているブランドアイコンをオンラインで読み込む",
-  "remoteIcons.desc": "プラグインに含まれないブランド（Outlook や Slack など）は jsDelivr 経由で theSVG のロゴを読み込みます。jsDelivr には表示されたサービス名が分かります。オフにすると頭文字のタイルだけを表示します。このブラウザーでのみ有効です。"
+  "remoteIcons.desc": "プラグインに含まれないブランド（Outlook や Slack など）は jsDelivr 経由で theSVG のロゴを読み込みます。jsDelivr には表示されたサービス名が分かります。オフにすると頭文字のタイルだけを表示します。このブラウザーでのみ有効です。",
+  "hint.bar.lead": "{app}を有効にするには、プラグインを設定してください",
+  "hint.bar.mainMissing": "{app}のメインの会話を利用できません",
+  "hint.button": "設定する"
 }
