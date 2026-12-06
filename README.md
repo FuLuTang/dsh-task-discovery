@@ -59,7 +59,7 @@ flowchart BT
     A["📧 Mail plugin"]
     B["📅 Calendar"]
     C["☁️ Cloud drive"]
-    D["GitHub CLI"]
+    D["🐙 GitHub CLI"]
     E["💬 Slack"]
     G["🔌 Other MCP servers"]
     F["…and more"]

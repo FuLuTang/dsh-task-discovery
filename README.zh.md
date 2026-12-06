@@ -59,7 +59,7 @@ flowchart BT
     A["📧 邮箱插件"]
     B["📅 Outlook日历"]
     C["📄 网盘账号"]
-    D["Github Cli"]
+    D["🐙 Github Cli"]
     E["💬 Napcat"]
     G["🔌 其他 MCP"]
     F["……更多"]
