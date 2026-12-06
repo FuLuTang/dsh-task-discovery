@@ -490,7 +490,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "5fe0d9cf67fa", "es": "30d44d05c352", "fr": "70e41dc26d72", "ja": "136831004600", "pt": "b3f7ef33d4c9", "ru": "2c869e4d4a22" };
+var REMOTE_I18N = { "de": "bbeb48bc5743", "es": "e63c0e078cae", "fr": "66a327f2b5ce", "ja": "2f77810a82e5", "pt": "f747df6b684a", "ru": "78b4e597f44c" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -675,8 +675,6 @@ var admin_en_default = {
   "ch.desc": "A channel is one place the plugin watches, such as a mailbox, GitHub or a command-line tool; each has a “Channel · name” conversation on the left that sends what it finds to the main conversation.",
   "ch.empty": "No channels yet. The plugin finds them once it starts; you can also add one.",
   "ch.new": "New channel",
-  "ch.newName": "Channel name",
-  "ch.create": "Create",
   "ch.enabledLabel": "Enable channel {name}",
   "ch.builtin": "Built-in",
   "ch.builtinProbe": "Checked by the plugin itself, no scripts",
@@ -1191,8 +1189,6 @@ var admin_zh_default = {
   "ch.desc": "渠道 = 插件盯着的一个信息来源，比如邮箱、GitHub 或某个命令行工具；每个渠道在左侧有一个「渠道 · 名字」对话，查到新东西会发给主对话。",
   "ch.empty": "还没有渠道。插件开始后会自动找，也可以手动新建。",
   "ch.new": "新建渠道",
-  "ch.newName": "渠道名称",
-  "ch.create": "创建",
   "ch.enabledLabel": "启用渠道 {name}",
   "ch.builtin": "内置",
   "ch.builtinProbe": "由插件内部检查对话，无脚本",
@@ -6301,7 +6297,6 @@ var adminApi = Object.freeze({
   workspaces: () => apiRequest("GET", "workspaces"),
   putWorkspace: (wsId, patch) => apiRequest("PUT", `workspaces/${id(wsId)}`, { body: patch }),
   channels: () => apiRequest("GET", "channels"),
-  createChannel: (body) => apiRequest("POST", "channels", { body }),
   putChannel: (chId, patch) => apiRequest("PUT", `channels/${id(chId)}`, { body: patch }),
   deleteChannel: (chId) => apiRequest("DELETE", `channels/${id(chId)}`),
   /** Switch a channel on or off as the user (the Host records enabledBy: 'user'). */
@@ -8116,17 +8111,7 @@ function ChannelList() {
         )) })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-      NewChannel,
-      {
-        buttonRef: newButton,
-        onStart: clearNotice,
-        onCreated: (channel) => {
-          resource.setData((d) => ({ ...d ?? {}, channels: [...d?.channels ?? [], channel] }));
-          setEditing(channel.id);
-        }
-      }
-    ),
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(NewChannel, { buttonRef: newButton, onStart: clearNotice }),
     current ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
       Dialog,
       {
@@ -8250,7 +8235,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
     }
   );
 }
-function NewChannel({ onCreated, onStart, buttonRef }) {
+function NewChannel({ onStart, buttonRef }) {
   const { t, err, actions, frozen } = useAdmin();
   const [asking, ask] = useSaveState();
   const askMain = () => {
@@ -8268,68 +8253,20 @@ function NewChannel({ onCreated, onStart, buttonRef }) {
       }
     });
   };
-  const [adding, setAdding] = (0, import_react26.useState)(false);
-  const [name2, setName] = (0, import_react26.useState)("");
-  const [save, run] = useSaveState();
-  const inputId = (0, import_react26.useId)();
-  const create = () => {
-    const trimmed = name2.trim();
-    if (!trimmed) return;
-    void run(async () => {
-      const channel = await adminApi.createChannel({
-        name: trimmed,
-        icon: "lightbulb",
-        instructions: "",
-        scripts: [],
-        tools: [],
-        shell: false,
-        passEnv: [],
-        writablePaths: [],
-        model: null,
-        minWakeIntervalMin: 0,
-        enabled: true
-      });
-      setName("");
-      setAdding(false);
-      if (channel?.id) onCreated(channel);
-    });
-  };
-  if (!adding) {
-    return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-        Button,
-        {
-          ref: buttonRef,
-          size: "sm",
-          onClick: askMain,
-          disabled: frozen || asking.phase === "saving",
-          title: frozen ? t("main.openDisabled") : void 0,
-          children: t("ch.new")
-        }
-      ),
-      frozen ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-small tda-muted", children: t("main.openDisabled") }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: asking, t, errorText: err })
-    ] });
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list tda-inline-form", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("label", { htmlFor: inputId, className: "tda-small", children: t("ch.newName") }),
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list", children: [
     /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
-      "input",
+      Button,
       {
-        id: inputId,
-        className: "tda-input",
-        value: name2,
-        autoFocus: true,
-        onChange: (e) => setName(e.target.value),
-        onKeyDown: (e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) create();
-          if (e.key === "Escape") setAdding(false);
-        }
+        ref: buttonRef,
+        size: "sm",
+        onClick: askMain,
+        disabled: frozen || asking.phase === "saving",
+        title: frozen ? t("main.openDisabled") : void 0,
+        children: t("ch.new")
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", variant: "primary", disabled: !name2.trim() || save.phase === "saving", onClick: create, children: t("ch.create") }),
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => setAdding(false), children: t("common.cancel") }),
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: save, t, errorText: err })
+    frozen ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-small tda-muted", children: t("main.openDisabled") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: asking, t, errorText: err })
   ] });
 }
 

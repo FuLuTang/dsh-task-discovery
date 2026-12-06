@@ -141,8 +141,6 @@ export default {
   'ch.desc': 'A channel is one place the plugin watches, such as a mailbox, GitHub or a command-line tool; each has a “Channel · name” conversation on the left that sends what it finds to the main conversation.',
   'ch.empty': 'No channels yet. The plugin finds them once it starts; you can also add one.',
   'ch.new': 'New channel',
-  'ch.newName': 'Channel name',
-  'ch.create': 'Create',
   'ch.enabledLabel': 'Enable channel {name}',
   'ch.builtin': 'Built-in',
   'ch.builtinProbe': 'Checked by the plugin itself, no scripts',

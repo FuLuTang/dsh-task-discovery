@@ -12,7 +12,6 @@ export const adminApi = Object.freeze({
   workspaces: () => apiRequest('GET', 'workspaces'),
   putWorkspace: (wsId, patch) => apiRequest('PUT', `workspaces/${id(wsId)}`, { body: patch }),
   channels: () => apiRequest('GET', 'channels'),
-  createChannel: body => apiRequest('POST', 'channels', { body }),
   putChannel: (chId, patch) => apiRequest('PUT', `channels/${id(chId)}`, { body: patch }),
   deleteChannel: chId => apiRequest('DELETE', `channels/${id(chId)}`),
   /** Switch a channel on or off as the user (the Host records enabledBy: 'user'). */

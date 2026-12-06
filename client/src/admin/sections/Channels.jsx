@@ -3,7 +3,7 @@
 // A disabled channel has a dashed border, a grey icon and a "Disabled" tag. Clicking the card
 // opens its editor in a dialog. The built-in conversation channel cannot be deleted.
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
@@ -95,14 +95,7 @@ function ChannelList() {
           </ul>
         )}
       </AsyncBlock>
-      <NewChannel
-        buttonRef={newButton}
-        onStart={clearNotice}
-        onCreated={(channel) => {
-          resource.setData(d => ({ ...(d ?? {}), channels: [...(d?.channels ?? []), channel] }))
-          setEditing(channel.id)
-        }}
-      />
+      <NewChannel buttonRef={newButton} onStart={clearNotice} />
       {current ? (
         <Dialog
           Portal={Portal}
@@ -234,10 +227,10 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   )
 }
 
-function NewChannel({ onCreated, onStart, buttonRef }) {
+function NewChannel({ onStart, buttonRef }) {
   const { t, err, actions, frozen } = useAdmin()
   // "New channel" hands the job to the main conversation: open it with a starting sentence in its
-  // composer (not sent). The name form below stays for a later use; nothing opens it now.
+  // composer (not sent); the main conversation creates the channel and runs its first check.
   const [asking, ask] = useSaveState()
   const askMain = () => {
     onStart?.()
@@ -254,68 +247,19 @@ function NewChannel({ onCreated, onStart, buttonRef }) {
       }
     })
   }
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [save, run] = useSaveState()
-  const inputId = useId()
-
-  const create = () => {
-    const trimmed = name.trim()
-    if (!trimmed) return
-    void run(async () => {
-      const channel = await adminApi.createChannel({
-        name: trimmed,
-        icon: 'lightbulb',
-        instructions: '',
-        scripts: [],
-        tools: [],
-        shell: false,
-        passEnv: [],
-        writablePaths: [],
-        model: null,
-        minWakeIntervalMin: 0,
-        enabled: true,
-      })
-      setName('')
-      setAdding(false)
-      if (channel?.id) onCreated(channel)
-    })
-  }
-
-  if (!adding) {
-    return (
-      <div className="tda-after-list">
-        <Button
-          ref={buttonRef}
-          size="sm"
-          onClick={askMain}
-          disabled={frozen || asking.phase === 'saving'}
-          title={frozen ? t('main.openDisabled') : undefined}
-        >
-          {t('ch.new')}
-        </Button>
-        {frozen ? <span className="tda-small tda-muted">{t('main.openDisabled')}</span> : null}
-        <SaveState state={asking} t={t} errorText={err} />
-      </div>
-    )
-  }
   return (
-    <div className="tda-after-list tda-inline-form">
-      <label htmlFor={inputId} className="tda-small">{t('ch.newName')}</label>
-      <input
-        id={inputId}
-        className="tda-input"
-        value={name}
-        autoFocus
-        onChange={e => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) create()
-          if (e.key === 'Escape') setAdding(false)
-        }}
-      />
-      <Button size="sm" variant="primary" disabled={!name.trim() || save.phase === 'saving'} onClick={create}>{t('ch.create')}</Button>
-      <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>{t('common.cancel')}</Button>
-      <SaveState state={save} t={t} errorText={err} />
+    <div className="tda-after-list">
+      <Button
+        ref={buttonRef}
+        size="sm"
+        onClick={askMain}
+        disabled={frozen || asking.phase === 'saving'}
+        title={frozen ? t('main.openDisabled') : undefined}
+      >
+        {t('ch.new')}
+      </Button>
+      {frozen ? <span className="tda-small tda-muted">{t('main.openDisabled')}</span> : null}
+      <SaveState state={asking} t={t} errorText={err} />
     </div>
   )
 }

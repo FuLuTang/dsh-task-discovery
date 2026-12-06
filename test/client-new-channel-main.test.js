@@ -39,3 +39,11 @@ test('"New channel" asks the main conversation; disabled with the usual reason w
   assert.equal(zh['ch.newPrompt'], S, 'full-width colon, cursor right after it')
   assert.equal(en['ch.newPrompt'], 'Following the rules, create a new message channel (and run its first check): ')
 })
+
+test('the old name form is gone: no inline name field, no "Create", no client call to POST /channels', async () => {
+  const ch = await src('client/src/admin/sections/Channels.jsx')
+  assert.doesNotMatch(ch, /createChannel|ch\.newName|ch\.create'|setAdding|onCreated/)
+  const api = await src('client/src/admin/api.js')
+  assert.doesNotMatch(api, /createChannel/)
+  for (const d of [zh, en]) for (const k of ['ch.newName', 'ch.create']) assert.ok(!(k in d), k)
+})

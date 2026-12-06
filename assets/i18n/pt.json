@@ -132,8 +132,6 @@
   "ch.desc": "Um canal é um lugar que o plug-in observa, como uma caixa de e-mail, o GitHub ou uma ferramenta de linha de comando; cada um tem uma conversa “Canal · nome” à esquerda que envia o que encontra para a conversa principal.",
   "ch.empty": "Ainda não há canais. O plug-in os encontra quando começa; você também pode adicionar um.",
   "ch.new": "Novo canal",
-  "ch.newName": "Nome do canal",
-  "ch.create": "Criar",
   "ch.enabledLabel": "Ativar canal {name}",
   "ch.builtin": "Integrado",
   "ch.builtinProbe": "Verificado pelo próprio plug-in, sem scripts",

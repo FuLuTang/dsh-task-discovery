@@ -141,8 +141,6 @@ export default {
   'ch.desc': '渠道 = 插件盯着的一个信息来源，比如邮箱、GitHub 或某个命令行工具；每个渠道在左侧有一个「渠道 · 名字」对话，查到新东西会发给主对话。',
   'ch.empty': '还没有渠道。插件开始后会自动找，也可以手动新建。',
   'ch.new': '新建渠道',
-  'ch.newName': '渠道名称',
-  'ch.create': '创建',
   'ch.enabledLabel': '启用渠道 {name}',
   'ch.builtin': '内置',
   'ch.builtinProbe': '由插件内部检查对话，无脚本',

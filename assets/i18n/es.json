@@ -132,8 +132,6 @@
   "ch.desc": "Un canal es un lugar que vigila el complemento, como un buzón, GitHub o una herramienta de línea de comandos. Cada uno tiene a la izquierda una conversación «Canal · nombre» que envía lo que encuentra a la conversación principal.",
   "ch.empty": "Todavía no hay canales. El complemento los busca al arrancar; también puedes añadir uno.",
   "ch.new": "Nuevo canal",
-  "ch.newName": "Nombre del canal",
-  "ch.create": "Crear",
   "ch.enabledLabel": "Activar el canal {name}",
   "ch.builtin": "Integrado",
   "ch.builtinProbe": "Lo comprueba el propio complemento, sin scripts",

@@ -132,8 +132,6 @@
   "ch.desc": "Ein Kanal ist eine Stelle, die das Plugin beobachtet, etwa ein Postfach, GitHub oder ein Kommandozeilentool; jeder hat links ein Gespräch „Kanal · Name“, das Gefundenes ins Hauptgespräch schickt.",
   "ch.empty": "Noch keine Kanäle. Das Plugin findet sie beim Start; Sie können auch selbst einen hinzufügen.",
   "ch.new": "Neuer Kanal",
-  "ch.newName": "Name des Kanals",
-  "ch.create": "Erstellen",
   "ch.enabledLabel": "Kanal {name} aktivieren",
   "ch.builtin": "Eingebaut",
   "ch.builtinProbe": "Wird vom Plugin selbst geprüft, ohne Skripte",
