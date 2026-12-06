@@ -25,9 +25,9 @@ export const MOVE = {
   hop: 350,
 }
 
-/** Typing and deleting (the recorder runs at 25 fps: 40 ms frames, a whole centisecond grid for GIF delays). */
+/** Typing and deleting (times in ms; the recorder holds them frame by frame at any frame rate). */
 export const KEYS = {
-  /** Per typed character: Chinese 3 frames, English 2 frames. */
+  /** Per typed character. */
   charZh: 120,
   charEn: 80,
   /** Clearing a draft: one Backspace, then auto-repeat; about 0.6 s in total whatever the length. */

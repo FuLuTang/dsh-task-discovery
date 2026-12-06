@@ -11,7 +11,10 @@
 //   rec.frames                              // [{ buf: Buffer(png), ms }]
 //   await rec.close()
 
-import { mkdir, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { chromiumPath, KEYFRAME_DIR } from './paths.mjs'
@@ -27,6 +30,23 @@ export function launchBrowser() {
   })
 }
 
+const run = promisify(execFile)
+let blendSeq = 0
+
+/** Average equally sized PNG frames (ffmpeg mix filter): the motion blur of one output frame. */
+async function blendFrames(bufs) {
+  const dir = join(tmpdir(), `td-blend-${process.pid}-${(blendSeq += 1)}`)
+  await mkdir(dir, { recursive: true })
+  const files = bufs.map((_, i) => join(dir, `${i}.png`))
+  await Promise.all(bufs.map((b, i) => writeFile(files[i], b)))
+  const out = join(dir, 'out.png')
+  const inputs = files.flatMap(f => ['-i', f])
+  await run('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `mix=inputs=${bufs.length}`, '-frames:v', '1', out])
+  const buf = await readFile(out)
+  await rm(dir, { recursive: true, force: true })
+  return buf
+}
+
 const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2)
 const RIPPLE_MS = 450
 /** Virtual time run after a page opens, before the first captured frame. */
@@ -38,7 +58,11 @@ export class Recorder {
    * @param {{name:string, width?:number, height?:number, hover?:boolean, fps?:number, label?:string|null}} options
    *   hover: true = mouse pass (fine hover pointer); false = touch pass (hasTouch context, CDP touch).
    */
-  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null, dpr = 1, extraCss = '', clip = null }) {
+  constructor(browser, { name, width = 960, height = 600, hover = true, fps = 25, label = null, dpr = 1, extraCss = '', clip = null, subframes = 1, shutter = 1 }) {
+    /** Motion blur: each output frame averages `subframes` captures spread over the first
+     *  `shutter` part of its interval (1 = no blur when subframes is 1). */
+    this.subframes = Math.max(1, Math.round(subframes))
+    this.shutter = Math.min(1, Math.max(0.05, shutter))
     this.dpr = dpr
     /** Filmed part of the viewport (CSS px), or null for all of it. */
     this.clip = clip
@@ -113,15 +137,47 @@ export class Recorder {
     await this.page.evaluate(state => window.__overlay.set(state), { pointer, label: this.label, keys: this.keys, keysAt: this.keysAt })
   }
 
-  /** Advance virtual time by one frame (or `ms`) and capture it. */
-  async step(ms = this.dt) {
-    await this.page.evaluate(n => window.__vt.advance(n), ms)
-    await this.page.evaluate(() => window.__vt.settle())
-    await this.overlay()
-    const buf = await this.page.screenshot({ type: 'png', caret: 'hide', animations: 'allow', ...(this.clip ? { clip: this.clip } : {}) })
+  /** One capture of the (clipped) page. */
+  shot() {
+    return this.page.screenshot({ type: 'png', caret: 'hide', animations: 'allow', ...(this.clip ? { clip: this.clip } : {}) })
+  }
+
+  /**
+   * Advance virtual time by one frame (or `ms`) and capture it. With motion blur (subframes > 1)
+   * the frame averages captures spread over the first `shutter` part of the interval; `pointerAt`
+   * (0..1 within the interval → {x, y}) moves the pointer between those captures.
+   */
+  async step(ms = this.dt, pointerAt = null) {
+    let buf
+    const S = this.subframes
+    if (S === 1) {
+      if (pointerAt) await this.pointTo(pointerAt(1))
+      await this.page.evaluate(n => window.__vt.advance(n), ms)
+      await this.page.evaluate(() => window.__vt.settle())
+      await this.overlay()
+      buf = await this.shot()
+    } else {
+      const open = ms * this.shutter
+      const lead = ms - open // shutter closed first, so the last capture lands at the frame's end
+      if (lead > 0) await this.page.evaluate(n => window.__vt.advance(n), lead)
+      const bufs = []
+      for (let j = 1; j <= S; j += 1) {
+        if (pointerAt) await this.pointTo(pointerAt((lead + (open * j) / S) / ms))
+        await this.page.evaluate(n => window.__vt.advance(n), open / S)
+        await this.page.evaluate(() => window.__vt.settle())
+        await this.overlay()
+        bufs.push(await this.shot())
+      }
+      buf = bufs.every(b => b.equals(bufs[0])) ? bufs[0] : await blendFrames(bufs)
+    }
     const last = this.frames[this.frames.length - 1]
     if (last && last.buf.equals(buf)) last.ms += ms
     else this.frames.push({ buf, ms })
+  }
+
+  async pointTo({ x, y }) {
+    this.pointer = { kind: 'mouse', x, y }
+    await this.page.mouse.move(x, y)
   }
 
   /** Let `ms` of virtual time pass, frame by frame. */
@@ -152,19 +208,18 @@ export class Recorder {
   }
 
   /** Glide the mouse to (x, y) over `ms`, eased, one real move event per frame. */
-  async moveTo(x, y, ms = 600) {
+  /** Glide the pointer; ease 'inOut' (default) or 'out' (starts at full speed: entering the frame). */
+  async moveTo(x, y, ms = 600, { ease = 'inOut' } = {}) {
     if (!this.pointer) await this.mouseAt(x, y)
     const from = { x: this.pointer.x, y: this.pointer.y }
     const n = Math.max(1, Math.round(ms / this.dt))
+    const curve = ease === 'out' ? (t => 1 - (1 - t) ** 2) : easeInOut
+    const at = (t) => { const k = curve(Math.min(1, Math.max(0, t))); return { x: from.x + (x - from.x) * k, y: from.y + (y - from.y) * k } }
     for (let i = 1; i <= n; i += 1) {
-      const k = easeInOut(i / n)
-      const px = from.x + (x - from.x) * k
-      const py = from.y + (y - from.y) * k
-      this.pointer = { kind: 'mouse', x: px, y: py }
-      await this.page.mouse.move(px, py)
-      await this.step(ms / n)
+      await this.step(ms / n, f => at((i - 1 + f) / n))
     }
   }
+
 
   async click(pressMs = 100) {
     this.pointer.pressed = true

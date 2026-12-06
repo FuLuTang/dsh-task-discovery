@@ -28,18 +28,35 @@ ssh "$HOST" "bash -s" <<EOF
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH
 # Keep the Mac awake while this shell runs (a temporary process, no setting changed).
-caffeinate -i -w \$\$ &
+caffeinate -i -w \$\$ >/dev/null 2>&1 </dev/null &
 cd '$RDIR/repo'
 [ -d node_modules/esbuild ] || npm install --no-save --no-audit --no-fund --no-package-lock esbuild@$ESBUILD >/dev/null
 [ -d scripts/media/node_modules/playwright-core ] || (cd scripts/media && npm install --no-audit --no-fund >/dev/null)
-export DSH_ROOT='$RDIR/dsh' TD_MEDIA_TMP='$RDIR/out' MEDIA_FONT_DIR=/nonexistent
+export DSH_ROOT='$RDIR/dsh' MEDIA_FONT_DIR=/nonexistent
+# gifsicle (npm package, in the temp dir) for the final GIF pass (lib/gif.mjs).
+mkdir -p '$RDIR/tools'
+[ -x '$RDIR/tools/node_modules/gifsicle/vendor/gifsicle' ] || (cd '$RDIR/tools' && npm install --no-audit --no-fund --no-package-lock gifsicle@7 >/dev/null)
+export MEDIA_GIFSICLE='$RDIR/tools/node_modules/gifsicle/vendor/gifsicle'
 export CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-rm -rf '$RDIR/out/keyframes'
+rm -rf '$RDIR/out' '$RDIR/jobs'
+mkdir -p '$RDIR/out/keyframes' '$RDIR/jobs'
 case '$WHAT' in
-  gifs|all) node scripts/media/render.mjs all all | grep -v keyframes/; node scripts/media/quiet/render.mjs all | grep -v keyframes/ ;;
+  gifs|all)
+    # The six GIFs render in parallel, one browser each, each with its own temp dir (build, frames).
+    for job in 'gif1 zh' 'gif1 en' 'gif2 zh' 'gif2 en' 'quiet zh' 'quiet en'; do
+      set -- \$job
+      tmp='$RDIR/jobs/'\$1-\$2
+      if [ \$1 = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$2"; else cmd="caffeinate -i node scripts/media/render.mjs \$1 \$2"; fi
+      ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
+    done
+    wait
+    for log in '$RDIR'/jobs/*.log; do grep -v '  /' "\$log"; done
+    for d in '$RDIR'/jobs/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
+    if grep -q 'exit [1-9]' '$RDIR'/jobs/*.log; then echo 'a GIF job failed' >&2; exit 1; fi
+    ;;
 esac
 case '$WHAT' in
-  channels|all) node scripts/media/channels/render.mjs | tail -3 ;;
+  channels|all) TD_MEDIA_TMP='$RDIR/out' node scripts/media/channels/render.mjs | tail -3 ;;
 esac
 EOF
 

@@ -8,7 +8,8 @@
 //      kept, __demo.resetConversation): the Dock mounts again for that session; more than
 //      REMOUNT_GRACE_MS (1.5 s) after it unmounted, so its baseline already holds the earlier
 //      request id and the row shows again (client/src/dock/Dock.jsx sentRef, visibility.js).
-//   6. the pointer returns to where it started; render.mjs cross-fades into the first frame.
+//   6. the pointer starts the opening glide again (sidebar row → composer); the GIF is cut in
+//      the middle of the opening and closing glides, so it loops with the pointer moving, no fade.
 //
 // Uses the shared toolchain (../lib) and shell (../shell, ../dock-demo).
 
@@ -17,12 +18,12 @@ import { demoConfig, loadContent } from '../lib/config.mjs'
 import { Recorder } from '../lib/recorder.mjs'
 import { demo, rect, SEL } from '../lib/shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from '../lib/pacing.mjs'
-import { DPR, FRAMING } from '../lib/output.mjs'
+import { DPR, FRAMING, MOTION } from '../lib/output.mjs'
 import { recordingFontCss } from '../lib/fonts.mjs'
 
 /** Pacing: shared constants (lib/pacing.mjs). */
 const T = {
-  intro: PAUSE.state,
+  loopGlide: MOVE.far, // sidebar row → composer, at both ends of the loop
   glide: MOVE.near,
   afterFocus: PAUSE.gap,
   charZh: KEYS.charZh,
@@ -34,8 +35,6 @@ const T = {
   newPage: PAUSE.state,
   draftTyped: PAUSE.state, // step 4: the pause after typing two characters
   backInRow: PAUSE.state,
-  backHome: MOVE.far,
-  tail: PAUSE.gap,
 }
 
 const REMOUNT_GRACE_MS = 1500 // client/src/dock/visibility.js
@@ -83,7 +82,7 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   const title = content.CURRENT_CONVERSATION[lang]
   const perChar = lang === 'zh' ? T.charZh : T.charEn
   const config = await demoConfig({ lang, hover: true, page: 'row' })
-  const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+  const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
   const keyframes = []
   let n = 0
   const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
@@ -92,15 +91,27 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   await rec.open(url, config)
   await check(await rec.page.evaluate(rowShown), 'row not shown at start')
 
-  // Resting spot: over the transcript, above the composer's left third (clear of the chips).
-  const card = await rect(rec.page, SEL.composerCard)
-  const rest = { x: Math.round(card.left + card.width * 0.42), y: Math.round(card.top - 150) }
-  await rec.mouseAt(rest.x, rest.y)
-  await rec.hold(T.intro)
+  // Seamless loop: the take starts with the pointer on the sidebar row of this conversation and
+  // gliding to the composer (G1); it ends back on that row after the switch, starting the same
+  // glide again (G2). The GIF is cut from the middle of G1 to the middle of G2, so the last frame
+  // runs straight into the first one, pointer in full motion, with no fade.
+  const at = async (selector, fx) => {
+    const r = await rect(rec.page, selector)
+    if (!r) throw new Error(`[${name}] ${selector} not found`)
+    return { x: Math.round(r.left + r.width * fx), y: Math.round(r.cy) }
+  }
+  const rowPt = await at(SEL.sessionRow(title), 0.8)
+  // Into the composer near its left edge: the straight path from the sidebar then passes left of
+  // the suggestion row instead of hovering (and expanding) its chips on the way.
+  const input = await rect(rec.page, SEL.composerInput)
+  const inputPt = { x: Math.round(input.left + 14), y: Math.round(input.cy) }
+  await rec.mouseAt(rowPt.x, rowPt.y)
+  const g1 = rec.frames.length
+  await rec.moveTo(inputPt.x, inputPt.y, T.loopGlide)
+  const g1n = rec.frames.length - g1
   await kf('conversation-with-row')
 
   // ---- 1. type in the conversation: the row hides; send: it stays hidden ----
-  await glideTo(rec, SEL.composerInput, T.glide, { fx: 0.62 })
   await rec.click()
   await rec.hold(T.afterFocus)
   const first = [...typing.sendInConversation][0]
@@ -140,7 +151,7 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   await kf('draft-hides-suggestions')
 
   // ---- 5. back to the conversation: the row shows again ----
-  await glideTo(rec, SEL.sessionRow(title), T.toSidebar, { fx: 0.8 })
+  await rec.moveTo(rowPt.x, rowPt.y, T.toSidebar)
   await rec.hold(T.onTarget)
   await kf('pointer-on-conversation')
   const away = (await rec.now()) - leftRowAt
@@ -150,16 +161,19 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   await rec.page.evaluate(() => window.__demo.resetConversation())
   await rec.click()
   await holdUntil(rec, rowShown, 600)
-  await rec.hold(T.backInRow)
+  await rec.hold(T.backInRow) // the pause of the loop: the row has grown back
   await check((await demo.page(rec.page)) === 'row', 'not back in the conversation')
   await kf('row-back-after-switch')
 
-  // ---- 6. pointer home for the loop ----
-  await rec.moveTo(rest.x, rest.y, T.backHome)
-  await rec.hold(T.tail)
-  await kf('loop-end')
+  // ---- 6. the same glide as at the start (G2); the loop is cut in its middle ----
+  const g2 = rec.frames.length
+  await rec.moveTo(inputPt.x, inputPt.y, T.loopGlide)
+  const g2n = rec.frames.length - g2
+  await check(g1n === g2n && g1n >= 4, `loop glides differ (${g1n} / ${g2n} frames)`)
+  const cut1 = g1 + Math.floor(g1n / 2)
+  const cut2 = g2 + Math.floor(g2n / 2)
 
-  const frames = rec.frames
+  const frames = rec.frames.slice(cut1, cut2)
   await rec.close()
   return { frames, keyframes, awayMs: away }
 }

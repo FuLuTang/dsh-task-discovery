@@ -48,3 +48,6 @@ try {
 } finally {
   await browser.close()
 }
+
+// Leave even if a child (the esbuild service, a browser pipe) still holds the event loop.
+process.exit(0)

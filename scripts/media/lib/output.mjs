@@ -21,3 +21,15 @@ export const FRAMING = {
 
 /** Back-compat: the default viewport. */
 export const VIEW = { width: 1280, height: 800, dpr: DPR }
+
+/**
+ * Frame rate and motion blur of every take: 20 fps, each output frame the average of 6 captures
+ * over the first half of its interval (a 180° shutter), so moving things (pointer, finger,
+ * suggestions folding, the card, deleting) blur while still text stays sharp; chosen by the user
+ * over 25 fps plain and 30 fps plain. Override with MEDIA_FPS, MEDIA_SUBFRAMES, MEDIA_SHUTTER.
+ */
+export const MOTION = {
+  fps: Number(process.env.MEDIA_FPS || 20),
+  subframes: Number(process.env.MEDIA_SUBFRAMES || 6),
+  shutter: Number(process.env.MEDIA_SHUTTER || 0.5),
+}

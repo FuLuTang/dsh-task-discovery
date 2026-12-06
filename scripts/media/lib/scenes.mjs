@@ -8,27 +8,30 @@ import { demoConfig } from './config.mjs'
 import { Recorder } from './recorder.mjs'
 import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from './pacing.mjs'
-import { DPR, FRAMING } from './output.mjs'
+import { DPR, FRAMING, MOTION } from './output.mjs'
 import { recordingFontCss } from './fonts.mjs'
+
+/** GIF 1 and 2 run longest: their pauses are 20% shorter than the shared ones. */
+const SHORT = 0.8
 
 /** Pacing: shared constants (pacing.mjs). Hover / long-press delays come from the plugin code. */
 const T = {
-  intro: PAUSE.state,
+  enter: MOVE.near, // pointer entering the frame at the start of the mouse pass
   glide: MOVE.near,
-  readCard: PAUSE.readCard,
-  afterFill: PAUSE.state,
+  readCard: PAUSE.readCard * SHORT,
+  afterFill: PAUSE.state * SHORT,
   away: MOVE.near,
   firstPresses: 1,
   firstPressGap: KEYS.firstPressGap,
   repeatMs: KEYS.repeatMs,
-  restored: PAUSE.state,
-  touchIntro: PAUSE.state,
-  afterLongPress: PAUSE.gap, // finger still down once the card is open
-  afterLift: PAUSE.state,
-  fingerLinger: PAUSE.gap,
-  gap: PAUSE.gap,
+  restored: PAUSE.state * SHORT,
+  touchIntro: PAUSE.state * SHORT,
+  afterLongPress: PAUSE.gap * SHORT, // finger still down once the card is open
+  afterLift: PAUSE.state * SHORT,
+  fingerLinger: PAUSE.gap * SHORT,
+  gap: PAUSE.gap * SHORT,
   hop: MOVE.hop, // short pointer move between neighbours (link → body, body → ×)
-  tipRead: PAUSE.tipRead,
+  tipRead: PAUSE.tipRead * SHORT,
 }
 
 /** Wait (frame by frame) until `fn` is true in the page, up to `maxMs` of virtual time. */
@@ -132,7 +135,7 @@ export async function recordSuggestions(browser, { name, lang, layout }) {
   // ---------- mouse pass ----------
   {
     const config = await demoConfig({ lang, hover: true, page })
-    const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+    const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
     await rec.open(url, config)
     const item = await rect(rec.page, itemSel, 0)
@@ -146,8 +149,11 @@ export async function recordSuggestions(browser, { name, lang, layout }) {
       return !!hit && !hit.closest('.tdx-dock, .tdx-card') && getComputedStyle(hit).cursor !== 'pointer'
     }, rest)
     if (!restClear) throw new Error(`[${name}] resting point ${JSON.stringify(rest)} is on an interactive element`)
-    await rec.mouseAt(rest.x, rest.y)
-    await rec.hold(T.intro)
+    // The pointer enters from the frame's right edge already moving, through the resting spot,
+    // so the loop (touch pass → mouse pass) never shows a pointer standing still at the cut.
+    const f = rec.clip ?? { x: 0, y: 0, width: rec.width, height: rec.height }
+    await rec.mouseAt(f.x + f.width + 24, rest.y)
+    await rec.moveTo(rest.x, rest.y, T.enter, { ease: 'out' })
     await kf('default')
 
     // GIF 1: the inline link's own tip first (the detail card stays shut while it shows).
@@ -206,7 +212,7 @@ export async function recordSuggestions(browser, { name, lang, layout }) {
   // ---------- touch pass ----------
   {
     const config = await demoConfig({ lang, hover: false, page })
-    const rec = new Recorder(browser, { name, width, height, dpr: DPR, clip, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
+    const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-touch-${what}`)) }
     await rec.open(url, config)
     await rec.hold(T.touchIntro)
