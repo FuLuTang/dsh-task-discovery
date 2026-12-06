@@ -1,5 +1,7 @@
 # タスクの発見と提案（DeepSeek Harness のプラグイン）
 
+<p align="center"><strong><em>Save Your Attention</em></strong></p>
+
 [English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · **日本語** · [Português](README.pt.md) · [Русский](README.ru.md)
 
 ---

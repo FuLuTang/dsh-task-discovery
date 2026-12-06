@@ -1,5 +1,7 @@
 # Descoberta de tarefas e sugestões (plug-in do DeepSeek Harness)
 
+<p align="center"><strong><em>Save Your Attention</em></strong></p>
+
 [English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · **Português** · [Русский](README.ru.md)
 
 ---

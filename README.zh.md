@@ -1,5 +1,7 @@
 # 任务发现&推荐 系统（DeepSeek Harness 插件）
 
+<p align="center"><strong><em>Save Your Attention</em></strong></p>
+
 [English](README.md) · **中文** · [Deutsch](README.de.md) · [Español](README.es.md) · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
 ---

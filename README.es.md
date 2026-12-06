@@ -1,5 +1,7 @@
 # Búsqueda de tareas y sugerencias (complemento de DeepSeek Harness)
 
+<p align="center"><strong><em>Save Your Attention</em></strong></p>
+
 [English](README.md) · [中文](README.zh.md) · [Deutsch](README.de.md) · **Español** · [Français](README.fr.md) · [日本語](README.ja.md) · [Português](README.pt.md) · [Русский](README.ru.md)
 
 ---
