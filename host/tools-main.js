@@ -3,6 +3,7 @@
 // Specs are plain objects; agents.js wraps them with DSH defineTool.
 
 import * as ops from './ops.js'
+import { channelReminders, cliRuleReminders, eventReminders, notesReminders, runScriptsReminders, withReminders } from './core/reminders.js'
 import { searchTombstones, normalizeText } from './core/events.js'
 import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
@@ -11,7 +12,7 @@ import { brandSlugs } from './icon-assets.js'
 import { compact, fitList, sessionReadTools } from './tools-channel.js'
 import { clip } from './prompts.js'
 import { isPlainObject } from './core/util.js'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve as resolvePath, sep } from 'node:path'
 import { activeRules } from './core/cli-allow.js'
 import { checkScript } from './core/script-check.js'
@@ -191,6 +192,23 @@ export function mainToolSpecs(deps) {
   const { store, config, now, tz } = deps
   const actor = () => ({ actor: /** @type {const} */ ('main-agent'), turnSource: deps.turnSource(), ...(deps.newId ? { newId: deps.newId } : {}) })
   const view = (/** @type {TdEvent} */ e, /** @type {{prompt?:boolean}} */ o = {}) => eventView(e, tz, o)
+  /** Whether the current turn holds a message the user sent personally. */
+  const userTurn = () => (deps.isUserTurn ? deps.isUserTurn() : false)
+  /** Session ids of the plugin's own conversations (main and channels). */
+  const ownSessionIds = () => {
+    const st = /** @type {any} */ (store.getState())
+    return new Set([st.mainSessionId, ...store.listChannels().map((c) => c.sessionId)].filter(Boolean))
+  }
+  /** @param {TdEvent} e */
+  const eventChecks = (e) => {
+    let language = null
+    try {
+      language = deps.language?.() ?? null
+    } catch {
+      language = null
+    }
+    return eventReminders({ title: e.title, prompt: e.prompt, language, ownSessionIds: ownSessionIds() })
+  }
   /**
    * Check scripts the main agent sets against the command allowlist.
    * @param {string|null} channelId
@@ -238,11 +256,17 @@ export function mainToolSpecs(deps) {
   const tools = [
     {
       name: 'td_event_create',
-      description: 'Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones: earlier events with the same anchor or, without an anchor, the latest tombstones of the same channel, with their status and reason.',
+      description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones, and reminders when the draft seems to break a rule below.
+Writing a suggestion:
+- One task per suggestion.
+- Title links go where the fact lives: the source, the plugin's page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way; not the plugin's own channel conversations.
+- Dates: weekday and day of the month (month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
+- The prompt is self-contained and says when its facts were verified and where on this machine they came from (how they were obtained, where to find them again).
+- Re-check what a channel reported against the original item yourself or ask its channel (td_channel_ask) when you can (a channel may misread it); one you cannot confirm is still suggested.`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
-        title: { type: 'string', required: true, description: 'One short line shown to the user (at most 200 visible characters; link targets do not count). One or more stretches of it can link: [text](https://…) to a web page, [text](dsh://session/<sessionId>) to a DSH conversation (it opens the conversation, not a message). Prefer where the fact lives over the plugin\'s own channel conversations: the source, the plugin\'s page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way. Prefer the weekday and the day of the month over yesterday / today / tomorrow, which soon read wrong. One task per suggestion; separate tasks go in separate suggestions. URLs containing spaces or parentheses must be percent-encoded. Other targets stay plain text.' },
-        prompt: { type: 'string', required: true, description: 'Pasted into the input on click: self-contained, says when its facts were verified, and where on this machine they came from (how they were obtained, where to find them again).' },
+        title: { type: 'string', required: true, description: 'One short line (at most 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },
+        prompt: { type: 'string', required: true, description: 'Pasted into the input on click; see Writing a suggestion.' },
         channelId: { type: 'string', required: true, description: 'Channel the information came from.' },
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
@@ -255,14 +279,14 @@ export function mainToolSpecs(deps) {
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
         if (!res.ok) throw opFailure(res)
-        if (res.updated) return compact({ updated: true, note: 'An active event with this anchor existed; it was updated in place.', event: view(res.event) })
+        if (res.updated) return compact(withReminders({ updated: true, note: 'An active event with this anchor existed; it was updated in place.', event: view(res.event) }, eventChecks(res.event)))
         const stones = fitList((res.relatedTombstones ?? []).map((s) => ({ ...s, statusAt: formatLocalTime(s.statusAt, tz) })), { maxChars: 8000, hint: 'td_event_search with status "tombstone" lists them all' })
-        return JSON.stringify({ created: true, event: view(res.event), relatedTombstones: stones.items, ...(stones.omitted ? { tombstonesOmitted: stones.omitted, more: stones.more } : {}) })
+        return JSON.stringify(withReminders({ created: true, event: view(res.event), relatedTombstones: stones.items, ...(stones.omitted ? { tombstonesOmitted: stones.omitted, more: stones.more } : {}) }, eventChecks(res.event)))
       },
     },
     {
       name: 'td_event_update',
-      description: 'Edit an active event; also marks it verified now.',
+      description: 'Edit an active event; also marks it verified now. Writing rules and reminders as in td_event_create.',
       parameters: {
         id: { type: 'string', required: true, description: 'Event id.' },
         title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
@@ -276,7 +300,7 @@ export function mainToolSpecs(deps) {
         for (const k of ['title', 'prompt', 'icon', 'anchorUrl']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
-        return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
+        return compact(withReminders({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) }, a.title !== undefined || a.prompt !== undefined ? eventChecks(/** @type {TdEvent} */ (res.event)) : []))
       },
     },
     {
@@ -389,7 +413,12 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_channel_upsert',
-      description: "Create a channel (omit id) or change one; fields you omit keep their values. A new channel is enabled (unless enabled:false) and, when enabled, gets its conversation at once. The result has the channel's scripts and state directories — write script files there, then set `scripts` — and unknownTools, the names in `tools` that do not exist here (td_tools_list lists the real ones). Changes apply from the channel's next turn.",
+      description: `Create a channel (omit id) or change one; fields you omit keep their values. A new channel is enabled (unless enabled:false) and, when enabled, gets its conversation at once. The result has the channel's scripts and state directories — write script files there, then set \`scripts\` — and unknownTools (td_tools_list lists the real names). Changes apply from the channel's next turn.
+Setting up a channel:
+- One source per channel, usually one account or store; a new project is not a new channel.
+- Give it the tools its content needs (PDF or Office documents, images, archives, web pages, JSON or HTML), or shell with a converter on this machine; the file-reading tool reads text only.
+- Scripts notice when an item changes, not only that it exists: at least modification time, size, version or revision id, better what was added; no full copies needed.
+- After changing scripts, instructions or tools, try it: td_channel_run_scripts with wake, then read the report.`,
       parameters: {
         id: { type: 'string', description: 'Channel to change; omit to create one.' },
         name: { type: 'string', description: 'Display name; required when creating.' },
@@ -412,14 +441,14 @@ export function mainToolSpecs(deps) {
         },
         tools: {
           oneOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }],
-          description: 'Tool names the channel conversation may use: everything it needs to read and parse its content (PDF or Office documents, images, archives, web pages, JSON or HTML). The file-reading tool reads text only; binary documents need a matching tool, or shell with a converter available on this machine. null = no limit, which sends the definitions of all 200+ host tools with every model call; prefer a short list such as ["read","grep","web_fetch"].',
+          description: 'Tool names the channel conversation may use. null = no limit, which sends all 200+ host tool definitions with every model call; prefer a short list such as ["read","grep","web_fetch"].',
         },
         shell: { type: 'boolean', description: 'Allow the channel conversation bash (or PowerShell on Windows), for example to run a converter for content the other tools cannot read. Default false.' },
         passEnv: { type: 'array', items: { type: 'string' }, description: 'Environment variable names passed to scripts (credential-like variables are stripped otherwise).' },
         writablePaths: { type: 'array', items: { type: 'string' }, description: 'Absolute directories that scripts and the channel conversation may also write.' },
         model: { oneOf: [{ type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } }, { type: 'null' }], description: 'Model of the channel conversation; null = the configured channel model.' },
         minWakeIntervalMin: { type: 'number', description: 'Minimum minutes between wakes for new items; default 0.' },
-        enabled: { type: 'boolean', description: 'Switch the channel on or off; recorded as switched by you (the user\'s own switches show as enabledBy user in td_channel_list). A disabled channel keeps its conversation and settings but does not run.' },
+        enabled: { type: 'boolean', description: 'Switch the channel on or off; recorded as switched by you. A channel the user switched (enabledBy user in td_channel_list) is changed only when the user asks here. A disabled channel keeps its conversation and settings but does not run.' },
       },
       async execute(a) {
         const { id, ...body } = a ?? {}
@@ -430,6 +459,25 @@ export function mainToolSpecs(deps) {
           throw new Error(`scripts refused: ${scriptCheck.refused.map((r) => `"${r.command.slice(0, 200)}" (${r.why})`).join('; ')}. Scripts may start only commands on the command allowlist (td_cli_list), because many reads change state on a server; add a narrow rule with td_cli_allow when you are sure a command changes no outside state.`)
         }
         const warn = scriptCheck.warnings.length ? { scriptWarnings: scriptCheck.warnings } : {}
+        /** @type {string[]} */
+        const userSwitch = []
+        if (id && typeof body.enabled === 'boolean') {
+          const cur = store.getChannel(id)
+          if (cur && !cur.deleted && cur.enabledBy === 'user' && cur.enabled !== body.enabled) {
+            if (!userTurn()) throw new Error(`The user switched this channel ${cur.enabled ? 'on' : 'off'} in the admin page (enabledBy user); in a turn the user did not start, only the user changes that. Nothing was changed.`)
+            userSwitch.push(`The user had switched this channel ${cur.enabled ? 'on' : 'off'}; changed because this turn is the user's — make sure they asked for it.`)
+          }
+        }
+        /** @param {TdChannel} c @param {boolean} created */
+        const upsertChecks = (c, created) => {
+          const base = dirname(deps.channelDirs(c.id).scripts)
+          const fileExists = (/** @type {string} */ rel) => {
+            const abs = resolvePath(base, rel)
+            if (abs !== base && !abs.startsWith(base + sep)) return null
+            return existsSync(abs)
+          }
+          return [...userSwitch, ...channelReminders({ created, body, channel: /** @type {any} */ (c), fileExists })]
+        }
         if (!id) {
           const res = await ops.createChannelOp(store, { body, ...actor() })
           if (!res.ok) throw opFailure(res)
@@ -442,12 +490,12 @@ export function mainToolSpecs(deps) {
             conversationError = String(/** @type {any} */ (err)?.message ?? err)
           }
           const fresh = store.getChannel(res.channel.id) ?? res.channel
-          return compact({ created: true, ...warn, ...(conversationError ? { conversationError: `its conversation was not created yet (created when the channel first runs): ${conversationError}` } : {}), ...unknownOf(fresh), channel: channelView(fresh, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(fresh.id) ?? null) })
+          return compact(withReminders({ created: true, ...warn, ...(conversationError ? { conversationError: `its conversation was not created yet (created when the channel first runs): ${conversationError}` } : {}), ...unknownOf(fresh), channel: channelView(fresh, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(fresh.id) ?? null) }, upsertChecks(fresh, true)))
         }
         const res = await ops.updateChannelOp(store, { id, body, ...actor() })
         if (!res.ok) throw opFailure(res)
         await deps.ensureChannelDirs(res.channel.id).catch(() => {})
-        return compact({ updated: true, ...warn, ...unknownOf(res.channel), channel: channelView(res.channel, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(res.channel.id) ?? null) })
+        return compact(withReminders({ updated: true, ...warn, ...unknownOf(res.channel), channel: channelView(res.channel, deps.channelDirs(res.channel.id), tz, deps.channelSessionState?.(res.channel.id) ?? null) }, upsertChecks(res.channel, false)))
       },
     },
     {
@@ -461,9 +509,10 @@ export function mainToolSpecs(deps) {
         const id = a.id ?? a.channelId
         if (!id) throw new Error('id is required')
         if (!deps.deleteChannel) throw new Error('Deleting channels is not available.')
+        if (!userTurn()) throw new Error('Channels are deleted only at the user\'s request, and this turn was not started by the user. Nothing was deleted; note it and ask the user.')
         const res = await deps.deleteChannel(String(id ?? ''), { mergeInto: a.mergeInto ?? null, ...actor() })
         if (!res.ok) throw opFailure(res)
-        return JSON.stringify({ deleted: true, archived: res.archived, filesRemoved: res.filesRemoved, ...(a.mergeInto ? { eventsMoved: res.moved } : {}) })
+        return JSON.stringify(withReminders({ deleted: true, archived: res.archived, filesRemoved: res.filesRemoved, ...(a.mergeInto ? { eventsMoved: res.moved } : {}) }, ['Deleted in a turn the user started: make sure the user asked for it.']))
       },
     },
     {
@@ -516,7 +565,7 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_cli_allow',
-      description: "Add a rule to the command allowlist: a regular expression that must match a whole command part (one command between ; && || |). Add one only when you are sure every command it matches changes no outside state — no unread or read flags, notifications, remote data or the user's files; many reads do change such state on the server (fetching a list can clear its unread count), so a command that only looks like reading is not enough. Make the pattern as narrow as possible and give the reason. When unsure, add nothing and say why (and suggest another way to read). The user sees every rule in the admin page and can remove it.",
+      description: "Add a rule to the command allowlist: a regular expression over a whole command part (one command between ; && || |). Add one once you have checked that every command it matches leaves outside state unchanged (read/unread flags, notifications, remote data, the user's files); some reads change state on the server, as fetching a list can clear its unread count. Keep the pattern narrow and give the reason; while a command's effect is unclear, tell the channel and suggest another way to read. The user sees every rule in the admin page and can remove it.",
       parameters: {
         pattern: { type: 'string', required: true, description: 'Regular expression (JavaScript syntax) matched against the whole command part, e.g. "bili feed notifications( --[a-z-]+)*".' },
         reason: { type: 'string', required: true, description: 'Why every command it matches changes no outside state.' },
@@ -524,7 +573,7 @@ export function mainToolSpecs(deps) {
       async execute(a) {
         const res = await ops.addCliRuleOp(store, { pattern: a.pattern, reason: a.reason, ...actor() })
         if (!res.ok) throw opFailure(res)
-        return JSON.stringify({ added: !res.existed, rule: res.rule })
+        return JSON.stringify(withReminders({ added: !res.existed, rule: res.rule }, cliRuleReminders(String(a.pattern ?? ''))))
       },
     },
     {
@@ -571,7 +620,7 @@ export function mainToolSpecs(deps) {
           const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's model-call budget is used up", concurrency: 'the most channels allowed at once are already running; it keeps its findings and is woken at the next script round, and channel reports reach your current turn by themselves, so there is no need to wait (no sleep)', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
           wake = w.woken ? { woken: true, reason: w.reason, note: 'its result arrives as a channel report' } : { woken: false, reason: w.reason, why: /** @type {any} */ (why)[w.reason] ?? w.reason }
         }
-        return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) })
+        return JSON.stringify(withReminders({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) }, runScriptsReminders(Array.isArray(results) ? results : [results])))
       },
     },
     {
@@ -631,13 +680,15 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_notes_write',
-      description: 'Replace your notes with new text (they are shown to you on every turn).',
+      description: "Replace your notes (at most 20000 characters; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified; what you leave out is gone.",
       parameters: { text: { type: 'string', required: true, description: 'Complete new notes, at most 20000 characters.' } },
       async execute(a) {
         const text = typeof a.text === 'string' ? a.text : ''
         if (text.length > 20_000) throw new Error('notes must be at most 20000 characters')
+        const before = String(store.getState().notes ?? '')
         await ops.writeNotesOp(store, { text, ...actor() })
-        return `saved (${text.length} chars)`
+        const r = notesReminders(before, text)
+        return r.length ? JSON.stringify(withReminders({ saved: true, chars: text.length }, r)) : `saved (${text.length} chars)`
       },
     },
     {

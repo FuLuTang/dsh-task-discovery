@@ -65,7 +65,7 @@ export function createStateGuard({ peekSupported, cliRules = () => [], role = 'c
       if (res.ok) return undefined
       const where = res.part ? `"${res.part.slice(0, 200)}": ` : ''
       const how = role === 'main'
-        ? 'If you are sure this command changes no outside state (no unread/read flags, notifications or remote data), add a narrow rule for it with td_cli_allow and say why; if you are not sure, use another way to read.'
+        ? 'If every command a narrow rule would match leaves outside state unchanged (no unread/read flags, notifications or remote data), add it with td_cli_allow and say why; while its effect is unclear, use another way to read.'
         : 'If you need it, ask the main agent in your report to allow it: give the exact command and what it is for; it adds a rule only when the command changes no outside state.'
       return {
         reason: `Command refused — ${where}${res.why}. The plugin's conversations may run only commands on its allowlist, because many reads change state on a server (fetching a list can clear its unread count) and the file sandbox cannot see that. ${how}`,

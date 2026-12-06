@@ -212,9 +212,6 @@ test('configuration request: full initialisation vs existing channels (switch st
     assert.doesNotMatch(text, /\b(gh|glab|bili|bilibili|email_\w+|github|gitlab|gmail|outlook|hotmail|drive|google|onenote|notion|mnemon|jira|trello|qq|wechat|napcat|slack|discord|telegram)\b/i, 'no specific tool or service is named')
   }
   assert.match(discoveryRequest(true), /CLIs and MCP servers first/)
-  assert.match(MAIN_ROLE_SECTION, /\[text\]\(https:\/\/…\)/)
-  assert.match(MAIN_ROLE_SECTION, /\[text\]\(dsh:\/\/session\/<sessionId>\)/)
-  assert.match(MAIN_ROLE_SECTION, /td_sessions_changed, td_session_tail/)
 })
 
 test('relay message: fenced channel text, who started the turn, how it ended, the empty-turn sentence, summary', () => {
@@ -261,18 +258,15 @@ test('discovery and channel role ask for read-only probing of user accounts', as
 
 test('revision 5 prompts: channels are sources of information, the main agent connects them, keeps sourced notes, may set reminders', () => {
   assert.match(MAIN_ROLE_SECTION, /Channel: one source of information about the user's work and life — mail, notifications, code repositories, documents, notes, memories, task boards, chat histories/)
-  assert.match(MAIN_ROLE_SECTION, /a new project is not a new channel/)
   assert.match(MAIN_ROLE_SECTION, /projects, plans, who does what, deadlines, and where each of these facts comes from/)
   assert.match(MAIN_ROLE_SECTION, /join facts from several sources, point at a gap/)
   assert.match(MAIN_ROLE_SECTION, /names where its facts come from with inline links/)
   assert.match(MAIN_ROLE_SECTION, /td_channel_ask has a channel read, look up or verify something/)
-  assert.match(MAIN_ROLE_SECTION, /each with its source and the date it was last verified/)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)
   assert.match(MAIN_ROLE_SECTION, /archived main conversation never fires/)
   assert.match(MAIN_ROLE_SECTION, /Do not create scheduled tasks for any other conversation/)
   assert.match(CHANNEL_ROLE_SECTION, /understand this source/)
   assert.match(CHANNEL_ROLE_SECTION, /give the main agent what it needs to know about it/)
-  assert.match(CHANNEL_ROLE_SECTION, /quote or cite what they rest on \(links, file paths, ids\)/)
   assert.match(CHANNEL_ROLE_SECTION, /your own notes about this source can live there/)
   assert.ok(CHANNEL_ROLE_SECTION.includes(READ_ONLY_PROBING))
   assert.match(DISCOVERY_REACH, /documents, notes, memories, chat histories/)
@@ -293,9 +287,6 @@ test('material sources are sources; credential files are not read', () => {
 
 
 test('equipping and trying a channel: tools for its content, text-only file reading, retry after any change', () => {
-  assert.match(MAIN_ROLE_SECTION, /picture what handling its content takes — reading PDF or Office documents, images, archives or web pages, converting formats, parsing JSON or HTML/)
-  assert.match(MAIN_ROLE_SECTION, /The file-reading tool reads text only\./)
-  assert.match(MAIN_ROLE_SECTION, /after writing or changing a channel's scripts, instructions or tools, run its scripts once/)
 })
 
 test('channel reports carry the content itself, not only conclusions or dates; length follows the content', () => {
@@ -303,7 +294,6 @@ test('channel reports carry the content itself, not only conclusions or dates; l
   assert.match(CHANNEL_ROLE_SECTION, /a report carries the content itself, not only your conclusions: who said what, the exact requests and conditions, numbers, decisions, open questions, the key passages/)
   assert.match(CHANNEL_ROLE_SECTION, /Dates and deadlines are one kind of such content among others/)
   assert.match(CHANNEL_ROLE_SECTION, /people and how they relate to the user, what others are waiting for the user to do, changes to plans or requirements, contradictions and gaps, and progress all count/)
-  assert.match(CHANNEL_ROLE_SECTION, /Answers to the main agent's questions do the same: they quote or cite what they rest on/)
   assert.match(CHANNEL_ROLE_SECTION, /Its length follows the content: much new content makes a long report; when nothing is new, one sentence/)
   assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
   assert.match(MAIN_ROLE_SECTION, /You never see a source yourself: channel reports and answers are what you know of it, and they carry the content/)
@@ -321,7 +311,6 @@ test('read-only probing is a recommendation: weigh, try on an unimportant item; 
   assert.match(READ_ONLY_PROBING, /try it on an unimportant item \(an old message, a minor notification\) and see whether its unread state changed/)
   assert.match(READ_ONLY_PROBING, /Channel scripts are node or Python programs, or a single allowed command; commands and requests pass the plugin's command allowlist, and a refusal says why/)
   assert.doesNotMatch(READ_ONLY_PROBING, /when unsure, do not run it|watch only the unread counts/)
-  assert.match(MAIN_ROLE_SECTION, /once you have checked that every command it matches leaves outside state unchanged/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /looking like a read is not enough|When unsure, add nothing/)
 })
 
@@ -336,18 +325,4 @@ test('the main context asks for user-facing text in the resolved language', asyn
   const { renderMainContext } = await import('../host/prompts.js')
   assert.match(renderMainContext({ notes: '', language: 'fr', maxItems: 3, listCap: 6 }), /in French\./)
   assert.match(renderMainContext({ notes: '', language: 'ja', maxItems: 3, listCap: 6 }), /in Japanese\./)
-})
-
-test('scripts notice changes to an item, not only that it exists', () => {
-  assert.match(MAIN_ROLE_SECTION, /- Noticing changes: a channel's scripts should notice when an item changes, not only that it exists — at least a changed modification time, size, version or revision id, better what was added\. They need not keep full copies: the channel conversation reads the content once a change is reported\./)
-})
-
-test('event links prefer where the fact lives; the prompt says where its facts came from on this machine', () => {
-  assert.match(MAIN_ROLE_SECTION, /not to a channel conversation in the plugin's own workspace \(those conversations are where channel agents process reports\)/)
-  assert.match(MAIN_ROLE_SECTION, /the source itself, the plugin's page, the matching conversation in another workspace, or a web address the user would normally open — composed from what is known even when the content reached this machine another way/)
-  assert.match(MAIN_ROLE_SECTION, /The prompt says where on this machine its facts came from: how they were obtained and where to find them again\./)
-})
-
-test('re-check what a channel reported before suggesting; confirmed ranks a little higher, unconfirmed is still suggested', () => {
-  assert.match(MAIN_ROLE_SECTION, /- Checking before suggesting: a channel's report is its reading of the source and may misread what the text means\. Before suggesting something it found, re-check the original item yourself or confirm it another way where you can; a confirmed suggestion can rank a little higher\. One you cannot confirm is still suggested on your own judgement, not dropped\./)
 })

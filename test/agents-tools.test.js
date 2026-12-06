@@ -10,6 +10,13 @@ import { sessionReadTools, parseTime } from '../host/tools-channel.js'
 
 const NOW = Date.UTC(2026, 11, 4, 12)
 
+/** td_channel_delete over an existing store, in a turn the user started. */
+async function setupUserTurnDelete(store, calls) {
+  const config = createConfigService({ backend: storeConfigBackend(store) })
+  const spec = mainToolSpecs({ store, config, now: () => NOW, tz: 0, turnSource: () => 'user', isUserTurn: () => true, channelDirs: (id) => ({ scripts: `/ws/channels/${id}/scripts`, state: `/ws/channels/${id}/state` }), deleteChannel: async (id, opts) => { calls.deleted.push([id, opts.mergeInto ?? null, opts.actor]); return { ok: true, archived: true, filesRemoved: true, moved: 0 } } }).find((x) => x.name === 'td_channel_delete')
+  return (args) => spec.execute(args, {})
+}
+
 async function setup({ source = 'report', conversation = null, askChannel = null, listTools = undefined } = {}) {
   const store = createStore({ backend: createMemoryBackend({ config: { listCap: 2 } }), now: () => NOW })
   await store.load()
@@ -136,7 +143,10 @@ test('channel upsert creates dirs, updates, deletes; run scripts and ask delegat
   assert.equal(full.enabledBy, 'agent')
   const moved = JSON.parse(await tool('td_channel_scripts_move')({ from: id, to: 'ch_x', scriptIds: ['sc_1'] }))
   assert.deepEqual(moved, { moved: ['sc_1'], filesCopied: ['scripts/a.js'] })
-  assert.deepEqual(JSON.parse(await tool('td_channel_delete')({ channelId: id, mergeInto: 'conversation' })), { deleted: true, archived: true, filesRemoved: true, eventsMoved: 0 })
+  await assert.rejects(tool('td_channel_delete')({ channelId: id }), /deleted only at the user's request, and this turn was not started by the user\. Nothing was deleted/)
+  assert.deepEqual(calls.deleted, [], 'refused before deleting')
+  const userDelete = await setupUserTurnDelete(store, calls)
+  assert.deepEqual(JSON.parse(await userDelete({ channelId: id, mergeInto: 'conversation' })), { deleted: true, archived: true, filesRemoved: true, eventsMoved: 0, reminders: ['Deleted in a turn the user started: make sure the user asked for it.'], remindersNote: 'Saved as written; these are reminders, not errors. Change it if you agree.' })
   assert.deepEqual(calls.deleted, [[id, 'conversation', 'main-agent']])
 })
 
@@ -461,13 +471,6 @@ test('icon descriptions name the brands loaded online; the list equals the clien
     assert.match(d, /brand:wecom, brand:dingtalk, brand:feishu, brand:lark are loaded online in the browser, showing a letter tile when they cannot be loaded/)
   }
   assert.match(JSON.stringify(specs.find((s) => s.name === 'td_event_update').parameters.icon), /loaded online in the browser/)
-})
-
-test('event title and prompt descriptions: links to where the fact lives; prompt names its local source', async () => {
-  const { specs } = await setup()
-  const p = specs.find((s) => s.name === 'td_event_create').parameters
-  assert.match(p.title.description, /Prefer where the fact lives over the plugin's own channel conversations/)
-  assert.match(p.prompt.description, /where on this machine they came from \(how they were obtained, where to find them again\)/)
 })
 
 test('the list-order description lets confirmed suggestions rank a little higher', async () => {

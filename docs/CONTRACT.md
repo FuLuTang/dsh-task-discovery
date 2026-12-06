@@ -644,3 +644,29 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **缓存**：交给浏览器的 HTTP 缓存（jsDelivr 回 `max-age=604800`）。加载失败记在 localStorage（`td-thesvg-fail:<url>`），24 小时内不再请求。
 - **CSP**：DSH 主页面不设 CSP；只有登录页和远程连接页设了 `default-src 'none'`，插件界面不在这两个页面上。所以 `<img>` 可以直接加载 jsDelivr，不需要 host 代理。
 - **隐私开关**：管理页「从网上加载缺失的品牌图标」，只作用于当前浏览器，默认开（localStorage `td-remote-icons`）。关掉后只显示首字方块，不发任何外部请求。
+
+## 17. 规则放在用的地方；宿主检查只提醒（2026-12-06）
+
+- **搬家不复制**：「怎么做」的规则只写在一处，就是调用时就在眼前的工具说明里；system 里的 role 段只保留定义、目标和安全事实，外加一行指引（"Writing suggestions and setting up channels: the rules are in td_event_create and td_channel_upsert."）。
+  - `td_event_create` 的说明里有一份清单「Writing a suggestion:」（一条只放一件事；标题链接指向事实所在处；日期写星期几加几号；prompt 写明核实时间和本机来源；推荐前自己复核原条目，或用 td_channel_ask 让渠道去读）。title/prompt 参数只说格式。
+  - `td_channel_upsert` 的说明里有一份清单「Setting up a channel:」（一个来源一个渠道；配齐它需要的工具；脚本要能发现变化；改完要试跑）。enabled 参数写明「用户切换过的渠道只在用户要求时才改」。
+  - `td_cli_allow`、`td_notes_write` 的说明各自写全自己的规则。
+  - 脚本被拦后怎么处理（每次只通知一次、由你决定放行还是改脚本），写在 script-blocked 通知开头（`SCRIPT_BLOCKED_LEAD`），只在触发时出现。
+  - 渠道 agent：「回答要引用来源并说明读取时间」移到提问消息（renderChannelAskMessage）里；「被拒的命令可以在报告里请主 agent 放行」本来就写在拒绝提示里，所以从渠道 role 段删掉。
+  - 字符数（实测）：主 role 9,290 → 5,727；渠道 role 3,151 → 2,826；td_ 工具定义合计 19,619 → 20,266。净减约 3,200 字符。
+- **宿主检查**（`host/core/reminders.js`）：不拦截，只在检查触发时，往工具结果里加 `reminders`（字符串数组）和 `remindersNote`（"Saved as written; these are reminders, not errors. Change it if you agree."），不触发就没有这两个字段。
+  - `td_event_create` / `td_event_update`（update 只在改了 title 或 prompt 时检查，查合并后的值）：
+    - 相对日期词：8 种语言都查，链接目标不算；德语只查小写 morgen；西语 mañana 也可能是「早上」，误报可以接受，提醒措辞是「looks like a relative date」。
+    - 标题没有链接；标题链接全部指向插件自己的对话（主对话或渠道对话的 sessionId）。
+    - prompt 里没有 URL、路径或 id；prompt 里没有日期。
+    - 输出语言为 zh、ja、ru 时，标题里没有对应文字。
+  - `td_channel_upsert`：
+    - 新建时没有 instructions；tools 为 null；node/Python 脚本的第一个文件参数在渠道目录里不存在；
+    - 渠道是启用状态，而这次改了 scripts、instructions、tools 或 shell，提醒试跑。
+  - `td_channel_run_scripts`：有新条目没带 url。
+  - `td_cli_allow`：规则能匹配 `STATE_CHANGING_SAMPLES` 里任一会改状态的样例命令（git push、rm、curl -X POST、gh pr merge 等）。
+  - `td_notes_write`：长度超过 18,000；或者旧文本至少 400 字符、新文本不到它的一半（这时返回 JSON：`{saved, chars, reminders, remindersNote}`；没有提醒时仍返回 `saved (N chars)`）。
+- **按轮次来源硬拒绝**（`deps.isUserTurn()`：当前轮次里有用户亲自发的消息）：
+  - `td_channel_upsert` 要改一个 enabledBy 为 user 的渠道的开关（新值和当前值不同）时：在插件发起的轮次里直接报错，什么都不改；在用户发起的轮次里照做，并加一条提醒。
+  - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做，并加一条提醒。
+- **`td_tools_list` 的来源**：改成合并全局注册表（`tools.getAll()`）和主对话自身视图（`tools.getAll(mainAgent)`），按名字去重。这样以后收窄主对话的工具集时，它仍能列出渠道可以用的全部工具；没有主对话时也能列。

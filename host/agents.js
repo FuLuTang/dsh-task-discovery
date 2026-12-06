@@ -2163,15 +2163,34 @@ export function createAgentRuntime(deps) {
         trialWake: (id) => (deps.trialWake ? deps.trialWake(id) : { woken: false, reason: 'unavailable' }),
         ensureChannelSession: async (id) => (await ensureChannelSession(id)).sessionId,
         // What the main conversation can see is what a channel can be given (the channel's own tools aside).
+        // Read from the global registry as well as the main conversation's own view, so that a
+        // restriction of the main conversation's tools never hides what a channel can be given.
         listTools: () => {
           const agent = liveAgentOf('main')
           const toolsSvc = svc('tools')
-          if (!agent || !toolsSvc) return null
+          if (!toolsSvc) return null
+          /** @type {Map<string, {name:string, description:string}>} */
+          const byName = new Map()
+          const add = (/** @type {any[]} */ list) => {
+            for (const t of list ?? []) if (t?.name && !byName.has(String(t.name))) byName.set(String(t.name), { name: String(t.name), description: String(t.description ?? '') })
+          }
+          try {
+            add(toolsSvc.getAll())
+          } catch {
+            /* no global root */
+          }
+          if (agent) {
+            try {
+              add(toolsSvc.getAll(agent))
+            } catch {
+              /* ignore */
+            }
+          }
+          if (!byName.size) return agent ? [] : null
           // The main preset's own tools (td_*, schedule_*) are not available to channels.
-          return toolsSvc.getAll(agent)
-            .map((/** @type {any} */ t) => ({ name: String(t.name), description: String(t.description ?? '') }))
-            .filter((t) => !MAIN_ONLY_TOOL_RE.test(t.name))
+          return [...byName.values()].filter((t) => !MAIN_ONLY_TOOL_RE.test(t.name))
         },
+        language: () => language(),
         channelSessionState: (id) => channelSessionState(store.getChannel(id)),
         askChannel: (id, q, signal) => askChannel(id, q, signal),
         deleteChannel: (id, opts) => deleteChannel(id, opts),
