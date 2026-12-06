@@ -15,21 +15,21 @@ O plug-in procura todos os canais dentro do DSH e nesta máquina dos quais conse
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-en.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é.">
+<img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é.">
 
 Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-en.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
+<img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
 
 Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-en.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
+<img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
 
 Assim que você começa a trabalhar, ele sai do caminho.
 
@@ -42,7 +42,7 @@ Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-en.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Documentos na nuvem, GitHub, Chat de grupo, Portal de cursos e o canal embutido Conversas, um cartão para cada um">
+<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Documentos na nuvem, GitHub, Chat de grupo, Portal de cursos e o canal embutido Conversas, um cartão para cada um">
 
 O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
 

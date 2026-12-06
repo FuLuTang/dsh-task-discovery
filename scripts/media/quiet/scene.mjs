@@ -80,7 +80,7 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   const content = await loadContent()
   const typing = content.TYPING[lang]
   const title = content.CURRENT_CONVERSATION[lang]
-  const perChar = lang === 'zh' ? T.charZh : T.charEn
+  const perChar = lang === 'zh' || lang === 'ja' ? T.charZh : T.charEn
   const config = await demoConfig({ lang, hover: true, page: 'row' })
   const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
   const keyframes = []

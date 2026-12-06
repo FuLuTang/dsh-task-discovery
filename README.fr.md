@@ -15,21 +15,21 @@ Le plugin repère tous les canaux de DSH et de cette machine dont il peut tirer 
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-en.gif" alt="Page de nouvelle conversation : survolez une suggestion pour afficher sa fiche de détails (texte complet, source, date de vérification, 👎 pour « pas intéressé ») ; un clic remplit la zone de saisie sans envoyer le message ; effacez le texte et les suggestions reviennent. Les liens indiquent leur destination, et l'icône colorée ou le logo du service indique le type de chose.">
+<img src="docs/media/suggestions-new-fr.gif" alt="Page de nouvelle conversation : survolez une suggestion pour afficher sa fiche de détails (texte complet, source, date de vérification, 👎 pour « pas intéressé ») ; un clic remplit la zone de saisie sans envoyer le message ; effacez le texte et les suggestions reviennent. Les liens indiquent leur destination, et l'icône colorée ou le logo du service indique le type de chose.">
 
 Sur la page d'accueil : les 3 choses les plus importantes pour l'espace de travail en cours.<br>Quand celui-ci en compte peu, les éléments globaux complètent la liste.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-en.gif" alt="Conversation existante : une suggestion se déploie, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte">
+<img src="docs/media/suggestions-row-fr.gif" alt="Conversation existante : une suggestion se déploie, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte">
 
 Dans une conversation existante, les suggestions se trouvent juste au-dessus de la zone de saisie.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-en.gif" alt="Les suggestions se replient dès que vous écrivez ou envoyez un message, et reviennent sur la page de nouvelle conversation ou dans une autre conversation">
+<img src="docs/media/suggestions-quiet-fr.gif" alt="Les suggestions se replient dès que vous écrivez ou envoyez un message, et reviennent sur la page de nouvelle conversation ou dans une autre conversation">
 
 Dès que vous passez au travail, elles s'effacent.
 
@@ -42,7 +42,7 @@ S'il en a raté un, ou si vous voulez en ajouter un, dites-le simplement à la *
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-en.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Documents en ligne, GitHub, Discussion de groupe, Portail de cours et le canal intégré Conversations, une carte pour chacun">
+<img src="docs/media/channels-fr.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Documents en ligne, GitHub, Discussion de groupe, Portail de cours et le canal intégré Conversations, une carte pour chacun">
 
 Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification.<br>Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.
 

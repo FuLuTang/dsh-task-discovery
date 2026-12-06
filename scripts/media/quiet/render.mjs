@@ -15,8 +15,9 @@ import { recordQuiet } from './scene.mjs'
 const MAX_BYTES = 1_500_000 // 1.5 MB (decimal, as GitHub and file managers show it)
 
 const langArg = process.argv[2] ?? 'all'
-const langs = langArg === 'all' ? ['zh', 'en'] : [langArg]
-for (const l of langs) if (!['zh', 'en'].includes(l)) throw new Error(`unknown language ${l} (zh | en | all)`)
+const ALL = ['zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru']
+const langs = langArg === 'all' ? ALL : langArg.split(',')
+for (const l of langs) if (!ALL.includes(l)) throw new Error(`unknown language ${l} (${ALL.join(' | ')} | all, or a comma list)`)
 
 const browser = await launchBrowser()
 try {
@@ -36,7 +37,8 @@ try {
     for (const k of keyframes) console.log(`  ${k}`)
   }
 } finally {
-  await browser.close()
+  // Chrome on macOS sometimes never answers close() after a long take; do not wait on it.
+  await Promise.race([browser.close(), new Promise(r => setTimeout(r, 5000))])
 }
 
 // Leave even if a child (the esbuild service, a browser pipe) still holds the event loop.

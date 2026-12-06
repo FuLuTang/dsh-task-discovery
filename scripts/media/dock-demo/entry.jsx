@@ -11,7 +11,7 @@ import { createElement, useCallback, useMemo, useSyncExternalStore } from 'react
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { SafeDock } from '../../../client/src/dock/Dock.jsx'
-import { DICTIONARIES } from '../../../client/src/i18n/index.js'
+import { demoT } from '../lib/demo-dictionaries.js'
 import { injectStyles } from '../../../client/src/styles/inject.js'
 import { installModalityTracker } from '../../../client/src/ui/input-guard.js'
 import { HOVER_QUERY } from '../../../client/src/ui/hooks.js'
@@ -59,12 +59,7 @@ const feeds = { new: feedFor(stamp(config.pages.new.items)), row: feedFor(stamp(
 
 // ---------- the props DSH hands a conversation.input.dock entry ----------
 // t: like ctx.locale.bind(ns): dictionary lookup, key as fallback, {name} interpolation.
-const dict = DICTIONARIES[config.lang] ?? DICTIONARIES.en
-const t = (key, params) => {
-  const template = dict[key] ?? DICTIONARIES.en[key] ?? key
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match))
-}
+const t = demoT(config.lang)
 const useLocaleId = selector => selector(config.lang)
 const usePreview = selector => selector(false)
 // ui-responsive's useMediaQuery: the mouse pass is hover-capable, the touch pass is not.

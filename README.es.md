@@ -15,21 +15,21 @@ El plugin busca todos los canales que hay dentro de DSH y en este equipo de los 
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-en.gif" alt="Página de nueva conversación: al pasar el ratón sobre una sugerencia aparece su tarjeta de detalles (prompt completo, origen, fecha de comprobación y un 👎 para «no me interesa»); un clic rellena el prompt sin enviarlo, y al borrar el texto vuelven las sugerencias. Los enlaces muestran adónde llevan, y el icono de color o el logotipo del servicio indica qué tipo de cosa es.">
+<img src="docs/media/suggestions-new-es.gif" alt="Página de nueva conversación: al pasar el ratón sobre una sugerencia aparece su tarjeta de detalles (prompt completo, origen, fecha de comprobación y un 👎 para «no me interesa»); un clic rellena el prompt sin enviarlo, y al borrar el texto vuelven las sugerencias. Los enlaces muestran adónde llevan, y el icono de color o el logotipo del servicio indica qué tipo de cosa es.">
 
 En la página de inicio: las 3 cosas más importantes para el espacio de trabajo actual.<br>Si ese espacio tiene pocas propias, se completan con sugerencias globales.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-en.gif" alt="Conversación existente: una sugerencia se expande, con su tarjeta de detalles, la pista «Omitir» sobre la × y un clic que rellena el prompt">
+<img src="docs/media/suggestions-row-es.gif" alt="Conversación existente: una sugerencia se expande, con su tarjeta de detalles, la pista «Omitir» sobre la × y un clic que rellena el prompt">
 
 En una conversación existente, las sugerencias van justo encima del cuadro de redacción.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-en.gif" alt="Las sugerencias se pliegan en cuanto escribes o envías, y vuelven en la página de nueva conversación o al cambiar de conversación">
+<img src="docs/media/suggestions-quiet-es.gif" alt="Las sugerencias se pliegan en cuanto escribes o envías, y vuelven en la página de nueva conversación o al cambiar de conversación">
 
 Cuando te pones a trabajar, se hacen a un lado.
 
@@ -42,7 +42,7 @@ Si se le ha escapado alguno, o quieres añadir otro, díselo a la **Conversació
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-en.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos en la nube, GitHub, Chat de grupo, Portal de cursos y el canal integrado Conversaciones, una tarjeta para cada uno">
+<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos en la nube, GitHub, Chat de grupo, Portal de cursos y el canal integrado Conversaciones, una tarjeta para cada uno">
 
 El panel de canales de la página del plugin: una tarjeta por canal, que muestra el resultado de su última comprobación.<br>Puedes activarlo o desactivarlo, editarlo o pedir que compruebe ya.
 

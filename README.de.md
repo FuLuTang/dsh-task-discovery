@@ -15,21 +15,21 @@ Das Plugin sucht in DSH und auf diesem Rechner nach jedem Kanal, aus dem es Info
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-en.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises.">
+<img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises.">
 
 Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-en.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
+<img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
 
 In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-en.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
+<img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
 
 Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.
 
@@ -42,7 +42,7 @@ Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie 
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-en.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Gruppenchat, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Gruppenchat, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
 
 Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
 

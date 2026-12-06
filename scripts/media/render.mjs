@@ -23,9 +23,10 @@ const JOBS = {
 
 const [which = 'all', langArg = 'all'] = process.argv.slice(2)
 const gifs = which === 'all' ? Object.keys(JOBS) : [which]
-const langs = langArg === 'all' ? ['zh', 'en'] : [langArg]
+const ALL = ['zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru']
+const langs = langArg === 'all' ? ALL : langArg.split(',')
 for (const g of gifs) if (!JOBS[g]) throw new Error(`unknown target ${g} (gif1 | gif2 | all)`)
-for (const l of langs) if (!['zh', 'en'].includes(l)) throw new Error(`unknown language ${l} (zh | en | all)`)
+for (const l of langs) if (!ALL.includes(l)) throw new Error(`unknown language ${l} (${ALL.join(' | ')} | all, or a comma list)`)
 
 const browser = await launchBrowser()
 try {
@@ -46,7 +47,8 @@ try {
     }
   }
 } finally {
-  await browser.close()
+  // Chrome on macOS sometimes never answers close() after a long take; do not wait on it.
+  await Promise.race([browser.close(), new Promise(r => setTimeout(r, 5000))])
 }
 
 // Leave even if a child (the esbuild service, a browser pipe) still holds the event loop.

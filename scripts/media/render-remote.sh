@@ -3,6 +3,7 @@
 # (SF + PingFang SC), then copy the results back into docs/media.
 #
 #   bash scripts/media/render-remote.sh <ssh-host> [gifs|channels|all] [remote-dir]
+#   MEDIA_LANGS='de fr' MEDIA_PAR=6 bash scripts/media/render-remote.sh m1pro gifs
 #
 # Remote requirements: node, ffmpeg and Google Chrome (all already on a typical dev Mac).
 # Everything is copied into <remote-dir> (default /tmp/td-media-mac); nothing is installed
@@ -14,6 +15,8 @@ set -euo pipefail
 HOST=${1:?usage: render-remote.sh <ssh-host> [gifs|channels|all] [remote-dir]}
 WHAT=${2:-all}
 RDIR=${3:-/tmp/td-media-mac}
+# Languages to render (space separated), default all eight; jobs run MEDIA_PAR at a time (default 8).
+LANGS=${MEDIA_LANGS:-zh en de es fr ja pt ru}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 DSH_PKGS=${DSH_PKGS:-$HOME/.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai}
 ESBUILD=$(node -p "require('$REPO/node_modules/esbuild/package.json').version")
@@ -42,13 +45,14 @@ rm -rf '$RDIR/out' '$RDIR/jobs'
 mkdir -p '$RDIR/out/keyframes' '$RDIR/jobs'
 case '$WHAT' in
   gifs|all)
-    # The six GIFs render in parallel, one browser each, each with its own temp dir (build, frames).
-    for job in 'gif1 zh' 'gif1 en' 'gif2 zh' 'gif2 en' 'quiet zh' 'quiet en'; do
-      set -- \$job
-      tmp='$RDIR/jobs/'\$1-\$2
-      if [ \$1 = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$2"; else cmd="caffeinate -i node scripts/media/render.mjs \$1 \$2"; fi
+    # Every (GIF, language) job in parallel, at most \$PAR at a time (one browser each, own temp dir).
+    PAR=\${MEDIA_PAR:-8}
+    for lang in $LANGS; do for g in gif1 gif2 quiet; do
+      while [ \$(jobs -rp | wc -l) -ge \$PAR ]; do sleep 2; done
+      tmp='$RDIR/jobs/'\$g-\$lang
+      if [ \$g = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$lang"; else cmd="caffeinate -i node scripts/media/render.mjs \$g \$lang"; fi
       ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
-    done
+    done; done
     wait
     for log in '$RDIR'/jobs/*.log; do grep -v '  /' "\$log"; done
     for d in '$RDIR'/jobs/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
@@ -56,7 +60,7 @@ case '$WHAT' in
     ;;
 esac
 case '$WHAT' in
-  channels|all) TD_MEDIA_TMP='$RDIR/out' node scripts/media/channels/render.mjs | tail -3 ;;
+  channels|all) TD_MEDIA_TMP='$RDIR/out' node scripts/media/channels/render.mjs "\$(echo $LANGS | tr ' ' ,)" | tail -9 ;;
 esac
 EOF
 

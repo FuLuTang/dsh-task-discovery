@@ -98,12 +98,15 @@ writeFileSync(join(work, 'index.html'), `<!doctype html>
 // 3. Screenshot both languages with one browser.
 const browser = await chromium.launch({ executablePath: chromiumPath(), args: ['--font-render-hinting=none'] })
 try {
-  for (const lang of ['zh', 'en']) {
+  // node channels/render.mjs [zh,en,…|all]  (default: all eight)
+  const ALL = ['zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru']
+  const arg = process.argv[2] ?? 'all'
+  for (const lang of arg === 'all' ? ALL : arg.split(',')) {
     const context = await browser.newContext({
       viewport: { width: 900, height: 900 },
       deviceScaleFactor: 2,
       colorScheme: 'light',
-      locale: lang === 'zh' ? 'zh-CN' : 'en-US',
+      locale: { zh: 'zh-CN', en: 'en-US', pt: 'pt-BR' }[lang] ?? lang,
       timezoneId: 'UTC',
     })
     const page = await context.newPage()

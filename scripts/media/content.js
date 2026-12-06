@@ -8,6 +8,9 @@
 // named on the page (GitHub, QQ), an emoji otherwise; both draw as colour icons.
 
 // The channel panel PNG has its own data: scripts/media/channels/data.js.
+//
+// zh and en live here; de es fr ja pt ru live in locales/<lang>.js (same shapes, plus CHANNELS for
+// the channel panel) and are merged in at the end of this file.
 
 /** Fictional workspaces (sidebar). */
 export const WORKSPACES = {
@@ -137,3 +140,26 @@ export const MEDIA_LABELS = {
   zh: { mouse: '鼠标', touch: '触屏' },
   en: { mouse: 'Mouse', touch: 'Touch' },
 }
+
+// ---- de es fr ja pt ru: locales/<lang>.js ----
+import de from './locales/de.js'
+import es from './locales/es.js'
+import fr from './locales/fr.js'
+import ja from './locales/ja.js'
+import pt from './locales/pt.js'
+import ru from './locales/ru.js'
+
+const EXTRA = { de, es, fr, ja, pt, ru }
+for (const [lang, l] of Object.entries(EXTRA)) {
+  WORKSPACES[lang] = l.WORKSPACES
+  NEW_PAGE[lang] = l.NEW_PAGE
+  ROW_PAGE[lang] = l.ROW_PAGE
+  TYPING[lang] = l.TYPING
+  CURRENT_CONVERSATION[lang] = l.CURRENT_CONVERSATION
+  CONVERSATION_MESSAGES[lang] = l.CONVERSATION_MESSAGES
+  MEDIA_LABELS[lang] = l.MEDIA_LABELS
+  SIDEBAR[lang] = l.SIDEBAR.map(s => ({ ...s, workspace: l.WORKSPACES[s.key] }))
+}
+
+/** Channel panel copy of the extra languages (channels/data.js); each locale's CHANNELS(ago, units). */
+export const EXTRA_CHANNELS = (ago, units) => Object.fromEntries(Object.entries(EXTRA).map(([lang, l]) => [lang, l.CHANNELS(ago, units)]))

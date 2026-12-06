@@ -46,6 +46,8 @@ function channel(fields) {
 // ---- Per-language copy. Each entry: name, icon, instructions, scripts [file, description, run],
 //      plus the channel state. Times are relative to NOW. ----
 
+import { EXTRA_CHANNELS } from '../content.js'
+
 const ago = ms => NOW - ms
 
 /** One card per entry, in display order (3 columns). */
@@ -145,7 +147,9 @@ const CHANNELS = {
   ],
 }
 
-/** GET /channels answer for one language. @param {'zh'|'en'} lang */
+Object.assign(CHANNELS, EXTRA_CHANNELS(ago, { MIN, HOUR, DAY }))
+
+/** GET /channels answer for one language. @param {string} lang */
 export function channelsFor(lang) {
   return {
     channels: CHANNELS[lang].map(({ scripts = [], ...rest }, index) => channel({

@@ -1,15 +1,16 @@
 // Demo entry for the channel-panel PNG: the real <Channels> section of the management page with
 // a fake AdminContext (same fields AdminPage.jsx provides) and a fake GET /channels.
-// Language comes from ?lang=zh|en. Bundled by render.mjs; not part of the plugin.
+// Language comes from ?lang=zh|en|de|es|fr|ja|pt|ru. Bundled by render.mjs; not part of the plugin.
 
 import { createRoot } from 'react-dom/client'
 import { AdminContext } from '../../../client/src/admin/context.js'
 import { Channels } from '../../../client/src/admin/sections/Channels.jsx'
-import { DICTIONARIES } from '../../../client/src/i18n/index.js'
+import { DEMO_LANGS, demoT } from '../lib/demo-dictionaries.js'
 import { NOW, channelsFor } from './data.js'
 import { hostIconResponse } from '../host-icons.js'
 
-const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh'
+const asked = new URLSearchParams(location.search).get('lang')
+const lang = DEMO_LANGS.includes(asked) ? asked : 'zh'
 
 // Freeze the clock so "4 minutes ago" etc. never drift.
 Date.now = () => NOW
@@ -27,12 +28,7 @@ window.fetch = async (input) => {
 }
 
 // Same lookup + {param} interpolation as the DSH locale service (dsh-client-locale translate()).
-const dict = DICTIONARIES[lang]
-const t = (key, params) => {
-  const template = dict[key] ?? key
-  if (!params) return template
-  return template.replace(/\{(\w+)\}/g, (match, name) => (name in params ? String(params[name]) : match))
-}
+const t = demoT(lang)
 
 const env = {
   t,
@@ -48,7 +44,7 @@ const env = {
   frozen: false,
 }
 
-document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
 createRoot(document.getElementById('root')).render(
   <AdminContext.Provider value={env}>
     <div className="tda-page">
