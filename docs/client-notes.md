@@ -28,7 +28,7 @@ client/src/
   dock/StackList.jsx RowStrip.jsx SuggestionItem.jsx ItemDetails.jsx ConfigHint.jsx useRovingRemoval.js
   styles/dock.css inject.js  CSS 以字符串打包，apply 时注入、卸载时移除
 locale/en.json zh.json        bundle 元数据（meta.title/description/detail）
-icon.svg                      36×36 原创图标
+icon.svg                      36×36 图标：三行 DSH 蓝推荐条 + ✦，行首图标取自 Gmail / GitHub / Google Drive 品牌图形（来源 theSVG）
   admin/                     管理页，见第 7 节
 test/client-*.test.js         node:test（前端部分约 90 项）
 ```

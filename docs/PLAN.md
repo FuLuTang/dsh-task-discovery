@@ -297,7 +297,7 @@ HTTP（前缀 `/task-discovery`，默认要求登录）：条目读取、点击�
 - 包名 `dsh-task-discovery`，`engines.dsh` 写 `^0.2.3-alpha.3`，MIT。
 - `package.json`：`type: module`；导出入口、client、locale、图标；`files` 列全；不带 `private`。
 - `locale/en.json` 与 `locale/zh.json`（标题、描述、详情）。前端词典用 `ctx.locale.register`。
-- `icon.svg`（36×36 视窗，原创）；`docs/DETAIL.md` 与 `DETAIL.zh.md`；预览图。
+- `icon.svg`（36×36 视窗：三行 DSH 蓝推荐条 + 琥珀色 ✦；行首图标取自 Gmail / GitHub / Google Drive 品牌图形，来源 theSVG，见 `THIRD_PARTY_NOTICES.md`）；`docs/DETAIL.md` 与 `DETAIL.zh.md`；预览图。
 - 详情页和 README 写明：会无人值守定时调用模型；对话渠道默认读取对话内容；渠道权限和提权链的风险（见第 12 节）。
 - DSH 自带的包直接 import，不写进依赖；esbuild 为开发依赖。
 
