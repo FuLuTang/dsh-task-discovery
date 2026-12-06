@@ -9,7 +9,7 @@ import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
 import { mainToolSpecs } from '../host/tools-main.js'
-import { MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, SCRIPT_BLOCKED_LEAD } from '../host/prompts.js'
+import { MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, renderMainWakeMessage, SCRIPT_BLOCKED_LEAD, SUGGESTION_REMINDER } from '../host/prompts.js'
 import { relativeDateWords, eventReminders, channelReminders, runScriptsReminders, cliRuleReminders, notesReminders, REMINDERS_NOTE } from '../host/core/reminders.js'
 
 const NOW = Date.UTC(2026, 11, 7, 12)
@@ -208,4 +208,18 @@ test('run-scripts, allowlist and notes reminders', async () => {
   assert.equal(shrunk.saved, true)
   assert.match(shrunk.reminders[0], /shrank from 800 to 5 characters/)
   assert.equal(store.getState().notes, 'short')
+})
+
+test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
+  assert.equal(SUGGESTION_REMINDER, 'Before creating or changing suggestions: one task per suggestion; weekday + date, not yesterday / today / tomorrow; title links go where the fact lives (td_event_create lists all rules).')
+  assert.ok(SUGGESTION_REMINDER.length <= 250)
+  const wakeContext = { trigger: 'feedback', reports: [], feedback: [], involved: [] }
+  for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {
+    const msg = renderMainWakeMessage({ wakeContext, firstDiscovery: false, tz: 0, ...args })
+    assert.ok(msg.endsWith(`\n\n${SUGGESTION_REMINDER}`), args.source)
+  }
+  const report = renderRelayMessage({ relays: [{ id: 'r', channelId: 'c', name: 'C', at: NOW, text: 'x', origin: 'plugin' }], lang: 'en', tz: 0 })
+  assert.ok(report.endsWith(`\n${SUGGESTION_REMINDER}`))
+  const blocked = renderRelayMessage({ relays: [{ id: 'r', kind: 'script-blocked', channelId: 'c', name: 'C', at: NOW, text: 'refused', origin: 'plugin' }], lang: 'en', tz: 0 })
+  assert.ok(!blocked.includes(SUGGESTION_REMINDER), 'a script-blocked notice alone asks for no suggestion')
 })
