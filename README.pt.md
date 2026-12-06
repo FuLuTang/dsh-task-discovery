@@ -42,7 +42,7 @@ Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Documentos na nuvem, GitHub, Chat de grupo, Portal de cursos e o canal embutido Conversas, um cartão para cada um">
+<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um">
 
 O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
 

@@ -42,7 +42,7 @@ Si se le ha escapado alguno, o quieres añadir otro, díselo a la **Conversació
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos en la nube, GitHub, Chat de grupo, Portal de cursos y el canal integrado Conversaciones, una tarjeta para cada uno">
+<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos, GitHub, WhatsApp, Campus virtual y el canal integrado Conversaciones, una tarjeta para cada uno">
 
 El panel de canales de la página del plugin: una tarjeta por canal, que muestra el resultado de su última comprobación.<br>Puedes activarlo o desactivarlo, editarlo o pedir que compruebe ya.
 

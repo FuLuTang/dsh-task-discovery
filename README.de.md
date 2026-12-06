@@ -42,7 +42,7 @@ Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie 
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Gruppenchat, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
 
 Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
 

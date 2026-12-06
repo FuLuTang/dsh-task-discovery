@@ -42,7 +42,7 @@ S'il en a raté un, ou si vous voulez en ajouter un, dites-le simplement à la *
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-fr.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Documents en ligne, GitHub, Discussion de groupe, Portail de cours et le canal intégré Conversations, une carte pour chacun">
+<img src="docs/media/channels-fr.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Docs cloud, GitHub, WhatsApp, Moodle et le canal intégré Conversations, une carte pour chacun">
 
 Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification.<br>Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.
 
