@@ -13,36 +13,40 @@ Das Plugin sucht in DSH und auf diesem Rechner nach jedem Kanal, aus dem es Info
 
 ## So sieht es aus
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises.">
+
+Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
+
+In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
+
+Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.
+
+</td></tr></table>
 
 ## Beliebige Kanäle
 
 Ein Kanal kann alles sein, aus dem dieser Rechner Informationen holen kann: ein E-Mail-Plugin, Ihr Kalender, ein Cloud-Laufwerk, GitHub CLI, Jira, Slack, ein weiterer MCP-Server … Beim Start versucht der Agent, Kanäle selbst zu finden.
 Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie es einfach dem **Hauptgespräch** im Arbeitsbereich des Plugins (`Aufgabensuche & Vorschläge`) in der Seitenleiste.
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+
+Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
+
+</td></tr></table>
 
 ## So funktioniert es
 
@@ -50,12 +54,12 @@ Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie 
 flowchart BT
   M--> |ermittelt| U["💡<br>Vorschläge<br>über dem Eingabefeld"]
   CH <--> M(("Hauptgespräch"))
-  subgraph CH["<center>-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner</center>"]
+  subgraph CH["-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner"]
     direction TD
     A["📧 E-Mail-Plugin"]
     B["📅 Kalender"]
     C["☁️ Cloud-Laufwerk"]
-    D[":octocat: GitHub CLI"]
+    D["GitHub CLI"]
     E["💬 Slack"]
     G["🔌 Weitere MCP-Server"]
     F["…und mehr"]
@@ -76,9 +80,7 @@ Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dies
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>Alles darunter ist KI-geschrieben; Sie können es überspringen.</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>Alles darunter ist KI-geschrieben; Sie können es überspringen.</strong></td></tr></table>
 
 
 ## Erste Schritte

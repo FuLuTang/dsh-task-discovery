@@ -13,36 +13,40 @@ O plug-in procura todos os canais dentro do DSH e nesta máquina dos quais conse
 
 ## Como fica na tela
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Assim que você começa a trabalhar, ele sai do caminho.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é.">
+
+Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
+
+Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
+
+Assim que você começa a trabalhar, ele sai do caminho.
+
+</td></tr></table>
 
 ## Qualquer canal
 
 Um canal pode ser qualquer coisa que esta máquina consiga usar como fonte: um plug-in de e-mail, sua agenda, um armazenamento em nuvem, o GitHub CLI, o WhatsApp, o Gmail, outro servidor MCP… Quando começa, o agente tenta achar os canais sozinho.
 Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **Conversa principal** no espaço de trabalho do plug-in (`Descoberta de tarefas e sugestões`) na barra lateral.
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um">
+
+O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
+
+</td></tr></table>
 
 ## Como funciona
 
@@ -50,12 +54,12 @@ Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **
 flowchart BT
   M--> |elabora| U["💡<br>Sugestões<br>acima do campo de mensagem"]
   CH <--> M(("Conversa principal"))
-  subgraph CH["<center>-- Canais --<br>DSH e os conectores e ferramentas desta máquina</center>"]
+  subgraph CH["-- Canais --<br>DSH e os conectores e ferramentas desta máquina"]
     direction TD
     A["📧 Plug-in de e-mail"]
     B["📅 Agenda"]
     C["☁️ Armazenamento em nuvem"]
-    D[":octocat: GitHub CLI"]
+    D["GitHub CLI"]
     E["💬 WhatsApp"]
     G["🔌 Outros servidores MCP"]
     F["…e mais"]
@@ -76,9 +80,7 @@ Você não precisa configurar os canais sozinho: a conversa principal procura fo
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>Tudo abaixo foi escrito por IA; pessoas podem pular esta parte.</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>Tudo abaixo foi escrito por IA; pessoas podem pular esta parte.</strong></td></tr></table>
 
 ## Primeiros passos
 

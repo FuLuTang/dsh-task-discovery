@@ -13,36 +13,40 @@ El plugin busca todos los canales que hay dentro de DSH y en este equipo de los 
 
 ## Cómo se ve
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-es.gif" alt="Página de nueva conversación: al pasar el ratón sobre una sugerencia aparece su tarjeta de detalles (prompt completo, origen, fecha de comprobación y un 👎 para «no me interesa»); un clic rellena el prompt sin enviarlo, y al borrar el texto vuelven las sugerencias. Los enlaces muestran adónde llevan, y el icono de color o el logotipo del servicio indica qué tipo de cosa es." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">En la página de inicio: las 3 cosas más importantes para el espacio de trabajo actual.<br>Si ese espacio tiene pocas propias, se completan con sugerencias globales.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-es.gif" alt="Conversación existente: una sugerencia se expande, con su tarjeta de detalles, la pista «Omitir» sobre la × y un clic que rellena el prompt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">En una conversación existente, las sugerencias van justo encima del cuadro de redacción.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-es.gif" alt="Las sugerencias se pliegan en cuanto escribes o envías, y vuelven en la página de nueva conversación o al cambiar de conversación" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Cuando te pones a trabajar, se hacen a un lado.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-es.gif" alt="Página de nueva conversación: al pasar el ratón sobre una sugerencia aparece su tarjeta de detalles (prompt completo, origen, fecha de comprobación y un 👎 para «no me interesa»); un clic rellena el prompt sin enviarlo, y al borrar el texto vuelven las sugerencias. Los enlaces muestran adónde llevan, y el icono de color o el logotipo del servicio indica qué tipo de cosa es.">
+
+En la página de inicio: las 3 cosas más importantes para el espacio de trabajo actual.<br>Si ese espacio tiene pocas propias, se completan con sugerencias globales.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-es.gif" alt="Conversación existente: una sugerencia se expande, con su tarjeta de detalles, la pista «Omitir» sobre la × y un clic que rellena el prompt">
+
+En una conversación existente, las sugerencias van justo encima del cuadro de redacción.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-es.gif" alt="Las sugerencias se pliegan en cuanto escribes o envías, y vuelven en la página de nueva conversación o al cambiar de conversación">
+
+Cuando te pones a trabajar, se hacen a un lado.
+
+</td></tr></table>
 
 ## Cualquier canal
 
 Un canal puede ser cualquier cosa desde la que este equipo pueda obtener información: un plugin de correo, tu calendario, un disco en la nube, GitHub CLI, WhatsApp, Jira, otro servidor MCP… Al arrancar, el agente intenta encontrar los canales por su cuenta.
 Si se le ha escapado alguno, o quieres añadir otro, díselo a la **Conversación principal** del espacio de trabajo del plugin (`Búsqueda de tareas y sugerencias`) en la barra lateral.
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos, GitHub, WhatsApp, Campus virtual y el canal integrado Conversaciones, una tarjeta para cada uno" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">El panel de canales de la página del plugin: una tarjeta por canal, que muestra el resultado de su última comprobación.<br>Puedes activarlo o desactivarlo, editarlo o pedir que compruebe ya.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos, GitHub, WhatsApp, Campus virtual y el canal integrado Conversaciones, una tarjeta para cada uno">
+
+El panel de canales de la página del plugin: una tarjeta por canal, que muestra el resultado de su última comprobación.<br>Puedes activarlo o desactivarlo, editarlo o pedir que compruebe ya.
+
+</td></tr></table>
 
 ## Cómo funciona
 
@@ -50,12 +54,12 @@ Si se le ha escapado alguno, o quieres añadir otro, díselo a la **Conversació
 flowchart BT
   M--> |elabora| U["💡<br>Sugerencias<br>encima del cuadro de redacción"]
   CH <--> M(("Conversación principal"))
-  subgraph CH["<center>-- Canales --<br>DSH y los conectores y herramientas de este equipo</center>"]
+  subgraph CH["-- Canales --<br>DSH y los conectores y herramientas de este equipo"]
     direction TD
     A["📧 Plugin de correo"]
     B["📅 Calendario"]
     C["☁️ Disco en la nube"]
-    D[":octocat: GitHub CLI"]
+    D["GitHub CLI"]
     E["💬 WhatsApp"]
     G["🔌 Otros servidores MCP"]
     F["…y más"]
@@ -76,9 +80,7 @@ No tienes que configurar los canales a mano: la conversación principal busca la
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>Todo lo que aparece debajo lo ha escrito una IA; las personas pueden saltárselo.</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>Todo lo que aparece debajo lo ha escrito una IA; las personas pueden saltárselo.</strong></td></tr></table>
 
 
 ## Primeros pasos

@@ -13,36 +13,40 @@ ChatGPT Plus/Pro の特典「**パーソナライズされたホームのおす�
 
 ## 見た目
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-ja.gif" alt="新しい会話のページ：おすすめにカーソルを合わせると詳細カードが開く（指示文の全文、出どころ、確認した日時、興味なしの 👎）。クリックすると指示文が入力欄に入るが、送信はされない。入力欄の文字を消すとおすすめが戻ってくる。リンクには行き先が表示され、色付きのアイコンやサービスのロゴで種類が分かる。" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">新しい会話のページでは、いま開いているワークスペースに関係する重要な3件を表示します。<br>ワークスペースの項目が少ないときは、全体のおすすめで埋めます。</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-ja.gif" alt="既存の会話：おすすめが広がり、詳細カードが出る。× には「スキップ」のヒントが出て、クリックすると指示文が入力欄に入る" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">既存の会話では、おすすめは入力欄のすぐ上に並びます。</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-ja.gif" alt="入力や送信をするとおすすめは畳まれ、新しい会話のページに戻ったり別の会話を開いたりすると戻ってくる" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">作業を始めると、おすすめは静かに引っ込みます。</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-ja.gif" alt="新しい会話のページ：おすすめにカーソルを合わせると詳細カードが開く（指示文の全文、出どころ、確認した日時、興味なしの 👎）。クリックすると指示文が入力欄に入るが、送信はされない。入力欄の文字を消すとおすすめが戻ってくる。リンクには行き先が表示され、色付きのアイコンやサービスのロゴで種類が分かる。">
+
+新しい会話のページでは、いま開いているワークスペースに関係する重要な3件を表示します。<br>ワークスペースの項目が少ないときは、全体のおすすめで埋めます。
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-ja.gif" alt="既存の会話：おすすめが広がり、詳細カードが出る。× には「スキップ」のヒントが出て、クリックすると指示文が入力欄に入る">
+
+既存の会話では、おすすめは入力欄のすぐ上に並びます。
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-ja.gif" alt="入力や送信をするとおすすめは畳まれ、新しい会話のページに戻ったり別の会話を開いたりすると戻ってくる">
+
+作業を始めると、おすすめは静かに引っ込みます。
+
+</td></tr></table>
 
 ## どんなチャンネルでも
 
 チャンネルとは、このマシンから情報を取り出せるものなら何でも構いません。メールプラグイン、カレンダー、クラウドドライブ、GitHub CLI、Slack、Backlog、その他の MCP サーバーなどです。起動すると、エージェントが自分でチャンネルを探そうとします。
 見つからなかったものや、あとから追加したいものがあれば、サイドバーのプラグインのワークスペース（`タスクの発見と提案`）にある **メインの会話** に伝えてください。
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-ja.png" alt="プラグインのページのチャンネルパネル：メール、カレンダー、クラウド文書、GitHub、LINEグループ、授業ポータル、そして組み込みの会話チャンネルが、それぞれ1枚のカードで並んでいる" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">プラグインのページにあるチャンネルパネルです。チャンネルごとに1枚のカードがあり、直近の確認の結果が分かります。<br>オン／オフの切り替え、編集、すぐに確認させることができます。</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-ja.png" alt="プラグインのページのチャンネルパネル：メール、カレンダー、クラウド文書、GitHub、LINEグループ、授業ポータル、そして組み込みの会話チャンネルが、それぞれ1枚のカードで並んでいる">
+
+プラグインのページにあるチャンネルパネルです。チャンネルごとに1枚のカードがあり、直近の確認の結果が分かります。<br>オン／オフの切り替え、編集、すぐに確認させることができます。
+
+</td></tr></table>
 
 ## 仕組み
 
@@ -50,12 +54,12 @@ ChatGPT Plus/Pro の特典「**パーソナライズされたホームのおす�
 flowchart BT
   M--> |導き出す| U["💡<br>おすすめ<br>入力欄の上"]
   CH <--> M(("メインの会話"))
-  subgraph CH["<center>-- チャンネル --<br>DSH とこのマシン上のコネクタとツール</center>"]
+  subgraph CH["-- チャンネル --<br>DSH とこのマシン上のコネクタとツール"]
     direction TD
     A["📧 メールプラグイン"]
     B["📅 カレンダー"]
     C["☁️ クラウドドライブ"]
-    D[":octocat: GitHub CLI"]
+    D["GitHub CLI"]
     E["💬 Slack"]
     G["🔌 その他の MCP サーバー"]
     F["…ほか"]
@@ -76,9 +80,7 @@ flowchart BT
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>以下の内容はすべて AI が書いています。人間は読み飛ばしてかまいません。</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>以下の内容はすべて AI が書いています。人間は読み飛ばしてかまいません。</strong></td></tr></table>
 
 
 ## はじめ方

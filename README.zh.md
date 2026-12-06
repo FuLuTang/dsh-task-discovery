@@ -13,36 +13,40 @@
 
 ## 界面展示
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-zh.gif" alt="打开新对话，输入框上方就是给你的推荐。鼠标停一下看详情卡片：完整提示词、来源和核实日期，卡片角上的 👎 表示不感兴趣。点一下，提示词填进输入框（不会自动发送）；把文字删掉，推荐又回来。手机上长按看详情，轻点填入。它会把几个地方的线索串起来，比如：领导在钉钉群里让年终总结加一页明年预算，周四要交，共享文档里这页还空着；PR 的评审人等你回复两天了，他问的问题你上周在另一个对话里已经查清；修 bug 的对话停在一半，测试群里又有人报了同一个问题。每条推荐都附有出处链接，鼠标停在链接上会提示要跳到哪里。推荐前面的彩色图标说明是哪类事，来源明确时直接用对应服务的 logo（比如 GitHub、QQ）。推荐收成输入框上方的一行；地方不够时条目会收起，鼠标放上去或长按就展开。悬停看详情，× 是这次先跳过，👎 是告诉助手这类推荐你不感兴趣。" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">在首页，推荐与当前工作区有关的 最重要的3个事项。<br>当前工作区无过多条目时，会推荐全局条目。</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-zh.gif" alt="已有对话：推荐行展开、详情卡片、× 上的「跳过」提示，点一下填入" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">在已有的对话中，输入框上方进行事项推荐。</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-zh.gif" alt="一开始打字或发送，推荐就收起来，不占地方；回到新对话页或换个对话，它又展开出现。" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">你开始干活了，它就先消失。</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-zh.gif" alt="打开新对话，输入框上方就是给你的推荐。鼠标停一下看详情卡片：完整提示词、来源和核实日期，卡片角上的 👎 表示不感兴趣。点一下，提示词填进输入框（不会自动发送）；把文字删掉，推荐又回来。手机上长按看详情，轻点填入。它会把几个地方的线索串起来，比如：领导在钉钉群里让年终总结加一页明年预算，周四要交，共享文档里这页还空着；PR 的评审人等你回复两天了，他问的问题你上周在另一个对话里已经查清；修 bug 的对话停在一半，测试群里又有人报了同一个问题。每条推荐都附有出处链接，鼠标停在链接上会提示要跳到哪里。推荐前面的彩色图标说明是哪类事，来源明确时直接用对应服务的 logo（比如 GitHub、QQ）。推荐收成输入框上方的一行；地方不够时条目会收起，鼠标放上去或长按就展开。悬停看详情，× 是这次先跳过，👎 是告诉助手这类推荐你不感兴趣。">
+
+在首页，推荐与当前工作区有关的 最重要的3个事项。<br>当前工作区无过多条目时，会推荐全局条目。
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-zh.gif" alt="已有对话：推荐行展开、详情卡片、× 上的「跳过」提示，点一下填入">
+
+在已有的对话中，输入框上方进行事项推荐。
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-zh.gif" alt="一开始打字或发送，推荐就收起来，不占地方；回到新对话页或换个对话，它又展开出现。">
+
+你开始干活了，它就先消失。
+
+</td></tr></table>
 
 ## 任意渠道
 
 可以是任意可通过本机获取信息的方式。在初始化时 Agent 将尝试自主发现各种渠道。
 有初始化后未发现的 / 想再加的渠道，直接和 左侧`任务发现`工作区的`主对话`交流即可。
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-zh.png" alt="插件页面里的渠道面板：邮箱、日历、云文档、钉钉群、企业微信、QQ 群和内置的对话渠道，每个一张卡片" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">插件页面里的渠道面板：每个渠道一张卡片，显示上次检查的结果。<br>可以开关、编辑，或让它马上检查一次。</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-zh.png" alt="插件页面里的渠道面板：邮箱、日历、云文档、钉钉群、企业微信、QQ 群和内置的对话渠道，每个一张卡片">
+
+插件页面里的渠道面板：每个渠道一张卡片，显示上次检查的结果。<br>可以开关、编辑，或让它马上检查一次。
+
+</td></tr></table>
 
 ## 它是怎么工作的
 
@@ -50,12 +54,12 @@
 flowchart BT
    M--> |解析| U["💡<br>输入框上方<br>的推荐"]
   CH <--> M(("主对话"))
-  subgraph CH["<center>--渠道--<br>dsh&本机的 连接器和工具</center>"]
+  subgraph CH["--渠道--<br>dsh&本机的 连接器和工具"]
     direction TD
     A["📧 邮箱插件"]
     B["📅 Outlook日历"]
     C["📄 网盘账号"]
-    D[":octocat: Github Cli"]
+    D["Github Cli"]
     E["💬 Napcat"]
     G["🔌 其他 MCP"]
     F["……更多"]
@@ -76,9 +80,7 @@ flowchart BT
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>以下内容为 AI 生成，人类可直接略过。</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>以下内容为 AI 生成，人类可直接略过。</strong></td></tr></table>
 
 
 ## 开始使用

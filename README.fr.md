@@ -13,36 +13,40 @@ Le plugin repère tous les canaux de DSH et de cette machine dont il peut tirer 
 
 ## À quoi ça ressemble
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-new-fr.gif" alt="Page de nouvelle conversation : survolez une suggestion pour afficher sa fiche de détails (texte complet, source, date de vérification, 👎 pour « pas intéressé ») ; un clic remplit la zone de saisie sans envoyer le message ; effacez le texte et les suggestions reviennent. Les liens indiquent leur destination, et l'icône colorée ou le logo du service indique le type de chose." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Sur la page d'accueil : les 3 choses les plus importantes pour l'espace de travail en cours.<br>Quand celui-ci en compte peu, les éléments globaux complètent la liste.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-row-fr.gif" alt="Conversation existante : une suggestion se déploie, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Dans une conversation existante, les suggestions se trouvent juste au-dessus de la zone de saisie.</div>
-</div>
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/suggestions-quiet-fr.gif" alt="Les suggestions se replient dès que vous écrivez ou envoyez un message, et reviennent sur la page de nouvelle conversation ou dans une autre conversation" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Dès que vous passez au travail, elles s'effacent.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-new-fr.gif" alt="Page de nouvelle conversation : survolez une suggestion pour afficher sa fiche de détails (texte complet, source, date de vérification, 👎 pour « pas intéressé ») ; un clic remplit la zone de saisie sans envoyer le message ; effacez le texte et les suggestions reviennent. Les liens indiquent leur destination, et l'icône colorée ou le logo du service indique le type de chose.">
+
+Sur la page d'accueil : les 3 choses les plus importantes pour l'espace de travail en cours.<br>Quand celui-ci en compte peu, les éléments globaux complètent la liste.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-row-fr.gif" alt="Conversation existante : une suggestion se déploie, sa fiche de détails, la bulle « Ignorer » sur ×, et un clic qui remplit le texte">
+
+Dans une conversation existante, les suggestions se trouvent juste au-dessus de la zone de saisie.
+
+</td></tr></table>
+<table><tr><td align="center">
+
+<img src="docs/media/suggestions-quiet-fr.gif" alt="Les suggestions se replient dès que vous écrivez ou envoyez un message, et reviennent sur la page de nouvelle conversation ou dans une autre conversation">
+
+Dès que vous passez au travail, elles s'effacent.
+
+</td></tr></table>
 
 ## N'importe quel canal
 
 Un canal peut être n'importe quel moyen que cette machine utilise pour obtenir des informations : un plugin de messagerie, votre agenda, un espace de stockage en ligne, GitHub CLI, Slack, Jira, WhatsApp, un autre serveur MCP… Au démarrage, l'agent essaie de trouver les canaux tout seul.
 S'il en a raté un, ou si vous voulez en ajouter un, dites-le simplement à la **Conversation principale** dans l'espace de travail du plugin (`Découverte de tâches & suggestions`), dans la barre latérale.
 
-<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
-  
-  <img src="docs/media/channels-fr.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Docs cloud, GitHub, WhatsApp, Moodle et le canal intégré Conversations, une carte pour chacun" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
-  
-  <div style="margin-top: 10px;">Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification.<br>Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.</div>
-</div>
+<table><tr><td align="center">
+
+<img src="docs/media/channels-fr.png" alt="Le panneau des canaux sur la page du plugin : Mail, Agenda, Docs cloud, GitHub, WhatsApp, Moodle et le canal intégré Conversations, une carte pour chacun">
+
+Le panneau des canaux sur la page du plugin : une carte par canal, avec le résultat de sa dernière vérification.<br>Vous pouvez l'activer ou le désactiver, le modifier, ou lui demander de vérifier tout de suite.
+
+</td></tr></table>
 
 ## Comment ça marche
 
@@ -50,12 +54,12 @@ S'il en a raté un, ou si vous voulez en ajouter un, dites-le simplement à la *
 flowchart BT
   M--> |déduit| U["💡<br>Suggestions<br>au-dessus de la zone de saisie"]
   CH <--> M(("Conversation principale"))
-  subgraph CH["<center>-- Canaux --<br>connecteurs et outils dans DSH et sur cette machine</center>"]
+  subgraph CH["-- Canaux --<br>connecteurs et outils dans DSH et sur cette machine"]
     direction TD
     A["📧 Plugin de messagerie"]
     B["📅 Agenda"]
     C["☁️ Espace de stockage en ligne"]
-    D[":octocat: GitHub CLI"]
+    D["GitHub CLI"]
     E["💬 Slack"]
     G["🔌 Autres serveurs MCP"]
     F["…et plus"]
@@ -76,9 +80,7 @@ Vous n'installez pas les canaux vous-même : la conversation principale cherche 
 
 <br>
 
-<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
-  <strong>Tout ce qui suit a été écrit par une IA ; les humains peuvent le sauter.</strong>
-</div>
+<table align="center"><tr><td align="center"><strong>Tout ce qui suit a été écrit par une IA ; les humains peuvent le sauter.</strong></td></tr></table>
 
 
 ## Pour commencer
