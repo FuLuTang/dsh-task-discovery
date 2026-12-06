@@ -161,5 +161,11 @@ for (const [lang, l] of Object.entries(EXTRA)) {
   SIDEBAR[lang] = l.SIDEBAR.map(s => ({ ...s, workspace: l.WORKSPACES[s.key] }))
 }
 
+// Earlier turns above the last three, so the conversation runs past one screen (GIF 2 / GIF 3).
+import { EARLIER_MESSAGES } from './earlier-messages.js'
+for (const [lang, earlier] of Object.entries(EARLIER_MESSAGES)) {
+  CONVERSATION_MESSAGES[lang] = [...earlier, ...CONVERSATION_MESSAGES[lang]]
+}
+
 /** Channel panel copy of the extra languages (channels/data.js); each locale's CHANNELS(ago, units). */
 export const EXTRA_CHANNELS = (ago, units) => Object.fromEntries(Object.entries(EXTRA).map(([lang, l]) => [lang, l.CHANNELS(ago, units)]))

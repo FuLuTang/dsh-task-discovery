@@ -8,7 +8,7 @@ import { demoConfig } from './config.mjs'
 import { Recorder } from './recorder.mjs'
 import { bodyPoint, demo, rect, SEL } from './shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from './pacing.mjs'
-import { DPR, FRAMING, MOTION } from './output.mjs'
+import { DPR, FPS, FRAMING, MOTION } from './output.mjs'
 import { recordingFontCss } from './fonts.mjs'
 
 /** GIF 1 and 2 run longest: their pauses are 20% shorter than the shared ones. */
@@ -135,7 +135,7 @@ export async function recordSuggestions(browser, { name, lang, layout }) {
   // ---------- mouse pass ----------
   {
     const config = await demoConfig({ lang, hover: true, page })
-    const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+    const rec = new Recorder(browser, { name, width, height, ...MOTION, fps: FPS[layout === 'stack' ? 'new' : 'row'], dpr: DPR, clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
     await rec.open(url, config)
     const item = await rect(rec.page, itemSel, 0)
@@ -212,7 +212,7 @@ export async function recordSuggestions(browser, { name, lang, layout }) {
   // ---------- touch pass ----------
   {
     const config = await demoConfig({ lang, hover: false, page })
-    const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
+    const rec = new Recorder(browser, { name, width, height, ...MOTION, fps: FPS[layout === 'stack' ? 'new' : 'row'], dpr: DPR, clip, extraCss: recordingFontCss(), hover: false, label: config.labels?.touch ?? null })
     const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-touch-${what}`)) }
     await rec.open(url, config)
     await rec.hold(T.touchIntro)

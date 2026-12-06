@@ -33,3 +33,13 @@ export const MOTION = {
   subframes: Number(process.env.MEDIA_SUBFRAMES || 6),
   shutter: Number(process.env.MEDIA_SHUTTER || 0.5),
 }
+
+/**
+ * Frame rate per GIF (the user's choice): the new-conversation page at 22 fps, the existing
+ * conversation and the "out of your way" GIF at 30 fps. MEDIA_FPS overrides all of them.
+ */
+export const FPS = {
+  new: Number(process.env.MEDIA_FPS || 22),
+  row: Number(process.env.MEDIA_FPS || 30),
+  quiet: Number(process.env.MEDIA_FPS || 30),
+}

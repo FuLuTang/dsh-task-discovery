@@ -17,6 +17,8 @@ WHAT=${2:-all}
 RDIR=${3:-/tmp/td-media-mac}
 # Languages to render (space separated), default all eight; jobs run MEDIA_PAR at a time (default 8).
 LANGS=${MEDIA_LANGS:-zh en de es fr ja pt ru}
+# Which GIFs (gif1 = new page, gif2 = existing conversation, quiet = out of the way), default all.
+GIFS=${MEDIA_GIFS:-gif1 gif2 quiet}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 DSH_PKGS=${DSH_PKGS:-$HOME/.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai}
 ESBUILD=$(node -p "require('$REPO/node_modules/esbuild/package.json').version")
@@ -30,8 +32,8 @@ rsync -a --include='*/' --include='*/src/***' --include='*/package.json' --exclu
 ssh "$HOST" "bash -s" <<EOF
 set -euo pipefail
 export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH
-# Keep the Mac awake while this shell runs (a temporary process, no setting changed).
-caffeinate -i -w \$\$ >/dev/null 2>&1 </dev/null &
+# Each render runs under its own caffeinate -i (keeps the Mac awake, no setting changed). No
+# shell-wide caffeinate -w \$\$: a bare 'wait' below would wait for it forever.
 cd '$RDIR/repo'
 [ -d node_modules/esbuild ] || npm install --no-save --no-audit --no-fund --no-package-lock esbuild@$ESBUILD >/dev/null
 [ -d scripts/media/node_modules/playwright-core ] || (cd scripts/media && npm install --no-audit --no-fund >/dev/null)
@@ -41,26 +43,26 @@ mkdir -p '$RDIR/tools'
 [ -x '$RDIR/tools/node_modules/gifsicle/vendor/gifsicle' ] || (cd '$RDIR/tools' && npm install --no-audit --no-fund --no-package-lock gifsicle@7 >/dev/null)
 export MEDIA_GIFSICLE='$RDIR/tools/node_modules/gifsicle/vendor/gifsicle'
 export CHROMIUM='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-rm -rf '$RDIR/out' '$RDIR/jobs'
-mkdir -p '$RDIR/out/keyframes' '$RDIR/jobs'
+rm -rf '$RDIR/out' '$RDIR/jobs.noindex'
+mkdir -p '$RDIR/out/keyframes' '$RDIR/jobs.noindex'
 case '$WHAT' in
   gifs|all)
-    # Every (GIF, language) job in parallel, at most \$PAR at a time (one browser each, own temp dir).
-    PAR=\${MEDIA_PAR:-8}
-    for lang in $LANGS; do for g in gif1 gif2 quiet; do
-      while [ \$(jobs -rp | wc -l) -ge \$PAR ]; do sleep 2; done
-      tmp='$RDIR/jobs/'\$g-\$lang
-      if [ \$g = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$lang"; else cmd="caffeinate -i node scripts/media/render.mjs \$g \$lang"; fi
-      ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
-    done; done
-    wait
-    for log in '$RDIR'/jobs/*.log; do grep -v '  /' "\$log"; done
-    for d in '$RDIR'/jobs/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
-    if grep -q 'exit [1-9]' '$RDIR'/jobs/*.log; then echo 'a GIF job failed' >&2; exit 1; fi
-    ;;
+ Every (GIF, language) job in parallel# Every (GIF, language) job in parallel, at most \$PAR at a time (one browser each, own temp dir).
+ Every (GIF, language) job in parallelPAR=\${MEDIA_PAR:-8}
+ Every (GIF, language) job in parallelfor lang in $LANGS; do for g in $GIFS; do
+ Every (GIF, language) job in parallel  while [ \$(jobs -rp | wc -l) -ge \$PAR ]; do sleep 2; done
+ Every (GIF, language) job in parallel  tmp='$RDIR/jobs.noindex/'\$g-\$lang
+ Every (GIF, language) job in parallel  if [ \$g = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$lang"; else cmd="caffeinate -i node scripts/media/render.mjs \$g \$lang"; fi
+ Every (GIF, language) job in parallel  ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
+ Every (GIF, language) job in paralleldone; done
+ Every (GIF, language) job in parallelwait
+ Every (GIF, language) job in parallelfor log in '$RDIR'/jobs.noindex/*.log; do grep -v '  /' "\$log"; done
+ Every (GIF, language) job in parallelfor d in '$RDIR'/jobs.noindex/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
+ Every (GIF, language) job in parallelif grep -q 'exit [1-9]' '$RDIR'/jobs.noindex/*.log; then echo 'a GIF job failed' >&2; exit 1; fi
+ Every (GIF, language) job in parallel;;
 esac
 case '$WHAT' in
-  channels|all) TD_MEDIA_TMP='$RDIR/out' node scripts/media/channels/render.mjs "\$(echo $LANGS | tr ' ' ,)" | tail -9 ;;
+  channels|all) TD_MEDIA_TMP='$RDIR/out' caffeinate -i node scripts/media/channels/render.mjs "\$(echo $LANGS | tr ' ' ,)" | tail -9 ;;
 esac
 EOF
 

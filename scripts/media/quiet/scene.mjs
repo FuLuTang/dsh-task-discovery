@@ -18,7 +18,7 @@ import { demoConfig, loadContent } from '../lib/config.mjs'
 import { Recorder } from '../lib/recorder.mjs'
 import { demo, rect, SEL } from '../lib/shell-api.mjs'
 import { KEYS, MOVE, PAUSE } from '../lib/pacing.mjs'
-import { DPR, FRAMING, MOTION } from '../lib/output.mjs'
+import { DPR, FPS, FRAMING, MOTION } from '../lib/output.mjs'
 import { recordingFontCss } from '../lib/fonts.mjs'
 
 /** Pacing: shared constants (lib/pacing.mjs). */
@@ -82,7 +82,7 @@ export async function recordQuiet(browser, { name, lang, width = FRAMING.quiet.w
   const title = content.CURRENT_CONVERSATION[lang]
   const perChar = lang === 'zh' || lang === 'ja' ? T.charZh : T.charEn
   const config = await demoConfig({ lang, hover: true, page: 'row' })
-  const rec = new Recorder(browser, { name, width, height, ...MOTION, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
+  const rec = new Recorder(browser, { name, width, height, ...MOTION, fps: FPS.quiet, dpr: DPR, clip: FRAMING.quiet.clip, extraCss: recordingFontCss(), hover: true, label: config.labels?.mouse ?? null })
   const keyframes = []
   let n = 0
   const kf = async (what) => { n += 1; keyframes.push(await rec.keyframe(`${String(n).padStart(2, '0')}-${what}`)) }
