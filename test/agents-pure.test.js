@@ -341,3 +341,9 @@ test('the main context asks for user-facing text in the resolved language', asyn
 test('scripts notice changes to an item, not only that it exists', () => {
   assert.match(MAIN_ROLE_SECTION, /- Noticing changes: a channel's scripts should notice when an item changes, not only that it exists — at least a changed modification time, size, version or revision id, better what was added\. They need not keep full copies: the channel conversation reads the content once a change is reported\./)
 })
+
+test('event links prefer where the fact lives; the prompt says where its facts came from on this machine', () => {
+  assert.match(MAIN_ROLE_SECTION, /not to a channel conversation in the plugin's own workspace \(those conversations are where channel agents process reports\)/)
+  assert.match(MAIN_ROLE_SECTION, /the source itself, the plugin's page, the matching conversation in another workspace, or a web address the user would normally open — composed from what is known even when the content reached this machine another way/)
+  assert.match(MAIN_ROLE_SECTION, /The prompt says where on this machine its facts came from: how they were obtained and where to find them again\./)
+})

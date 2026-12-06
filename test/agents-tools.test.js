@@ -462,3 +462,10 @@ test('icon descriptions name the brands loaded online; the list equals the clien
   }
   assert.match(JSON.stringify(specs.find((s) => s.name === 'td_event_update').parameters.icon), /loaded online in the browser/)
 })
+
+test('event title and prompt descriptions: links to where the fact lives; prompt names its local source', async () => {
+  const { specs } = await setup()
+  const p = specs.find((s) => s.name === 'td_event_create').parameters
+  assert.match(p.title.description, /Prefer where the fact lives over the plugin's own channel conversations/)
+  assert.match(p.prompt.description, /where on this machine they came from \(how they were obtained, where to find them again\)/)
+})
