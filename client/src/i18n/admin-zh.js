@@ -469,4 +469,6 @@ export default {
   'admin.credits': '图标：{twemoji}（{license}）· {simpleicons}',
   'status.skippedForNow': '跳过',
   'status.notInterested': '不感兴趣',
+  'remoteIcons.label': '从网上加载缺失的品牌图标',
+  'remoteIcons.desc': '插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。',
 }

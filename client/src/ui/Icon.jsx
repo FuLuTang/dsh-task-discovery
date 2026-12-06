@@ -1,6 +1,7 @@
-import { createElement, memo, useEffect, useSyncExternalStore } from 'react'
+import { createElement, memo, useEffect, useState, useSyncExternalStore } from 'react'
 import { ICONS } from '../icons.generated.js'
 import { brandInk, iconCategory, iconStore, pickIcon } from './icon-store.js'
+import { REMOTE_BRANDS, noteFailure, recentlyFailed, remoteBrand, remoteIconsFlag } from './remote-brands.js'
 
 /**
  * Icon for a stored value: a brand logo (brand:<slug>, Simple Icons, brand colour), a Twemoji
@@ -18,10 +19,13 @@ export const Icon = memo(function Icon({ name, fallback, size = 16, className, p
   const base = picked.base
   const remote = plain ? null : picked.remote
   const store = iconStore()
-  const kind = remote?.kind
+  // Brands we know the plugin does not ship skip the Host and go straight to the tile / theSVG.
+  const missingBrand = remote?.kind === 'brand' && Object.hasOwn(REMOTE_BRANDS, remote.key)
+  const kind = missingBrand ? undefined : remote?.kind
   const key = remote?.key
   const color = useSyncExternalStore(store.subscribe, () => (kind ? store.get(kind, key) : null), () => null)
   useEffect(() => { if (kind && color === undefined) void store.request(kind, key) }, [store, kind, key, color])
+  if (remote?.kind === 'brand' && (missingBrand || color === null)) return <RemoteBrand name={key} size={size} className={className} />
   const svg = { className, width: size, height: size, 'aria-hidden': 'true', focusable: 'false' }
   if (color && kind === 'brand') {
     const ink = brandInk(color.hex)
@@ -39,6 +43,39 @@ export const Icon = memo(function Icon({ name, fallback, size = 16, className, p
     </svg>
   )
 })
+
+/**
+ * A brand the plugin does not ship: a coloured tile with the first letter at once, replaced by the
+ * theSVG logo once it has loaded (an <img>: an SVG there runs no script and reaches nothing, and
+ * no markup is inserted). Off switch, an unknown slug or a recent failure: the tile stays.
+ */
+function RemoteBrand({ name, size, className }) {
+  const allowed = useSyncExternalStore(remoteIconsFlag().subscribe, remoteIconsFlag().getSnapshot, () => false)
+  const dark = typeof document !== 'undefined' && document.body?.hasAttribute('data-ds-dark-theme')
+  const { url, letter, tone } = remoteBrand(name, { dark })
+  const storage = typeof localStorage === 'undefined' ? null : localStorage
+  const [state, setState] = useState('loading') // loading | ok | failed
+  useEffect(() => { setState('loading') }, [url])
+  const tryLogo = allowed && url && state !== 'failed' && !recentlyFailed(storage, url)
+  const cls = className ? `tdx-brand-tile ${className}` : 'tdx-brand-tile'
+  return (
+    <span className={cls} data-tone={tone} data-loaded={tryLogo && state === 'ok' ? 'true' : undefined} aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.58) }}>
+      <span className="tdx-brand-letter">{letter}</span>
+      {tryLogo ? (
+        <img
+          src={url}
+          alt=""
+          width={size}
+          height={size}
+          referrerPolicy="no-referrer"
+          decoding="async"
+          onLoad={() => setState('ok')}
+          onError={() => { noteFailure(storage, url); setState('failed') }}
+        />
+      ) : null}
+    </span>
+  )
+}
 
 /** Lucide thumbs-down (0.468), for "Not interested" only: kept out of the icon set agents pick from. */
 export function ThumbsDownGlyph({ size = 16 }) {

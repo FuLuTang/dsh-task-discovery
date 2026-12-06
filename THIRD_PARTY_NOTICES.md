@@ -22,3 +22,9 @@ This package redistributes the following third-party artwork in `assets/`, gener
 
 - Used for: line icons (`client/src/icons.generated.js`).
 - Licence: ISC, https://github.com/lucide-icons/lucide/blob/main/LICENSE
+
+## theSVG (loaded at runtime, not shipped)
+
+- Used for: logos of brands this package does not ship (Outlook, Teams, Slack, LINE…), loaded by the browser from https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/ when the "Load missing brand icons online" switch is on (default). Nothing from theSVG is included in this package.
+- Source: https://github.com/glincker/thesvg — icon files under the MIT License (Copyright (c) 2025 thesvg.org); the repository's site and UI icons have their own licences.
+- Trademarks: all brand names and logos belong to their owners; they only show which service a suggestion comes from.

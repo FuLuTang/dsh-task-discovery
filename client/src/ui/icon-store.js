@@ -7,7 +7,7 @@ import { apiRequest } from '../api/http.js'
 import { ICON_ASSETS_VERSION } from './icon-assets.generated.js'
 import { isEmoji, lucideName } from './icon-name.js'
 
-const BRAND_RE = /^brand:([a-z0-9]{1,40})$/
+const BRAND_RE = /^brand:([a-z0-9][a-z0-9-]{0,63})$/
 /** Plain names that are also brand slugs: drawn as the brand logo (the line icon is the fallback). */
 const BRAND_NAMES = new Set(['github', 'gitlab', 'rss'])
 

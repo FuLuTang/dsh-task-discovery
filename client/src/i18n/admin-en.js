@@ -469,4 +469,6 @@ export default {
   'admin.credits': 'Icons: {twemoji} ({license}) · {simpleicons}',
   'status.skippedForNow': 'Skipped',
   'status.notInterested': 'Not interested',
+  'remoteIcons.label': 'Load missing brand icons online',
+  'remoteIcons.desc': 'Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.',
 }

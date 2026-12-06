@@ -517,5 +517,7 @@
   "cli.count.few": "правил: {count}",
   "cli.count.many": "правил: {count}",
   "dock.more.few": "{count} подсказки",
-  "dock.more.many": "{count} подсказок"
+  "dock.more.many": "{count} подсказок",
+  "remoteIcons.label": "Загружать недостающие значки брендов из сети",
+  "remoteIcons.desc": "Бренды, которых нет в плагине (например, Outlook или Slack), загружают логотип theSVG через jsDelivr; jsDelivr видит, какие названия сервисов появляются. Выключено: только плитки с первой буквой. Только в этом браузере."
 }

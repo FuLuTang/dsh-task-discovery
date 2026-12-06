@@ -624,3 +624,23 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 唤醒前检查：
   - 反馈和发现这两种唤醒之前（scheduler `compactMainBeforeWakeIfDue`），先 `agents.ensureMainLive()` 把主对话加载进内存（`sessionController.resolveAgent`，不调用模型），再按上述条件判断。加载失败只记一条 warn，照常唤醒。原来「每个进程只检查一次」的限制已去掉，改为每次唤醒前都判断；「上次压缩后有新活动」和「空闲够久」两个条件保证不会重复压。
   - 渠道回传送进主对话之前（agents `deliverRelay`）：主对话空闲时先按同样条件检查、按需压缩，再送回传；主对话正在跑时跳过压缩，直接 steer。若另一次压缩正在进行，回传先等它结束再送。
+
+## 16. 插件没有自带的品牌：theSVG（jsDelivr）与首字方块（2026-12-06）
+
+- **范围**：只针对 `assets/brand-icons.json` 里没有的品牌。自带的 46 个照旧用本地数据，不发外部请求。
+- **解析**（`client/src/ui/remote-brands.js`）：`brand:<名字>`（名字可含 `-`）。
+  - 名字在内置映射表 `REMOTE_BRANDS` 里（如 `outlook`、`teams`、`wecom`）：不问 host，直接显示首字方块并尝试 theSVG。
+  - 其他名字：先问 host；host 回 404 时，把名字当作 theSVG 的 slug 试一次。
+- **来源**：`https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/<slug>/<variant>.svg`。
+  - variant 默认用 `default`，映射表里给了深色版本时，深色主题用它。目前这些品牌在 theSVG 只有 `default`。
+  - theSVG 的图标文件按 MIT 发布（仓库 LICENSE；网站界面和 UI 图标另有许可）。品牌名称和标志仍归各自所有者所有。
+- **用的是 `@main`**：上游改了某个图标、改了目录或删了文件，用户界面上会直接跟着变，也可能变成首字方块，插件不用发新版。
+  - 想固定显示效果，可以改成固定的 commit（`@<sha>`），代价是要靠插件更新来跟上新增的图标。
+  - 用户已决定先用 `@main`。
+- **显示**：
+  - 先显示首字方块：中文取第一个汉字，英文取大写首字母；颜色按名字哈希到 6 种由公开 token 组成的颜色之一。
+  - logo 用 `<img>` 加载（`referrerPolicy=no-referrer`），加载完成后才替换方块，不会出现空白或闪烁。
+  - 用 `<img>` 显示，SVG 里的脚本、事件和外链都不会执行，也不把它的标记插进页面。
+- **缓存**：交给浏览器的 HTTP 缓存（jsDelivr 回 `max-age=604800`）。加载失败记在 localStorage（`td-thesvg-fail:<url>`），24 小时内不再请求。
+- **CSP**：DSH 主页面不设 CSP；只有登录页和远程连接页设了 `default-src 'none'`，插件界面不在这两个页面上。所以 `<img>` 可以直接加载 jsDelivr，不需要 host 代理。
+- **隐私开关**：管理页「从网上加载缺失的品牌图标」，只作用于当前浏览器，默认开（localStorage `td-remote-icons`）。关掉后只显示首字方块，不发任何外部请求。

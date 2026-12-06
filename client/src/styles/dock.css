@@ -796,3 +796,30 @@ svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
     scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
   }
 }
+
+/* Brands the plugin does not ship (ui/remote-brands.js): a tile with the first letter until the
+   theSVG logo has loaded over it; then only the logo shows. Tile colours are public tokens. */
+.tdx-brand-tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 25%;
+  color: var(--dsw-alias-bg-base);
+  font-weight: 600;
+  line-height: 1;
+  font-style: normal;
+}
+[data-ds-dark-theme] .tdx-brand-tile { color: var(--dsw-alias-label-primary); }
+.tdx-brand-tile[data-tone='0'] { background: var(--dsw-alias-brand-primary); }
+.tdx-brand-tile[data-tone='1'] { background: var(--dsw-alias-state-success-primary); }
+.tdx-brand-tile[data-tone='2'] { background: var(--dsw-alias-state-warn-primary); }
+.tdx-brand-tile[data-tone='3'] { background: var(--dsw-alias-state-error-primary); }
+.tdx-brand-tile[data-tone='4'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, var(--dsw-alias-state-error-primary)); }
+.tdx-brand-tile[data-tone='5'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-success-primary)); }
+.tdx-brand-tile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.tdx-brand-tile[data-loaded='true'] { background: transparent; }
+.tdx-brand-tile[data-loaded='true'] > img { opacity: 1; }
+.tdx-brand-tile[data-loaded='true'] > .tdx-brand-letter { visibility: hidden; }

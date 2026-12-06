@@ -326,7 +326,7 @@
   "main.created": "Hauptgespräch erstellt",
   "main.openDisabled": "Das Hauptgespräch ist nicht verfügbar; erstellen Sie in den Einstellungen ein neues",
   "banner.setup.mainNever": "Noch ein Schritt: Klicken Sie unten auf „Hauptgespräch erstellen und starten“.",
-  "hint.mainMissing": "Das Hauptgespräch von {app} ist nicht brauchbar. Gehen Sie zu\u00a0",
+  "hint.mainMissing": "Das Hauptgespräch von {app} ist nicht brauchbar. Gehen Sie zu ",
   "settings.after.create": "Nach „Hauptgespräch erstellen und starten“ findet das Plugin Ihre Kanäle (ein Kanal ist eine Stelle, die es beobachtet, etwa ein Postfach, GitHub oder ein Kommandozeilentool; jeder hat links ein Gespräch „Kanal · Name“) und schlägt dann über dem Feld für neue Gespräche vor, was als Nächstes zu tun ist.",
   "ch.model.syncNote": "Wirkt sofort (oder bei der nächsten Prüfung, wenn es untätig ist); ein Wechsel im eigenen Gespräch wird hierher übernommen.",
   "ch.openNoSession": "Der Host hat für diesen Kanal kein Gespräch zurückgegeben",
@@ -466,7 +466,7 @@
   "dock.more.collapse": "Vorschläge ausblenden",
   "card.source": "Von {channel}",
   "card.verified": "Geprüft am {date}",
-  "hint.lead": "Um {app} zu aktivieren, gehen Sie zu\u00a0",
+  "hint.lead": "Um {app} zu aktivieren, gehen Sie zu ",
   "hint.link": "Plugin-Einstellungen →",
   "hint.error": "{app}-Fehler: {reason}",
   "hint.errorLink": "Zu den Plugin-Einstellungen →",
@@ -497,5 +497,7 @@
   "tip.skip": "Überspringen",
   "card.notInterested": "Kein Interesse",
   "card.notInterestedLabel": "Kein Interesse: {title}",
-  "card.checked": "geprüft {date}"
+  "card.checked": "geprüft {date}",
+  "remoteIcons.label": "Fehlende Markensymbole online laden",
+  "remoteIcons.desc": "Marken, die das Plugin nicht mitbringt (etwa Outlook oder Slack), laden ihr Logo von theSVG über jsDelivr; jsDelivr sieht dabei, welche Dienstnamen angezeigt werden. Aus: nur Kacheln mit dem Anfangsbuchstaben. Gilt nur für diesen Browser."
 }

@@ -497,5 +497,7 @@
   "tip.skip": "Dispensar",
   "card.notInterested": "Sem interesse",
   "card.notInterestedLabel": "Sem interesse: {title}",
-  "card.checked": "verificada {date}"
+  "card.checked": "verificada {date}",
+  "remoteIcons.label": "Carregar online os ícones de marca que faltam",
+  "remoteIcons.desc": "As marcas que o plug-in não inclui (como Outlook ou Slack) carregam o logotipo do theSVG pelo jsDelivr, que pode ver quais nomes de serviços aparecem. Desligado: só quadrados com a inicial. Vale só para este navegador."
 }

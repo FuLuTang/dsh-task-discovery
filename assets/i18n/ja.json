@@ -9,7 +9,7 @@
   "dock.more.collapse": "おすすめを隠す",
   "card.source": "{channel}から",
   "card.verified": "{date}時点で確認済み",
-  "hint.lead": "{app}を有効にするには、\u00a0",
+  "hint.lead": "{app}を有効にするには、 ",
   "hint.link": "プラグイン設定 →",
   "hint.error": "{app}のエラー：{reason}",
   "hint.errorLink": "プラグイン設定へ →",
@@ -349,7 +349,7 @@
   "main.created": "メインの会話を作成しました",
   "main.openDisabled": "メインの会話は利用できません。設定で新しく作成してください",
   "banner.setup.mainNever": "あと1ステップです。下の「メインの会話を作成して開始」をクリックしてください。",
-  "hint.mainMissing": "{app}のメインの会話は使えません。設定を開く\u00a0",
+  "hint.mainMissing": "{app}のメインの会話は使えません。設定を開く ",
   "settings.after.create": "「メインの会話を作成して開始」の後、プラグインはあなたのチャンネルを探します（チャンネルとは、メールボックス、GitHub、コマンドラインツールなど、監視する場所のことです。それぞれ左側に「チャンネル · 名前」という会話があります）。その後、新しい会話の入力欄の上に、次にすべきことをおすすめします。",
   "ch.model.syncNote": "すぐに反映されます（待機中なら次回の確認時）。チャンネルの会話内で切り替えると、ここにも反映されます。",
   "ch.openNoSession": "ホストがこのチャンネルの会話を返しませんでした",
@@ -497,5 +497,7 @@
   "tip.skip": "スキップ",
   "card.notInterested": "興味なし",
   "card.notInterestedLabel": "興味なし：{title}",
-  "card.checked": "{date}に確認"
+  "card.checked": "{date}に確認",
+  "remoteIcons.label": "不足しているブランドアイコンをオンラインで読み込む",
+  "remoteIcons.desc": "プラグインに含まれないブランド（Outlook や Slack など）は jsDelivr 経由で theSVG のロゴを読み込みます。jsDelivr には表示されたサービス名が分かります。オフにすると頭文字のタイルだけを表示します。このブラウザーでのみ有効です。"
 }

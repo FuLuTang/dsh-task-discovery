@@ -2,7 +2,7 @@
 // its six values, and the rest under "More settings". Every change saves immediately with an
 // optimistic update that rolls back on failure.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
@@ -16,6 +16,7 @@ import { AsyncBlock, FieldRow, Section } from '../controls/layout.jsx'
 import { NumberField } from '../controls/NumberField.jsx'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { ModelPicker } from './ModelPicker.jsx'
+import { remoteIconsFlag } from '../../ui/remote-brands.js'
 
 /** outputLanguage values (CONTRACT §14). Each language is named in itself, whatever the UI language. */
 export const OUTPUT_LANGUAGES = Object.freeze(['auto', 'zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'])
@@ -89,6 +90,7 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
                   <ToggleRow cfg={cfg} write={write} />
                   <IntensityRow cfg={cfg} write={write} foldValues={setup || firstUse} />
                   <BadgesRow />
+                  <RemoteIconsRow />
                   <PreviewRow />
                 </div>
                 <MoreSettings cfg={cfg} write={write} />
@@ -264,6 +266,20 @@ function BadgesRow() {
       label={t('badges.label')}
       description={t('badges.desc')}
       render={ids => <Switch checked={!!on} onChange={value => actions.setBadges(value)} labelledBy={ids.labelId} describedBy={ids.descId} />}
+    />
+  )
+}
+
+/** "Load missing brand icons online": browser-local switch (on by default); off = letter tiles only. */
+function RemoteIconsRow() {
+  const { t } = useAdmin()
+  const flag = remoteIconsFlag()
+  const on = useSyncExternalStore(flag.subscribe, flag.getSnapshot, () => true)
+  return (
+    <FieldRow
+      label={t('remoteIcons.label')}
+      description={t('remoteIcons.desc')}
+      render={ids => <Switch checked={on} onChange={value => flag.set(value)} labelledBy={ids.labelId} describedBy={ids.descId} />}
     />
   )
 }

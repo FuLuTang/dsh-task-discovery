@@ -490,7 +490,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "342c72e48650", "es": "9fe03793b4b9", "fr": "1985e23ec234", "ja": "4cb6437eacb3", "pt": "5f6ecd150f35", "ru": "82d808f9eebd" };
+var REMOTE_I18N = { "de": "fa142ca536de", "es": "6c587be85f31", "fr": "a828f47d334b", "ja": "aaf67561649c", "pt": "ec8cc2f25ce4", "ru": "293ec3e43ebd" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -998,7 +998,9 @@ var admin_en_default = {
   "target.cli": "Command allowlist",
   "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}",
   "status.skippedForNow": "Skipped",
-  "status.notInterested": "Not interested"
+  "status.notInterested": "Not interested",
+  "remoteIcons.label": "Load missing brand icons online",
+  "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only."
 };
 
 // client/src/i18n/en.js
@@ -1508,7 +1510,9 @@ var admin_zh_default = {
   "target.cli": "命令白名单",
   "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}",
   "status.skippedForNow": "跳过",
-  "status.notInterested": "不感兴趣"
+  "status.notInterested": "不感兴趣",
+  "remoteIcons.label": "从网上加载缺失的品牌图标",
+  "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。"
 };
 
 // client/src/i18n/zh.js
@@ -2394,6 +2398,33 @@ svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
     scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
   }
 }
+
+/* Brands the plugin does not ship (ui/remote-brands.js): a tile with the first letter until the
+   theSVG logo has loaded over it; then only the logo shows. Tile colours are public tokens. */
+.tdx-brand-tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 25%;
+  color: var(--dsw-alias-bg-base);
+  font-weight: 600;
+  line-height: 1;
+  font-style: normal;
+}
+[data-ds-dark-theme] .tdx-brand-tile { color: var(--dsw-alias-label-primary); }
+.tdx-brand-tile[data-tone='0'] { background: var(--dsw-alias-brand-primary); }
+.tdx-brand-tile[data-tone='1'] { background: var(--dsw-alias-state-success-primary); }
+.tdx-brand-tile[data-tone='2'] { background: var(--dsw-alias-state-warn-primary); }
+.tdx-brand-tile[data-tone='3'] { background: var(--dsw-alias-state-error-primary); }
+.tdx-brand-tile[data-tone='4'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, var(--dsw-alias-state-error-primary)); }
+.tdx-brand-tile[data-tone='5'] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-success-primary)); }
+.tdx-brand-tile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.tdx-brand-tile[data-loaded='true'] { background: transparent; }
+.tdx-brand-tile[data-loaded='true'] > img { opacity: 1; }
+.tdx-brand-tile[data-loaded='true'] > .tdx-brand-letter { visibility: hidden; }
 `;
 
 // client/src/styles/admin.css
@@ -3852,7 +3883,7 @@ function lucideName(name2) {
 }
 
 // client/src/ui/icon-store.js
-var BRAND_RE = /^brand:([a-z0-9]{1,40})$/;
+var BRAND_RE = /^brand:([a-z0-9][a-z0-9-]{0,63})$/;
 var BRAND_NAMES = /* @__PURE__ */ new Set(["github", "gitlab", "rss"]);
 var CATEGORY = {
   code: "git-pull-request git-merge git-branch git-commit-horizontal code terminal square-terminal server database package github bug wrench settings rocket",
@@ -3945,6 +3976,75 @@ function iconStore() {
   return shared;
 }
 
+// client/src/ui/remote-brands.js
+var THESVG_BASE = "https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/";
+var REMOTE_BRANDS = Object.freeze({
+  outlook: { slug: "microsoft-outlook", label: "Outlook" },
+  "outlook-calendar": { slug: "microsoft-outlook", label: "Outlook" },
+  onenote: { slug: "microsoft-onenote", label: "OneNote" },
+  teams: { slug: "microsoft-teams", label: "Teams" },
+  onedrive: { slug: "microsoft-onedrive", label: "OneDrive" },
+  excel: { slug: "microsoft-excel", label: "Excel" },
+  word: { slug: "microsoft-word", label: "Word" },
+  powerpoint: { slug: "microsoft-powerpoint", label: "PowerPoint" },
+  sharepoint: { slug: "microsoft-sharepoint", label: "SharePoint" },
+  "microsoft-todo": { slug: "microsoft-todo", label: "To Do" },
+  microsoft: { slug: "microsoft", label: "Microsoft" },
+  skype: { slug: "skype", label: "Skype" },
+  slack: { slug: "slack", label: "Slack" },
+  line: { slug: "line", label: "LINE" },
+  asana: { slug: "asana", label: "Asana" },
+  todoist: { slug: "todoist", label: "Todoist" },
+  evernote: { slug: "evernote", label: "Evernote" },
+  wecom: { slug: null, label: "企业微信" },
+  dingtalk: { slug: null, label: "钉钉" },
+  feishu: { slug: null, label: "飞书" },
+  lark: { slug: null, label: "Lark" }
+});
+var SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+function remoteBrand(name2, { dark = false } = {}) {
+  const known = REMOTE_BRANDS[name2];
+  const slug = known ? known.slug : SLUG_RE.test(name2) ? name2 : null;
+  const variant = known?.dark && dark ? known.dark : "default";
+  return {
+    known: !!known,
+    url: slug ? `${THESVG_BASE}${slug}/${variant}.svg` : null,
+    letter: tileLetter(known?.label ?? name2),
+    tone: tileTone(name2)
+  };
+}
+function tileLetter(label) {
+  const first = [...String(label).trim()][0] ?? "?";
+  return first.toLocaleUpperCase("en");
+}
+function tileTone(name2) {
+  let h = 2166136261;
+  for (const ch of String(name2)) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return (h >>> 0) % 6;
+}
+var FAIL_PREFIX = "td-thesvg-fail:";
+var RETRY_AFTER_MS = 24 * 60 * 60 * 1e3;
+function recentlyFailed(storage, url, now = Date.now()) {
+  try {
+    const at = Number(storage?.getItem(FAIL_PREFIX + url));
+    return Number.isFinite(at) && at > 0 && now - at < RETRY_AFTER_MS;
+  } catch {
+    return false;
+  }
+}
+function noteFailure(storage, url, now = Date.now()) {
+  try {
+    storage?.setItem(FAIL_PREFIX + url, String(now));
+  } catch {
+  }
+}
+var REMOTE_ICONS_KEY = "td-remote-icons";
+var flag = null;
+function remoteIconsFlag() {
+  flag ??= createFlagSource({ key: REMOTE_ICONS_KEY, defaultValue: true, storage: globalThis.localStorage });
+  return flag;
+}
+
 // client/src/ui/Icon.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size = 16, className, plain = false }) {
@@ -3952,12 +4052,14 @@ var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size 
   const base = picked.base;
   const remote = plain ? null : picked.remote;
   const store = iconStore();
-  const kind = remote?.kind;
+  const missingBrand = remote?.kind === "brand" && Object.hasOwn(REMOTE_BRANDS, remote.key);
+  const kind = missingBrand ? void 0 : remote?.kind;
   const key = remote?.key;
   const color = (0, import_react3.useSyncExternalStore)(store.subscribe, () => kind ? store.get(kind, key) : null, () => null);
   (0, import_react3.useEffect)(() => {
     if (kind && color === void 0) void store.request(kind, key);
   }, [store, kind, key, color]);
+  if (remote?.kind === "brand" && (missingBrand || color === null)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteBrand, { name: key, size, className });
   const svg = { className, width: size, height: size, "aria-hidden": "true", focusable: "false" };
   if (color && kind === "brand") {
     const ink = brandInk(color.hex);
@@ -3966,6 +4068,37 @@ var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size 
   if (color) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: color.viewBox || "0 0 36 36", "data-color-icon": "", dangerouslySetInnerHTML: { __html: color.body } });
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, "data-icon-cat": plain ? void 0 : iconCategory(base.name), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[base.name].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
 });
+function RemoteBrand({ name: name2, size, className }) {
+  const allowed = (0, import_react3.useSyncExternalStore)(remoteIconsFlag().subscribe, remoteIconsFlag().getSnapshot, () => false);
+  const dark = typeof document !== "undefined" && document.body?.hasAttribute("data-ds-dark-theme");
+  const { url, letter, tone } = remoteBrand(name2, { dark });
+  const storage = typeof localStorage === "undefined" ? null : localStorage;
+  const [state, setState] = (0, import_react3.useState)("loading");
+  (0, import_react3.useEffect)(() => {
+    setState("loading");
+  }, [url]);
+  const tryLogo = allowed && url && state !== "failed" && !recentlyFailed(storage, url);
+  const cls = className ? `tdx-brand-tile ${className}` : "tdx-brand-tile";
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { className: cls, "data-tone": tone, "data-loaded": tryLogo && state === "ok" ? "true" : void 0, "aria-hidden": "true", style: { width: size, height: size, fontSize: Math.round(size * 0.58) }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "tdx-brand-letter", children: letter }),
+    tryLogo ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      "img",
+      {
+        src: url,
+        alt: "",
+        width: size,
+        height: size,
+        referrerPolicy: "no-referrer",
+        decoding: "async",
+        onLoad: () => setState("ok"),
+        onError: () => {
+          noteFailure(storage, url);
+          setState("failed");
+        }
+      }
+    ) : null
+  ] });
+}
 function ThumbsDownGlyph({ size = 16 }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M17 14V2" }),
@@ -7043,6 +7176,7 @@ function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChange
         /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ToggleRow, { cfg, write }),
         /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(IntensityRow, { cfg, write, foldValues: setup || firstUse }),
         /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(BadgesRow, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(RemoteIconsRow, {}),
         /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(PreviewRow, {})
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(MoreSettings, { cfg, write })
@@ -7182,6 +7316,19 @@ function BadgesRow() {
       label: t("badges.label"),
       description: t("badges.desc"),
       render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Switch, { checked: !!on, onChange: (value) => actions.setBadges(value), labelledBy: ids.labelId, describedBy: ids.descId })
+    }
+  );
+}
+function RemoteIconsRow() {
+  const { t } = useAdmin();
+  const flag2 = remoteIconsFlag();
+  const on = (0, import_react23.useSyncExternalStore)(flag2.subscribe, flag2.getSnapshot, () => true);
+  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+    FieldRow,
+    {
+      label: t("remoteIcons.label"),
+      description: t("remoteIcons.desc"),
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Switch, { checked: on, onChange: (value) => flag2.set(value), labelledBy: ids.labelId, describedBy: ids.descId })
     }
   );
 }
