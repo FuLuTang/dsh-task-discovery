@@ -84,13 +84,13 @@ export function eventReminders({ title, prompt, language = null, ownSessionIds =
     out.push(`The ${where} looks like a relative date; a suggestion stays up for days, so prefer the weekday or the date.`)
   }
   const links = titleLinks(t)
-  if (!links.length) out.push('The title has no link to where its facts live (the source, the plugin\'s page, a conversation in another workspace or the web address a person would open).')
+  if (!links.length) out.push('The title has no link to where its facts live (the source, the page of the plugin it came through, a conversation in another workspace or the web address a person would open).')
   else {
     const own = new Set(ownSessionIds)
     const ownLink = (/** @type {string} */ u) => { const m = /^dsh:\/\/session\/([A-Za-z0-9_-]+)$/.exec(u); return Boolean(m && own.has(m[1])) }
     if (links.every(ownLink)) out.push('Every title link opens one of the plugin\'s own conversations (channel or main); link where the fact lives instead.')
   }
-  if (!SOURCE_RE.test(p)) out.push('The prompt names no link, file path or id: say where on this machine its facts came from (how they were obtained, where to find them again).')
+  if (!SOURCE_RE.test(p)) out.push('The prompt names no link, file path or id: say as precisely as you can where on this machine its facts came from (how they were obtained, where to find them again).')
   if (!DATE_RE.test(p)) out.push('The prompt has no date: say when its facts were verified.')
   const script = language ? /** @type {any} */ (SCRIPT_RE)[language] : null
   if (script && !script.test(linkTextOnly(t))) out.push(`The title does not look written in the output language (${language}).`)

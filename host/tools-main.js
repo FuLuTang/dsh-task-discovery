@@ -258,11 +258,11 @@ export function mainToolSpecs(deps) {
       name: 'td_event_create',
       description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones, and reminders when the draft seems to break a rule below.
 Writing a suggestion:
-- One task per suggestion.
-- Title links go where the fact lives: the source, the plugin's page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way; not the plugin's own channel conversations.
-- Dates: the weekday or the date (with the month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
-- The prompt is self-contained and says when its facts were verified and where on this machine they came from (how they were obtained, where to find them again).
-- Re-check what a channel reported against the original item yourself or ask its channel (td_channel_ask) when you can (a channel may misread it); one you cannot confirm is still suggested.`,
+- Keep separate tasks in separate suggestions where you can.
+- Title links go where the fact lives, where you can: the source, the page of the plugin it came through, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way. Avoid links into conversations of the plugin's own workspace (the main conversation and the channel conversations): those are where agents process reports.
+- Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
+- The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
+- A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
         title: { type: 'string', required: true, description: 'One short line (at most 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },

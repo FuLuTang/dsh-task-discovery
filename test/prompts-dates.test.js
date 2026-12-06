@@ -4,15 +4,10 @@ import { readFile } from 'node:fs/promises'
 
 const src = p => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('suggestion dates: weekday or date over yesterday / today / tomorrow', async () => {
-  // The rule lives once, in td_event_create's "Writing a suggestion" list (CONTRACT §17).
-  assert.match(await src('host/tools-main.js'), /- Dates: the weekday or the date \(with the month or year when needed\); a suggestion stays up for days, so yesterday \/ today \/ tomorrow soon read wrong\./)
-  const { MAIN_ROLE_SECTION } = await import('../host/prompts.js')
-  assert.doesNotMatch(MAIN_ROLE_SECTION, /yesterday \/ today \/ tomorrow/)
+test('suggestion dates: the weekday or the date, relative days sparingly', async () => {
+  assert.match(await src('host/tools-main.js'), /- Dates: prefer the weekday or the date \(with the month or year when needed\); use yesterday \/ today \/ tomorrow sparingly/)
 })
 
-test('one task per suggestion', async () => {
-  assert.match(await src('host/tools-main.js'), /- One task per suggestion\./)
-  const { MAIN_ROLE_SECTION } = await import('../host/prompts.js')
-  assert.doesNotMatch(MAIN_ROLE_SECTION, /One task per suggestion/)
+test('separate tasks in separate suggestions where possible', async () => {
+  assert.match(await src('host/tools-main.js'), /- Keep separate tasks in separate suggestions where you can\./)
 })

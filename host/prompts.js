@@ -161,7 +161,7 @@ export function kickoffRequest(k) {
  * Last line of every main-agent wake and of relay notices carrying a channel report: the three
  * writing rules broken most often, read right before the model acts (td_event_create has them all).
  */
-export const SUGGESTION_REMINDER = 'Before creating or changing suggestions: one task per suggestion; weekday or date, not yesterday / today / tomorrow; title links go where the fact lives (td_event_create lists all rules).'
+export const SUGGESTION_REMINDER = 'Before creating or changing suggestions: separate tasks apart; the weekday or the date rather than yesterday / today / tomorrow; title links go where the fact lives, not into this plugin\'s conversations (td_event_create lists all rules).'
 
 /** Leads the script-blocked notices: what they are and what is left to the main agent. */
 export const SCRIPT_BLOCKED_LEAD = 'A channel script was stopped by the command allowlist (each such stop is reported once, again only after the script, the command or the rules change). You decide whether to allow the command (td_cli_allow) or change the script.'

@@ -47,11 +47,11 @@ test('writing rules live in td_event_create, verbatim; the role section only poi
   const { spec } = await setup()
   const c = spec('td_event_create')
   assert.ok(c.description.includes(`Writing a suggestion:
-- One task per suggestion.
-- Title links go where the fact lives: the source, the plugin's page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way; not the plugin's own channel conversations.
-- Dates: the weekday or the date (with the month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
-- The prompt is self-contained and says when its facts were verified and where on this machine they came from (how they were obtained, where to find them again).
-- Re-check what a channel reported against the original item yourself or ask its channel (td_channel_ask) when you can (a channel may misread it); one you cannot confirm is still suggested.`))
+- Keep separate tasks in separate suggestions where you can.
+- Title links go where the fact lives, where you can: the source, the page of the plugin it came through, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way. Avoid links into conversations of the plugin's own workspace (the main conversation and the channel conversations): those are where agents process reports.
+- Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
+- The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
+- A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`))
   assert.equal(c.parameters.title.description, 'One short line (at most 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.')
   assert.equal(c.parameters.prompt.description, 'Pasted into the input on click; see Writing a suggestion.')
   assert.equal(spec('td_event_update').description, 'Edit an active event; also marks it verified now. Writing rules and reminders as in td_event_create.')
@@ -107,10 +107,10 @@ test('suggestion reminders: each check fires on its own and not on a good draft'
   const rel = eventReminders({ title: GOOD_TITLE.replace('by Tuesday 12-08', 'tomorrow'), prompt: GOOD_PROMPT })
   assert.deepEqual(rel, ['The title ("tomorrow") looks like a relative date; a suggestion stays up for days, so prefer the weekday or the date.'])
   assert.match(eventReminders({ title: GOOD_TITLE, prompt: `${GOOD_PROMPT} 明早再看` })[0], /^The prompt \("明早"\) looks like a relative date/)
-  assert.deepEqual(eventReminders({ title: 'Hand in TP5A by Tuesday 12-08', prompt: GOOD_PROMPT }), ["The title has no link to where its facts live (the source, the plugin's page, a conversation in another workspace or the web address a person would open)."])
+  assert.deepEqual(eventReminders({ title: 'Hand in TP5A by Tuesday 12-08', prompt: GOOD_PROMPT }), ["The title has no link to where its facts live (the source, the page of the plugin it came through, a conversation in another workspace or the web address a person would open)."])
   assert.deepEqual(eventReminders({ title: 'See [report](dsh://session/s_ch)', prompt: GOOD_PROMPT, ownSessionIds: ['s_ch'] }), ["Every title link opens one of the plugin's own conversations (channel or main); link where the fact lives instead."])
   assert.deepEqual(eventReminders({ title: 'See [it](dsh://session/s_user)', prompt: GOOD_PROMPT, ownSessionIds: ['s_ch'] }), [])
-  assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: 'The assignment is due Tuesday 2026-12-08.' }), ['The prompt names no link, file path or id: say where on this machine its facts came from (how they were obtained, where to find them again).'])
+  assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: 'The assignment is due Tuesday 2026-12-08.' }), ['The prompt names no link, file path or id: say as precisely as you can where on this machine its facts came from (how they were obtained, where to find them again).'])
   assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: 'Read on https://cours.example.org/x by the mail channel.' }), ['The prompt has no date: say when its facts were verified.'])
   for (const p of ['see ~/Documents/plan.md, checked 12-07', 'PR #24, checked 2026-12-07', '12月7日 核实，路径 /home/u/a.txt']) assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: p }), [], p)
   assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: GOOD_PROMPT, language: 'zh' }), ['The title does not look written in the output language (zh).'])
@@ -211,7 +211,7 @@ test('run-scripts, allowlist and notes reminders', async () => {
 })
 
 test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
-  assert.equal(SUGGESTION_REMINDER, 'Before creating or changing suggestions: one task per suggestion; weekday or date, not yesterday / today / tomorrow; title links go where the fact lives (td_event_create lists all rules).')
+  assert.equal(SUGGESTION_REMINDER, 'Before creating or changing suggestions: separate tasks apart; the weekday or the date rather than yesterday / today / tomorrow; title links go where the fact lives, not into this plugin\'s conversations (td_event_create lists all rules).')
   assert.ok(SUGGESTION_REMINDER.length <= 250)
   const wakeContext = { trigger: 'feedback', reports: [], feedback: [], involved: [] }
   for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {
