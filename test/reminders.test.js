@@ -49,7 +49,7 @@ test('writing rules live in td_event_create, verbatim; the role section only poi
   assert.ok(c.description.includes(`Writing a suggestion:
 - One task per suggestion.
 - Title links go where the fact lives: the source, the plugin's page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way; not the plugin's own channel conversations.
-- Dates: weekday and day of the month (month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
+- Dates: the weekday or the date (with the month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
 - The prompt is self-contained and says when its facts were verified and where on this machine they came from (how they were obtained, where to find them again).
 - Re-check what a channel reported against the original item yourself or ask its channel (td_channel_ask) when you can (a channel may misread it); one you cannot confirm is still suggested.`))
   assert.equal(c.parameters.title.description, 'One short line (at most 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.')
@@ -105,7 +105,7 @@ test('relative dates in eight languages; link targets and look-alikes are not hi
 test('suggestion reminders: each check fires on its own and not on a good draft', () => {
   assert.deepEqual(eventReminders({ title: GOOD_TITLE, prompt: GOOD_PROMPT, language: 'en' }), [])
   const rel = eventReminders({ title: GOOD_TITLE.replace('by Tuesday 12-08', 'tomorrow'), prompt: GOOD_PROMPT })
-  assert.deepEqual(rel, ['The title ("tomorrow") looks like a relative date; a suggestion stays up for days, so prefer the weekday and the day of the month.'])
+  assert.deepEqual(rel, ['The title ("tomorrow") looks like a relative date; a suggestion stays up for days, so prefer the weekday or the date.'])
   assert.match(eventReminders({ title: GOOD_TITLE, prompt: `${GOOD_PROMPT} 明早再看` })[0], /^The prompt \("明早"\) looks like a relative date/)
   assert.deepEqual(eventReminders({ title: 'Hand in TP5A by Tuesday 12-08', prompt: GOOD_PROMPT }), ["The title has no link to where its facts live (the source, the plugin's page, a conversation in another workspace or the web address a person would open)."])
   assert.deepEqual(eventReminders({ title: 'See [report](dsh://session/s_ch)', prompt: GOOD_PROMPT, ownSessionIds: ['s_ch'] }), ["Every title link opens one of the plugin's own conversations (channel or main); link where the fact lives instead."])
@@ -211,7 +211,7 @@ test('run-scripts, allowlist and notes reminders', async () => {
 })
 
 test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
-  assert.equal(SUGGESTION_REMINDER, 'Before creating or changing suggestions: one task per suggestion; weekday + date, not yesterday / today / tomorrow; title links go where the fact lives (td_event_create lists all rules).')
+  assert.equal(SUGGESTION_REMINDER, 'Before creating or changing suggestions: one task per suggestion; weekday or date, not yesterday / today / tomorrow; title links go where the fact lives (td_event_create lists all rules).')
   assert.ok(SUGGESTION_REMINDER.length <= 250)
   const wakeContext = { trigger: 'feedback', reports: [], feedback: [], involved: [] }
   for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {

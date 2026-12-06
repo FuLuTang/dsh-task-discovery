@@ -260,7 +260,7 @@ export function mainToolSpecs(deps) {
 Writing a suggestion:
 - One task per suggestion.
 - Title links go where the fact lives: the source, the plugin's page, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way; not the plugin's own channel conversations.
-- Dates: weekday and day of the month (month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
+- Dates: the weekday or the date (with the month or year when needed); a suggestion stays up for days, so yesterday / today / tomorrow soon read wrong.
 - The prompt is self-contained and says when its facts were verified and where on this machine they came from (how they were obtained, where to find them again).
 - Re-check what a channel reported against the original item yourself or ask its channel (td_channel_ask) when you can (a channel may misread it); one you cannot confirm is still suggested.`,
       parameters: {

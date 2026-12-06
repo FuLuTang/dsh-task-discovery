@@ -81,7 +81,7 @@ export function eventReminders({ title, prompt, language = null, ownSessionIds =
   const pWords = relativeDateWords(p)
   if (tWords.length || pWords.length) {
     const where = [tWords.length ? `title (${tWords.map((w) => `"${w}"`).join(', ')})` : '', pWords.length ? `prompt (${pWords.map((w) => `"${w}"`).join(', ')})` : ''].filter(Boolean).join(' and ')
-    out.push(`The ${where} looks like a relative date; a suggestion stays up for days, so prefer the weekday and the day of the month.`)
+    out.push(`The ${where} looks like a relative date; a suggestion stays up for days, so prefer the weekday or the date.`)
   }
   const links = titleLinks(t)
   if (!links.length) out.push('The title has no link to where its facts live (the source, the plugin\'s page, a conversation in another workspace or the web address a person would open).')

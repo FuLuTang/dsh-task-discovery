@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises'
 
 const src = p => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('suggestion dates: weekday and day of the month over yesterday / today / tomorrow', async () => {
+test('suggestion dates: weekday or date over yesterday / today / tomorrow', async () => {
   // The rule lives once, in td_event_create's "Writing a suggestion" list (CONTRACT §17).
-  assert.match(await src('host/tools-main.js'), /- Dates: weekday and day of the month \(month or year when needed\); a suggestion stays up for days, so yesterday \/ today \/ tomorrow soon read wrong\./)
+  assert.match(await src('host/tools-main.js'), /- Dates: the weekday or the date \(with the month or year when needed\); a suggestion stays up for days, so yesterday \/ today \/ tomorrow soon read wrong\./)
   const { MAIN_ROLE_SECTION } = await import('../host/prompts.js')
   assert.doesNotMatch(MAIN_ROLE_SECTION, /yesterday \/ today \/ tomorrow/)
 })
