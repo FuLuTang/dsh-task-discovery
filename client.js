@@ -490,7 +490,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "fc2080c37759", "es": "4f8e61ca5c50", "fr": "0aa62b4fe714", "ja": "27b202333ccd", "pt": "8454eeb77604", "ru": "20636f896db8" };
+var REMOTE_I18N = { "de": "5fe0d9cf67fa", "es": "30d44d05c352", "fr": "70e41dc26d72", "ja": "136831004600", "pt": "b3f7ef33d4c9", "ru": "2c869e4d4a22" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -1000,7 +1000,8 @@ var admin_en_default = {
   "status.skippedForNow": "Skipped",
   "status.notInterested": "Not interested",
   "remoteIcons.label": "Load missing brand icons online",
-  "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only."
+  "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.",
+  "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): "
 };
 
 // client/src/i18n/en.js
@@ -1515,7 +1516,8 @@ var admin_zh_default = {
   "status.skippedForNow": "跳过",
   "status.notInterested": "不感兴趣",
   "remoteIcons.label": "从网上加载缺失的品牌图标",
-  "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。"
+  "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。",
+  "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）："
 };
 
 // client/src/i18n/zh.js
@@ -8249,7 +8251,23 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   );
 }
 function NewChannel({ onCreated, onStart, buttonRef }) {
-  const { t, err } = useAdmin();
+  const { t, err, actions, frozen } = useAdmin();
+  const [asking, ask] = useSaveState();
+  const askMain = () => {
+    onStart?.();
+    void ask(async () => {
+      let res;
+      try {
+        res = await adminApi.openMain();
+      } catch (error) {
+        if (error?.status === 404) throw new Error(t("main.openDisabled"));
+        throw error;
+      }
+      if (!res?.sessionId || typeof actions.openWithDraft !== "function" || !await actions.openWithDraft(res.sessionId, t("ch.newPrompt"))) {
+        throw new Error(t("banner.openUnsupported"));
+      }
+    });
+  };
   const [adding, setAdding] = (0, import_react26.useState)(false);
   const [name2, setName] = (0, import_react26.useState)("");
   const [save, run] = useSaveState();
@@ -8277,10 +8295,21 @@ function NewChannel({ onCreated, onStart, buttonRef }) {
     });
   };
   if (!adding) {
-    return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "tda-after-list", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { ref: buttonRef, size: "sm", onClick: () => {
-      onStart?.();
-      setAdding(true);
-    }, children: t("ch.new") }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        Button,
+        {
+          ref: buttonRef,
+          size: "sm",
+          onClick: askMain,
+          disabled: frozen || asking.phase === "saving",
+          title: frozen ? t("main.openDisabled") : void 0,
+          children: t("ch.new")
+        }
+      ),
+      frozen ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-small tda-muted", children: t("main.openDisabled") }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: asking, t, errorText: err })
+    ] });
   }
   return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list tda-inline-form", children: [
     /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("label", { htmlFor: inputId, className: "tda-small", children: t("ch.newName") }),
@@ -9142,15 +9171,46 @@ function SafeAdminPage(props) {
   );
 }
 
+// client/src/admin/main-draft.js
+function draftWith(sentence, existing) {
+  const rest = typeof existing === "string" ? existing.trim() : "";
+  if (!rest) return sentence;
+  if (rest.startsWith(sentence.trim())) return existing;
+  return `${sentence}${rest}`;
+}
+async function openWithDraft({ sessionId, text, openSession, inputFor, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 20 }) {
+  if (!sessionId || !await openSession(sessionId)) return false;
+  for (let i = 0; i < tries; i += 1) {
+    const input = inputFor(sessionId);
+    if (input && typeof input.setDraft === "function") {
+      let existing = "";
+      try {
+        existing = input.state?.getSnapshot?.()?.draft ?? "";
+      } catch {
+      }
+      input.setDraft(draftWith(text, existing));
+      try {
+        input.focus?.();
+      } catch {
+      }
+      return true;
+    }
+    await wait(100);
+  }
+  return false;
+}
+
 // client/src/admin/register.js
 var ADMIN_SLOT = "plugins.bundle.config";
 function registerAdmin(ctx, shared2) {
-  const { store, localeIdSource: localeIdSource2, previewSource, badgesSource, openSession } = shared2;
+  const { store, localeIdSource: localeIdSource2, previewSource, badgesSource, openSession, conversationInput } = shared2;
   const actions = Object.freeze({
     openSession,
     refreshDock: () => store.refreshAll(),
     setPreview: (value) => previewSource.set(value),
-    setBadges: (value) => badgesSource.set(value)
+    setBadges: (value) => badgesSource.set(value),
+    /** Open a conversation with a sentence left in its composer (not sent). */
+    openWithDraft: (sessionId, text) => openWithDraft({ sessionId, text, openSession, inputFor: conversationInput })
   });
   ctx.slots.inject(ADMIN_SLOT, () => ctx.slots.register({
     name: ADMIN_SLOT,

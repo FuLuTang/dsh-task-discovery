@@ -502,5 +502,6 @@
   "remoteIcons.desc": "Les marques que le plugin n’inclut pas (comme Outlook ou Slack) chargent leur logo depuis theSVG via jsDelivr, qui peut voir quels noms de services s’affichent. Désactivé : uniquement des carrés avec l’initiale. Dans ce navigateur seulement.",
   "hint.bar.lead": "Configurez le plugin pour activer {app}",
   "hint.bar.mainMissing": "La conversation principale de {app} n’est pas disponible",
-  "hint.button": "Configurer"
+  "hint.button": "Configurer",
+  "ch.newPrompt": "En suivant les règles, crée un nouveau canal de messages (et lance sa première vérification) : "
 }

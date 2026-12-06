@@ -502,5 +502,6 @@
   "remoteIcons.desc": "Las marcas que el complemento no incluye (como Outlook o Slack) cargan su logotipo de theSVG a través de jsDelivr, que puede ver qué nombres de servicios aparecen. Desactivado: solo cuadros con la inicial. Solo en este navegador.",
   "hint.bar.lead": "Configura el complemento para activar {app}",
   "hint.bar.mainMissing": "La conversación principal de {app} no está disponible",
-  "hint.button": "Configurar"
+  "hint.button": "Configurar",
+  "ch.newPrompt": "Siguiendo las reglas, crea un nuevo canal de mensajes (y haz su primera comprobación): "
 }

@@ -4,6 +4,7 @@
 
 import { LOCALE_NS, PACKAGE_NAME } from '../constants.js'
 import { SafeAdminPage as AdminPage } from './AdminPage.jsx'
+import { openWithDraft } from './main-draft.js'
 
 export const ADMIN_SLOT = 'plugins.bundle.config'
 
@@ -12,12 +13,14 @@ export const ADMIN_SLOT = 'plugins.bundle.config'
  * @param {object} shared - see index.jsx.
  */
 export function registerAdmin(ctx, shared) {
-  const { store, localeIdSource, previewSource, badgesSource, openSession } = shared
+  const { store, localeIdSource, previewSource, badgesSource, openSession, conversationInput } = shared
   const actions = Object.freeze({
     openSession,
     refreshDock: () => store.refreshAll(),
     setPreview: value => previewSource.set(value),
     setBadges: value => badgesSource.set(value),
+    /** Open a conversation with a sentence left in its composer (not sent). */
+    openWithDraft: (sessionId, text) => openWithDraft({ sessionId, text, openSession, inputFor: conversationInput }),
   })
   ctx.slots.inject(ADMIN_SLOT, () => ctx.slots.register({
     name: ADMIN_SLOT,

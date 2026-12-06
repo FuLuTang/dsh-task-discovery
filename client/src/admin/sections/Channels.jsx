@@ -235,7 +235,25 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
 }
 
 function NewChannel({ onCreated, onStart, buttonRef }) {
-  const { t, err } = useAdmin()
+  const { t, err, actions, frozen } = useAdmin()
+  // "New channel" hands the job to the main conversation: open it with a starting sentence in its
+  // composer (not sent). The name form below stays for a later use; nothing opens it now.
+  const [asking, ask] = useSaveState()
+  const askMain = () => {
+    onStart?.()
+    void ask(async () => {
+      let res
+      try {
+        res = await adminApi.openMain()
+      } catch (error) {
+        if (error?.status === 404) throw new Error(t('main.openDisabled'))
+        throw error
+      }
+      if (!res?.sessionId || typeof actions.openWithDraft !== 'function' || !(await actions.openWithDraft(res.sessionId, t('ch.newPrompt')))) {
+        throw new Error(t('banner.openUnsupported'))
+      }
+    })
+  }
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [save, run] = useSaveState()
@@ -267,7 +285,17 @@ function NewChannel({ onCreated, onStart, buttonRef }) {
   if (!adding) {
     return (
       <div className="tda-after-list">
-        <Button ref={buttonRef} size="sm" onClick={() => { onStart?.(); setAdding(true) }}>{t('ch.new')}</Button>
+        <Button
+          ref={buttonRef}
+          size="sm"
+          onClick={askMain}
+          disabled={frozen || asking.phase === 'saving'}
+          title={frozen ? t('main.openDisabled') : undefined}
+        >
+          {t('ch.new')}
+        </Button>
+        {frozen ? <span className="tda-small tda-muted">{t('main.openDisabled')}</span> : null}
+        <SaveState state={asking} t={t} errorText={err} />
       </div>
     )
   }
