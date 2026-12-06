@@ -13,40 +13,36 @@ The plugin looks for every channel inside DSH and on this machine that it can ge
 
 ## What it looks like
 
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-new-en.gif" alt="New conversation page: hover a suggestion for its details card (full prompt, source, date checked, 👎 for not interested); click and the prompt goes into the composer, not sent; delete the text and the suggestions come back. Links show where they go, and the colour icon or service logo shows what kind of thing it is.">
-
-On the start page: the 3 most important things for the current workspace.<br>When the workspace has little of its own, global items fill in.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-row-en.gif" alt="Existing conversation: a suggestion expands, its details card, the Skip tip on ×, and a click that fills in the prompt">
-
-In an existing conversation, suggestions sit just above the composer.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-quiet-en.gif" alt="Suggestions fold away as soon as you type or send, and come back on the new conversation page or in another conversation">
-
-Once you get to work, it steps aside.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-new-en.gif" alt="New conversation page: hover a suggestion for its details card (full prompt, source, date checked, 👎 for not interested); click and the prompt goes into the composer, not sent; delete the text and the suggestions come back. Links show where they go, and the colour icon or service logo shows what kind of thing it is." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">On the start page: the 3 most important things for the current workspace.<br>When the workspace has little of its own, global items fill in.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-row-en.gif" alt="Existing conversation: a suggestion expands, its details card, the Skip tip on ×, and a click that fills in the prompt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">In an existing conversation, suggestions sit just above the composer.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-quiet-en.gif" alt="Suggestions fold away as soon as you type or send, and come back on the new conversation page or in another conversation" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Once you get to work, it steps aside.</div>
+</div>
 
 ## Any channel
 
 A channel can be anything this machine can get information from: a mail plugin, your calendar, a cloud drive, GitHub CLI, Slack, another MCP server… When it starts, the agent tries to find channels on its own.
 If it missed one, or you want to add another, just tell the **Main conversation** in the plugin's workspace (`Task Discovery & Suggestions`) in the sidebar.
 
-<table><tr><td align="center">
-
-<img src="docs/media/channels-en.png" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each">
-
-The channels panel on the plugin's page: one card per channel, showing how its last check went.<br>Switch it on or off, edit it, or have it check right away.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/channels-en.png" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">The channels panel on the plugin's page: one card per channel, showing how its last check went.<br>Switch it on or off, edit it, or have it check right away.</div>
+</div>
 
 ## How it works
 
@@ -54,12 +50,12 @@ The channels panel on the plugin's page: one card per channel, showing how its l
 flowchart BT
   M--> |works out| U["💡<br>Suggestions<br>above the composer"]
   CH <--> M(("Main conversation"))
-  subgraph CH["-- Channels --<br>connectors and tools in DSH and on this machine"]
+  subgraph CH["<center>-- Channels --<br>connectors and tools in DSH and on this machine</center>"]
     direction TD
     A["📧 Mail plugin"]
     B["📅 Calendar"]
     C["☁️ Cloud drive"]
-    D["🐙 GitHub CLI"]
+    D[":octocat: GitHub CLI"]
     E["💬 Slack"]
     G["🔌 Other MCP servers"]
     F["…and more"]
@@ -80,7 +76,9 @@ You do not set up channels yourself: the main conversation looks for sources thi
 
 <br>
 
-<table align="center"><tr><td align="center"><strong>Everything below is AI-written; humans can skip it.</strong></td></tr></table>
+<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
+  <strong>Everything below is AI-written; humans can skip it.</strong>
+</div>
 
 
 ## Getting started

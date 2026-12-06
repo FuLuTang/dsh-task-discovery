@@ -13,40 +13,36 @@ O plug-in procura todos os canais dentro do DSH e nesta máquina dos quais conse
 
 ## Como fica na tela
 
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é.">
-
-Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
-
-Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
-
-Assim que você começa a trabalhar, ele sai do caminho.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone colorido ou o logotipo do serviço mostra que tipo de coisa é." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Assim que você começa a trabalhar, ele sai do caminho.</div>
+</div>
 
 ## Qualquer canal
 
 Um canal pode ser qualquer coisa que esta máquina consiga usar como fonte: um plug-in de e-mail, sua agenda, um armazenamento em nuvem, o GitHub CLI, o WhatsApp, o Gmail, outro servidor MCP… Quando começa, o agente tenta achar os canais sozinho.
 Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **Conversa principal** no espaço de trabalho do plug-in (`Descoberta de tarefas e sugestões`) na barra lateral.
 
-<table><tr><td align="center">
-
-<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um">
-
-O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.</div>
+</div>
 
 ## Como funciona
 
@@ -54,12 +50,12 @@ O painel de canais na página do plug-in: um cartão por canal, mostrando como f
 flowchart BT
   M--> |elabora| U["💡<br>Sugestões<br>acima do campo de mensagem"]
   CH <--> M(("Conversa principal"))
-  subgraph CH["-- Canais --<br>DSH e os conectores e ferramentas desta máquina"]
+  subgraph CH["<center>-- Canais --<br>DSH e os conectores e ferramentas desta máquina</center>"]
     direction TD
     A["📧 Plug-in de e-mail"]
     B["📅 Agenda"]
     C["☁️ Armazenamento em nuvem"]
-    D["🐙 GitHub CLI"]
+    D[":octocat: GitHub CLI"]
     E["💬 WhatsApp"]
     G["🔌 Outros servidores MCP"]
     F["…e mais"]
@@ -80,7 +76,9 @@ Você não precisa configurar os canais sozinho: a conversa principal procura fo
 
 <br>
 
-<table align="center"><tr><td align="center"><strong>Tudo abaixo foi escrito por IA; pessoas podem pular esta parte.</strong></td></tr></table>
+<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
+  <strong>Tudo abaixo foi escrito por IA; pessoas podem pular esta parte.</strong>
+</div>
 
 ## Primeiros passos
 
@@ -96,12 +94,12 @@ Para mudar qualquer coisa, use a página do plugin, ou simplesmente diga à conv
 
 - **Nada roda e nada é gasto** até você clicar em **Criar conversa principal e começar**.
 - **Os scripts de verificação não usam modelo.** Um canal só é acordado quando os scripts encontram algo novo. A maioria das chamadas vai para o **Modelo para verificar canais**, por isso um modelo barato resolve.
-- **Há um limite diário**: por padrão, o plugin faz no máximo 300 chamadas ao modelo por dia por conta própria (o nível **Equilibrado**). As suas conversas não contam. A configuração inicial, **Verificar agora** e **Verificar agora** ignoram o limite. Veja [frequência de verificação e limite diário](#the-plugins-page).
+- **Há um limite diário**: por padrão, o plugin faz no máximo 300 chamadas ao modelo por dia por conta própria (o nível **Equilibrado**). As suas conversas não contam. A configuração inicial, **Verificar agora** e **Verificar agora** ignoram o limite. Veja [frequência de verificação e limite diário](#a-página-do-plugin).
 - **Os seus dados ficam nesta máquina**, em `~/.dsh/data/dsh-task-discovery/`. As conversas são guardadas pelo DSH. O plugin não tem servidor próprio. O que os canais leem (e-mail, documentos e, por padrão, as suas conversas) é enviado ao provedor de modelo que você escolheu. Para manter uma fonte fora disso, desligue o canal dela ou marque o espaço de trabalho como excluído.
 - **Alguns ícones de marca são carregados online**: os ícones de marca que o plug-in não inclui (como Outlook, Teams ou Slack) são carregados pelo seu navegador a partir do theSVG pelo jsDelivr, e por isso o jsDelivr pode ver quais nomes de serviços aparecem na sua interface. Desligue "Carregar online os ícones de marca que faltam" na página de administração para mostrar só quadrados com a inicial, sem pedidos externos.
-- **Os seus e-mails continuam como estão**: o assistente e os canais não conseguem enviar, apagar nem mover e-mails, e ler uma mensagem não a marca como lida. Veja [Permissões e privacidade](#permissions-and-privacy).
-- **Só comandos de uma lista permitida**: os comandos de shell nas conversas do plugin, e os comandos que os scripts dos canais executam, só rodam se baterem com a lista de comandos permitidos do plugin. Muitas leituras zeram as contagens de não lidas no servidor. O assistente adiciona regras restritas quando tem certeza de que um comando não altera nada. Você pode ver e remover cada regra. Veja [Permissões e privacidade](#permissions-and-privacy).
-- **A conversa principal age sozinha**: sem perguntar, ela pode criar canais, escrever scripts e permitir que um canal rode comandos. Toda mudança vai para o registro de alterações. Veja [Permissões e privacidade](#permissions-and-privacy).
+- **Os seus e-mails continuam como estão**: o assistente e os canais não conseguem enviar, apagar nem mover e-mails, e ler uma mensagem não a marca como lida. Veja [Permissões e privacidade](#permissões-e-privacidade).
+- **Só comandos de uma lista permitida**: os comandos de shell nas conversas do plugin, e os comandos que os scripts dos canais executam, só rodam se baterem com a lista de comandos permitidos do plugin. Muitas leituras zeram as contagens de não lidas no servidor. O assistente adiciona regras restritas quando tem certeza de que um comando não altera nada. Você pode ver e remover cada regra. Veja [Permissões e privacidade](#permissões-e-privacidade).
+- **A conversa principal age sozinha**: sem perguntar, ela pode criar canais, escrever scripts e permitir que um canal rode comandos. Toda mudança vai para o registro de alterações. Veja [Permissões e privacidade](#permissões-e-privacidade).
 - **Pausar a qualquer momento**: desligue **Ativar Descoberta de tarefas e sugestões** nas **Configurações** do plugin.
 
 ## Referência detalhada
@@ -134,8 +132,6 @@ Desarquivar a conversa retoma o plugin. Se não der, clique em **Criar a convers
 - **Cartão de detalhes**: depois de cerca de 0,4 s com o ponteiro sobre a sugestão (ou um toque longo em celulares, que não preenche o prompt), um cartão aparece ao lado do ponteiro, abaixo da linha (acima, quando não há espaço embaixo). Ele nunca cobre a linha nem o seu ×. No topo ficam o ícone e o texto, com os links. No meio, o prompt completo. Na linha de baixo, uma etiqueta **Espaço de trabalho** ou **Global**, a origem (cortada com reticências quando é longa), a data da verificação e o 👎. O cartão tem altura fixa. Um prompt longo rola dentro dele, com uma barra de rolagem fina, e fica esmaecido no fim enquanto ainda há mais texto. Na página de nova conversa, ele nunca cobre o campo de mensagem e se fecha quando o ponteiro entra nele. Sugestões globais aparecem mais claras que as do espaço de trabalho.
 - **Selos na barra lateral**: cada linha de espaço de trabalho na barra lateral esquerda mostra quantos itens a lista dele tem (os itens globais não contam; nada aparece para 0, e "99+" para mais de 99). É um número dentro de um círculo tracejado, na cor do texto da linha. Com mouse, ele fica no fim da linha e some quando você passa o mouse, dá foco ou abre o menu. Em celulares, fica visível à esquerda dos botões da linha. Ele é desenhado pela folha de estilo do próprio plugin. A página do DSH não é lida nem alterada.
 - Nada aparece enquanto o campo de mensagem tem texto ou anexos, ou está em algum estado especial, nem nas conversas de subagentes no painel lateral. Um erro em uma parte (um item, a linha, os selos) afeta só aquela parte.
-
-<a id="the-plugins-page"></a>
 
 ### A página do plugin
 
@@ -244,8 +240,6 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 
 </details>
 
-<a id="permissions-and-privacy"></a>
-
 ### Permissões e privacidade
 
 - **Conversa principal**: sem sandbox extra. Ela mantém o modo de permissão que você der ao DSH. Em turnos sem mensagem sua, a aprovação é definida como `never` antes do primeiro passo. Assim, tudo o que precisar da sua aprovação é recusado. A configuração volta ao normal quando o turno termina, ou quando a sua mensagem entra no turno, e depois de uma queda do DSH, no próximo início.
@@ -262,8 +256,6 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 ### Dados
 
 Tudo fica guardado em `~/.dsh/data/dsh-task-discovery/` (ou `$DSH_HOME/data/dsh-task-discovery/`). `store/` guarda as configurações, as sugestões (inclusive as tratadas), os canais, o uso, os resultados guardados e o registro de alterações, em arquivos JSON. `workspace/` guarda o espaço de trabalho do plugin, com os scripts. A conversa principal e as conversas de canal são mantidas pelo DSH junto com as suas outras conversas.
-
-<a id="pausing-and-uninstalling"></a>
 
 ### Pausar e desinstalar
 
@@ -304,7 +296,7 @@ O plugin é instalado a partir do GitHub; ele não é publicado no npm. Pela lin
 dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
 ```
 
-Depois, confira no painel **Plug-ins** se ele está ativado. Se o DSH em execução não o reconhecer, reinicie o DSH uma vez. Para desinstalar, veja [Pausar e desinstalar](#pausing-and-uninstalling).
+Depois, confira no painel **Plug-ins** se ele está ativado. Se o DSH em execução não o reconhecer, reinicie o DSH uma vez. Para desinstalar, veja [Pausar e desinstalar](#pausar-e-desinstalar).
 
 ### Build e funcionamento interno
 

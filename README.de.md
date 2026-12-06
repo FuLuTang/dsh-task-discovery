@@ -13,40 +13,36 @@ Das Plugin sucht in DSH und auf diesem Rechner nach jedem Kanal, aus dem es Info
 
 ## So sieht es aus
 
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises.">
-
-Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
-
-In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.
-
-</td></tr></table>
-<table><tr><td align="center">
-
-<img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
-
-Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das farbige Symbol oder das Dienstlogo zeigt die Art des Hinweises." style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.</div>
+</div>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.</div>
+</div>
 
 ## Beliebige Kanäle
 
 Ein Kanal kann alles sein, aus dem dieser Rechner Informationen holen kann: ein E-Mail-Plugin, Ihr Kalender, ein Cloud-Laufwerk, GitHub CLI, Jira, Slack, ein weiterer MCP-Server … Beim Start versucht der Agent, Kanäle selbst zu finden.
 Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie es einfach dem **Hauptgespräch** im Arbeitsbereich des Plugins (`Aufgabensuche & Vorschläge`) in der Seitenleiste.
 
-<table><tr><td align="center">
-
-<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
-
-Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
-
-</td></tr></table>
+<div style="border: 1px solid #777777; border-radius: 20px; padding: 10px;margin:20px 0; text-align: center;">
+  
+  <img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte" style="display: block; margin: 0 auto; max-width: 100%;border-radius: 10px;">
+  
+  <div style="margin-top: 10px;">Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.</div>
+</div>
 
 ## So funktioniert es
 
@@ -54,12 +50,12 @@ Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine
 flowchart BT
   M--> |ermittelt| U["💡<br>Vorschläge<br>über dem Eingabefeld"]
   CH <--> M(("Hauptgespräch"))
-  subgraph CH["-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner"]
+  subgraph CH["<center>-- Kanäle --<br>Konnektoren und Werkzeuge in DSH und auf diesem Rechner</center>"]
     direction TD
     A["📧 E-Mail-Plugin"]
     B["📅 Kalender"]
     C["☁️ Cloud-Laufwerk"]
-    D["🐙 GitHub CLI"]
+    D[":octocat: GitHub CLI"]
     E["💬 Slack"]
     G["🔌 Weitere MCP-Server"]
     F["…und mehr"]
@@ -80,7 +76,9 @@ Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dies
 
 <br>
 
-<table align="center"><tr><td align="center"><strong>Alles darunter ist KI-geschrieben; Sie können es überspringen.</strong></td></tr></table>
+<div style="border: 1px solid; padding: 8px 16px; border-radius: 8px; text-align: center; width: fit-content; margin: 0 auto;">
+  <strong>Alles darunter ist KI-geschrieben; Sie können es überspringen.</strong>
+</div>
 
 
 ## Erste Schritte
@@ -97,12 +95,12 @@ Zum Ändern nutzen Sie die Plugin-Seite. Oder Sie sagen es dem Hauptgespräch, z
 
 - **Nichts läuft und nichts kostet etwas**, bis Sie auf **Hauptgespräch erstellen und starten** klicken.
 - **Prüfskripte nutzen kein Modell.** Ein Kanal wird nur geweckt, wenn die Skripte etwas Neues finden. Die meisten Aufrufe gehen an das **Modell für die Kanalprüfung**. Deshalb ist ein günstiges Modell passend.
-- **Es gibt ein Tageslimit**: Standardmäßig macht das Plugin höchstens 300 Modellaufrufe am Tag, auf der Stufe **Ausgewogen**. Ihre eigenen Chats zählen nicht. Die Ersteinrichtung, **Jetzt eine Prüfung starten** und **Jetzt prüfen** ignorieren das Limit. Siehe [Prüfhäufigkeit und Tageslimit](#the-plugins-page).
+- **Es gibt ein Tageslimit**: Standardmäßig macht das Plugin höchstens 300 Modellaufrufe am Tag, auf der Stufe **Ausgewogen**. Ihre eigenen Chats zählen nicht. Die Ersteinrichtung, **Jetzt eine Prüfung starten** und **Jetzt prüfen** ignorieren das Limit. Siehe [Prüfhäufigkeit und Tageslimit](#die-plugin-seite).
 - **Ihre Daten bleiben auf diesem Rechner**, unter `~/.dsh/data/dsh-task-discovery/`. Gespräche verwaltet DSH. Das Plugin hat keinen eigenen Server. Was Kanäle lesen, also E-Mails, Dokumente und standardmäßig Ihre Gespräche, geht an den Modellanbieter, den Sie gewählt haben. Um eine Quelle herauszuhalten, schalten Sie ihren Kanal aus oder markieren Sie den Arbeitsbereich als ausgeschlossen.
 - **Manche Markensymbole werden online geladen**: Markensymbole, die das Plugin nicht mitbringt (etwa Outlook, Teams, Slack), lädt Ihr Browser von theSVG über jsDelivr; jsDelivr kann dadurch sehen, welche Dienstnamen in Ihrer Oberfläche erscheinen. Schalten Sie auf der Verwaltungsseite „Fehlende Markensymbole online laden“ aus, dann erscheinen nur Kacheln mit dem Anfangsbuchstaben und es gehen keine Anfragen nach außen.
-- **Ihre E-Mails bleiben unverändert**: Der Assistent und die Kanäle können keine E-Mails senden, löschen oder verschieben. Eine gelesene Nachricht wird dadurch nicht als gelesen markiert. Siehe [Berechtigungen und Datenschutz](#permissions-and-privacy).
-- **Befehle nur von einer Freigabeliste**: Shell-Befehle in den Gesprächen des Plugins und Befehle, die Kanalskripte starten, laufen nur, wenn sie zur Freigabeliste des Plugins passen. Viele Lesezugriffe setzen auf dem Server ungelesene Zähler zurück. Der Assistent legt enge Regeln an, wenn er sicher ist, dass ein Befehl nichts ändert. Sie sehen und entfernen jede Regel. Siehe [Berechtigungen und Datenschutz](#permissions-and-privacy).
-- **Das Hauptgespräch handelt selbstständig**: Ohne nachzufragen kann es Kanäle anlegen, Skripte schreiben und einem Kanal Befehle erlauben. Jede Änderung landet im Änderungsprotokoll. Siehe [Berechtigungen und Datenschutz](#permissions-and-privacy).
+- **Ihre E-Mails bleiben unverändert**: Der Assistent und die Kanäle können keine E-Mails senden, löschen oder verschieben. Eine gelesene Nachricht wird dadurch nicht als gelesen markiert. Siehe [Berechtigungen und Datenschutz](#berechtigungen-und-datenschutz).
+- **Befehle nur von einer Freigabeliste**: Shell-Befehle in den Gesprächen des Plugins und Befehle, die Kanalskripte starten, laufen nur, wenn sie zur Freigabeliste des Plugins passen. Viele Lesezugriffe setzen auf dem Server ungelesene Zähler zurück. Der Assistent legt enge Regeln an, wenn er sicher ist, dass ein Befehl nichts ändert. Sie sehen und entfernen jede Regel. Siehe [Berechtigungen und Datenschutz](#berechtigungen-und-datenschutz).
+- **Das Hauptgespräch handelt selbstständig**: Ohne nachzufragen kann es Kanäle anlegen, Skripte schreiben und einem Kanal Befehle erlauben. Jede Änderung landet im Änderungsprotokoll. Siehe [Berechtigungen und Datenschutz](#berechtigungen-und-datenschutz).
 - **Jederzeit pausieren**: Schalten Sie in den **Einstellungen** des Plugins **Aufgabensuche & Vorschläge aktivieren** aus.
 
 ## Ausführliche Referenz
@@ -135,8 +133,6 @@ Wird das Gespräch wieder aus dem Archiv geholt, nimmt das Plugin die Arbeit wie
 - **Detailkarte**: Nach etwa 0,4 s Verweilen mit dem Zeiger (auf dem Telefon langes Drücken, das die Anfrage nicht einfügt) erscheint neben dem Mauszeiger eine Karte. Sie steht unter der Zeile, oder darüber, wenn unten kein Platz ist. Sie verdeckt nie die Zeile oder deren ×. Oben stehen Symbol und Text mit Links, in der Mitte die vollständige Anfrage. Unten steht eine Zeile mit dem Etikett **Arbeitsbereich** oder **Global**, dann die Quelle (bei langen Namen gekürzt), das Prüfdatum und das 👎. Die Karte hat eine feste Höhe. Eine lange Anfrage scrollt innerhalb der Karte mit einer schmalen Scrollleiste und verblasst unten, solange noch mehr da ist. Auf der neuen Gesprächsseite verdeckt sie nie das Eingabefeld und schließt sich, sobald der Zeiger hineinwechselt. Globale Einträge wirken heller als Einträge aus dem Arbeitsbereich.
 - **Badges in der Seitenleiste**: Jede Arbeitsbereichszeile in der linken Seitenleiste zeigt, wie viele Einträge ihre eigene Liste hat. Globale Einträge zählen nicht mit. Bei 0 wird nichts gezeigt, über 99 steht „99+“. Die Zahl steht in einem gestrichelten Kreis in der Textfarbe der Zeile. Mit der Maus sitzt sie am Zeilenende und verschwindet beim Darüberfahren, bei Fokus oder wenn ein Menü offen ist. Auf dem Telefon bleibt sie links von den Schaltflächen der Zeile sichtbar. Gezeichnet wird sie über das eigene Stylesheet des Plugins. Die Seite von DSH wird weder gelesen noch verändert.
 - Nichts wird angezeigt, solange das Eingabefeld Text oder Anhänge hat oder sich in einem Sonderzustand befindet. Auch in Subagent-Gesprächen im Seitenpanel wird nichts angezeigt. Ein Fehler in einem Teil, etwa in einem Eintrag, der Zeile oder den Abzeichen, betrifft nur diesen Teil.
-
-<a id="the-plugins-page"></a>
 
 ### Die Plugin-Seite
 
@@ -245,8 +241,6 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 
 </details>
 
-<a id="permissions-and-privacy"></a>
-
 ### Berechtigungen und Datenschutz
 
 - **Hauptgespräch**: keine zusätzliche Sandbox. Es behält den Berechtigungsmodus, den Sie ihm in DSH geben. In Runden ohne Nachricht von Ihnen wird die Genehmigung vor dem ersten Schritt auf `never` gesetzt. Alles, was Ihre Genehmigung braucht, wird dann abgelehnt. Die Genehmigung wird wiederhergestellt, wenn die Runde endet. Ebenso wird sie wiederhergestellt, wenn Ihre Nachricht sich der Runde anschließt, und nach einem Absturz von DSH beim nächsten Start.
@@ -263,8 +257,6 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 ### Daten
 
 Alles liegt unter `~/.dsh/data/dsh-task-discovery/` (oder `$DSH_HOME/data/dsh-task-discovery/`). `store/` enthält Einstellungen, Vorschläge (auch erledigte), Kanäle, Nutzung, gespeicherte Ergebnisse und das Änderungsprotokoll als JSON-Dateien. `workspace/` enthält den Arbeitsbereich des Plugins mit den Skripten. Das Hauptgespräch und die Kanalgespräche verwaltet DSH zusammen mit Ihren anderen Gesprächen.
-
-<a id="pausing-and-uninstalling"></a>
 
 ### Pausieren und Deinstallieren
 
@@ -305,7 +297,7 @@ Das Plugin wird von GitHub installiert, nicht von npm. Auf der Kommandozeile nen
 dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
 ```
 
-Prüfen Sie danach im Panel **Plugins**, dass das Plugin aktiviert ist. Nimmt das laufende DSH es nicht auf, starten Sie DSH einmal neu. Zum Deinstallieren siehe [Pausieren und Deinstallieren](#pausing-and-uninstalling).
+Prüfen Sie danach im Panel **Plugins**, dass das Plugin aktiviert ist. Nimmt das laufende DSH es nicht auf, starten Sie DSH einmal neu. Zum Deinstallieren siehe [Pausieren und Deinstallieren](#pausieren-und-deinstallieren).
 
 ### Aufbau und Interna
 
