@@ -2083,6 +2083,9 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   display: flex;
   align-items: center;
   gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   min-height: 40px;
   padding: 6px 6px 6px 14px;
   border: 0.5px solid var(--dsw-alias-border-l2);
@@ -2102,8 +2105,9 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 }
 
 .tdx-hint-text {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  margin-inline-end: 6px;
 }
 
 .tdx-hint-action {
