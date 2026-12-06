@@ -4187,6 +4187,36 @@ function ConfigHint({ state, problems, t, openConfig, rev }) {
 // client/src/dock/RowStrip.jsx
 var import_react13 = require("react");
 
+// client/src/dock/hover-leave.js
+function openDetailCard(doc = globalThis.document) {
+  return doc?.querySelector?.(".tdx-card:not(.tdx-tip)") ?? null;
+}
+function hoverLeaveWatch({ row, card, onGone, doc = globalThis.document, pollMs = 120, setTimer = setInterval, clearTimer = clearInterval }) {
+  let done = false;
+  let overRow = false;
+  const check = () => {
+    if (done || overRow) return;
+    if (!card()) finish();
+  };
+  const onMove = (event) => {
+    overRow = !!row?.contains(event.target);
+    check();
+  };
+  const timer = setTimer(check, pollMs);
+  doc?.addEventListener?.("pointermove", onMove, true);
+  function stop() {
+    if (done) return;
+    done = true;
+    clearTimer(timer);
+    doc?.removeEventListener?.("pointermove", onMove, true);
+  }
+  function finish() {
+    stop();
+    onGone();
+  }
+  return { stop };
+}
+
 // client/src/dock/row-layout.js
 function shrinkProportional(naturals, mins, budget) {
   const count = naturals.length;
@@ -5616,7 +5646,9 @@ function RowStrip({ items, env }) {
     prevIds.current = next;
   }, [idsKey]);
   const onRowPointerEnter = (event) => {
+    if (!rowEl.current?.contains(event.target)) return;
     if (event.pointerType === "touch" || align !== "center") return;
+    if (lockPad !== null) return;
     const row = event.currentTarget;
     const first = row.querySelector("[data-chip-index]");
     if (first) setLockedOffset(Math.max(0, first.getBoundingClientRect().left - row.getBoundingClientRect().left));
@@ -5663,6 +5695,8 @@ function RowStrip({ items, env }) {
     return () => clearTimeout(timer);
   }, [expanded]);
   const onPointerMove = (event) => {
+    if (!rowEl.current?.contains(event.target)) return;
+    stopLeaveWatch();
     pointerInside.current = true;
     const rowLeft = event.currentTarget.getBoundingClientRect().left;
     lastX.current = event.clientX - rowLeft;
@@ -5675,7 +5709,14 @@ function RowStrip({ items, env }) {
     hoverRef.current = step.state;
     if (step.decision === "expand") tryExpand(target.index, lastX.current, event.target);
   };
-  const onPointerLeave = () => {
+  const leaveWatch = (0, import_react13.useRef)(null);
+  const stopLeaveWatch = () => {
+    leaveWatch.current?.stop();
+    leaveWatch.current = null;
+  };
+  (0, import_react13.useEffect)(() => stopLeaveWatch, []);
+  const finishLeave = () => {
+    stopLeaveWatch();
     pointerInside.current = false;
     setLockedOffset(null);
     lastX.current = null;
@@ -5684,7 +5725,13 @@ function RowStrip({ items, env }) {
     lastPoint.current = null;
     recheck.current = null;
     cancelPending();
-    if (expanded && expanded.x !== null) setExpanded(null);
+    setExpanded((prev) => prev && prev.x !== null ? null : prev);
+  };
+  const onPointerLeave = (event) => {
+    if (event?.pointerType === "touch") return finishLeave();
+    if (leaveWatch.current) return;
+    if (!openDetailCard()) return finishLeave();
+    leaveWatch.current = hoverLeaveWatch({ row: rowEl.current, card: openDetailCard, onGone: finishLeave });
   };
   const onFocusExpand = (index, event) => {
     if (index === null) {

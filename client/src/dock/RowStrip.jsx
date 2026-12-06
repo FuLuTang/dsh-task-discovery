@@ -16,6 +16,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
 import { Icon } from '../ui/Icon.jsx'
 import { pluralKey } from '../i18n/problems.js'
+import { hoverLeaveWatch, openDetailCard } from './hover-leave.js'
 import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planRow, pointerTarget, samePointerTarget } from './row-layout.js'
 import { currentModality, shouldExpandOnFocus } from '../ui/input-guard.js'
 import { StackList } from './StackList.jsx'
@@ -163,7 +164,9 @@ export function RowStrip({ items, env }) {
     prevIds.current = next
   }, [idsKey])
   const onRowPointerEnter = (event) => {
+    if (!rowEl.current?.contains(event.target)) return
     if (event.pointerType === 'touch' || align !== 'center') return
+    if (lockPad !== null) return
     const row = event.currentTarget
     const first = row.querySelector('[data-chip-index]')
     if (first) setLockedOffset(Math.max(0, first.getBoundingClientRect().left - row.getBoundingClientRect().left))
@@ -233,6 +236,9 @@ export function RowStrip({ items, env }) {
   }, [expanded])
 
   const onPointerMove = (event) => {
+    // Moves inside the portaled detail card bubble here through React: they are not row moves.
+    if (!rowEl.current?.contains(event.target)) return
+    stopLeaveWatch()
     pointerInside.current = true
     const rowLeft = event.currentTarget.getBoundingClientRect().left
     lastX.current = event.clientX - rowLeft
@@ -247,7 +253,14 @@ export function RowStrip({ items, env }) {
     hoverRef.current = step.state
     if (step.decision === 'expand') tryExpand(target.index, lastX.current, event.target)
   }
-  const onPointerLeave = () => {
+  // Leaving the row while its detail card is open (the pointer heads for the card, across the
+  // gap, or moves inside it) keeps the chip expanded and the card where it is; the row returns to
+  // its base layout only once the pointer is on neither and the card has closed (hoverLeaveWatch).
+  const leaveWatch = useRef(null)
+  const stopLeaveWatch = () => { leaveWatch.current?.stop(); leaveWatch.current = null }
+  useEffect(() => stopLeaveWatch, [])
+  const finishLeave = () => {
+    stopLeaveWatch()
     pointerInside.current = false
     setLockedOffset(null)
     lastX.current = null
@@ -257,7 +270,13 @@ export function RowStrip({ items, env }) {
     recheck.current = null
     cancelPending()
     // The pointer is gone, so restoring the base layout cannot move anything under it.
-    if (expanded && expanded.x !== null) setExpanded(null)
+    setExpanded(prev => (prev && prev.x !== null ? null : prev))
+  }
+  const onPointerLeave = (event) => {
+    if (event?.pointerType === 'touch') return finishLeave()
+    if (leaveWatch.current) return
+    if (!openDetailCard()) return finishLeave()
+    leaveWatch.current = hoverLeaveWatch({ row: rowEl.current, card: openDetailCard, onGone: finishLeave })
   }
   const onFocusExpand = (index, event) => {
     if (index === null) {
