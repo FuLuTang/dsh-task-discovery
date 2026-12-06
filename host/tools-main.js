@@ -91,10 +91,16 @@ export function unknownToolNames(whitelist, available) {
   return whitelist.filter((n) => !names.has(n))
 }
 
+/**
+ * Brand names the client loads online from theSVG (client/src/ui/remote-brands.js
+ * REMOTE_BRANDS, CONTRACT §16; kept equal by a test — client/src is not shipped).
+ */
+export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 'onenote', 'teams', 'onedrive', 'excel', 'word', 'powerpoint', 'sharepoint', 'microsoft-todo', 'microsoft', 'skype', 'slack', 'line', 'asana', 'todoist', 'evernote', 'wecom', 'dingtalk', 'feishu', 'lark'])
+
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
   const slugs = brandSlugs()
-  const brand = slugs.length ? ` It can also be brand:<slug> to use the source's brand logo; available slugs: ${slugs.join(', ')}.` : ''
+  const brand = slugs.length ? ` It can also be brand:<slug> to use the source's brand logo; available slugs: ${slugs.join(', ')}. Beyond that list, ${REMOTE_BRAND_NAMES.map((n) => `brand:${n}`).join(', ')} are loaded online in the browser, showing a letter tile when they cannot be loaded.` : ''
   return `A built-in icon name or any single emoji. Built-in names: ${ICON_NAMES.join(', ')}.${brand} Emoji and common icon names are shown as colour icons.`
 }
 
@@ -261,7 +267,7 @@ export function mainToolSpecs(deps) {
         id: { type: 'string', required: true, description: 'Event id.' },
         title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
         prompt: { type: 'string', description: 'New prompt.' },
-        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
+        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
       },
       async execute(a) {

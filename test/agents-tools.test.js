@@ -449,3 +449,16 @@ test('td_channel_upsert refuses scripts run by an interpreter other than node or
   const ok = JSON.parse(await tool('td_channel_upsert')({ name: 'P', scripts: [{ argv: ['python3', 'scripts/x.py'] }] }))
   assert.equal(ok.created, true)
 })
+
+test('icon descriptions name the brands loaded online; the list equals the client map', async () => {
+  const { REMOTE_BRAND_NAMES } = await import('../host/tools-main.js')
+  const { REMOTE_BRANDS } = await import('../client/src/ui/remote-brands.js')
+  assert.deepEqual([...REMOTE_BRAND_NAMES], Object.keys(REMOTE_BRANDS))
+  const { specs } = await setup()
+  for (const name of ['td_event_create', 'td_channel_upsert']) {
+    const d = JSON.stringify(specs.find((s) => s.name === name).parameters.icon)
+    assert.match(d, /brand:outlook, brand:outlook-calendar, brand:onenote, brand:teams/)
+    assert.match(d, /brand:wecom, brand:dingtalk, brand:feishu, brand:lark are loaded online in the browser, showing a letter tile when they cannot be loaded/)
+  }
+  assert.match(JSON.stringify(specs.find((s) => s.name === 'td_event_update').parameters.icon), /loaded online in the browser/)
+})
