@@ -29,8 +29,8 @@ test('literal colors only in black-based shadows and alpha masks', async () => {
     const lines = stripComments(await readFile(new URL(name, dir), 'utf8')).split('\n')
     lines.forEach((line, i) => {
       if (!/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|:\s*(white|black)\b|\s(white|black)\s*[;)]/i.test(line)) return
-      // The user's colours for the "Not interested" button (dock.css explains): pure red, 30% white.
-      if (['--tdx-user-red: #ff0000;', '--tdx-user-white: rgb(255 255 255 / 0.3);'].includes(line.trim())) return
+      // The user's colours for the "Not interested" button (dock.css explains): soft red, neutral fills.
+      if (/^--tdx-ni-(red|line|fill|fill-hover): (#[0-9a-f]{6}|rgb\((0 0 0|224 96 90|242 118 110|255 255 255) \/ 0\.\d+\));$/.test(line.trim())) return
       const ok = /box-shadow|mask-image/.test(line) && !/rgb\((?!0 0 0)/.test(line) && !/#(?!000\b)/.test(line)
       assert.ok(ok, `${name}:${i + 1}: literal color outside a shadow/mask: ${line.trim()}`)
     })

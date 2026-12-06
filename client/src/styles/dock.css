@@ -635,14 +635,16 @@
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
 
-/* "Not interested": the user's look of the earlier text button (8e53b9e), with the thumbs-down
-   icon only: a small capsule, 1px pure red #FF0000 outline, a 30% white fill inside, red icon;
-   hover / keyboard focus lay 12% of the same red over the white, and a tip names it. Both colours
-   are the user's explicit choice (2026-12-05), hence fixed literals instead of public tokens.
-   Same height and padding as the text button; ::before widens the hit area to 28px. */
+/* "Not interested": the user's choice (2026-12-06, option A). A small capsule with a faint neutral
+   fill (no red in it) and a soft red outline and icon; hover / keyboard focus fill the thumb itself
+   in red, the fill stays neutral. Light theme: a dark-based fill and a stronger outline, so the
+   capsule still reads on the pale card. Fixed colours, not public tokens: the user picked them.
+   Same height and padding as before; ::before widens the hit area to 28px. */
 .tdx-not-interested {
-  --tdx-user-red: #ff0000;
-  --tdx-user-white: rgb(255 255 255 / 0.3);
+  --tdx-ni-red: #e0605a;
+  --tdx-ni-line: rgb(224 96 90 / 0.7);
+  --tdx-ni-fill: rgb(0 0 0 / 0.05);
+  --tdx-ni-fill-hover: rgb(0 0 0 / 0.09);
   position: relative;
   display: inline-flex;
   flex: none;
@@ -652,10 +654,10 @@
   height: 24px;
   margin-inline-start: auto;
   padding: 0 9px;
-  border: 1px solid var(--tdx-user-red);
+  border: 1px solid var(--tdx-ni-line);
   border-radius: 999px;
-  background: var(--tdx-user-white);
-  color: var(--tdx-user-red);
+  background: var(--tdx-ni-fill);
+  color: var(--tdx-ni-red);
   font: inherit;
   font-size: 12px;
   line-height: 1;
@@ -663,12 +665,22 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+[data-ds-dark-theme] .tdx-not-interested {
+  --tdx-ni-red: #f2766e;
+  --tdx-ni-line: rgb(242 118 110 / 0.6);
+  --tdx-ni-fill: rgb(255 255 255 / 0.08);
+  --tdx-ni-fill-hover: rgb(255 255 255 / 0.14);
+}
 .tdx-not-interested::before { content: ''; position: absolute; inset: -3px -2px; }
 .tdx-not-interested:hover,
 .tdx-not-interested:focus-visible {
-  background: linear-gradient(color-mix(in srgb, var(--tdx-user-red) 12%, transparent), color-mix(in srgb, var(--tdx-user-red) 12%, transparent)), var(--tdx-user-white);
+  border-color: var(--tdx-ni-red);
+  background: var(--tdx-ni-fill-hover);
 }
-.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-user-red); outline-offset: 2px; }
+/* The hand itself turns solid red (the stroke stays, so the outline keeps its shape). */
+.tdx-not-interested:hover svg,
+.tdx-not-interested:focus-visible svg { fill: currentColor; }
+.tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-ni-red); outline-offset: 2px; }
 /* First long press only: the name beside the icon for a moment (touch has no hover tip). */
 .tdx-not-interested-hint { animation: tdx-card-in 120ms ease-out; }
 
