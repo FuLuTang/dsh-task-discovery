@@ -347,3 +347,7 @@ test('event links prefer where the fact lives; the prompt says where its facts c
   assert.match(MAIN_ROLE_SECTION, /the source itself, the plugin's page, the matching conversation in another workspace, or a web address the user would normally open — composed from what is known even when the content reached this machine another way/)
   assert.match(MAIN_ROLE_SECTION, /The prompt says where on this machine its facts came from: how they were obtained and where to find them again\./)
 })
+
+test('re-check what a channel reported before suggesting; confirmed ranks a little higher, unconfirmed is still suggested', () => {
+  assert.match(MAIN_ROLE_SECTION, /- Checking before suggesting: a channel's report is its reading of the source and may misread what the text means\. Before suggesting something it found, re-check the original item yourself or confirm it another way where you can; a confirmed suggestion can rank a little higher\. One you cannot confirm is still suggested on your own judgement, not dropped\./)
+})

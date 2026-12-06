@@ -359,7 +359,7 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_list_set',
-      description: 'Set the complete order of one list. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
+      description: 'Set the complete order of one list; suggestions you confirmed against the original item can rank a little higher. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
         eventIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Active event ids in display order.' },

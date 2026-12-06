@@ -469,3 +469,10 @@ test('event title and prompt descriptions: links to where the fact lives; prompt
   assert.match(p.title.description, /Prefer where the fact lives over the plugin's own channel conversations/)
   assert.match(p.prompt.description, /where on this machine they came from \(how they were obtained, where to find them again\)/)
 })
+
+test('the list-order description lets confirmed suggestions rank a little higher', async () => {
+  const { specs } = await setup()
+  const d = specs.find((s) => /^Set the complete order of one list/.test(s.description ?? ''))
+  assert.ok(d)
+  assert.match(d.description, /suggestions you confirmed against the original item can rank a little higher/)
+})
