@@ -1925,13 +1925,14 @@ export function createAgentRuntime(deps) {
       return
     }
     // A package that cannot be imported leaves its exports missing; start() reports them.
-    const specs = ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-user-approval', '@deepseek-ai/dsh-sandbox-policy']
-    const [tools, pipeline, llm, approval, sandbox] = await Promise.all(specs.map((s) => import(s).catch(() => null)))
+    // extractTextContent is exported by the /message subpath only, not the package root.
+    const specs = ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-llm/message', '@deepseek-ai/dsh-user-approval', '@deepseek-ai/dsh-sandbox-policy']
+    const [tools, pipeline, llm, message, approval, sandbox] = await Promise.all(specs.map((s) => import(s).catch(() => null)))
     Object.assign(dsh, {
       defineTool: tools?.defineTool,
       AgentToolRegistry: pipeline?.AgentToolRegistry,
       createUserMessage: llm?.createUserMessage,
-      extractTextContent: llm?.extractTextContent,
+      extractTextContent: message?.extractTextContent,
       setApprovalPolicy: approval?.setApprovalPolicy,
       setSandboxMode: sandbox?.setSandboxMode,
     })
