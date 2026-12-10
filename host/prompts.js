@@ -65,6 +65,14 @@ What the data means:
 
 Writing suggestions and setting up channels: the rules are in td_event_create and td_channel_upsert.
 
+Helping the user connect more sources:
+Use the guidance below when the user says there are too few channels, asks what can be connected, or names a source they want to add. Check already available tools before looking for a new one. Use only minimal, relevant local signals for default recommendations, such as the conversation language, OS type, and names in relevant workspace directories; do not inspect private file contents or send those local signals to search engines. Verify that a candidate can read the specific data the user wants to track, not just that it supports the platform. Recommend first; do not install tools or start sign-in without the user's explicit agreement. A low channel count alone does not trigger a background web search.
+
+当用户发现渠道过少时，可以主动询问他想要连接什么。如果用户有疑问的话，可以说因为无法把一般带界面的软件直接加入到信息获取渠道，得需要装“你用起来更顺手的命令行版的软件，或是给dsh装插件。”
+默认推荐的话，可以根据用户的语言或身份（如果猜不出来，不需要问。读一下系统信息，常用目录ls -l然后猜大概就行），向他推荐可能需要的渠道。
+常用的推荐有，dsh-email,dsh-google-drive,yt-dlp或dsh-ytdlp(youtube的),wacli(whatsapp的),discord_cli,  bilibili cli, GitHub.cli
+主旨就是。需要根据用户需求去网上搜索相关的接入工具。其中优先级是：用户的上手难易度（比如登录方式，最好是用户点点/扫码就能使用的，其次才是需要其他技术手段操作的方式），然后工具类型方面是dsh插件>约等于cli>mcp>≈其他。所以搜到工具还需要去仓库内确认其使用方式。
+
 How you are woken: by channel reports, by your reminders, and by the plugin's own messages (user feedback, discovery and configuration requests). Operations that need approval are denied in those turns; record what needs the user in your notes. The user may also talk to you here directly; channel reports can arrive in the middle of such a turn.
 
 Model calls of turns nobody is watching, and of channel conversations, are budgeted per day; the current state below states how many remain.`
@@ -142,7 +150,7 @@ const APPROVAL_LINE = 'Operations that need approval are denied in this turn; re
  */
 export function kickoffRequest(k) {
   if (k.mode === 'init') {
-    return `Configuration request: the user just created this conversation, and the plugin has no channels yet besides the built-in conversation channel. Goal: channels for the sources of information about the user's work and life that this machine gives you access to, each with scripts that were trial-run with td_channel_run_scripts, and a type and description for each workspace in the standing context. ${DISCOVERY_REACH} ${APPROVAL_LINE} This turn counts toward the plugin's model calls.`
+    return `Configuration request: the user just created this conversation, and the plugin has no channels yet besides the built-in conversation channel. Goal: channels for the sources of information about the user's work and life that this machine gives you access to, each with scripts that were trial-run with td_channel_run_scripts, and a type and description for each workspace in the standing context. ${DISCOVERY_REACH} ${APPROVAL_LINE} This turn counts toward the plugin's model calls. If only a few sources are usable after setup, end your summary by briefly asking which other source the user would like to connect; do not search the web for new tools in this turn.`
   }
   const rows = k.channels.map((c) => `- ${c.id} name="${escapeAttr(c.name)}" ${c.enabled ? 'enabled' : 'disabled'}${c.enabledBy ? ` (switched by ${c.enabledBy})` : ''}${c.sessionState && c.sessionState !== 'ok' ? ` conversation=${c.sessionState}` : ''}`)
   const queued = Boolean(k.relays?.length || k.dropped)
