@@ -8,8 +8,8 @@ import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
 import { mainToolSpecs } from '../host/tools-main.js'
-import { MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, renderMainWakeMessage, SCRIPT_BLOCKED_LEAD, SUGGESTION_REMINDER } from '../host/prompts.js'
-import { channelReminders, cliRuleReminders, REMINDERS_NOTE } from '../host/core/reminders.js'
+import { MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, renderMainWakeMessage, SCRIPT_BLOCKED_LEAD, SUGGESTION_REMINDER, renderSourcesContext } from '../host/prompts.js'
+import { channelReminders, cliRuleReminders, HOW_TO_USE_REMINDER, REMINDERS_NOTE } from '../host/core/reminders.js'
 
 const NOW = Date.UTC(2026, 11, 7, 12)
 const TITLE = 'Hand in [TP5A](https://cours.example.org/mod/assign/view.php?id=77958) by Tuesday 12-08'
@@ -96,7 +96,7 @@ test('suggestions are not checked in code: the writing rules are prompt text onl
 test('channel switched by the user: refused in a plugin turn, done in the user\'s turn', async () => {
   for (const userTurn of [false, true]) {
     const { store, tool } = await setup({ userTurn })
-    const created = JSON.parse(await tool('td_channel_upsert')({ name: 'Mail', instructions: 'watch', tools: ['read'] }))
+    const created = JSON.parse(await tool('td_channel_upsert')({ name: 'Mail', instructions: 'watch', howToUse: 'mail: `mail list`', tools: ['read'] }))
     const id = created.channel.id
     await ops.updateChannelOp(store, { id, body: { enabled: false }, actor: 'ui' })
     assert.equal(store.getChannel(id).enabledBy, 'user')
@@ -125,16 +125,23 @@ test('td_channel_delete: refused in a plugin turn, done in the user\'s turn', as
   assert.deepEqual(plugin.deleted.concat(user.deleted), [id2])
 })
 
-test('channel upsert reminds only of tools null', async () => {
-  const { tool } = await setup()
+test('channel upsert reminds of tools null and of a missing howToUse', async () => {
+  const { tool, store } = await setup()
   const a = JSON.parse(await tool('td_channel_upsert')({ name: 'A' }))
-  assert.equal(a.reminders.length, 1)
-  assert.match(a.reminders[0], /^tools is null/)
+  assert.deepEqual(a.reminders.map((r) => r.slice(0, 13)), ['tools is null', HOW_TO_USE_REMINDER.slice(0, 13)])
+  assert.equal(a.reminders[1], '提醒：该渠道未填充[howToUse]字段')
   assert.equal(a.remindersNote, REMINDERS_NOTE)
   const id = a.channel.id
-  const b = JSON.parse(await tool('td_channel_upsert')({ id, instructions: 'watch', tools: ['read'], scripts: [{ argv: ['node', 'scripts/check.mjs'] }] }))
+  // The list line and the full view carry the same reminder until the field is filled.
+  assert.match(await tool('td_channel_list')({}), new RegExp(`${id} .*提醒：该渠道未填充\\[howToUse\\]字段`))
+  assert.equal(JSON.parse(await tool('td_channel_list')({ id })).reminder, HOW_TO_USE_REMINDER)
+  const b = JSON.parse(await tool('td_channel_upsert')({ id, instructions: 'watch', howToUse: '  courses and\n deadlines: `moodle courses` ', tools: ['read'], scripts: [{ argv: ['node', 'scripts/check.mjs'] }] }))
   assert.equal(b.reminders, undefined)
-  assert.deepEqual(channelReminders({ tools: [] }), [])
+  assert.equal(store.getChannel(id).howToUse, 'courses and deadlines: `moodle courses`')
+  assert.doesNotMatch(await tool('td_channel_list')({}), new RegExp(`${id} .*howToUse`))
+  assert.equal(JSON.parse(await tool('td_channel_list')({ id })).reminder, undefined)
+  // The built-in conversation channel has no source of its own to describe.
+  assert.deepEqual(channelReminders({ tools: [], builtin: 'conversation', howToUse: '' }), [])
 })
 
 test('run-scripts and notes carry no reminders; a broad allowlist rule does', async () => {
@@ -164,4 +171,26 @@ test('every main wake and every relay with a channel report ends with the short 
   assert.ok(report.endsWith(`\n${SUGGESTION_REMINDER}`))
   const blocked = renderRelayMessage({ relays: [{ id: 'r', kind: 'script-blocked', channelId: 'c', name: 'C', at: NOW, text: 'refused', origin: 'plugin' }], tz: 0 })
   assert.ok(!blocked.includes(SUGGESTION_REMINDER), 'a script-blocked notice alone asks for no suggestion')
+})
+
+test('sources context: enabled channels with a howToUse, one line each; empty otherwise', () => {
+  const ch = (name, howToUse, extra = {}) => ({ name, howToUse, enabled: true, deleted: false, builtin: null, ...extra })
+  const text = renderSourcesContext([
+    ch('Moodle', 'courses and deadlines: `moodle courses`'),
+    ch('Mail', ''),
+    ch('Old', 'x', { enabled: false }),
+    ch('Gone', 'x', { deleted: true }),
+    ch('Conversations', 'x', { builtin: 'conversation' }),
+    ch('GitHub', 'issues and PRs: `gh`'),
+  ])
+  assert.deepEqual(text.split('\n').slice(1), ['- Moodle: courses and deadlines: `moodle courses`', '- GitHub: issues and PRs: `gh`'])
+  assert.equal(renderSourcesContext([ch('Mail', '')]), '')
+})
+
+test('relay: the howToUse reminder follows the report of a channel that lacks it, once per channel', () => {
+  const r = (id, text) => ({ id: `r_${text}`, channelId: id, name: id, at: 0, text, error: null, origin: 'plugin' })
+  const msg = renderRelayMessage({ relays: [r('ch_1', 'a'), r('ch_1', 'b'), r('ch_2', 'c')], tz: 0, missingHowToUse: new Set(['ch_1']) })
+  assert.equal(msg.split(HOW_TO_USE_REMINDER).length - 1, 1)
+  assert.ok(msg.indexOf(HOW_TO_USE_REMINDER) < msg.indexOf('channel="ch_2"'))
+  assert.equal(renderRelayMessage({ relays: [r('ch_1', 'a')], tz: 0 }).includes(HOW_TO_USE_REMINDER), false)
 })

@@ -23,6 +23,7 @@ const FIELD_LABEL = {
   name: 'ch.field.name',
   icon: 'ch.field.icon',
   instructions: 'ch.field.instructions',
+  howToUse: 'ch.field.howToUse',
   scripts: 'ch.field.scripts',
   tools: 'ch.field.tools',
   shell: 'ch.field.shell',
@@ -96,6 +97,16 @@ export function ChannelEditor({ channel, patchLocal, removeLocal }) {
             <TextField value={channel.instructions ?? ''} multiline rows={4} onCommit={instructions => write({ instructions })} labelledBy={ids.labelId} describedBy={ids.descId} />
           )}
         />
+        {builtin ? null : (
+          <FieldRow
+            stacked
+            label={t('ch.field.howToUse')}
+            description={t('ch.field.howToUseHint')}
+            render={ids => (
+              <TextField value={channel.howToUse ?? ''} onCommit={howToUse => write({ howToUse })} labelledBy={ids.labelId} describedBy={ids.descId} />
+            )}
+          />
+        )}
         <FieldRow
           stacked
           label={t('ch.field.scripts')}

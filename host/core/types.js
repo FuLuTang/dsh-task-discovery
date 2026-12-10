@@ -79,6 +79,7 @@
  * @property {string} name
  * @property {string} icon
  * @property {string} instructions
+ * @property {string} [howToUse] one line for every other conversation: what the source holds and how to reach it (empty or absent = not written yet)
  * @property {TdScript[]} scripts
  * @property {string[]|null} tools null = no restriction
  * @property {boolean} shell

@@ -24,13 +24,14 @@ import { createModelCatalog } from './models.js'
 import {
   CHANNEL_ROLE_SECTION, MAIN_ROLE_SECTION, MESSAGE_SOURCE_KIND, WRAP_UP_NOTICE,
   relaySummary, renderChannelAskMessage, renderChannelInstructions, renderChannelWakeMessage, renderMainWakeMessage, renderMainContext,
-  renderRelayMessage, resolveOutputLanguage,
+  renderRelayMessage, renderSourcesContext, resolveOutputLanguage,
 } from './prompts.js'
 import { createRelayCollector, turnTextsFromLog, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
 import { labels } from './labels.js'
 import { compactionDecision } from './core/due.js'
 import { activeRules } from './core/cli-allow.js'
+import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
 import { sessionReadTools } from './tools-channel.js'
@@ -55,7 +56,7 @@ const RELAY_BATCH_CHARS = 32_000
 /** DSH module exports the runtime cannot work without (checked once at start). */
 const REQUIRED_MODULES = ['defineTool', 'AgentToolRegistry', 'createUserMessage', 'extractTextContent', 'setApprovalPolicy', 'setSandboxMode']
 /** DSH services the runtime cannot work without (checked once at start). */
-const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'approval', 'sandboxPolicy', 'agentPresets', 'workingDirectory']
+const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'approval', 'sandboxPolicy', 'agentPresets', 'workingDirectory', 'systemPrompt']
 
 /**
  * @typedef {import('./turns.js').TurnMeter} TurnMeter
@@ -1607,7 +1608,8 @@ export function createAgentRuntime(deps) {
    */
   function sendRelays(main, relays, { dropped = 0, quiet = false } = {}) {
     const lang = language()
-    const text = renderRelayMessage({ relays, dropped, lang, tz })
+    const missing = new Set(relays.map((r) => r.channelId).filter((id) => { const c = store.getChannel(id); return Boolean(c && !c.deleted && missingHowToUse(c)) }))
+    const text = renderRelayMessage({ relays, dropped, tz, missingHowToUse: missing })
     const message = dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', summary: relaySummary(relays, lang) } })
     armMain(main)
     const capped = quiet || dailyStatus(store.getState().usage, cfg().budgetDaily, now(), tz).remaining <= 0
@@ -2033,6 +2035,14 @@ export function createAgentRuntime(deps) {
       mainRegistry = registry
     }
     ready = true
+
+    // Every other conversation sees which sources are connected and how to reach them.
+    disposers.push(svc('systemPrompt').context({
+      name: 'task-discovery:sources',
+      order: 230,
+      interpolate: false,
+      text: (/** @type {any} */ ac) => (ac?.session?.id && ownSessionIds().includes(ac.session.id) ? '' : renderSourcesContext(store.listChannels())),
+    }))
 
     guard(() => {
       const offCreated = ctx.on('agent/created', (/** @type {any} */ payload) => {

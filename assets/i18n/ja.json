@@ -164,6 +164,8 @@
   "ch.field.iconHint": "組み込みアイコン名（mail や github など）か絵文字1つ",
   "ch.field.instructions": "指示",
   "ch.field.instructionsHint": "何を確認し、何が大事かを書きます。",
+  "ch.field.howToUse": "ほかの会話での使い方",
+  "ch.field.howToUseHint": "1 行で：このソースに何があり、どのコマンドやツールで調べるか。ほかのすべての会話に表示されます。",
   "ch.field.scripts": "確認スクリプト",
   "ch.field.scriptsHint": "モデルを使わずに定期実行します。新着があるときだけモデルを呼び出します。",
   "ch.field.tools": "許可するツール",

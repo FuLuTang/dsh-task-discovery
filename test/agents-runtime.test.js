@@ -164,6 +164,12 @@ function fakeDsh() {
         return path
       },
     },
+    systemPrompt: {
+      context(c) {
+        ;(env.globalContexts ??= []).push(c)
+        return () => {}
+      },
+    },
   }
   const ctx = {
     get: (name) => services[name],
@@ -1037,4 +1043,15 @@ test('start: missing DSH modules or services are checked once and reported; noth
   assert.equal(rt.facts().presetFailed, true)
   assert.equal(main.guards.length, 0, 'the main agent was not armed')
   assert.equal(rt.mainStatus().live, false)
+})
+
+test('sources context: registered once for every conversation, empty in the plugin\'s own conversations', async (t) => {
+  const { store, f, chId } = await setup(t)
+  await ops.updateChannelOp(store, { id: chId, body: { howToUse: 'tickets: `tk list`' } })
+  const reg = (f.env.globalContexts ?? []).filter((c) => c.name === 'task-discovery:sources')
+  assert.equal(reg.length, 1)
+  const text = reg[0].text
+  assert.match(text({ session: { id: 's_other' } }), /- T: tickets: `tk list`/)
+  assert.match(text({}), /- T: tickets/)
+  for (const own of ['s_main', 's_ch', 's_conv']) assert.equal(text({ session: { id: own } }), '', own)
 })

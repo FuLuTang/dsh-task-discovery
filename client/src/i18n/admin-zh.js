@@ -150,6 +150,8 @@ export default {
   'ch.field.iconHint': '内置图标名（如 mail、github）或一个 emoji',
   'ch.field.instructions': '说明',
   'ch.field.instructionsHint': '告诉它要查什么、关心什么。',
+  'ch.field.howToUse': '其他对话怎么用',
+  'ch.field.howToUseHint': '一行字：这个来源里有什么、用什么命令或工具去查。所有其他对话都会看到。',
   'ch.field.scripts': '检查脚本',
   'ch.field.scriptsHint': '定时运行、不调用模型；有新内容才调用模型，最省钱。',
   'ch.field.tools': '工具白名单',

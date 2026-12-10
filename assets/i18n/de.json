@@ -141,6 +141,8 @@
   "ch.field.iconHint": "Ein eingebauter Symbolname (etwa mail oder github) oder ein Emoji",
   "ch.field.instructions": "Anweisungen",
   "ch.field.instructionsHint": "Was geprüft werden soll und worauf es ankommt.",
+  "ch.field.howToUse": "So nutzen andere Unterhaltungen es",
+  "ch.field.howToUseHint": "Eine Zeile: was diese Quelle enthält und mit welchem Befehl oder Werkzeug man sie erreicht. Alle anderen Unterhaltungen sehen sie.",
   "ch.field.scripts": "Prüfskripte",
   "ch.field.scriptsHint": "Laufen nach Zeitplan ohne das Modell; das Modell wird nur gerufen, wenn es etwas Neues gibt.",
   "ch.field.tools": "Erlaubte Werkzeuge",

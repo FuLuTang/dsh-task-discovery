@@ -141,6 +141,8 @@
   "ch.field.iconHint": "Nombre de un icono integrado (como mail o github) o un solo emoji",
   "ch.field.instructions": "Instrucciones",
   "ch.field.instructionsHint": "Qué revisar y qué es importante.",
+  "ch.field.howToUse": "Cómo lo usan otras conversaciones",
+  "ch.field.howToUseHint": "Una línea: qué contiene esta fuente y con qué comando o herramienta se consulta. Todas las demás conversaciones la ven.",
   "ch.field.scripts": "Scripts de comprobación",
   "ch.field.scriptsHint": "Se ejecutan según un horario sin usar el modelo; el modelo solo se llama cuando hay algo nuevo.",
   "ch.field.tools": "Herramientas permitidas",

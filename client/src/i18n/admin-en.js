@@ -150,6 +150,8 @@ export default {
   'ch.field.iconHint': 'A built-in icon name (such as mail or github) or one emoji',
   'ch.field.instructions': 'Instructions',
   'ch.field.instructionsHint': 'What to check and what matters.',
+  'ch.field.howToUse': 'How other conversations use it',
+  'ch.field.howToUseHint': 'One line: what this source holds and which command or tool reaches it. Every other conversation sees it.',
   'ch.field.scripts': 'Check scripts',
   'ch.field.scriptsHint': 'Run on a schedule without the model; the model is called only when there is something new.',
   'ch.field.tools': 'Allowed tools',

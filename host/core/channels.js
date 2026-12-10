@@ -11,11 +11,12 @@ import { isValidIcon } from './events.js'
 
 export const CONVERSATION_CHANNEL_ID = 'conversation'
 export const EDITABLE_CHANNEL_FIELDS = /** @type {const} */ ([
-  'name', 'icon', 'instructions', 'scripts', 'tools', 'shell', 'passEnv', 'writablePaths', 'model', 'minWakeIntervalMin', 'enabled',
+  'name', 'icon', 'instructions', 'howToUse', 'scripts', 'tools', 'shell', 'passEnv', 'writablePaths', 'model', 'minWakeIntervalMin', 'enabled',
 ])
 export const CHANNEL_LIMITS = Object.freeze({
   name: 80,
   instructions: 20_000,
+  howToUse: 300,
   scripts: 20,
   argv: 64,
   argLength: 4096,
@@ -102,6 +103,10 @@ export function validateChannelFields(body, { partial, existing = null, newScrip
     if (typeof v.instructions !== 'string' || v.instructions.length > CHANNEL_LIMITS.instructions) errors.push({ field: 'instructions', reason: 'must be a string' })
     else fields.instructions = v.instructions
   }
+  if (has('howToUse')) {
+    if (typeof v.howToUse !== 'string' || v.howToUse.length > CHANNEL_LIMITS.howToUse) errors.push({ field: 'howToUse', reason: `must be a string of at most ${CHANNEL_LIMITS.howToUse} characters` })
+    else fields.howToUse = v.howToUse.replace(/\s+/g, ' ').trim()
+  }
   if (has('scripts')) {
     if (existing?.builtin === 'conversation' && Array.isArray(v.scripts) && v.scripts.length > 0) {
       errors.push({ field: 'scripts', reason: 'the built-in conversation channel has no external scripts' })
@@ -183,6 +188,7 @@ export function newChannel({ id, fields, now }) {
     name: fields.name ?? 'Channel',
     icon: fields.icon ?? DEFAULT_CHANNEL_ICON,
     instructions: fields.instructions ?? '',
+    howToUse: fields.howToUse ?? '',
     scripts: fields.scripts ?? [],
     tools: fields.tools === undefined ? null : fields.tools,
     shell: fields.shell ?? false,

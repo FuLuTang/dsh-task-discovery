@@ -89,6 +89,7 @@ test/*.test.js              node --test
  * @property {string} name
  * @property {string} icon               内置图标名或任意 emoji
  * @property {string} instructions       每次唤醒注入的说明
+ * @property {string} [howToUse]         给其他所有对话看的一行：这个来源有什么、怎么取（≤300 字符，空白折成一个空格）
  * @property {TdScript[]} scripts
  * @property {string[]|null} tools       工具白名单（DSH 工具名）；null 表示不限制
  * @property {boolean} shell             是否放行 bash
@@ -249,7 +250,7 @@ test/*.test.js              node --test
 | POST `/channels/:id/open` | | `{ sessionId }` 或 404（渠道还没有会话） |
 | POST `/dev/events` | `{ scope, title, prompt, channelId?, icon?, anchor? }` | 新事件；仅 `debug` 打开时可用，否则 404 |
 
-渠道可编辑字段：`name icon instructions scripts tools shell passEnv writablePaths model minWakeIntervalMin enabled`。
+渠道可编辑字段：`name icon instructions howToUse scripts tools shell passEnv writablePaths model minWakeIntervalMin enabled`。
 
 `/items` 的 `sessionId` 用来确定工作区；轮询退路会不带 `sessionId` 调用，必须便宜且不报错。事件和渠道里的链接只接受 http 和 https，其他一律拒绝。
 
@@ -650,7 +651,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - 渠道 agent：「回答要引用来源并说明读取时间」移到提问消息（renderChannelAskMessage）里；「被拒的命令可以在报告里请主 agent 放行」本来就写在拒绝提示里，所以从渠道 role 段删掉。
   - 字符数（实测）：主 role 9,290 → 5,727；渠道 role 3,151 → 2,826；td_ 工具定义合计 19,619 → 20,266。净减约 3,200 字符。
 - **宿主检查**（`host/core/reminders.js`）：不拦截，只在检查触发时，往工具结果里加 `reminders`（字符串数组）和 `remindersNote`（"Saved as written; these are reminders, not errors. Change it if you agree."），不触发就没有这两个字段。只剩两条：
-  - `td_channel_upsert`：tools 为 null。
+  - `td_channel_upsert`：tools 为 null；howToUse 为空（内置对话渠道除外）。
   - `td_cli_allow`：规则能匹配 `STATE_CHANGING_SAMPLES` 里任一会改状态的样例命令（git push、rm、curl -X POST、gh pr merge 等）。
   - 2026-12-10 删掉的检查（规则已写在工具说明里，只靠提示词管）：建议的相对日期词（8 种语言逐词匹配，误判「说明日期」「明日方舟」、德法 hier 互撞）、标题没链接或链接全指向插件自己的对话、prompt 没有来源或日期、标题不是输出语言的文字；渠道新建没有 instructions、脚本文件不存在、改完提醒试跑；run_scripts 条目没带 url；notes 接近上限或大幅缩水。`td_notes_write` 只返回 `saved (N chars)`，超过 20000 字符照旧报错。
 - **按轮次来源硬拒绝**（`deps.isUserTurn()`：当前轮次里有用户亲自发的消息）：
@@ -658,3 +659,10 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做。参数只认 `id`（不再接受 `channelId` 别名；`td_channel_ask` 同样）。
 - **`td_tools_list` 的来源**：改成合并全局注册表（`tools.getAll()`）和主对话自身视图（`tools.getAll(mainAgent)`），按名字去重。这样以后收窄主对话的工具集时，它仍能列出渠道可以用的全部工具；没有主对话时也能列。
 - **唤醒时的短提醒**（`SUGGESTION_REMINDER`，186 字符）：每条主对话唤醒消息（renderMainWakeMessage：反馈、发现、配置）和每条带渠道报告的回传通知，最后都加这一行；只有 script-blocked 的通知不加。这是有意的重复：工具说明和 system 都在请求开头的前缀里，而唤醒消息追加在历史末尾，是模型开始干活前最后读到的内容；而且只是追加，不破坏缓存。每次唤醒多出 188 字符，每条回传通知多出 187 字符。
+
+## 18. 其他对话也知道接了哪些来源：howToUse（2026-12-10）
+
+- 渠道新增字段 `howToUse`（一行，≤300 字符）：这个来源有什么、用什么命令、工具或路径去取。主对话在 `td_channel_upsert` 里写（参数说明和「Setting up a channel」清单各有一句），管理页的渠道编辑器也能改（内置对话渠道不显示）。
+- 全局上下文 `task-discovery:sources`（order 230，`interpolate: false`）：注册在插件自己的 ctx 上，所以每个对话都有；内容是启用中、未删除、非内置且 howToUse 不为空的渠道，一行一个 `- 名字: howToUse`，前面一句说明。插件自己的主对话和渠道对话里为空（它们用 td_channel_list）。没有任何一条时为空，不占位置。渠道少变，文本稳定，不会频繁重发。
+- 没填 howToUse 的提醒用用户原话 `提醒：该渠道未填充[howToUse]字段`（`HOW_TO_USE_REMINDER`），出现在：`td_channel_list` 的每行末尾、`td_channel_list` 带 id 时的 `reminder` 字段、`td_channel_upsert` 的 `reminders`、渠道报告回传里该渠道的第一份报告之后（每条通知每个渠道一次）。内置对话渠道不提醒。
+- `systemPrompt` 加入启动时检查的必需服务。

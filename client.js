@@ -463,7 +463,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "6fa6307c1f1b", "es": "cdd856eef368", "fr": "371b9ccd0c7c", "ja": "7f11f2e520e8", "pt": "fd64dc37286e", "ru": "eabf557be6c1" };
+var REMOTE_I18N = { "de": "4bd2580bcd70", "es": "a877979b18af", "fr": "8dbf43127712", "ja": "50f1fc92f15c", "pt": "48762d9a3dd7", "ru": "b308de4a35a1" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -657,6 +657,8 @@ var admin_en_default = {
   "ch.field.iconHint": "A built-in icon name (such as mail or github) or one emoji",
   "ch.field.instructions": "Instructions",
   "ch.field.instructionsHint": "What to check and what matters.",
+  "ch.field.howToUse": "How other conversations use it",
+  "ch.field.howToUseHint": "One line: what this source holds and which command or tool reaches it. Every other conversation sees it.",
   "ch.field.scripts": "Check scripts",
   "ch.field.scriptsHint": "Run on a schedule without the model; the model is called only when there is something new.",
   "ch.field.tools": "Allowed tools",
@@ -1161,6 +1163,8 @@ var admin_zh_default = {
   "ch.field.iconHint": "内置图标名（如 mail、github）或一个 emoji",
   "ch.field.instructions": "说明",
   "ch.field.instructionsHint": "告诉它要查什么、关心什么。",
+  "ch.field.howToUse": "其他对话怎么用",
+  "ch.field.howToUseHint": "一行字：这个来源里有什么、用什么命令或工具去查。所有其他对话都会看到。",
   "ch.field.scripts": "检查脚本",
   "ch.field.scriptsHint": "定时运行、不调用模型；有新内容才调用模型，最省钱。",
   "ch.field.tools": "工具白名单",
@@ -7406,6 +7410,7 @@ var FIELD_LABEL = {
   name: "ch.field.name",
   icon: "ch.field.icon",
   instructions: "ch.field.instructions",
+  howToUse: "ch.field.howToUse",
   scripts: "ch.field.scripts",
   tools: "ch.field.tools",
   shell: "ch.field.shell",
@@ -7478,6 +7483,15 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
           label: t("ch.field.instructions"),
           description: t("ch.field.instructionsHint"),
           render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.instructions ?? "", multiline: true, rows: 4, onCommit: (instructions) => write({ instructions }), labelledBy: ids.labelId, describedBy: ids.descId })
+        }
+      ),
+      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+        FieldRow,
+        {
+          stacked: true,
+          label: t("ch.field.howToUse"),
+          description: t("ch.field.howToUseHint"),
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.howToUse ?? "", onCommit: (howToUse) => write({ howToUse }), labelledBy: ids.labelId, describedBy: ids.descId })
         }
       ),
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(

@@ -4,6 +4,7 @@
 
 import { renderWakeNotice, formatLocalTime, formatAgo, fenceExternal, escapeAttr } from './core/wake.js'
 import { labels } from './labels.js'
+import { HOW_TO_USE_REMINDER } from './core/reminders.js'
 
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
 /** @typedef {import('./core/types.js').TdPendingItem} TdPendingItem */
@@ -114,6 +115,16 @@ export function renderMainContext({ notes, language, maxItems, listCap }) {
   ].join('\n')
 }
 
+/**
+ * Context for every other conversation: the sources this plugin connected and
+ * how to reach them, one line each. Empty when no channel has a howToUse.
+ * @param {Pick<TdChannel,'name'|'howToUse'|'enabled'|'deleted'|'builtin'>[]} channels
+ */
+export function renderSourcesContext(channels) {
+  const rows = channels.filter((c) => c.enabled && !c.deleted && !c.builtin && String(c.howToUse ?? '').trim()).map((c) => `- ${c.name}: ${String(c.howToUse).trim()}`)
+  return rows.length ? `Information sources connected on this machine (by the Task Discovery plugin); use them when a request concerns what they hold:\n${rows.join('\n')}` : ''
+}
+
 /** One-time notice when the daily cap is reached mid-turn. */
 export const WRAP_UP_NOTICE = "[task-discovery] Today's model-call budget is used up. Finish the current work briefly and stop; do not start anything new."
 
@@ -171,13 +182,14 @@ export const SCRIPT_BLOCKED_LEAD = 'A channel script was stopped by the command 
 /**
  * Channel reports for the main agent: each relayed channel turn, fenced (it is
  * external text). Model-facing text stays English; only relaySummary is localized.
- * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, tz:TzOffset}} args
+ * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, tz:TzOffset, missingHowToUse?:Set<string>}} args missingHowToUse: ids of channels whose howToUse is empty
  */
-export function renderRelays({ relays, dropped = 0, tz }) {
+export function renderRelays({ relays, dropped = 0, tz, missingHowToUse }) {
   /** @type {string[]} */
   const lines = []
   if (dropped) lines.push(`${dropped} older channel reports were dropped because their queue was full.`)
   if (relays.some((r) => r.kind === 'script-blocked')) lines.push(SCRIPT_BLOCKED_LEAD)
+  const reminded = new Set()
   for (const r of relays) {
     const empty = 'The turn ended without any text.'
     const body = r.text || (r.error ? '' : empty)
@@ -187,13 +199,17 @@ export function renderRelays({ relays, dropped = 0, tz }) {
     }
     const attrs = { channel: r.channelId, name: r.name, at: formatLocalTime(r.at, tz), started: r.origin === 'plugin' ? 'plugin' : r.origin === 'user' ? 'user' : null, ended: r.error ?? null }
     lines.push(fenceExternal('channel-report', attrs, body))
+    if (missingHowToUse?.has(r.channelId) && !reminded.has(r.channelId)) {
+      reminded.add(r.channelId)
+      lines.push(HOW_TO_USE_REMINDER)
+    }
   }
   return lines.join('\n')
 }
 
 /**
  * The notice a channel turn's result is relayed with.
- * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, tz:TzOffset}} args
+ * @param {{relays:import('./core/types.js').TdRelay[], dropped?:number, tz:TzOffset, missingHowToUse?:Set<string>}} args
  */
 export function renderRelayMessage(args) {
   const n = args.relays.length

@@ -3,7 +3,7 @@
 // Specs are plain objects; agents.js wraps them with DSH defineTool.
 
 import * as ops from './ops.js'
-import { channelReminders, cliRuleReminders, withReminders } from './core/reminders.js'
+import { HOW_TO_USE_REMINDER, channelReminders, cliRuleReminders, missingHowToUse, withReminders } from './core/reminders.js'
 import { searchTombstones, normalizeText } from './core/events.js'
 import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
@@ -61,6 +61,7 @@ export function channelLine(c, now, session = null) {
   parts.push(`lastWake ${ago(c.lastWakeAt)}`)
   if (c.failStreak) parts.push(`failStreak=${c.failStreak}`)
   if (c.pending.length) parts.push(`pending=${c.pending.length}`)
+  if (missingHowToUse(c)) parts.push(HOW_TO_USE_REMINDER)
   return parts.join(' ')
 }
 
@@ -167,6 +168,7 @@ export function channelView(c, dirs, tz, session = null) {
     builtin: c.builtin ?? undefined,
     conversation: { state: session ?? (c.sessionId ? 'ok' : 'none'), sessionId: c.sessionId ?? null, title: c.sessionTitle ?? null },
     instructions: c.instructions,
+    howToUse: c.howToUse ?? '',
     scripts: c.scripts.map((s) => ({ id: s.id, argv: s.argv, mode: s.mode, description: s.description, timeoutSec: s.timeoutSec, lastRunAt: t(s.lastRunAt), lastError: s.lastError })),
     tools: c.tools,
     shell: c.shell,
@@ -362,7 +364,8 @@ Writing a suggestion:
           if (!c || c.deleted) throw new Error(`channel ${a.id} not found`)
           const v = channelView(c, deps.channelDirs(c.id), tz, session(c.id))
           const scripts = fitList(v.scripts, { maxChars: 12_000, hint: 'the script files are in scriptsDir' })
-          return JSON.stringify({ ...v, instructions: clip(v.instructions, 6000), scripts: scripts.items, ...(scripts.omitted ? { scriptsOmitted: scripts.omitted, more: scripts.more } : {}) })
+          const full = { ...v, instructions: clip(v.instructions, 6000), scripts: scripts.items, ...(scripts.omitted ? { scriptsOmitted: scripts.omitted, more: scripts.more } : {}) }
+          return JSON.stringify(missingHowToUse(c) ? { ...full, reminder: HOW_TO_USE_REMINDER } : full)
         }
         const channels = store.listChannels().filter((c) => !c.deleted).sort((x, y) => x.createdAt - y.createdAt)
         return channels.map((c) => channelLine(c, now, session(c.id))).join('\n') || '(no channels)'
@@ -375,12 +378,14 @@ Setting up a channel:
 - One source per channel, usually one account or store; a new project is not a new channel.
 - Give it the tools its content needs (PDF or Office documents, images, archives, web pages, JSON or HTML), or shell with a converter on this machine; the file-reading tool reads text only.
 - Scripts notice when an item changes, not only that it exists: at least modification time, size, version or revision id, better what was added; no full copies needed.
+- Fill howToUse: every other conversation on this machine sees it, so a task there that needs this source knows where to look instead of searching elsewhere.
 - After changing scripts, instructions or tools, try it: td_channel_run_scripts with wake, then read the report.`,
       parameters: {
         id: { type: 'string', description: 'Channel to change; omit to create one.' },
         name: { type: 'string', description: 'Display name; required when creating.' },
         icon: { type: 'string', description: `Icon for the channel and its events. ${iconHelp()}` },
         instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
+        howToUse: { type: 'string', description: 'One line (at most 300 characters) for every other conversation: what the source holds and how to reach it — the command, tool or path, with what it needs (for example "courses, assignments and deadlines: `moodle courses`, `moodle assignments <course>`"). Shown with the channel name in their context while the channel is enabled.' },
         scripts: {
           type: 'array',
           description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell. A script is a node or Python program (argv[0] "node" means the host Node; "python3" or "python") or a single allowed command; other interpreters (bash, sh, ruby, perl…) are refused, because the runtime protection fully covers only Node and Python. Working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
