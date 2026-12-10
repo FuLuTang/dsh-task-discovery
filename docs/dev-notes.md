@@ -2,7 +2,7 @@
 
 ## 阶段 0：API 不确定点验证
 
-探针 bundle 在 `probe/`（用法见 `probe/README.md`），结果写在 `/tmp/td-probe/results.json`。下表“实测结论”一栏在跑完探针后填写。
+探针 bundle 原在 `probe/`，实测结论已记入下表；目录已从主分支删除，需要时从 v0.1.0 tag 取回。
 
 探针原始输出（原 `docs/research/probe-results.json`）含本机路径、环境变量和会话内容，发布前已从仓库删除；下表“实测结论”一栏即依据该输出整理，是这些结论的唯一留存。
 

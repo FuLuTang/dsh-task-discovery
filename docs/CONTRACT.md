@@ -20,7 +20,6 @@ scripts/gen-icons.mjs       生成 Lucide 子集
 locale/en.json zh.json      bundle 显示元数据（meta.title / meta.description / meta.detail）
 icon.svg  docs/DETAIL.md  docs/DETAIL.zh.md  docs/preview.svg
 test/*.test.js              node --test
-probe/                      阶段 0 探针 bundle（独立包，不随正式包发布）
 ```
 
 - 包名与 Client 模块 id：`dsh-task-discovery`。
