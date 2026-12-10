@@ -109,31 +109,6 @@ async function apiRequest(method, path, options = {}) {
 }
 
 // client/src/api/feed-state.js
-var STATES = /* @__PURE__ */ new Set(["ok", "unconfigured", "error", "disabled"]);
-function normalizeItemsResponse(raw) {
-  const body = raw && typeof raw === "object" ? raw : {};
-  const state = STATES.has(body.state) ? body.state : "error";
-  const problems = Array.isArray(body.problems) ? body.problems.filter((p) => p && typeof p === "object" && typeof p.code === "string").map((p) => ({ code: p.code, message: typeof p.message === "string" ? p.message : "" })) : [];
-  const items = Array.isArray(body.items) ? body.items.filter((it) => it && typeof it === "object" && typeof it.id === "string" && typeof it.title === "string").map((it) => ({
-    id: it.id,
-    title: it.title,
-    prompt: typeof it.prompt === "string" ? it.prompt : it.title,
-    icon: typeof it.icon === "string" ? it.icon : "",
-    // Not in CONTRACT today; used as the icon fallback if the Host ever sends it.
-    channelIcon: typeof it.channelIcon === "string" ? it.channelIcon : null,
-    channelName: typeof it.channelName === "string" ? it.channelName : "",
-    verifiedAt: Number.isFinite(it.verifiedAt) ? it.verifiedAt : null,
-    // Which list it came from (host 6d5313a): this workspace's own list or the global one.
-    scope: it.scope === "workspace" || it.scope === "global" ? it.scope : null
-  })) : [];
-  return {
-    state,
-    problems,
-    rev: Number.isFinite(body.rev) ? body.rev : 0,
-    max: Number.isFinite(body.max) && body.max > 0 ? Math.floor(body.max) : MAX_VISIBLE,
-    items
-  };
-}
 function shouldAccept(cached, incoming) {
   if (!cached) return true;
   return incoming.rev >= cached.rev;
@@ -144,7 +119,7 @@ function isStale(cached, knownRev) {
 }
 function visibleItems(data, hidden) {
   if (!data || data.state === "disabled") return [];
-  const cap = Math.min(MAX_VISIBLE, data.max || MAX_VISIBLE);
+  const cap = Math.min(MAX_VISIBLE, data.max);
   const out = [];
   for (const item of data.items) {
     if (hidden.has(item.id)) continue;
@@ -330,9 +305,8 @@ function createFeedStore(options = {}) {
     }
     entry.inflight = (async () => {
       try {
-        const raw = await apiRequest("GET", "items", { query: { sessionId: key || void 0 } });
+        const data = await apiRequest("GET", "items", { query: { sessionId: key || void 0 } });
         if (disposed) return;
-        const data = normalizeItemsResponse(raw);
         bumpRev(data.rev);
         if (shouldAccept(entry.data, data)) {
           entry.data = data;
@@ -383,8 +357,7 @@ function createFeedStore(options = {}) {
         }
       },
       async pollRev() {
-        const raw = await apiRequest("GET", "items");
-        return normalizeItemsResponse(raw).rev;
+        return (await apiRequest("GET", "items")).rev;
       },
       onResume() {
         refreshWatched(false);
@@ -490,7 +463,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "bbeb48bc5743", "es": "e63c0e078cae", "fr": "66a327f2b5ce", "ja": "2f77810a82e5", "pt": "f747df6b684a", "ru": "78b4e597f44c" };
+var REMOTE_I18N = { "de": "6fa6307c1f1b", "es": "cdd856eef368", "fr": "371b9ccd0c7c", "ja": "7f11f2e520e8", "pt": "fd64dc37286e", "ru": "eabf557be6c1" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -567,11 +540,8 @@ var admin_en_default = {
   "unit.percent": "%",
   "validate.notNumber": "Enter a number",
   "validate.notInteger": "Enter a whole number",
-  "validate.range": "Allowed range: {min}–{max}",
   "validate.required": "Required",
   "validate.argv": "Enter at least one argument",
-  "validate.env": "Use letters, digits and underscores, not starting with a digit: {names}",
-  "validate.path": "Use absolute paths: {paths}",
   "banner.label": "Status",
   "banner.setup.title": "Not started yet",
   "banner.setup.body": "Finish the two steps below to start. Nothing runs or costs anything before that.",
@@ -599,10 +569,6 @@ var admin_en_default = {
   "settings.channelModel.desc": "Looks for new content in each channel; used often, a cheap fast one is fine.",
   "settings.model.none": "Not selected",
   "settings.model.missing": "{model} (unavailable)",
-  "settings.model.manual": "The host provides no model list. Enter one by hand:",
-  "settings.model.provider": "Provider ID",
-  "settings.model.model": "Model ID",
-  "settings.model.bothRequired": "Fill in both provider and model, or leave both empty",
   "settings.enabled.label": "Enable {app}",
   "settings.enabled.desc": "Off stops all checks and hides suggestions.",
   "settings.intensity.label": "Check frequency",
@@ -853,7 +819,6 @@ var admin_en_default = {
   "preview.item3.prompt": "(Sample) Summarise my progress for tomorrow's meeting.",
   "preview.item3.channel": "Calendar",
   "main.title": "Main conversation",
-  "main.unknown": "The host does not provide the main conversation’s state (it may not be updated yet).",
   "main.state.ok": "Created and working.",
   "main.state.never-created": "Not created yet.",
   "main.state.archived": "It was archived.",
@@ -870,7 +835,6 @@ var admin_en_default = {
   "hint.mainMissing": "The main conversation of {app} is not usable. Go to ",
   "settings.after.create": "After “Create main conversation and start”, the plugin finds your channels (a channel is one place it watches, such as a mailbox, GitHub or a command-line tool; each has a “Channel · name” conversation on the left), then suggests what to do next above the new-conversation box.",
   "ch.model.syncNote": "Takes effect at once (or on the next check if idle); switching inside its conversation syncs back here.",
-  "ch.openNoSession": "The host returned no conversation for this channel",
   "ch.openFailed": "Could not open the channel conversation; find it in the list on the left",
   "ch.wake": "Check now",
   "ch.waking": "Checking…",
@@ -905,7 +869,6 @@ var admin_en_default = {
   "ch.wakeReason.unconfigured-models": "Both models are not chosen yet",
   "main.createdKickoff": "Main conversation created; setting things up",
   "main.createdDeferred": "Main conversation created; setup starts shortly",
-  "banner.mainBusy": "the plugin is working",
   "ch.session.archived": "Its conversation was archived; a new one is made at the next check",
   "ch.session.missing": "Its conversation is gone; a new one is made at the next check",
   "ch.session.none": "No conversation yet; made at the first check",
@@ -1081,11 +1044,8 @@ var admin_zh_default = {
   "unit.percent": "%",
   "validate.notNumber": "请输入数字",
   "validate.notInteger": "请输入整数",
-  "validate.range": "范围是 {min}–{max}",
   "validate.required": "不能为空",
   "validate.argv": "至少要有一个参数",
-  "validate.env": "变量名只能用字母、数字和下划线，且不能以数字开头：{names}",
-  "validate.path": "需要绝对路径：{paths}",
   "banner.label": "运行状态",
   "banner.setup.title": "还没开始",
   "banner.setup.body": "按下方两步设置好后插件才会运行，在那之前不会产生费用。",
@@ -1113,10 +1073,6 @@ var admin_zh_default = {
   "settings.channelModel.desc": "查看各渠道有没有新内容；用得多，可选便宜快的。",
   "settings.model.none": "未选择",
   "settings.model.missing": "{model}（当前不可用）",
-  "settings.model.manual": "宿主暂未提供模型列表，请手动填写：",
-  "settings.model.provider": "提供方 ID",
-  "settings.model.model": "模型 ID",
-  "settings.model.bothRequired": "提供方和模型都要填，或者都留空",
   "settings.enabled.label": "启用{app}",
   "settings.enabled.desc": "关闭后停止检查，也不显示推荐。",
   "settings.intensity.label": "检查频率",
@@ -1367,7 +1323,6 @@ var admin_zh_default = {
   "preview.item3.prompt": "（示例）整理明天组会要讲的进展。",
   "preview.item3.channel": "日历",
   "main.title": "主对话",
-  "main.unknown": "宿主没有提供主对话的状态（可能还没更新）。",
   "main.state.ok": "已创建，正常工作。",
   "main.state.never-created": "还没有创建。",
   "main.state.archived": "已被归档。",
@@ -1384,7 +1339,6 @@ var admin_zh_default = {
   "hint.mainMissing": "{app}的主对话不可用，请先前往",
   "settings.after.create": "点「创建主对话并开始」后，插件会自己找你常用的渠道（渠道 = 插件盯着的一个信息来源，比如邮箱、GitHub 或某个命令行工具；每个渠道在左侧有一个「渠道 · 名字」对话），之后在新对话输入框上方推荐你下一步做什么。",
   "ch.model.syncNote": "改动立即生效（渠道对话没在运行时下次再切）；在它的对话里手动换的也会同步回来。",
-  "ch.openNoSession": "宿主没有返回这个渠道的对话",
   "ch.openFailed": "无法打开这个渠道对话，可以在左侧列表里找到它",
   "ch.wake": "立即自查",
   "ch.waking": "自查中…",
@@ -1419,7 +1373,6 @@ var admin_zh_default = {
   "ch.wakeReason.unconfigured-models": "还没有选好两个模型",
   "main.createdKickoff": "主对话已创建，正在自动设置",
   "main.createdDeferred": "主对话已创建，稍后自动开始设置",
-  "banner.mainBusy": "插件正在工作",
   "ch.session.archived": "渠道对话已归档，下次检查时自动新建",
   "ch.session.missing": "渠道对话已不存在，下次检查时自动新建",
   "ch.session.none": "还没有渠道对话，第一次检查时自动创建",
@@ -3036,8 +2989,6 @@ textarea.tda-input {
 .tda-inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tda-after-list { margin-top: 4px; }
 
-.tda-manual-model { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tda-manual-model .tda-input { width: 140px; }
 
 /* ---------- lists (channels, queue, tombstones, log) ---------- */
 
@@ -3699,24 +3650,22 @@ function sessionTitle(sessions, id2) {
     return null;
   }
 }
-async function openSessionResult(target, { sessions, workspaces, workspace, warn, timeoutMs = REFRESH_TIMEOUT_MS, stillWanted } = {}) {
+async function openSessionResult(id2, { sessions, workspaces, workspace, warn, timeoutMs = REFRESH_TIMEOUT_MS, stillWanted } = {}) {
   if (!workspace || typeof workspace.openSession !== "function") return { ok: false, reason: "failed" };
-  if (typeof target === "string") {
-    if (!target) return { ok: false, reason: "unavailable" };
-    let state = sessionAvailability(sessions, workspaces, target);
-    if (state === "unavailable" && typeof sessions?.refresh === "function") {
-      await Promise.race([
-        Promise.resolve().then(() => sessions.refresh()).catch(() => {
-        }),
-        new Promise((resolve) => setTimeout(resolve, timeoutMs))
-      ]);
-      if (stillWanted && !stillWanted()) return { ok: false, reason: "cancelled" };
-      state = sessionAvailability(sessions, workspaces, target);
-    }
-    if (state !== "available") return { ok: false, reason: state };
+  if (!id2) return { ok: false, reason: "unavailable" };
+  let state = sessionAvailability(sessions, workspaces, id2);
+  if (state === "unavailable" && typeof sessions?.refresh === "function") {
+    await Promise.race([
+      Promise.resolve().then(() => sessions.refresh()).catch(() => {
+      }),
+      new Promise((resolve) => setTimeout(resolve, timeoutMs))
+    ]);
+    if (stillWanted && !stillWanted()) return { ok: false, reason: "cancelled" };
+    state = sessionAvailability(sessions, workspaces, id2);
   }
+  if (state !== "available") return { ok: false, reason: state };
   try {
-    workspace.openSession(target);
+    workspace.openSession(id2);
     return { ok: true };
   } catch (error) {
     warn?.(error);
@@ -3879,36 +3828,6 @@ var ICON_NAMES = Object.freeze(Object.keys(ICONS));
 var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5-23ecf40d";
 
 // client/src/ui/icon-name.js
-var ALIASES = Object.freeze({
-  email: "mail",
-  git: "git-branch",
-  "pull-request": "git-pull-request",
-  pr: "git-pull-request",
-  commit: "git-commit-horizontal",
-  chat: "message-square",
-  message: "message-square",
-  messages: "messages-square",
-  doc: "file-text",
-  document: "file-text",
-  docs: "book-open",
-  web: "globe",
-  website: "globe",
-  reminder: "alarm-clock",
-  release: "package",
-  "check-square": "square-check",
-  checklist: "list-checks",
-  todo: "list-todo",
-  help: "circle-help",
-  question: "circle-help",
-  "help-circle": "circle-help",
-  "bar-chart": "chart-bar",
-  "line-chart": "chart-line",
-  phone: "smartphone",
-  "alert-triangle": "triangle-alert",
-  warning: "triangle-alert",
-  shell: "terminal",
-  cli: "square-terminal"
-});
 var has = (key) => Object.prototype.hasOwnProperty.call(ICONS, key);
 function isEmoji(value) {
   if (typeof value !== "string") return false;
@@ -3928,11 +3847,8 @@ function segmentCount(text) {
 }
 function lucideName(name2) {
   if (typeof name2 !== "string") return null;
-  const key = name2.trim().toLowerCase().replace(/^lucide[:/-]/, "").replace(/[\s_]+/g, "-");
-  if (key === "") return null;
-  if (has(key)) return key;
-  const alias = ALIASES[key];
-  return alias && has(alias) ? alias : null;
+  const key = name2.trim().toLowerCase();
+  return key !== "" && has(key) ? key : null;
 }
 
 // client/src/ui/icon-store.js
@@ -4287,33 +4203,21 @@ function shrinkProportional(naturals, mins, budget) {
   }
   return naturals.map((n, i) => frozen[i] ? mins[i] : Math.min(n, n * scale));
 }
-function planRow({ available, gap, naturals, minWidth, expanded = null }) {
+function planRow({ available, gap, naturals, minWidth }) {
   const count = naturals.length;
   if (count === 0) return { collapsed: false, fits: true, widths: [], base: [] };
   const gaps = gap * (count - 1);
   const budget = available - gaps;
   const naturalSum = naturals.reduce((a, b) => a + b, 0);
   if (naturalSum <= budget) {
-    const widths2 = naturals.map(Math.floor);
-    return { collapsed: false, fits: true, widths: widths2, base: widths2 };
+    const widths = naturals.map(Math.floor);
+    return { collapsed: false, fits: true, widths, base: widths };
   }
   const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth));
   const minSum = mins.reduce((a, b) => a + b, 0);
   if (minSum > budget) return { collapsed: true, fits: false, widths: [], base: [] };
   const base = shrinkProportional(naturals, mins, budget).map(Math.floor);
-  if (expanded === null || expanded < 0 || expanded >= count) return { collapsed: false, fits: false, widths: base, base };
-  const leftSum = base.slice(0, expanded).reduce((a, b) => a + b, 0);
-  const rightIdx = [];
-  for (let i = expanded + 1; i < count; i += 1) rightIdx.push(i);
-  const rightMins = rightIdx.reduce((a, i) => a + mins[i], 0);
-  const own = Math.max(base[expanded], Math.floor(Math.min(naturals[expanded], budget - leftSum - rightMins)));
-  const rest = shrinkProportional(rightIdx.map((i) => naturals[i]), rightIdx.map((i) => mins[i]), budget - leftSum - own);
-  const widths = base.slice();
-  widths[expanded] = own;
-  rightIdx.forEach((i, k) => {
-    widths[i] = Math.floor(rest[k]);
-  });
-  return { collapsed: false, fits: false, widths, base };
+  return { collapsed: false, fits: false, widths: base, base };
 }
 function focusLayout({ naturals, minWidth, available, gap, index }) {
   const base = planRow({ available, gap, naturals, minWidth });
@@ -5998,16 +5902,6 @@ function sentSince(baseline, current) {
   const known = new Set(baseline ? baseline.split("\n") : []);
   return current.split("\n").some((id2) => !known.has(id2));
 }
-var REMOUNT_GRACE_MS = 1500;
-var hiddenAtUnmount = /* @__PURE__ */ new Map();
-function rememberHidden(sessionId, now) {
-  if (sessionId) hiddenAtUnmount.set(sessionId, now);
-}
-function recentlyHidden(sessionId, now) {
-  const at = hiddenAtUnmount.get(sessionId);
-  hiddenAtUnmount.delete(sessionId);
-  return at !== void 0 && now - at <= REMOUNT_GRACE_MS;
-}
 
 // client/src/dock/presence.js
 var PRESENCE_MS = 180;
@@ -6056,13 +5950,10 @@ function Dock(props) {
   const submissions = useSession(submissionIds);
   const sentRef = (0, import_react14.useRef)(null);
   if (sentRef.current === null || sentRef.current.sessionId !== sessionId) {
-    sentRef.current = { sessionId, baseline: submissions, sent: recentlyHidden(sessionId, Date.now()) };
+    sentRef.current = { sessionId, baseline: submissions, sent: false };
   }
   if (!sentRef.current.sent && sentSince(sentRef.current.baseline, submissions)) sentRef.current.sent = true;
   const sentHere = sentRef.current.sent;
-  (0, import_react14.useEffect)(() => () => {
-    if (sentRef.current?.sent) rememberHidden(sentRef.current.sessionId, Date.now());
-  }, []);
   const phase = useInput(selectPhase);
   const draftEmpty = useInput(isDraftEmpty);
   const hoverCapable = useHoverCapable(useMediaQuery);
@@ -6285,7 +6176,7 @@ function SaveState({ state, t, errorText: errorText2 }) {
 }
 
 // client/src/admin/AdminPage.jsx
-var import_react31 = require("react");
+var import_react30 = require("react");
 
 // client/src/admin/api.js
 var id = (value) => encodeURIComponent(value);
@@ -6300,14 +6191,7 @@ var adminApi = Object.freeze({
   putChannel: (chId, patch) => apiRequest("PUT", `channels/${id(chId)}`, { body: patch }),
   deleteChannel: (chId) => apiRequest("DELETE", `channels/${id(chId)}`),
   /** Switch a channel on or off as the user (the Host records enabledBy: 'user'). */
-  async setChannelEnabled(chId, enabled) {
-    try {
-      return await apiRequest("PATCH", `channels/${id(chId)}`, { body: { enabled } });
-    } catch (error) {
-      if (error?.status === 404 || error?.status === 405) return apiRequest("PUT", `channels/${id(chId)}`, { body: { enabled } });
-      throw error;
-    }
-  },
+  setChannelEnabled: (chId, enabled) => apiRequest("PATCH", `channels/${id(chId)}`, { body: { enabled } }),
   runChannel: (chId) => apiRequest("POST", `channels/${id(chId)}/run`),
   openChannel: (chId) => apiRequest("POST", `channels/${id(chId)}/open`),
   queue: () => apiRequest("GET", "queue"),
@@ -6580,25 +6464,13 @@ function notStartedKey(prefix, reason, problems) {
   return `${prefix}.${reason}`;
 }
 
-// client/src/admin/kickoff.js
-function createFeedback(res) {
-  const kickoff = res && typeof res === "object" ? res.kickoff : void 0;
-  if (kickoff === "started") return { key: "main.createdKickoff", canOpen: true };
-  if (kickoff === "deferred") return { key: "main.createdDeferred", canOpen: true };
-  return { key: "main.created", canOpen: true };
-}
-function mainBusy(main) {
-  return !!main && typeof main === "object" && (main.busy === true || main.running === true);
-}
-
 // client/src/admin/sections/Banner.jsx
 var import_jsx_runtime13 = require("react/jsx-runtime");
 var STATUS_POLL_MS = 6e4;
 function bannerKind(data) {
-  const codes = new Set((data?.problems ?? []).map((p) => p.code));
-  const mainState = data?.main?.state;
-  if (data && (data.frozen === true || codes.has("main-missing")) && mainState && mainState !== "ok" && mainState !== "never-created" && !codes.has("no-main-model") && !codes.has("no-channel-model")) return "frozen";
   if (!data) return null;
+  const missingModels = data.problems.some((p) => p.code === "no-main-model" || p.code === "no-channel-model");
+  if (data.frozen && data.main.state !== "never-created" && !missingModels) return "frozen";
   if (data.state === "unconfigured") return "setup";
   if (data.state === "error") return "error";
   if (data.state === "disabled") return "disabled";
@@ -6635,13 +6507,13 @@ function Banner({ status, onRevealChannels }) {
   const todayData = usage.data?.today;
   const today = todayData && Number.isFinite(todayData.calls) && Number.isFinite(todayData.limit) ? { calls: todayData.calls, limit: todayData.limit, full: todayData.limit > 0 && todayData.calls >= todayData.limit } : null;
   const failing = (channels.data?.channels ?? []).filter((c) => c.enabled && c.failStreak >= 2).length;
-  const problems = describeProblems(data.problems ?? [], t);
+  const problems = describeProblems(data.problems, t);
   const SETUP_CODES = ["no-main-model", "no-channel-model", "main-missing"];
-  const extraSetupProblems = describeProblems((data.problems ?? []).filter((p) => !SETUP_CODES.includes(p.code)), t);
-  const codes = new Set((data.problems ?? []).map((p) => p.code));
+  const extraSetupProblems = describeProblems(data.problems.filter((p) => !SETUP_CODES.includes(p.code)), t);
+  const codes = new Set(data.problems.map((p) => p.code));
   const missingModels = codes.has("no-main-model") || codes.has("no-channel-model");
-  const main = data.main && typeof data.main === "object" ? data.main : null;
-  const mainOk = main ? main.state === "ok" : true;
+  const main = data.main;
+  const mainOk = main.state === "ok";
   let body;
   if (kind === "ok") {
     body = data.lastScriptRoundAt ? t("banner.ok.rounds", {
@@ -6649,12 +6521,11 @@ function Banner({ status, onRevealChannels }) {
       next: data.nextScriptRoundAt ? formatRelative(data.nextScriptRoundAt, now, localeId) : t("common.unknown")
     }) : t("banner.ok.never");
     if (data.roundRunning) body = `${body} · ${t("banner.running")}`;
-    if (mainBusy(data.main)) body = `${body} · ${t("banner.mainBusy")}`;
   } else if (kind === "error") {
     body = problems ? t("banner.error.body", { reason: problems }) : t("problem.unknown");
   } else if (kind === "frozen") {
     body = t("banner.frozen.body", {
-      reason: main ? knownText(t, `main.state.${main.state}`, String(main.state)).replace(/[。.]\s*$/, "") : ""
+      reason: knownText(t, `main.state.${main.state}`, String(main.state)).replace(/[。.]\s*$/, "")
     });
   } else if (kind === "setup" && !missingModels && codes.has("main-missing")) {
     body = t("banner.setup.mainNever");
@@ -6669,7 +6540,7 @@ function Banner({ status, onRevealChannels }) {
       if (error?.status === 404) throw new Error(t("main.openDisabled"));
       throw error;
     }
-    if (!res?.sessionId || !await actions.openSession(res.sessionId)) throw new Error(t("banner.openUnsupported"));
+    if (!await actions.openSession(res.sessionId)) throw new Error(t("banner.openUnsupported"));
   });
   const feedback = openState.phase === "error" ? { phase: "error", text: err(openState.error) } : runState.phase === "error" ? { phase: "error", text: t("common.actionFailed", { message: err(runState.error) }) } : runState.phase === "saved" ? { phase: "saved", text: t("banner.runStarted") } : { phase: "idle", text: "" };
   const runNow = () => runRound(async () => {
@@ -6721,7 +6592,7 @@ function Banner({ status, onRevealChannels }) {
 }
 
 // client/src/admin/sections/Settings.jsx
-var import_react23 = require("react");
+var import_react22 = require("react");
 
 // client/src/admin/presets.js
 var INTENSITY_KEYS = Object.freeze([
@@ -6738,27 +6609,6 @@ var PRESETS = Object.freeze({
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 })
 });
 var INTENSITIES = Object.freeze(["frugal", "balanced", "active", "custom"]);
-function matchPreset(config) {
-  for (const [name2, values] of Object.entries(PRESETS)) {
-    if (INTENSITY_KEYS.every((key) => config?.[key] === values[key])) return name2;
-  }
-  return "custom";
-}
-function displayIntensity(config) {
-  const stored = config?.intensity;
-  if (stored === "custom") return "custom";
-  if (stored in PRESETS) return matchPreset(config) === stored ? stored : "custom";
-  return matchPreset(config);
-}
-function applyLocalPatch(config, patch) {
-  const next = { ...config, ...patch };
-  if (typeof patch.intensity === "string" && patch.intensity in PRESETS) {
-    Object.assign(next, PRESETS[patch.intensity]);
-  } else if (!("intensity" in patch) && INTENSITY_KEYS.some((key) => key in patch)) {
-    next.intensity = "custom";
-  }
-  return next;
-}
 function presetChanges(config, name2) {
   const preset = PRESETS[name2];
   if (!preset) return [];
@@ -6766,35 +6616,32 @@ function presetChanges(config, name2) {
 }
 
 // client/src/admin/validate.js
-var NUMBER_FIELDS = Object.freeze({
-  scriptIntervalMin: { min: 5, max: 1440, unit: "unit.min" },
-  quietWakeHours: { min: 1, max: 168, unit: "unit.hour" },
-  conversationWakeHours: { min: 1, max: 168, unit: "unit.hour" },
-  feedbackWakeHours: { min: 1, max: 168, unit: "unit.hour" },
-  discoveryIntervalDays: { min: 0, max: 365, unit: "unit.day" },
-  budgetDaily: { min: 1, max: 1e5, unit: "unit.call" },
-  maxItems: { min: 1, max: 3, unit: "unit.item" },
-  listCap: { min: 1, max: 50, unit: "unit.item" },
-  scriptConcurrency: { min: 1, max: 16, unit: "unit.count" },
-  agentConcurrency: { min: 1, max: 8, unit: "unit.count" },
-  guardCalls: { min: 10, max: 1e3, unit: "unit.call" },
-  guardMin: { min: 5, max: 240, unit: "unit.min" },
-  idleCompactMin: { min: 5, max: 1440, unit: "unit.min" },
-  compactMinTokens: { min: 0, max: 1e6, unit: "unit.token" },
-  compactMinPercent: { min: 10, max: 80, unit: "unit.percent" },
-  userActiveWindowMin: { min: 0, max: 1440, unit: "unit.min" },
+var NUMBER_UNITS = Object.freeze({
+  scriptIntervalMin: "unit.min",
+  quietWakeHours: "unit.hour",
+  conversationWakeHours: "unit.hour",
+  feedbackWakeHours: "unit.hour",
+  discoveryIntervalDays: "unit.day",
+  budgetDaily: "unit.call",
+  maxItems: "unit.item",
+  listCap: "unit.item",
+  scriptConcurrency: "unit.count",
+  agentConcurrency: "unit.count",
+  guardCalls: "unit.call",
+  guardMin: "unit.min",
+  idleCompactMin: "unit.min",
+  compactMinTokens: "unit.token",
+  compactMinPercent: "unit.percent",
+  userActiveWindowMin: "unit.min",
   // Channel fields
-  minWakeIntervalMin: { min: 0, max: 10080, unit: "unit.min" },
-  timeoutSec: { min: 1, max: 600, unit: "unit.sec" }
+  minWakeIntervalMin: "unit.min",
+  timeoutSec: "unit.sec"
 });
-function parseNumberField(key, raw) {
-  const spec = NUMBER_FIELDS[key];
+function parseNumberField(raw) {
   const text = String(raw ?? "").trim().replace(/[,，\s]/g, "");
-  const { min, max } = spec;
-  if (text === "" || !/^[+-]?\d+(\.\d+)?$/.test(text)) return { ok: false, error: "not-number", min, max };
+  if (text === "" || !/^[+-]?\d+(\.\d+)?$/.test(text)) return { ok: false, error: "not-number" };
   const value = Number(text);
-  if (!Number.isInteger(value)) return { ok: false, error: "not-integer", min, max };
-  if (value < min || value > max) return { ok: false, error: "range", min, max };
+  if (!Number.isInteger(value)) return { ok: false, error: "not-integer" };
   return { ok: true, value };
 }
 function parseList(text) {
@@ -6824,23 +6671,6 @@ function parseArgv(text) {
   return String(text ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
 }
 var formatArgv = (argv) => Array.isArray(argv) ? argv.join("\n") : "";
-var ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-function invalidEnvNames(list) {
-  return list.filter((name2) => !ENV_NAME.test(name2));
-}
-function isAbsolutePath(path) {
-  return /^\//.test(path) || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\]/.test(path);
-}
-function invalidPaths(list) {
-  return list.filter((path) => !isAbsolutePath(path));
-}
-function parseModelRef(provider, model) {
-  const p = String(provider ?? "").trim();
-  const m = String(model ?? "").trim();
-  if (p === "" && m === "") return { ok: true, value: null };
-  if (p === "" || m === "") return { ok: false, error: "required" };
-  return { ok: true, value: { provider: p, model: m } };
-}
 var modelKey = (ref) => ref ? `${ref.provider}\0${ref.model}` : "";
 function sameModel(a, b) {
   if (!a || !b) return !a && !b;
@@ -6854,6 +6684,14 @@ function dateInputToEpoch(value) {
 }
 function newScriptId(random = Math.random) {
   return "sc_" + Math.floor(random() * 36 ** 8).toString(36).padStart(8, "0");
+}
+
+// client/src/admin/kickoff.js
+function createFeedback(res) {
+  const { kickoff } = res;
+  if (kickoff === "started") return { key: "main.createdKickoff", canOpen: true };
+  if (kickoff === "deferred") return { key: "main.createdDeferred", canOpen: true };
+  return { key: "main.created", canOpen: true };
 }
 
 // client/src/admin/channel-card.js
@@ -6881,8 +6719,7 @@ var DELETE_CONSEQUENCES = Object.freeze([
   "ch.deleteConfirm.final"
 ]);
 function deleteOutcome(res) {
-  const archived = res?.archived !== false;
-  const files = res?.filesRemoved !== false;
+  const { archived, filesRemoved: files } = res;
   if (archived && files) return null;
   if (!archived && !files) return "bothKept";
   return archived ? "filesKept" : "notArchived";
@@ -7064,12 +6901,10 @@ function TextField({
 // client/src/admin/controls/NumberField.jsx
 var import_jsx_runtime16 = require("react/jsx-runtime");
 function NumberField({ field, value, onCommit, t, disabled, labelledBy, describedBy }) {
-  const spec = NUMBER_FIELDS[field];
   const parse = (text) => {
-    const res = parseNumberField(field, text);
+    const res = parseNumberField(text);
     if (res.ok) return res;
-    const message = res.error === "range" ? t("validate.range", { min: res.min, max: res.max }) : t(res.error === "not-integer" ? "validate.notInteger" : "validate.notNumber");
-    return { ok: false, message };
+    return { ok: false, message: t(res.error === "not-integer" ? "validate.notInteger" : "validate.notNumber") };
   };
   return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("span", { className: "tda-number", children: [
     /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
@@ -7085,18 +6920,14 @@ function NumberField({ field, value, onCommit, t, disabled, labelledBy, describe
         width: 88
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "tda-unit", "aria-hidden": "true", children: t(spec.unit) })
+    /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "tda-unit", "aria-hidden": "true", children: t(NUMBER_UNITS[field]) })
   ] });
 }
 
 // client/src/admin/sections/ModelPicker.jsx
-var import_react22 = require("react");
 var import_jsx_runtime17 = require("react/jsx-runtime");
 function ModelPicker({ models, value, onChange, noneLabel, labelledBy, describedBy, disabled }) {
   const { t, err } = useAdmin();
-  if (models.status === "error" && models.error?.status === 501) {
-    return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(ManualModel, { value, onChange, labelledBy, disabled });
-  }
   if (models.status === "error" && !models.data) {
     return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("span", { className: "tda-inline-error tda-inline-gap", role: "alert", children: [
       t("common.loadFailed", { message: err(models.error) }),
@@ -7129,70 +6960,6 @@ function ModelPicker({ models, value, onChange, noneLabel, labelledBy, described
     }
   );
 }
-function ManualModel({ value, onChange, labelledBy, disabled }) {
-  const { t } = useAdmin();
-  const [provider, setProvider] = (0, import_react22.useState)(value?.provider ?? "");
-  const [model, setModel] = (0, import_react22.useState)(value?.model ?? "");
-  const [error, setError] = (0, import_react22.useState)(null);
-  const [focused, setFocused] = (0, import_react22.useState)(false);
-  const dirty = provider !== (value?.provider ?? "") || model !== (value?.model ?? "");
-  (0, import_react22.useEffect)(() => {
-    if (focused) return;
-    setProvider(value?.provider ?? "");
-    setModel(value?.model ?? "");
-  }, [value?.provider, value?.model, focused]);
-  const save = () => {
-    const res = parseModelRef(provider, model);
-    if (!res.ok) {
-      setError(t("settings.model.bothRequired"));
-      return;
-    }
-    setError(null);
-    onChange(res.value);
-  };
-  return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)(
-    "span",
-    {
-      className: "tda-manual-model",
-      role: "group",
-      "aria-labelledby": labelledBy,
-      onFocus: () => setFocused(true),
-      onBlur: (event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
-      },
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-muted tda-small", children: t("settings.model.manual") }),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-          "input",
-          {
-            className: "tda-input",
-            value: provider,
-            disabled,
-            placeholder: t("settings.model.provider"),
-            "aria-label": t("settings.model.provider"),
-            onChange: (e) => setProvider(e.target.value)
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
-          "input",
-          {
-            className: "tda-input",
-            value: model,
-            disabled,
-            placeholder: t("settings.model.model"),
-            "aria-label": t("settings.model.model"),
-            onChange: (e) => setModel(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === "Enter") save();
-            }
-          }
-        ),
-        /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(Button, { size: "sm", variant: "primary", disabled: disabled || !dirty, onClick: save, children: t("common.save") }),
-        error ? /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-field-error", children: error }) : null
-      ]
-    }
-  );
-}
 
 // client/src/admin/sections/Settings.jsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
@@ -7212,34 +6979,16 @@ var MORE_NUMBER_KEYS = [
 ];
 function useConfigWriter(config, onConfigChanged) {
   const { actions } = useAdmin();
-  return (0, import_react23.useCallback)(async (patch) => {
-    const before = config.data;
-    config.setData((current) => applyLocalPatch(current, patch));
-    try {
-      const next = await adminApi.putConfig(patch);
-      if (next && typeof next === "object") config.setData(next);
-      onConfigChanged?.();
-      actions.refreshDock();
-    } catch (error) {
-      config.setData(before);
-      throw error;
-    }
+  return (0, import_react22.useCallback)(async (patch) => {
+    config.setData(await adminApi.putConfig(patch));
+    onConfigChanged?.();
+    actions.refreshDock();
   }, [config, onConfigChanged, actions]);
 }
 function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
   const { t, err, rev } = useAdmin();
-  const [othersOpen, setOthersOpen] = (0, import_react23.useState)(false);
+  const [othersOpen, setOthersOpen] = (0, import_react22.useState)(false);
   const config = useResource(adminApi.config, { rev });
-  const reloadConfig = config.reload;
-  (0, import_react23.useEffect)(() => {
-    const timer = setInterval(reloadConfig, 6e4);
-    const onFocus = () => reloadConfig();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [reloadConfig]);
   const models = useResource(adminApi.models);
   const write = useConfigWriter(config, onConfigChanged);
   return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Section, { title: t("settings.title"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(AsyncBlock, { resource: config, t, errorText: err, children: (cfg) => /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(import_jsx_runtime18.Fragment, { children: [
@@ -7274,7 +7023,7 @@ function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChange
 }
 function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
   const { t } = useAdmin();
-  const level = displayIntensity(cfg);
+  const level = cfg.intensity;
   return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-models", "data-emphasize": emphasize ? "true" : void 0, children: [
     /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-subhead", children: [
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-subhead-title", children: t("settings.models.title") }),
@@ -7326,14 +7075,11 @@ function ModelRow({ cfg, models, write, field }) {
 function MainBinding({ status, onChanged, emphasize }) {
   const { t, err, actions, rev } = useAdmin();
   const [save, run] = useSaveState();
-  const [lastAction, setLastAction] = (0, import_react23.useState)(null);
-  const [created, setCreated] = (0, import_react23.useState)(null);
+  const [lastAction, setLastAction] = (0, import_react22.useState)(null);
+  const [created, setCreated] = (0, import_react22.useState)(null);
   const channels = useResource(adminApi.channels, { rev });
-  const main = status?.data?.main;
-  if (!main || typeof main !== "object") {
-    return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows", children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(FieldRow, { label: t("main.title"), description: t("main.unknown"), render: () => null }) });
-  }
-  const state = typeof main.state === "string" ? main.state : "unknown";
+  const state = status?.data?.main?.state;
+  if (!state) return null;
   const ok = state === "ok";
   const archived = state === "archived";
   const takeoverCount = takeoverCountOf(channels.data?.channels);
@@ -7349,7 +7095,7 @@ function MainBinding({ status, onChanged, emphasize }) {
   const open = () => run(async () => {
     setLastAction("open");
     const res = await adminApi.openMain();
-    if (!res?.sessionId || !await actions.openSession(res.sessionId)) throw new Error(t("banner.openUnsupported"));
+    if (!await actions.openSession(res.sessionId)) throw new Error(t("banner.openUnsupported"));
   });
   const effects = [
     t(state === "never-created" ? "main.effect.first" : "main.effect.again"),
@@ -7411,7 +7157,7 @@ function BadgesRow() {
 function RemoteIconsRow() {
   const { t } = useAdmin();
   const flag2 = remoteIconsFlag();
-  const on = (0, import_react23.useSyncExternalStore)(flag2.subscribe, flag2.getSnapshot, () => true);
+  const on = (0, import_react22.useSyncExternalStore)(flag2.subscribe, flag2.getSnapshot, () => true);
   return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
     FieldRow,
     {
@@ -7445,12 +7191,12 @@ function ToggleRow({ cfg, write }) {
 function IntensityRow({ cfg, write, foldValues = false }) {
   const { t, err, confirm } = useAdmin();
   const [save, run] = useSaveState();
-  const current = displayIntensity(cfg);
-  const groupLabel = (0, import_react23.useId)();
-  const refs = (0, import_react23.useRef)([]);
-  const [focusIndex, setFocusIndex] = (0, import_react23.useState)(null);
-  const [valuesOpen, setValuesOpen] = (0, import_react23.useState)(!foldValues);
-  const valuesId = (0, import_react23.useId)();
+  const current = cfg.intensity;
+  const groupLabel = (0, import_react22.useId)();
+  const refs = (0, import_react22.useRef)([]);
+  const [focusIndex, setFocusIndex] = (0, import_react22.useState)(null);
+  const [valuesOpen, setValuesOpen] = (0, import_react22.useState)(!foldValues);
+  const valuesId = (0, import_react22.useId)();
   const tabStop = focusIndex ?? INTENSITIES.indexOf(current);
   const choose = async (name2) => {
     if (name2 === current) return;
@@ -7461,7 +7207,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
           label: t(`field.${c.key}.label`),
           from: c.from,
           to: c.to,
-          unit: t(NUMBER_FIELDS[c.key].unit)
+          unit: t(NUMBER_UNITS[c.key])
         }).trim());
         const ok = await confirm({
           title: t("settings.intensity.confirm.title", { name: t(`intensity.${name2}`) }),
@@ -7565,9 +7311,9 @@ function NumberRow({ field, cfg, write }) {
 }
 function MoreSettings({ cfg, write }) {
   const { t, err } = useAdmin();
-  const [open, setOpen] = (0, import_react23.useState)(false);
+  const [open, setOpen] = (0, import_react22.useState)(false);
   const [langSave, runLang] = useSaveState();
-  const bodyId = (0, import_react23.useId)();
+  const bodyId = (0, import_react22.useId)();
   return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-more-settings", children: [
     /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": open, "aria-controls": bodyId, onClick: () => setOpen(!open), children: [
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
@@ -7598,19 +7344,19 @@ function MoreSettings({ cfg, write }) {
 }
 
 // client/src/admin/sections/Channels.jsx
-var import_react26 = require("react");
+var import_react25 = require("react");
 
 // client/src/admin/controls/Dialog.jsx
-var import_react24 = require("react");
+var import_react23 = require("react");
 var import_jsx_runtime19 = require("react/jsx-runtime");
 var TABBABLE2 = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 var EDITABLE = 'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])';
 function Dialog({ Portal, title, closeLabel, onClose, children, footer, returnFocus }) {
-  const titleId = (0, import_react24.useId)();
-  const ref = (0, import_react24.useRef)(null);
-  const returnRef = (0, import_react24.useRef)(returnFocus);
+  const titleId = (0, import_react23.useId)();
+  const ref = (0, import_react23.useRef)(null);
+  const returnRef = (0, import_react23.useRef)(returnFocus);
   returnRef.current = returnFocus;
-  (0, import_react24.useEffect)(() => {
+  (0, import_react23.useEffect)(() => {
     const root = ref.current;
     const first = root?.querySelector(`.tda-dialog-body ${EDITABLE.split(", ").join(", .tda-dialog-body ")}`) ?? [...root?.querySelectorAll(TABBABLE2) ?? []].find((el) => !el.classList.contains("tda-dialog-close")) ?? root?.querySelector(TABBABLE2);
     first?.focus();
@@ -7654,20 +7400,7 @@ function Dialog({ Portal, title, closeLabel, onClose, children, footer, returnFo
 }
 
 // client/src/admin/sections/ChannelEditor.jsx
-var import_react25 = require("react");
-
-// client/src/admin/channel-open.js
-function channelOpenTarget(res) {
-  if (!res || typeof res !== "object") return null;
-  const { parentSessionId, childSessionId, sessionId, mode } = res;
-  if (typeof parentSessionId === "string" && parentSessionId && typeof childSessionId === "string" && childSessionId) {
-    return { parentSessionId, childSessionId, mode: typeof mode === "string" ? mode : "continuable" };
-  }
-  if (typeof sessionId === "string" && sessionId) return sessionId;
-  return null;
-}
-
-// client/src/admin/sections/ChannelEditor.jsx
+var import_react24 = require("react");
 var import_jsx_runtime20 = require("react/jsx-runtime");
 var FIELD_LABEL = {
   name: "ch.field.name",
@@ -7684,7 +7417,7 @@ var FIELD_LABEL = {
 function ChannelEditor({ channel, patchLocal, removeLocal }) {
   const { t, err, actions, confirm } = useAdmin();
   const [save, run] = useSaveState();
-  const [lastField, setLastField] = (0, import_react25.useState)(null);
+  const [lastField, setLastField] = (0, import_react24.useState)(null);
   const models = useResource(adminApi.models);
   const [modelSynced, expectModel] = useExternalChange(modelKey(channel.model ?? null));
   const builtin = channel.builtin === "conversation";
@@ -7787,11 +7520,7 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
               multiline: true,
               rows: 2,
               monospace: true,
-              parse: (text) => {
-                const list = parseList(text);
-                const bad = invalidEnvNames(list);
-                return bad.length ? { ok: false, message: t("validate.env", { names: bad.join(", ") }) } : { ok: true, value: list };
-              },
+              parse: (text) => ({ ok: true, value: parseList(text) }),
               onCommit: (passEnv) => write({ passEnv }),
               labelledBy: ids.labelId,
               describedBy: ids.descId
@@ -7812,11 +7541,7 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
               multiline: true,
               rows: 2,
               monospace: true,
-              parse: (text) => {
-                const list = parseList(text);
-                const bad = invalidPaths(list);
-                return bad.length ? { ok: false, message: t("validate.path", { paths: bad.join(", ") }) } : { ok: true, value: list };
-              },
+              parse: (text) => ({ ok: true, value: parseList(text) }),
               onCommit: (writablePaths) => write({ writablePaths }),
               labelledBy: ids.labelId,
               describedBy: ids.descId
@@ -7881,8 +7606,8 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
 function ToolsEditor({ channel, write, ids }) {
   const { t } = useAdmin();
   const mode = toolsMode(channel.tools);
-  const [draftList, setDraftList] = (0, import_react25.useState)(() => mode === "list" ? formatList(channel.tools) : "");
-  const [pendingList, setPendingList] = (0, import_react25.useState)(false);
+  const [draftList, setDraftList] = (0, import_react24.useState)(() => mode === "list" ? formatList(channel.tools) : "");
+  const [pendingList, setPendingList] = (0, import_react24.useState)(false);
   const setMode = (next) => {
     if (next === "list") {
       if (mode !== "list" && parseList(draftList).length > 0) void write({ tools: toolsFor("list", draftList) }).catch(() => {
@@ -7895,7 +7620,7 @@ function ToolsEditor({ channel, write, ids }) {
     });
   };
   const shownMode = pendingList ? "list" : mode;
-  const hintId = (0, import_react25.useId)();
+  const hintId = (0, import_react24.useId)();
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-tools", children: [
     /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { id: hintId, className: "tda-row-desc", children: t(`ch.tools.${shownMode}Hint`) }),
     /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
@@ -7979,8 +7704,8 @@ function ScriptsEditor({ channel, write }) {
   ] });
 }
 function ScriptField({ label, hint, children }) {
-  const labelId = (0, import_react25.useId)();
-  const descId = (0, import_react25.useId)();
+  const labelId = (0, import_react24.useId)();
+  const descId = (0, import_react24.useId)();
   return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-script-field", children: [
     /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { id: labelId, className: "tda-small tda-strong", children: label }),
     children({ labelId, descId: hint ? descId : void 0 }),
@@ -7992,9 +7717,9 @@ function ChannelActions({ channel }) {
   const [runState, runScripts] = useSaveState();
   const [openState, runOpen] = useSaveState();
   const [wakeState, runWake] = useSaveState();
-  const [wakeNote, setWakeNote] = (0, import_react25.useState)(null);
-  const wakeHintId = (0, import_react25.useId)();
-  const [results, setResults] = (0, import_react25.useState)(null);
+  const [wakeNote, setWakeNote] = (0, import_react24.useState)(null);
+  const wakeHintId = (0, import_react24.useId)();
+  const [results, setResults] = (0, import_react24.useState)(null);
   const builtin = channel.builtin === "conversation";
   const hasScripts = (channel.scripts?.length ?? 0) > 0;
   const runNow = () => runScripts(async () => {
@@ -8004,9 +7729,7 @@ function ChannelActions({ channel }) {
   });
   const open = () => runOpen(async () => {
     const res = await adminApi.openChannel(channel.id);
-    const target = channelOpenTarget(res);
-    if (!target) throw new Error(t("ch.openNoSession"));
-    if (!await actions.openSession(target)) throw new Error(t("ch.openFailed"));
+    if (!await actions.openSession(res.sessionId)) throw new Error(t("ch.openFailed"));
   });
   const wake = () => runWake(async () => {
     setWakeNote(null);
@@ -8056,11 +7779,11 @@ function lastRun(channel) {
 function ChannelList() {
   const { t, err, rev, Portal } = useAdmin();
   const resource = useResource(adminApi.channels, { rev });
-  const [editing, setEditing] = (0, import_react26.useState)(null);
-  const [notice, setNotice] = (0, import_react26.useState)(null);
-  const cardButtons = (0, import_react26.useRef)(/* @__PURE__ */ new Map());
-  const newButton = (0, import_react26.useRef)(null);
-  const focusAfter2 = (0, import_react26.useRef)(null);
+  const [editing, setEditing] = (0, import_react25.useState)(null);
+  const [notice, setNotice] = (0, import_react25.useState)(null);
+  const cardButtons = (0, import_react25.useRef)(/* @__PURE__ */ new Map());
+  const newButton = (0, import_react25.useRef)(null);
+  const focusAfter2 = (0, import_react25.useRef)(null);
   const patchLocal = (id2, next) => resource.setData((d) => ({ ...d, channels: d.channels.map((c) => c.id === id2 ? { ...c, ...next } : c) }));
   const removeLocal = (id2) => {
     const ids = (resource.data?.channels ?? []).map((c) => c.id);
@@ -8069,7 +7792,7 @@ function ChannelList() {
     if (shouldRefocusAfterDelete(document.activeElement, card)) focusAfter2.current = ids[at + 1] ?? ids[at - 1] ?? "__new__";
     resource.setData((d) => ({ ...d, channels: d.channels.filter((c) => c.id !== id2) }));
   };
-  (0, import_react26.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     const target = focusAfter2.current;
     if (!target) return;
     focusAfter2.current = null;
@@ -8271,7 +7994,7 @@ function NewChannel({ onStart, buttonRef }) {
 }
 
 // client/src/admin/sections/CliRules.jsx
-var import_react27 = require("react");
+var import_react26 = require("react");
 
 // client/src/admin/cli-rules.js
 var CLI_SOURCES = Object.freeze(["agent", "user", "builtin"]);
@@ -8329,7 +8052,7 @@ function CliRules({ defaultOpen }) {
 function CliRuleList() {
   const { t, err, rev } = useAdmin();
   const resource = useResource(adminApi.cliRules, { rev });
-  const [filter, setFilter] = (0, import_react27.useState)("all");
+  const [filter, setFilter] = (0, import_react26.useState)("all");
   return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.rules?.length, empty: t("cli.empty"), children: (data) => {
       const groups = groupCliRules(data.rules);
@@ -8370,7 +8093,7 @@ function CliRuleList() {
 function CliRuleRow({ rule, resource }) {
   const { t, err, confirm, localeId } = useAdmin();
   const [save, run] = useSaveState();
-  const [expanded, setExpanded] = (0, import_react27.useState)(false);
+  const [expanded, setExpanded] = (0, import_react26.useState)(false);
   const long = rule.pattern.length > LONG_PATTERN;
   const source = ["agent", "user", "builtin"].includes(rule.source) ? rule.source : "user";
   const remove = async () => {
@@ -8405,14 +8128,14 @@ function CliRuleRow({ rule, resource }) {
 }
 function AddCliRule({ resource }) {
   const { t, err } = useAdmin();
-  const [open, setOpen] = (0, import_react27.useState)(false);
-  const [pattern, setPattern] = (0, import_react27.useState)("");
-  const [reason, setReason] = (0, import_react27.useState)("");
-  const [error, setError] = (0, import_react27.useState)(null);
+  const [open, setOpen] = (0, import_react26.useState)(false);
+  const [pattern, setPattern] = (0, import_react26.useState)("");
+  const [reason, setReason] = (0, import_react26.useState)("");
+  const [error, setError] = (0, import_react26.useState)(null);
   const [save, run] = useSaveState();
-  const patternId = (0, import_react27.useId)();
-  const reasonId = (0, import_react27.useId)();
-  const errorId = (0, import_react27.useId)();
+  const patternId = (0, import_react26.useId)();
+  const reasonId = (0, import_react26.useId)();
+  const errorId = (0, import_react26.useId)();
   const submit = async (event) => {
     event.preventDefault();
     const local = checkCliDraft({ pattern, reason });
@@ -8492,7 +8215,7 @@ function AddCliRule({ resource }) {
 }
 
 // client/src/admin/sections/Usage.jsx
-var import_react28 = require("react");
+var import_react27 = require("react");
 
 // client/src/admin/usage-chart.js
 var INPUT_INCLUDES_CACHE = false;
@@ -8595,7 +8318,7 @@ function Today({ today }) {
 }
 function Chart({ days }) {
   const { t } = useAdmin();
-  const [active, setActive] = (0, import_react28.useState)(null);
+  const [active, setActive] = (0, import_react27.useState)(null);
   const chart = usageBars(days, CHART_HEIGHT);
   if (days.length === 0 || chart.empty) return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-state", children: t("usage.empty") });
   const width = AXIS_WIDTH + days.length * BAR_STEP;
@@ -8702,24 +8425,24 @@ function queueScopes(queue, workspaces) {
 }
 
 // client/src/admin/sections/Tombstones.jsx
-var import_react29 = require("react");
+var import_react28 = require("react");
 var import_jsx_runtime24 = require("react/jsx-runtime");
 var PAGE_SIZE = 20;
 var STATUS_TONE = { clicked: "success", skipped: "neutral", invalid: "warn" };
 function Tombstones() {
   const { t, err, rev, localeId, confirm } = useAdmin();
-  const [query, setQuery] = (0, import_react29.useState)("");
-  const [page, setPage] = (0, import_react29.useState)(0);
+  const [query, setQuery] = (0, import_react28.useState)("");
+  const [page, setPage] = (0, import_react28.useState)(0);
   const q = useDebounced(query.trim(), 300);
   const resource = useResource(
     () => adminApi.tombstones({ q, offset: page * PAGE_SIZE, limit: PAGE_SIZE }),
     { rev, deps: [q, page] }
   );
-  const [purgeDate, setPurgeDate] = (0, import_react29.useState)("");
+  const [purgeDate, setPurgeDate] = (0, import_react28.useState)("");
   const [purgeState, runPurge] = useSaveState();
-  const [purged, setPurged] = (0, import_react29.useState)(null);
-  const searchId = (0, import_react29.useId)();
-  const dateId = (0, import_react29.useId)();
+  const [purged, setPurged] = (0, import_react28.useState)(null);
+  const searchId = (0, import_react28.useId)();
+  const dateId = (0, import_react28.useId)();
   const total = Number.isFinite(resource.data?.total) ? resource.data.total : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const purge = async () => {
@@ -9011,7 +8734,7 @@ function WorkspaceRow({ ws, resource }) {
 }
 
 // client/src/admin/sections/ChangeLog.jsx
-var import_react30 = require("react");
+var import_react29 = require("react");
 var import_jsx_runtime27 = require("react/jsx-runtime");
 var PAGE_SIZE2 = 20;
 function ChangeLog({ defaultOpen }) {
@@ -9020,7 +8743,7 @@ function ChangeLog({ defaultOpen }) {
 }
 function LogBody() {
   const { t, err, rev, localeId } = useAdmin();
-  const [page, setPage] = (0, import_react30.useState)(0);
+  const [page, setPage] = (0, import_react29.useState)(0);
   const resource = useResource(() => adminApi.log({ offset: page * PAGE_SIZE2, limit: PAGE_SIZE2 }), { rev, deps: [page] });
   const total = Number.isFinite(resource.data?.total) ? resource.data.total : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE2));
@@ -9058,12 +8781,12 @@ function AdminPage(props) {
   const badges = typeof useBadges === "function" ? !!useBadges(selectSelf) : true;
   const Portal = typeof useDocumentPortal === "function" ? useDocumentPortal() : null;
   const [confirmElement, confirm] = useConfirm(Portal);
-  const err = (0, import_react31.useCallback)((error) => errorText(error, t), [t]);
+  const err = (0, import_react30.useCallback)((error) => errorText(error, t), [t]);
   const status = useResource(adminApi.status, { rev });
-  const [revealChannels, setRevealChannels] = (0, import_react31.useState)(0);
+  const [revealChannels, setRevealChannels] = (0, import_react30.useState)(0);
   const problems = status.data?.problems;
   const frozen = status.data?.frozen === true || status.data?.main?.state !== void 0 && status.data.main.state !== "ok";
-  const env = (0, import_react31.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
+  const env = (0, import_react30.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
   if (view === "summary") return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("admin.summary") });
   const state = status.data?.state;
   const setup = state === "unconfigured";
@@ -9172,11 +8895,9 @@ function badgeText(count) {
 }
 function countsFromQueue(queue, status) {
   const out = /* @__PURE__ */ new Map();
-  if (!queue || typeof queue !== "object") return out;
-  if (status && (status.state === "disabled" || status.enabled === false)) return out;
-  for (const [id2, list] of Object.entries(queue.workspaces ?? {})) {
-    const n = Array.isArray(list) ? list.filter((e) => !e || e.status === void 0 || e.status === "active").length : 0;
-    if (n > 0) out.set(id2, n);
+  if (status.state === "disabled") return out;
+  for (const [id2, list] of Object.entries(queue.workspaces)) {
+    if (list.length > 0) out.set(id2, list.length);
   }
   return out;
 }
@@ -9250,16 +8971,7 @@ function badgeRules(counts) {
   ];
   return lines.join("\n");
 }
-function installSidebarBadges({
-  doc = document,
-  loadCounts,
-  loadWorkspaceIds,
-  subscribeRev,
-  preview,
-  setInterval: setTimer = globalThis.setInterval,
-  clearInterval: clearTimer = globalThis.clearInterval,
-  pollMs = 6e4
-}) {
+function installSidebarBadges({ doc = document, loadCounts, loadWorkspaceIds, subscribeRev, preview }) {
   let disposed = false;
   const style = doc.createElement("style");
   style.setAttribute("data-plugin-css", "dsh-task-discovery:sidebar-badges");
@@ -9297,9 +9009,6 @@ function installSidebarBadges({
     if (previewOn() && workspaceIds.length === 0) void refresh();
     else render();
   };
-  const timer = setTimer(() => {
-    void refresh();
-  }, pollMs);
   const unsubscribeRev = typeof subscribeRev === "function" ? subscribeRev(() => {
     void refresh();
   }) : null;
@@ -9308,7 +9017,6 @@ function installSidebarBadges({
   return function dispose() {
     if (disposed) return;
     disposed = true;
-    clearTimer(timer);
     try {
       unsubscribeRev?.();
     } catch {
@@ -9332,8 +9040,8 @@ function registerSidebarBadges(ctx, shared2) {
       return countsFromQueue(queue, status);
     };
     const loadWorkspaceIds = async () => {
-      const res = await apiRequest("GET", "workspaces");
-      return (Array.isArray(res?.workspaces) ? res.workspaces : []).filter((w) => w && !w.internal && typeof w.id === "string").map((w) => w.id);
+      const { workspaces } = await apiRequest("GET", "workspaces");
+      return workspaces.filter((w) => !w.internal).map((w) => w.id);
     };
     const subscribeRev = (fn) => {
       let timer = null;
@@ -9405,14 +9113,14 @@ function apply(ctx) {
     const layout = ctx.get("layout");
     if (layout && typeof layout.selectPanel === "function") layout.selectPanel("plugins");
   };
-  const openSessionDetailed = (target, options = {}) => openSessionResult(target, {
+  const openSessionDetailed = (id2, options = {}) => openSessionResult(id2, {
     sessions: ctx.sessions,
     workspaces: ctx.get("workspaces"),
     workspace: ctx.get("uiWorkspace"),
     warn: (error) => console.warn(`[${PACKAGE_NAME}] openSession failed`, error),
     ...options
   });
-  const openSession = async (target) => (await openSessionDetailed(target)).ok;
+  const openSession = async (id2) => (await openSessionDetailed(id2)).ok;
   const shared2 = {
     store,
     t,

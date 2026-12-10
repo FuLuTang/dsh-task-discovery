@@ -8,19 +8,16 @@ import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
 import { notStartedKey } from '../reasons.js'
-import { mainBusy } from '../kickoff.js'
 import { useNow, useResource, useSaveState } from '../hooks.js'
 import { Button } from '../controls/basic.jsx'
 
 const STATUS_POLL_MS = 60_000
 
 function bannerKind(data) {
-  // REVISION-4: models chosen but the bound main conversation is gone → frozen, not "setup".
-  const codes = new Set((data?.problems ?? []).map(p => p.code))
-  const mainState = data?.main?.state
-  if (data && (data.frozen === true || codes.has('main-missing')) && mainState && mainState !== 'ok' && mainState !== 'never-created'
-    && !codes.has('no-main-model') && !codes.has('no-channel-model')) return 'frozen'
   if (!data) return null
+  // Models chosen but the bound main conversation is gone → frozen, not "setup".
+  const missingModels = data.problems.some(p => p.code === 'no-main-model' || p.code === 'no-channel-model')
+  if (data.frozen && data.main.state !== 'never-created' && !missingModels) return 'frozen'
   if (data.state === 'unconfigured') return 'setup'
   if (data.state === 'error') return 'error'
   if (data.state === 'disabled') return 'disabled'
@@ -73,15 +70,15 @@ export function Banner({ status, onRevealChannels }) {
     ? { calls: todayData.calls, limit: todayData.limit, full: todayData.limit > 0 && todayData.calls >= todayData.limit }
     : null
   const failing = (channels.data?.channels ?? []).filter(c => c.enabled && c.failStreak >= 2).length
-  const problems = describeProblems(data.problems ?? [], t)
+  const problems = describeProblems(data.problems, t)
   // While unconfigured the body already says "choose both models"; list only other problems.
   const SETUP_CODES = ['no-main-model', 'no-channel-model', 'main-missing']
-  const extraSetupProblems = describeProblems((data.problems ?? []).filter(p => !SETUP_CODES.includes(p.code)), t)
-  const codes = new Set((data.problems ?? []).map(p => p.code))
+  const extraSetupProblems = describeProblems(data.problems.filter(p => !SETUP_CODES.includes(p.code)), t)
+  const codes = new Set(data.problems.map(p => p.code))
   const missingModels = codes.has('no-main-model') || codes.has('no-channel-model')
-  // Main conversation: only openable when bound and valid (older Hosts send no `main`).
-  const main = data.main && typeof data.main === 'object' ? data.main : null
-  const mainOk = main ? main.state === 'ok' : true
+  // Main conversation: only openable when bound and valid.
+  const main = data.main
+  const mainOk = main.state === 'ok'
   let body
   if (kind === 'ok') {
     body = data.lastScriptRoundAt
@@ -91,12 +88,11 @@ export function Banner({ status, onRevealChannels }) {
       })
       : t('banner.ok.never')
     if (data.roundRunning) body = `${body} · ${t('banner.running')}`
-    if (mainBusy(data.main)) body = `${body} · ${t('banner.mainBusy')}`
   } else if (kind === 'error') {
     body = problems ? t('banner.error.body', { reason: problems }) : t('problem.unknown')
   } else if (kind === 'frozen') {
     body = t('banner.frozen.body', {
-      reason: main ? knownText(t, `main.state.${main.state}`, String(main.state)).replace(/[。.]\s*$/, '') : '',
+      reason: knownText(t, `main.state.${main.state}`, String(main.state)).replace(/[。.]\s*$/, ''),
     })
   } else if (kind === 'setup' && !missingModels && codes.has('main-missing')) {
     body = t('banner.setup.mainNever')
@@ -112,7 +108,7 @@ export function Banner({ status, onRevealChannels }) {
       if (error?.status === 404) throw new Error(t('main.openDisabled'))
       throw error
     }
-    if (!res?.sessionId || !(await actions.openSession(res.sessionId))) throw new Error(t('banner.openUnsupported'))
+    if (!(await actions.openSession(res.sessionId))) throw new Error(t('banner.openUnsupported'))
   })
   const feedback = openState.phase === 'error'
     ? { phase: 'error', text: err(openState.error) }

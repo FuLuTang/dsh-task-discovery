@@ -118,9 +118,9 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 2. **预览排版**：管理页「设置」里打开「预览排版」→ 新对话页竖排、已有对话单行都出现三条示例，带「示例」标识和虚线边框；未配置或没有真实建议时也显示。点示例只把示例提示词填进输入框（Network 里没有 `/items/*/click`），× 只在本地隐藏；刷新页面后开关保持；另一个标签页同步。关闭后恢复真实建议。
 3. **主对话绑定**：`/status` 的 `main.state` 分别为 `never-created / archived / workspace-missing / log-missing / ok` 时，设置区文案和按钮（「创建主对话并开始」或「重新创建主对话」）正确；归档时有「取消归档后会自动恢复」；创建中显示「创建中…」，失败显示原因；成功后显示「已创建」并刷新状态。宿主未返回 `main` 时显示「宿主没有提供主对话的状态」。横幅「打开主对话」只在 `ok` 时可用，`/main/open` 404 时提示主对话缺失。
 4. **新对话页提示行**：模型已选但 `main-missing` 时显示「任务发现的主对话不可用，请先前往 插件配置 →」；横幅不重复列出 `main-missing`。
-5. **渠道**：每行显示「子代理 名字」；「打开子代理对话」用 `{parentSessionId, childSessionId, mode:'continuable'}` 调 `uiWorkspace.openSession`——需确认从插件面板（父会话目录未加载时）能打开；打不开时显示提示而不是报错。旧宿主返回 `{sessionId}` 时按旧方式打开。
+5. **渠道**：（第四轮起渠道是普通对话，`/open` 只返回 `{sessionId}`，按普通会话打开。）
 6. **立即自查**：按钮常显说明；`started:false` 时显示「没有开始：原因」（running / busy / unconfigured / main-missing / nothing / gone / unsupported 等有文案，未知原样显示）；接口 404（宿主未更新）显示操作失败。
-7. **模型同步**：在主对话或子代理对话里手动换模型后，回到管理页（切回窗口或最多 60 秒）下拉显示新值；正在手填模型（501 退化模式）时不被覆盖。
+7. **模型同步**：在主对话或渠道对话里手动换模型后，宿主写回配置并递增 rev，管理页随实时推送显示新值。
 8. **文案**：界面里不再出现「汇报」「隐藏会话」；删除渠道的确认框说明子代理会留在子智能体列表里。
 
 ### 4d. 修订 3 审查后的补充确认项
@@ -158,7 +158,7 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 - 详情卡片：顶部图标 + 原文（链接可点），下方完整提示词（固定高度 232px，可滚动，底部渐隐遮罩），最后来源与核实日期。
 - 发送后隐藏：`Dock` 挂载时记下 `session.pendingSubmissions` 的 requestId 基线，之后出现新 id 就在本次组件状态里隐藏（含预览），切换会话（sessionId 变化或重新挂载）、刷新后恢复。纯函数 `submissionIds` / `sentSince`。
 - 管理页模块：`Section` 改成带细边框、标题栏（`bg-layer-1`）、分隔线的模块卡片；模块内 `tda-subhead` 为二级样式（13px/600 + 上方细线）。
-- 渠道卡片网格（`Channels.jsx` + `admin/channel-card.js`）：`repeat(auto-fill, minmax(220px, 1fr))`；图标 + 名称、脚本状态 / 失败 / 待处理 / 上次唤醒 / 渠道对话状态（`session.state`）/ 宿主警告；底部左开关（`PATCH /channels/:id {enabled}`，旧宿主 404/405 时退回 PUT）、`enabledBy:'user'` 时显示「手动」、右侧删除（内置渠道不显示）。停用：虚线边框、图标灰度、「已停用」标签。整张卡是打开编辑器的按钮，编辑器在 `controls/Dialog.jsx` 对话框里（焦点进入、Tab 循环、Esc 关闭、关闭后焦点回到卡片）。删除确认列三项后果，结果按 `{archived, filesRemoved}` 如实提示。
+- 渠道卡片网格（`Channels.jsx` + `admin/channel-card.js`）：`repeat(auto-fill, minmax(220px, 1fr))`；图标 + 名称、脚本状态 / 失败 / 待处理 / 上次唤醒 / 渠道对话状态（`session.state`）/ 宿主警告；底部左开关（`PATCH /channels/:id {enabled}`）、`enabledBy:'user'` 时显示「手动」、右侧删除（内置渠道不显示）。停用：虚线边框、图标灰度、「已停用」标签。整张卡是打开编辑器的按钮，编辑器在 `controls/Dialog.jsx` 对话框里（焦点进入、Tab 循环、Esc 关闭、关闭后焦点回到卡片）。删除确认列三项后果，结果按 `{archived, filesRemoved}` 如实提示。
 - 主对话冻结语义：`/status.frozen`（或 `main.state` 非 ok）→ 横幅「已冻结」、立即跑一轮与立即自查禁用；重新创建的说明改为「新主对话直接接手原有渠道对话，历史保留」；去掉所有 subagent 文案。「打开渠道对话」调用 `/channels/:id/open` 得到 `{sessionId}`。
 
 **必须在真实界面确认**
@@ -181,7 +181,7 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 5. 读屏读卡片：「编辑渠道 X，已停用，开关由你手动设置」；编辑弹窗顶部有一句「手动」说明。
 6. 删除部分失败的黄色提示有「知道了」，开关、打开编辑、新建、再次删除时自动清掉。
 7. 详情卡片：短提示词不留空白（最大高度 232px），长的底部渐隐且可 Tab 聚焦滚动；读屏把卡片当作「推荐详情」区域。触屏长按让条目伸长后卡片跟着重新定位。
-8. 新对话页发出第一条消息：会话 id 不变（blank Session 原地变为 engaging，`dsh-api-session-controller/src/client/sessions/session.ts:332-346`），composer 不重挂（`ConversationContent.tsx`「leaving the home keeps the composer mounted」），所以推荐栏按发送记录隐藏、不会在同一对话里重新出现。保险：若隐藏状态下的 dock 在 1.5 秒内重挂，仍保持隐藏。待实测确认。已知副作用：发送后 1.5 秒内切走再切回同一对话，推荐栏仍隐藏（把快速往返当成了重挂）；超过 1.5 秒切回则恢复。
+8. 新对话页发出第一条消息：会话 id 不变（blank Session 原地变为 engaging，`dsh-api-session-controller/src/client/sessions/session.ts:332-346`），composer 不重挂（`ConversationContent.tsx`「leaving the home keeps the composer mounted」），所以推荐栏按发送记录隐藏、不会在同一对话里重新出现。（原先「1.5 秒内重挂仍保持隐藏」的保险已删除。）
 9. 单行展开复查：展开后指针继续移向链接或 × 不会撤销展开（复查只看展开那一刻的坐标，指针移动超过 3px 即取消 200ms 那次复查）；只有指针停着不动、而布局把别的东西挪到指针下时才撤销。
 10. 对话链接：点击后显示「正在打开对话…」（小转圈，读屏播报），重复点击无效；列表检查期间切到别的对话，就不再跳转、也不提示；指向已归档对话时提示「这个对话已归档…」。可用性按宿主口径：`sessions.list.ids` 判断是否存在，`workspaces.list.archivedSessionIds` 判断归档。
 11. 详情卡片：窗口变化或字体加载后，提示词的渐隐与可聚焦滚动跟着重新判断（ResizeObserver）。
@@ -192,7 +192,7 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 - **根因**：上一轮给详情卡片加溢出检测时，`dock/ItemDetails.jsx` 用了 `useRef/useState/useLayoutEffect` 却没从 react 导入（打包不报错）。详情卡片一打开（触屏长按，桌面悬停 0.4 秒同样）就在渲染时抛 `ReferenceError`。插件没有自己的错误边界，异常落到 DSH 的 `SlotErrorBoundary`，它调用 `SlotCore.reportEntryError(..., {abdicate:true})` 把整个 `conversation.input.dock` 条目从槽位**永久退役**（`dsh-client-ui-slots/src/client/index.ts:1623` 起，「excluded … for the rest of their registration's life」）。所以当前页推荐消失，之后所有工作区的新对话、所有已有对话也都不再渲染推荐，直到插件重载或刷新。窄屏「长按展开后又收起」是同一个崩溃：伸长与开卡片在同一次渲染里，渲染一抛，整个条目被卸掉。宿主 `/items` 正常、没有 skip，与核实一致。
 - **修复**：补上导入；新增 `test/client-imports.test.js` 静态检查 client/src 每个文件用到的 React API 都已导入（对 7bb701a 的 ItemDetails 能报出）；`ui/ErrorBoundary.jsx` 分三层兜底——详情卡片、每一条推荐、整个 dock（以及管理页），出错只隐藏当前挂载并 `console.warn`，不再让异常到达 DSH 的槽位边界，所以不会被全局退役。
 - **长按序列**：抽成 `ui/long-press.js`（`createLongPress` + `foldsTouchExpansion`），测试覆盖 pointerdown→500ms→pointerup/pointercancel→click（click 被吞、不填入）、短按与移动取消、松手事件不收回、点同一条或卡片内不收回、点别的条目或页面收回；单行触屏展开另在滚动时收回。
-- **其他排查（无问题）**：长按不会填入（click 被 `consumeClick` 吞掉，`contextmenu` 被阻止）；发送后隐藏的起点和 1.5 秒重挂记录都按 sessionId 存，只在确实发送过之后才写；本地乐观隐藏只在点击或 × 成功调用时写；预览开关只由开关和「关闭预览」改；锁宽、移除拦截都是组件内状态，pointercancel 不会留下全局标志。
+- **其他排查（无问题）**：长按不会填入（click 被 `consumeClick` 吞掉，`contextmenu` 被阻止）；发送后隐藏的起点按 sessionId 存，只在确实发送过之后才写；本地乐观隐藏只在点击或 × 成功调用时写；预览开关只由开关和「关闭预览」改；锁宽、移除拦截都是组件内状态，pointercancel 不会留下全局标志。
 - **真机确认**：手机上新对话页与已有对话里长按任一条 → 卡片出现、该条伸长（单行）并保持，松手后不收回、不填入；点页面别处或另一条才收回；随后切到其他工作区新对话、其他已有对话，推荐都正常显示。
 
 ### 4j. 新对话页悬停卡片放在指针旁、本行下方
@@ -217,7 +217,7 @@ test/client-*.test.js         node:test（前端部分约 90 项）
 
 ### 4m. 左侧栏工作区角标（已被 4r 的 CSS 规则方案替换，以下为旧方案记录）
 
-**做法**：`client/src/sidebar/`。在 `document.body` 上挂我们自己的固定定位层 `.tdb-layer`（`pointer-events:none`、`aria-hidden`、z-index 1000），角标是层内的 `span`，放在工作区行的**最右端**（鼠标悬停时出现「…」和「新建会话」两个按钮的位置），垂直居中：右边界 = 行 `getBoundingClientRect().right` − 右边框 − 右内边距（`badgeAnchor`；Rows.module.css:1-16 `padding: 0 8px` + `border-inline` paint inset），且不越过侧栏滚动区的可视宽度（滚动条不被压住）。标题很长被截断时角标落在省略号处：角标外圈和左侧 14px 渐隐用侧栏自身背景色（运行时从祖先元素读出）做底衬，保证可读。**不往 DSH 管理的 DOM 插入或修改任何节点**；对 DSH 元素只加监听（行上的 pointerenter/pointerleave/contextmenu）并在卸载时移除。数据：`GET /status` + `GET /queue`（workspaces[wsId]，宿主已只给 active），随共享 SSE rev 防抖 500ms 刷新，外加 60 秒轮询；插件 disabled 时不显示（未配置/冻结时照常显示，队列属于插件）。
+**做法**：`client/src/sidebar/`。在 `document.body` 上挂我们自己的固定定位层 `.tdb-layer`（`pointer-events:none`、`aria-hidden`、z-index 1000），角标是层内的 `span`，放在工作区行的**最右端**（鼠标悬停时出现「…」和「新建会话」两个按钮的位置），垂直居中：右边界 = 行 `getBoundingClientRect().right` − 右边框 − 右内边距（`badgeAnchor`；Rows.module.css:1-16 `padding: 0 8px` + `border-inline` paint inset），且不越过侧栏滚动区的可视宽度（滚动条不被压住）。标题很长被截断时角标落在省略号处：角标外圈和左侧 14px 渐隐用侧栏自身背景色（运行时从祖先元素读出）做底衬，保证可读。**不往 DSH 管理的 DOM 插入或修改任何节点**；对 DSH 元素只加监听（行上的 pointerenter/pointerleave/contextmenu）并在卸载时移除。数据：`GET /status` + `GET /queue`（workspaces[wsId]，宿主已只给 active），随共享 SSE rev 防抖 500ms 刷新（队列的每次变化都递增 rev，不另外轮询）；插件 disabled 时不显示（未配置/冻结时照常显示，队列属于插件）。
 
 **依赖的 DSH DOM 约定（0.2.3-alpha.3）**
 - 工作区行 `[role="treeitem"][data-row-key="workspace:${group.key}"]`：`dsh-client-ui-workspace/src/client/rows/Rows.tsx:214-216`。
@@ -334,10 +334,10 @@ client/src/i18n/admin-{zh,en}.js
 ### 7.3 行为要点与假设（未实测）
 
 1. **不打断编辑**：`TextField` 获得焦点（或留着一个校验未通过的草稿）期间只显示自己的草稿；失焦或回车才保存，Esc 撤回。rev 刷新只更新未在编辑的控件。下拉、开关、档位立即保存。
-2. **保存反馈**：每个控件旁边显示「保存中… / 已保存 / 保存失败，已恢复原值：原因」。配置、渠道、工作区、队列都是先本地乐观更新，服务器返回为准，失败回滚。
-3. **强度档位**：显示值取 `config.intensity`；若存的是某一档但六项数值已对不上，显示为「自定义」。选前三档发 `{intensity}`；点「自定义」发 `{intensity:'custom'}`。本地预演规则与 CONTRACT §2 一致（`applyLocalPatch`，有测试）。
-4. **数字范围是前端守卫**（`validate.js` 的 `NUMBER_FIELDS`），宿主再校验，以宿主为准。`maxItems` 限 1–3（输入框上方最多 3 条）；`budgetDaily` 最小 1；`discoveryIntervalDays` 允许 0（关闭）。宿主若范围不同，以宿主报错为准，请告诉我对齐。
-5. **模型**：`GET /models` 回 501 时改为手填 provider + model 两个输入框，带「保存」按钮（两项必须同时填或同时空）。其他错误显示重试。当前值不在列表里时追加一项「（当前不可用）」。
+2. **保存反馈**：每个控件旁边显示「保存中… / 已保存 / 保存失败：原因」。渠道、工作区、队列先本地乐观更新，服务器返回为准，失败回滚；配置等宿主返回后直接用它的新配置。
+3. **强度档位**：显示值就是 `config.intensity`（宿主在六项数值改动时自己改成 `custom`）。选前三档发 `{intensity}`；点「自定义」发 `{intensity:'custom'}`。离开「自定义」前的确认框列出会被改的值，档位数值与宿主 `INTENSITY_PRESETS` 相同（测试保证）。
+4. **数字只在前端检查是不是整数**（`validate.js` 的 `parseNumberField`，`NUMBER_UNITS` 只给单位），范围、环境变量名、绝对路径都由宿主校验，它的报错就是保存失败的原因。
+5. **模型**：下拉列出 `GET /models`；出错时显示重试。当前值不在列表里时追加一项「（当前不可用）」。
 6. **渠道编辑**：逐字段保存；脚本以整个数组 `PUT`。新建脚本前端生成 `sc_` 开头的 id，默认 argv 为 `node` / `scripts/check.mjs`、json 模式、60 秒（宿主可替换 id）。白名单留空发 `null`。内置对话渠道不显示脚本编辑、不能删除、不显示「立即运行脚本」和最短唤醒间隔。
 7. **队列**：上下移动 = 对该列表 `PUT /queue`；移到别的列表 = 对目标列表 `PUT`（宿主会把它从原列表移走，见 `host/core/lists.js setList`），目标已满时选项禁用。不显示排除类和插件自用工作区的列表；`/queue` 里有但 `/workspaces` 没返回的非空列表以 id 为名显示。条目图标回退用渠道图标（来自 `/channels`）。
 8. **用量图**：三段堆叠自下而上为输入、输出、缓存命中，**假设 `inputTokens` 不含缓存命中**（`INPUT_INCLUDES_CACHE = false`）；若宿主的 `inputTokens` 是含缓存的总输入，改这个常量即可。另附一个屏幕阅读器可读的隐藏表格，图本身可用左右方向键逐日查看。
@@ -349,7 +349,7 @@ client/src/i18n/admin-{zh,en}.js
 - `host/core/config-schema.js` 仍是旧键（`eventTtlDays`、`budgetMainCalls` 等），没有 `intensity`、`conversationWakeHours`、`feedbackWakeHours`、`guardCalls`、`guardMin`；管理页按 CONTRACT 新表实现。
 - `inputTokens` 是否包含缓存命中，CONTRACT 没写（见 7.3-8）。
 - `POST /channels` 新建时 `scripts[].id` 由谁生成、`progress/lastRunAt/lastError` 是否可以随 `PUT` 原样带回，CONTRACT 没写；前端原样带回。
-- `GET /channels` 的 `pendingCount` 和 `ItemsResponse.items[].icon`：若宿主不先做「事件图标 → 渠道图标」的回退，建议在 items 里加 `channelIcon`（前端已兼容这个可选字段）。
+- `GET /channels` 的 `pendingCount` 和 `ItemsResponse.items[].icon`：若宿主不先做「事件图标 → 渠道图标」的回退，建议在 items 里加 `channelIcon`（已实现：宿主 `toItemView` 先做回退并带上 `channelIcon`，前端认不出事件图标时用它）。
 - `/status` 无法区分「从未运行」与「已暂停」，横幅只按 `lastScriptRoundAt` 是否为空显示。
 
 ## 8. 管理页实测清单（PLAN §14 阶段 2 前端部分）
@@ -357,7 +357,7 @@ client/src/i18n/admin-{zh,en}.js
 准备：Host 半已更新到 CONTRACT 新配置表；打开「插件 → 已安装 → 任务发现」。每步看控制台无 `slot entry crashed in 'plugins.bundle.config'`。
 
 1. **未配置**：清空两个模型 → 横幅为「还需要配置」并列出缺哪个模型；「设置」展开、模型块带强调边框；渠道、用量等折叠；「立即跑一轮」禁用。新对话页的提示行点「插件配置 →」能直接到这里。
-2. **模型**：下拉列出 `/models` 的模型；选择后显示「已保存」，横幅在几秒内变为运行状态。让宿主 `/models` 回 501 → 变成两个输入框 + 保存；只填一项会提示。
+2. **模型**：下拉列出 `/models` 的模型；选择后显示「已保存」，横幅在几秒内变为运行状态。
 3. **总开关**：关闭 → 横幅「已关闭」，输入框上方推荐消失；再打开恢复。
 4. **强度**：依次点节约 / 均衡 / 积极 → 下方六项数值即时换成该档；改其中一项（如 300 → 350）失焦 → 档位自动变「自定义」。方向键在档位间移动并选择。
 5. **校验与回滚**：每日用量上限输入 `abc`、`1.5`、`0`、`999999` → 各自提示，不发请求；让 `PUT /config` 失败（DevTools 屏蔽）→ 显示「保存失败，已恢复原值」且输入框回到旧值。

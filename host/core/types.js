@@ -89,7 +89,7 @@
  * @property {boolean} enabled
  * @property {boolean} deleted
  * @property {'conversation'|null} builtin
- * @property {'user'|'agent'|null} [enabledBy] who last switched it on or off (recorded, not enforced)
+ * @property {'user'|'agent'|null} [enabledBy] who last switched it on or off; a user switch is changed by the main agent only in a turn the user started
  * @property {string|null} sessionId     the channel's conversation: an ordinary session in the plugin workspace
  * @property {string|null} [sessionTitle] title the conversation was created with
  * @property {number} [deletedAt]        set on tombstones
@@ -195,7 +195,7 @@
 /** @typedef {'ok'|'unconfigured'|'error'|'disabled'} PluginState */
 
 /**
- * @typedef {'no-main-model'|'no-channel-model'|'model-unavailable'|'sandbox-unavailable'|'preset-failed'|'store-failed'} ProblemCode
+ * @typedef {'no-main-model'|'no-channel-model'|'main-missing'|'model-unavailable'|'sandbox-unavailable'|'sandbox-partial'|'preset-failed'|'store-failed'} ProblemCode
  */
 
 /**
@@ -213,7 +213,6 @@
  * @property {string} icon
  * @property {string} channelName
  * @property {string|null} channelIcon
- * @property {string|null} url
  * @property {number} verifiedAt
  */
 

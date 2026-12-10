@@ -155,27 +155,26 @@ export function turnSourceOf({ pluginTurnActive, wakeSource }) {
 }
 
 /**
- * Whether a user/message event was typed by the user (as opposed to plugin
- * wakes, schedule notices and other injected sources).
- * @param {unknown} event
+ * Whether a user/message was sent by the user personally (the owner's GUI
+ * prompt, or the retry button): source kind 'user' or 'retry' without a
+ * `principal` (DSH records a principal only for a caller other than the
+ * owner). Plugin wakes, schedule notices and other injected sources are not.
+ * @param {any} data user/message data
  */
-export function isUserTypedMessage(event) {
-  const e = /** @type {any} */ (event)
-  // The owner's own prompt or retry: kind 'user'/'retry' without a principal
-  // (DSH records a principal only for callers other than the owner).
-  const k = e?.data?.source?.kind
-  return e?.type === 'user/message' && (k === 'user' || k === 'retry') && !e?.data?.source?.principal
+export function isOwnerMessage(data) {
+  const s = data?.source
+  return (s?.kind === 'user' || s?.kind === 'retry') && !s.principal
 }
 
 /**
- * Time of the last user-typed message in a list of events (newest last).
+ * Time of the last message the owner sent, in a list of events (newest last).
  * @param {readonly unknown[]} events
  * @returns {number|null}
  */
 export function lastUserMessageTime(events) {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = /** @type {any} */ (events[i])
-    if (isUserTypedMessage(e) && typeof e.time === 'number') return e.time
+    if (e?.type === 'user/message' && isOwnerMessage(e.data) && typeof e.time === 'number') return e.time
   }
   return null
 }

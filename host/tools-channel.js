@@ -128,9 +128,8 @@ export function sessionReadTools({ conversation, now }) {
         const since = parseTime(args?.since, now() - 24 * 3600_000)
         const before = parseTime(args?.before, Infinity)
         const src = conversation()
-        if (!src || typeof src.changedSessions !== 'function') throw new Error('Conversation reading is not available yet.')
-        const raw = (await src.changedSessions(since, 1000)) ?? []
-        const list = (Array.isArray(raw) ? raw : []).filter((x) => typeof x?.updatedAt !== 'number' || x.updatedAt < before).sort((a, b) => (b?.updatedAt ?? 0) - (a?.updatedAt ?? 0))
+        if (!src) throw new Error('Conversation reading is not available yet.')
+        const list = (await src.changedSessions(since, 1000)).filter((/** @type {any} */ x) => x.updatedAt < before).sort((/** @type {any} */ a, /** @type {any} */ b) => b.updatedAt - a.updatedAt)
         const fit = fitList(list)
         if (!fit.omitted) return JSON.stringify({ sessions: fit.items })
         const oldestShown = /** @type {any} */ (fit.items.at(-1))?.updatedAt
@@ -147,13 +146,12 @@ export function sessionReadTools({ conversation, now }) {
       },
       async execute(args) {
         const src = conversation()
-        if (!src || typeof src.sessionTail !== 'function') throw new Error('Conversation reading is not available yet.')
+        if (!src) throw new Error('Conversation reading is not available yet.')
         const turns = Math.max(1, Math.min(SESSION_TAIL_MAX_TURNS, Number.isInteger(args?.turns) ? args.turns : 3))
         const out = await src.sessionTail(String(args?.sessionId ?? ''), turns)
-        if (out === null || out === undefined) throw new Error(`Session ${args?.sessionId} not found or not readable.`)
+        if (!out) throw new Error(`Session ${args?.sessionId} not found or not readable.`)
         if (out.ok === false) throw new Error(out.message ?? out.code ?? 'not readable')
-        const msgs = Array.isArray(out.messages) ? out.messages : []
-        const fit = fitList(msgs, { from: 'end', hint: 'oldest messages left out; ask for fewer turns' })
+        const fit = fitList(out.messages, { from: 'end', hint: 'oldest messages left out; ask for fewer turns' })
         return JSON.stringify({ ...out, messages: fit.items, ...(fit.omitted ? { omitted: fit.omitted, more: fit.more } : {}) })
       },
     },

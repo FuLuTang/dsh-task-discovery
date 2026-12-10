@@ -10,9 +10,6 @@
 //    towards their minimums on both sides (focusLayout). For a pointer the layout is accepted
 //    only if the pointer still lies on that entry's main body afterwards (expandUnderPointer);
 //    otherwise nothing moves and the hover card shows the full text.
-//
-// planRow's `expanded` option and slotAt() are the earlier left-edge-fixed variant, kept for
-// their tests and as a fallback; RowStrip uses expandUnderPointer().
 
 /**
  * Proportional shrink with per-entry floors.
@@ -56,12 +53,11 @@ export function shrinkProportional(naturals, mins, budget) {
  * @param {number[]} input.naturals - each entry's full width in px.
  * @param {number|number[]} input.minWidth - width of icon + ~6 CJK characters (incl. padding and
  *   trailing buttons) in px; one value for all entries or one per entry.
- * @param {number|null} [input.expanded] - index of the hovered or focused entry.
  * @returns {{collapsed: boolean, fits: boolean, widths: number[], base: number[]}}
  *   `fits`: nothing is truncated. `base`: widths without hover, for hit-testing.
  *   Widths are floored to whole pixels.
  */
-export function planRow({ available, gap, naturals, minWidth, expanded = null }) {
+export function planRow({ available, gap, naturals, minWidth }) {
   const count = naturals.length
   if (count === 0) return { collapsed: false, fits: true, widths: [], base: [] }
   const gaps = gap * (count - 1)
@@ -77,19 +73,7 @@ export function planRow({ available, gap, naturals, minWidth, expanded = null })
   if (minSum > budget) return { collapsed: true, fits: false, widths: [], base: [] }
 
   const base = shrinkProportional(naturals, mins, budget).map(Math.floor)
-  if (expanded === null || expanded < 0 || expanded >= count) return { collapsed: false, fits: false, widths: base, base }
-
-  // Left neighbours keep their base widths; the expanded entry takes what the right side can give.
-  const leftSum = base.slice(0, expanded).reduce((a, b) => a + b, 0)
-  const rightIdx = []
-  for (let i = expanded + 1; i < count; i += 1) rightIdx.push(i)
-  const rightMins = rightIdx.reduce((a, i) => a + mins[i], 0)
-  const own = Math.max(base[expanded], Math.floor(Math.min(naturals[expanded], budget - leftSum - rightMins)))
-  const rest = shrinkProportional(rightIdx.map(i => naturals[i]), rightIdx.map(i => mins[i]), budget - leftSum - own)
-  const widths = base.slice()
-  widths[expanded] = own
-  rightIdx.forEach((i, k) => { widths[i] = Math.floor(rest[k]) })
-  return { collapsed: false, fits: false, widths, base }
+  return { collapsed: false, fits: false, widths: base, base }
 }
 
 /**
@@ -186,19 +170,6 @@ export function itemsShifted(prevIds, nextIds) {
 }
 
 /**
- * What a pointer move over the row asks for. Expansion is immediate (no rest delay), but never
- * from the trailing buttons, and nothing happens over the entry that is already expanded.
- * Whether the expansion is then accepted is expandUnderPointer's call.
- * @param {{index:number|null, onAction:boolean, shownIndex:number}} input
- * @returns {'expand'|'none'}
- */
-export function hoverDecision({ index, onAction, shownIndex }) {
-  if (index === null || index === undefined || Number.isNaN(index)) return 'none'
-  if (onAction || index === shownIndex) return 'none'
-  return 'expand'
-}
-
-/**
  * Hover state machine with the "touched a button" rule (revision 3 review).
  * Once the pointer has been on an entry's ↗ or × it does not expand that entry until the pointer
  * leaves the entry: a small slide from × onto the body must not push × away under the finger.
@@ -291,22 +262,4 @@ export function leftEdges(widths, gap) {
     x += w + gap
   }
   return out
-}
-
-/**
- * Entry whose base slot contains x (relative to the row's left edge). A gap belongs to the
- * entry on its left; x beyond the last entry maps to the last one; x < 0 maps to null.
- * @param {number[]} base - base widths from planRow.
- * @param {number} gap
- * @param {number} x
- * @returns {number|null}
- */
-export function slotAt(base, gap, x) {
-  if (base.length === 0 || !(x >= 0)) return null
-  let edge = 0
-  for (let i = 0; i < base.length; i += 1) {
-    edge += base[i] + (i < base.length - 1 ? gap : 0)
-    if (x < edge) return i
-  }
-  return base.length - 1
 }

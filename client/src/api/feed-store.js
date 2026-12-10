@@ -4,7 +4,7 @@
 
 import { MARK_RETRY_DELAYS_MS } from '../constants.js'
 import { apiRequest, ApiError } from './http.js'
-import { isStale, normalizeItemsResponse, shouldAccept, visibleItems } from './feed-state.js'
+import { isStale, shouldAccept, visibleItems } from './feed-state.js'
 import { createRevStream } from './stream.js'
 
 /** Keep the stream open this long after the last dock unmounts (session switches remount). */
@@ -61,9 +61,8 @@ export function createFeedStore(options = {}) {
     }
     entry.inflight = (async () => {
       try {
-        const raw = await apiRequest('GET', 'items', { query: { sessionId: key || undefined } })
+        const data = await apiRequest('GET', 'items', { query: { sessionId: key || undefined } })
         if (disposed) return
-        const data = normalizeItemsResponse(raw)
         bumpRev(data.rev)
         if (shouldAccept(entry.data, data)) {
           entry.data = data
@@ -119,8 +118,7 @@ export function createFeedStore(options = {}) {
         }
       },
       async pollRev() {
-        const raw = await apiRequest('GET', 'items')
-        return normalizeItemsResponse(raw).rev
+        return (await apiRequest('GET', 'items')).rev
       },
       onResume() { refreshWatched(false) },
     })

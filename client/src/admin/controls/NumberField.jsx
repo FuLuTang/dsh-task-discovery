@@ -1,17 +1,13 @@
-// Integer input with range validation and a unit label; saves on blur / Enter.
+// Integer input with a unit label; saves on blur / Enter (the Host checks the range).
 
-import { NUMBER_FIELDS, parseNumberField } from '../validate.js'
+import { NUMBER_UNITS, parseNumberField } from '../validate.js'
 import { TextField } from './TextField.jsx'
 
 export function NumberField({ field, value, onCommit, t, disabled, labelledBy, describedBy }) {
-  const spec = NUMBER_FIELDS[field]
   const parse = (text) => {
-    const res = parseNumberField(field, text)
+    const res = parseNumberField(text)
     if (res.ok) return res
-    const message = res.error === 'range'
-      ? t('validate.range', { min: res.min, max: res.max })
-      : t(res.error === 'not-integer' ? 'validate.notInteger' : 'validate.notNumber')
-    return { ok: false, message }
+    return { ok: false, message: t(res.error === 'not-integer' ? 'validate.notInteger' : 'validate.notNumber') }
   }
   return (
     <span className="tda-number">
@@ -25,7 +21,7 @@ export function NumberField({ field, value, onCommit, t, disabled, labelledBy, d
         describedBy={describedBy}
         width={88}
       />
-      <span className="tda-unit" aria-hidden="true">{t(spec.unit)}</span>
+      <span className="tda-unit" aria-hidden="true">{t(NUMBER_UNITS[field])}</span>
     </span>
   )
 }

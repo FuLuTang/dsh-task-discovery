@@ -134,7 +134,7 @@ function fakeDsh() {
   const services = {
     agents: { get: (id) => live.get(id), list: () => [...live.values()] },
     tools: { getAll: () => [{ name: 'read' }, { name: 'bash' }], include: () => () => {} },
-    agentPresets: { register: async () => async () => {}, mount: async () => {}, list: async () => [] },
+    agentPresets: { register: async () => async () => {}, mount: async () => {}, list: async () => [], serviceFor: () => undefined },
     approval: { overrideOf: (s) => env.approval.get(s.id), config: { policy: 'ask' } },
     sandboxPolicy: { overrideOf: () => 'workspace-write' },
     sessionPersistence: { list: async () => [], stat: async (id) => (id === 'gone' || env.missing.has(id) ? undefined : { id }) },
@@ -176,7 +176,13 @@ function fakeDsh() {
   }
   const dshModules = {
     defineTool: (spec) => spec,
+    AgentToolRegistry: class {
+      constructor() { this.tools = []; this.sets = new Map() }
+      register(t) { this.tools.push(t); return () => {} }
+      set(agent, names) { this.sets.set(agent.id, names) }
+    },
     createUserMessage: (m) => ({ ...m, id: `msg_${++msgN}` }),
+    extractTextContent: (content, { separator = '' } = {}) => content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join(separator),
     setApprovalPolicy: (session, policy) => {
       // Like DSH: a session cannot append while it is publishing an event.
       if (env.emitting) throw new Error('append during event publication')
@@ -195,7 +201,6 @@ async function setup(t, { config = {}, bind = true, withChannel = true } = {}) {
   const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config } }) })
   await store.load()
   await ops.ensureBuiltinChannelsOp(store)
-  await ops.migrateRevision4Op(store)
   // the built-in channel already has its conversation in these tests
   await ops.patchChannelRuntimeOp(store, { id: 'conversation', patch: { sessionId: 's_conv', sessionTitle: '渠道 · Conversations' } })
   const f = fakeDsh()
@@ -338,16 +343,9 @@ test('a disabled channel does not run: its steps are stopped before any model ca
   f.env.endTurn(child, 1, 'blocked')
   await tick()
   assert.equal(f.env.steers.length, 0)
-  // optional visible notice
-  rt.setDisabledNotice('inject')
+  // nothing is left in the conversation
   await f.env.preStep(child, [userMsg], 2)
-  assert.equal(f.env.injects.length, 1)
-  assert.match(f.env.injects[0].msg.content[0].text, /disabled/)
-  // switched on again: a notice still waiting in the inbox is removed before the next turn
-  child.inbox.nextStep.push(f.env.injects[0].msg)
-  await ops.updateChannelOp(store, { id: chId, body: { enabled: true }, actor: 'ui' })
-  await tick()
-  assert.ok(!child.inbox.nextStep.some((m) => m.source?.notice === 'channel-disabled'))
+  assert.equal(f.env.injects.length, 0)
 })
 
 // ---------------------------------------------------------------------------
@@ -539,13 +537,58 @@ test('plugin wake: the plugin stopping mid-turn restores approval; cancels keep 
   await restored(store, f)
 })
 
-test('plugin wake: a leftover record after a crash is restored when the main agent appears', async (t) => {
-  const { store, f, rt, main } = await setup(t, { bind: true })
+/** Simulate a crash mid-turn: the runtime is gone, the switch to never and its record stay. */
+async function crashMidTurn(t, store, f, rt, { keepLive }) {
+  await rt.stop()
   f.env.approval.set('s_main', 'never')
+  f.env.approvalWrites.length = 0
   await ops.patchStateRuntimeOp(store, { approvalRestore: { sessionId: 's_main', policy: 'ask' } })
-  void main
-  await rt.settleApprovalForTest('s_main')
+  if (!keepLive) f.env.live.delete('s_main')
+  const rt2 = createAgentRuntime({ ctx: f.ctx, store, config: createConfigService({ backend: storeConfigBackend(store) }), logger: {}, dataDir: '/tmp/td-rt-crash', dshModules: f.dshModules })
+  t.after(() => rt2.stop())
+  return rt2
+}
+
+test('crash recovery: a leftover approval record is restored when the next instance starts with the main agent live', async (t) => {
+  const { store, f, rt } = await setup(t)
+  const rt2 = await crashMidTurn(t, store, f, rt, { keepLive: true })
+  await rt2.start()
   await restored(store, f)
+})
+
+test('crash recovery: a leftover approval record waits until its session comes up (agent/created), then is restored once', async (t) => {
+  const { store, f, rt } = await setup(t)
+  const rt2 = await crashMidTurn(t, store, f, rt, { keepLive: false })
+  await rt2.start()
+  await tick()
+  assert.equal(f.env.approval.get('s_main'), 'never', 'not live yet: nothing to restore')
+  assert.deepEqual(store.getState().approvalRestore, { sessionId: 's_main', policy: 'ask' }, 'the record is kept')
+  // another session coming up does not touch it
+  f.env.createdEvent(f.env.agent('s_other'))
+  await tick()
+  assert.ok(store.getState().approvalRestore)
+  f.env.createdEvent(f.env.agent('s_main'))
+  await restored(store, f)
+})
+
+test('crash recovery: a plugin turn that ended while its record was being written leaves no switch behind', async (t) => {
+  const { store, f, main } = await setup(t)
+  const notice = { id: 'n1', source: { kind: 'task-discovery', form: 'notice', summary: 'Channel "T" report' } }
+  const n = f.env.startTurn(main, notice)
+  const pre = f.env.preStep(main, [notice], n)
+  f.env.endTurn(main, n)
+  await pre
+  await tick()
+  assert.notEqual(f.env.approval.get('s_main'), 'never', 'not switched after its end')
+  // a record that may be left over holds the user's policy and is settled by the next plugin turn
+  const notice2 = { id: 'n2', source: { kind: 'task-discovery', form: 'notice', summary: 'Channel "T" report' } }
+  const n2 = f.env.startTurn(main, notice2)
+  await f.env.preStep(main, [notice2], n2)
+  assert.equal(f.env.approval.get('s_main'), 'never')
+  f.env.endTurn(main, n2)
+  await waitFor(() => !store.getState().approvalRestore)
+  assert.equal(store.getState().approvalRestore ?? null, null)
+  assert.equal(f.env.approval.get('s_main'), 'ask')
 })
 
 test('plugin wake: busy main is not woken and leaves no record', async (t) => {
@@ -642,30 +685,30 @@ test('standing context lists channels with who switched them and their conversat
   assert.match(text, /name="Conversations" enabled conversation=archived/)
 })
 
-test('a plugin selection mark expires and is dropped on failure: the user\'s later switch is written back', async (t) => {
-  const { rt, f, main, cfg, clock } = await setup(t)
-  void rt
+test('the plugin\'s own model selections are not written back; a channel with its own model keeps it', async (t) => {
+  const { store, f, main, child, chId, cfg } = await setup(t)
   const B = { provider: 'p', model: 'b' }
-  // selecting throws: the mark must not survive
-  const realSelect = main.model.select
-  main.model.select = () => { throw new Error('rejected') }
+  const D = { provider: 'p', model: 'd' }
+  let systemWrites = 0
+  const update = cfg.update.bind(cfg)
+  cfg.update = (patch, opts) => {
+    if (opts?.actor === 'system') systemWrites++
+    return update(patch, opts)
+  }
   await cfg.update({ mainModel: B })
+  await waitFor(() => f.env.selections.some(([s, sel]) => s === 's_main' && sel.model === 'b'))
+  await ops.updateChannelOp(store, { id: chId, body: { model: D }, actor: 'ui' })
+  await waitFor(() => f.env.selections.some(([s, sel]) => s === 's_ch' && sel.model === 'd'))
   await tick()
-  main.model.select = realSelect
-  // the user picks B in the conversation right after
-  f.env.emit(main.session, 'model/selection', B)
-  await tick()
+  assert.deepEqual([main.model.current(), child.model.current()], [B, D])
   assert.deepEqual(cfg.get().mainModel, B)
-  // a mark whose event never came expires
-  const C = { provider: 'p', model: 'c' }
-  main.model.select = (s) => { main.model.sel = s } // no event
-  await cfg.update({ mainModel: C })
-  await tick()
+  assert.deepEqual(store.getChannel(chId).model, D)
+  assert.equal(systemWrites, 0, 'no write-back of the plugin\'s own selections')
+  // the settings changing again re-selects; a selection failing only warns
+  main.model.select = () => { throw new Error('rejected') }
   await cfg.update({ mainModel: MODEL })
-  clock.offset = 120_000
-  f.env.emit(main.session, 'model/selection', C)
-  await waitFor(() => cfg.get().mainModel?.model === 'c')
-  assert.deepEqual(cfg.get().mainModel, C, 'the expired mark did not swallow the user\'s switch')
+  await tick()
+  assert.deepEqual(cfg.get().mainModel, MODEL)
 })
 
 test('a retry turn is the user\'s; a user turn already open before a reload is read from the log', async (t) => {
@@ -923,7 +966,7 @@ test('the main conversation and every channel conversation carry the state guard
 test('a blocked-script notice reaches the main conversation like a channel report, marked as a plugin notice', async (t) => {
   const { rt, f, store } = await setup(t)
   const ch = (await ops.createChannelOp(store, { body: { name: 'B站' } })).channel
-  await rt.notifyScriptBlocked({ channelId: ch.id, scriptId: 'unread', error: 'blocked by the command allowlist: execFileSync "bili feed replies" — not on the command allowlist.' })
+  await rt.notifyScriptBlocked({ channelId: ch.id, scriptId: 'unread', error: 'execFileSync "bili feed replies" — not on the command allowlist.' })
   await waitFor(() => f.env.steers.length)
   const text = steerText(f)
   assert.match(text, /<script-blocked channel="[^"]+" name="B站"/)
@@ -975,4 +1018,23 @@ test('relay: an idle main conversation is compacted first when due (ratio met); 
   assert.deepEqual(order, ['compact', 'steer', 'steer', 'steer'], 'busy: no compaction')
   f.env.endTurn(main, nm)
   void chId
+})
+
+test('start: missing DSH modules or services are checked once and reported; nothing is armed', async (t) => {
+  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL } }) })
+  await store.load()
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 's_main', mainWorkspaceId: 'w' })
+  const f = fakeDsh()
+  const main = f.env.agent('s_main')
+  delete f.services.workingDirectory
+  const { extractTextContent: _drop, ...modules } = f.dshModules
+  const rt = createAgentRuntime({ ctx: f.ctx, store, config: createConfigService({ backend: storeConfigBackend(store) }), logger: {}, dataDir: '/tmp/td-rt-missing', dshModules: modules })
+  t.after(() => rt.stop())
+  await rt.start()
+  const p = rt.problems().find((x) => x.code === 'preset-failed')
+  assert.match(p?.message ?? '', /extractTextContent/)
+  assert.match(p?.message ?? '', /service workingDirectory/)
+  assert.equal(rt.facts().presetFailed, true)
+  assert.equal(main.guards.length, 0, 'the main agent was not armed')
+  assert.equal(rt.mainStatus().live, false)
 })

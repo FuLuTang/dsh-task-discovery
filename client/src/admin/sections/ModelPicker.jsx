@@ -1,10 +1,8 @@
-// Model choice for one config key. Uses GET /models; when the Host answers 501 the picker
-// degrades to two free-text inputs (provider + model id) with an explicit save.
+// Model choice for one config key, from GET /models.
 
-import { useEffect, useState } from 'react'
 import { useAdmin } from '../context.js'
-import { modelKey, parseModelRef, sameModel } from '../validate.js'
-import { Button, Select } from '../controls/basic.jsx'
+import { modelKey, sameModel } from '../validate.js'
+import { Select } from '../controls/basic.jsx'
 
 /**
  * @param {object} props
@@ -16,9 +14,6 @@ import { Button, Select } from '../controls/basic.jsx'
 export function ModelPicker({ models, value, onChange, noneLabel, labelledBy, describedBy, disabled }) {
   const { t, err } = useAdmin()
 
-  if (models.status === 'error' && models.error?.status === 501) {
-    return <ManualModel value={value} onChange={onChange} labelledBy={labelledBy} disabled={disabled} />
-  }
   if (models.status === 'error' && !models.data) {
     return (
       <span className="tda-inline-error tda-inline-gap" role="alert">
@@ -51,60 +46,5 @@ export function ModelPicker({ models, value, onChange, noneLabel, labelledBy, de
         }
       }}
     />
-  )
-}
-
-function ManualModel({ value, onChange, labelledBy, disabled }) {
-  const { t } = useAdmin()
-  const [provider, setProvider] = useState(value?.provider ?? '')
-  const [model, setModel] = useState(value?.model ?? '')
-  const [error, setError] = useState(null)
-  const [focused, setFocused] = useState(false)
-  const dirty = provider !== (value?.provider ?? '') || model !== (value?.model ?? '')
-  // The model can change elsewhere (switched inside a conversation and written back): follow it,
-  // unless the user is typing here.
-  useEffect(() => {
-    if (focused) return
-    setProvider(value?.provider ?? '')
-    setModel(value?.model ?? '')
-  }, [value?.provider, value?.model, focused])
-  const save = () => {
-    const res = parseModelRef(provider, model)
-    if (!res.ok) {
-      setError(t('settings.model.bothRequired'))
-      return
-    }
-    setError(null)
-    onChange(res.value)
-  }
-  return (
-    <span
-      className="tda-manual-model"
-      role="group"
-      aria-labelledby={labelledBy}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
-    >
-      <span className="tda-muted tda-small">{t('settings.model.manual')}</span>
-      <input
-        className="tda-input"
-        value={provider}
-        disabled={disabled}
-        placeholder={t('settings.model.provider')}
-        aria-label={t('settings.model.provider')}
-        onChange={e => setProvider(e.target.value)}
-      />
-      <input
-        className="tda-input"
-        value={model}
-        disabled={disabled}
-        placeholder={t('settings.model.model')}
-        aria-label={t('settings.model.model')}
-        onChange={e => setModel(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') save() }}
-      />
-      <Button size="sm" variant="primary" disabled={disabled || !dirty} onClick={save}>{t('common.save')}</Button>
-      {error ? <span className="tda-field-error">{error}</span> : null}
-    </span>
   )
 }

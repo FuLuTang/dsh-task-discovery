@@ -11,13 +11,12 @@ import { createStore, createJsonFileBackend, createMemoryBackend } from './host/
 import { createConfigService, storeConfigBackend } from './host/config.js'
 import { createApiHandler, API_PREFIX } from './host/routes.js'
 import { iconAssets } from './host/icon-assets.js'
-import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, migrateRevision3Op, migrateRevision4Op, syncWorkspacesOp, writeNotesOp } from './host/ops.js'
+import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, syncWorkspacesOp, writeNotesOp, clearQueuesOp } from './host/ops.js'
 import { systemTzOffset, dailyStatus } from './host/core/budget.js'
 import { createAgentRuntime } from './host/agents.js'
 import { createScriptRunner } from './host/probe.js'
 import { createConversationSource } from './host/conversation.js'
 import { createScheduler } from './host/scheduler.js'
-import { clearQueuesOp } from './host/ops.js'
 import { chainShutdown, waitPrevious } from './host/lifecycle.js'
 import { buildMainWakeContext } from './host/core/wake.js'
 import { activeAnchors } from './host/core/events.js'
@@ -37,24 +36,7 @@ const devOverrides = {}
 const SHUTDOWN_KEY = Symbol.for('dsh-task-discovery.shutdown')
 const PREVIOUS_SHUTDOWN_WAIT_MS = 60_000
 
-/** @param {any} ctx */
-function makeLogger(ctx) {
-  try {
-    const l = typeof ctx.logger === 'function' ? ctx.logger('task-discovery') : null
-    if (l && typeof l.warn === 'function') return l
-  } catch {
-    /* fall through */
-  }
-  return { info: console.info, warn: console.warn, error: console.error, debug: () => {} }
-}
-
-function readVersion() {
-  try {
-    return JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version ?? '0.0.0'
-  } catch {
-    return '0.0.0'
-  }
-}
+const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
 /** DSH data directory for this plugin: dshPath('data', 'dsh-task-discovery'). */
 async function resolvePluginDataDir() {
@@ -72,20 +54,20 @@ async function resolvePluginDataDir() {
  * @param {any} ctx cordis Context
  */
 export function apply(ctx) {
-  const logger = makeLogger(ctx)
+  const logger = ctx.logger('task-discovery')
   // Fatal apply-time error, reported by /status as a store-failed problem.
   const runtime = { fatal: /** @type {string|null} */ (null), internalWorkspacePath: /** @type {string|null} */ (null), devToken: /** @type {string|null} */ (null), dataDir: '' }
   // Runtime modules, created once the store is ready (see init()).
   /** @type {{agents:ReturnType<typeof createAgentRuntime>|null, scheduler:ReturnType<typeof createScheduler>|null, conversation:any, sandboxAvailable:boolean|null, sandboxEnforcement:string|null}} */
-  const services = { agents: null, scheduler: null, conversation: placeholderConversation(), sandboxAvailable: null, sandboxEnforcement: /** @type {string|null} */ (null) }
+  const services = { agents: null, scheduler: null, conversation: null, sandboxAvailable: null, sandboxEnforcement: /** @type {string|null} */ (null) }
 
   /** @type {(v:{store:any, config:any})=>void} */
   let resolveReady = () => {}
   /** @type {Promise<{store:any, config:any}>} */
   const ready = new Promise((r) => (resolveReady = r))
 
-  // Later stages plug in here: scheduler (runNow), probe (runChannel),
-  // agents (openMain / openChannel), model catalog (listModels).
+  // The rest of the hooks are set in init() once the agent runtime and scheduler exist;
+  // until then their routes answer 501.
   /** @type {import('./host/routes.js').ServiceHooks} */
   const hooks = {
     listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath),
@@ -100,7 +82,7 @@ export function apply(ctx) {
     api = createApiHandler({
       ready,
       hooks,
-      version: readVersion(),
+      version: VERSION,
       tz: systemTzOffset,
       logger,
       facts: () => ({
@@ -190,65 +172,28 @@ export function apply(ctx) {
     if (disposed) return
     if (!previousDone) {
       // Never open the store next to a previous instance that may still write it.
-      runtime.fatal = 'The previous instance of this plugin did not finish shutting down within 60 seconds, so this instance has not opened the plugin data (nothing was read or written by it). Restart DSH to recover; disabling and enabling the plugin does not stop the old instance.'
-      logger.error?.(`[task-discovery] ${runtime.fatal}`)
-      store = createStore({ backend: createMemoryBackend() })
-      await store.load()
-      store.markFailed(runtime.fatal)
-      config = createConfigService({ backend: storeConfigBackend(store), logger })
-      resolveReady({ store, config })
+      await fail('The previous instance of this plugin did not finish shutting down within 60 seconds, so this instance has not opened the plugin data (nothing was read or written by it). Restart DSH to recover; disabling and enabling the plugin does not stop the old instance.')
       return
     }
-    try {
-      const dataDir = await resolvePluginDataDir()
-      if (disposed) return
-      runtime.dataDir = dataDir
-      runtime.internalWorkspacePath = join(dataDir, 'workspace')
-      runtime.devToken = readDevToken(join(dataDir, 'dev-token'))
-      if (runtime.devToken) logger.warn?.('[task-discovery] dev-token file present: API accepts the x-td-dev-token header without a login')
-      store = createStore({ backend: createJsonFileBackend({ dir: join(dataDir, 'store') }) })
-      await store.load()
-      if (disposed) {
-        await store.close().catch(() => {})
-        return
-      }
-      if (store.failure) logger.warn?.(`[task-discovery] ${store.failure.message}`)
-      const lr = store.loadReport
-      if (lr.droppedListIds.length || lr.relisted.length || lr.unlisted.length) {
-        logger.warn?.(`[task-discovery] repaired lists on load: ${JSON.stringify(lr)}`)
-      }
-    } catch (err) {
-      runtime.fatal = `Initialization failed: ${err?.message ?? err}`
-      logger.error?.(`[task-discovery] ${err?.stack ?? err}`)
-      // Read-only placeholder so routes keep answering with state 'error'.
-      store = createStore({ backend: createMemoryBackend() })
-      await store.load()
-      store.markFailed(runtime.fatal)
-    }
-    config = createConfigService({ backend: storeConfigBackend(store), logger })
+    const dataDir = await resolvePluginDataDir()
     if (disposed) return
+    runtime.dataDir = dataDir
+    runtime.internalWorkspacePath = join(dataDir, 'workspace')
+    runtime.devToken = readDevToken(join(dataDir, 'dev-token'))
+    if (runtime.devToken) logger.warn?.('[task-discovery] dev-token file present: API accepts the x-td-dev-token header without a login')
+    store = createStore({ backend: createJsonFileBackend({ dir: join(dataDir, 'store') }) })
+    await store.load()
+    if (disposed) {
+      await store.close().catch(() => {})
+      return
+    }
+    if (store.failure) logger.warn?.(`[task-discovery] ${store.failure.message}`)
+    config = createConfigService({ backend: storeConfigBackend(store), logger })
     resolveReady({ store, config })
     if (store.failure) return
 
-    try {
-      await ensureBuiltinChannelsOp(store)
-    } catch (err) {
-      logger.warn?.(`[task-discovery] could not create built-in channel: ${err?.message ?? err}`)
-    }
-    try {
-      await migrateRevision3Op(store)
-    } catch (err) {
-      logger.warn?.(`[task-discovery] revision 3 migration failed: ${err?.message ?? err}`)
-    }
-    try {
-      await migrateRevision4Op(store)
-    } catch (err) {
-      logger.warn?.(`[task-discovery] revision 4 migration failed: ${err?.message ?? err}`)
-    }
-    try {
-      await ensureBuiltinCliRulesOp(store)
-    } catch (err) {
-      logger.warn?.(`[task-discovery] could not add the built-in command rules: ${err?.message ?? err}`)
+    for (const seed of [ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp]) {
+      await seed(store).catch((err) => logger.warn?.(`[task-discovery] ${seed.name} failed: ${err?.message ?? err}`))
     }
     if (disposed) return
 
@@ -265,15 +210,11 @@ export function apply(ctx) {
       sandboxTimer.unref?.()
       timers.push(() => clearInterval(sandboxTimer))
       refreshSandbox()
-      try {
-        services.conversation = createConversationSource({
-          ctx, store, config, logger, now: Date.now,
-          // debug-only override for end-to-end tests (POST /dev/agent/override)
-          quietMs: () => (config.get().debug && typeof devOverrides.quietMin === 'number' ? devOverrides.quietMin * 60_000 : 30 * 60_000),
-        })
-      } catch (err) {
-        logger.warn?.(`[task-discovery] conversation source unavailable: ${err?.message ?? err}`)
-      }
+      services.conversation = createConversationSource({
+        ctx, store, config, logger, now: Date.now,
+        // debug-only override for end-to-end tests (POST /dev/agent/override)
+        quietMs: () => (config.get().debug && typeof devOverrides.quietMin === 'number' ? devOverrides.quietMin * 60_000 : 30 * 60_000),
+      })
       const agents = createAgentRuntime({
         ctx,
         store,
@@ -326,7 +267,6 @@ export function apply(ctx) {
     }
 
     // Workspace sync: now, and whenever the workspace storage domain changes.
-    // Assembly point for later stages: scheduler.start(), agents, probe.
     try {
       ctx.inject(['workspaceRegistry'], (wctx) => {
         let timer = null
@@ -352,21 +292,25 @@ export function apply(ctx) {
   }
 
   init().catch(async (err) => {
-    runtime.fatal = `Initialization failed: ${err?.message ?? err}`
     logger.error?.(`[task-discovery] ${err?.stack ?? err}`)
-    // Routes wait on `ready`; never leave them hanging.
-    try {
-      if (!store) {
-        store = createStore({ backend: createMemoryBackend() })
-        await store.load()
-      }
-      store.markFailed(runtime.fatal)
-      config ??= createConfigService({ backend: storeConfigBackend(store), logger })
-      resolveReady({ store, config })
-    } catch (inner) {
-      logger.error?.(`[task-discovery] fallback failed: ${inner?.stack ?? inner}`)
-    }
+    await fail(`Initialization failed: ${err?.message ?? err}`)
   })
+
+  /**
+   * Fatal start-up error: routes wait on `ready`, so they get a read-only placeholder store
+   * (state 'error', reported by /status as store-failed) unless the real one is already served.
+   * @param {string} message
+   */
+  async function fail(message) {
+    runtime.fatal = message
+    logger.error?.(`[task-discovery] ${message}`)
+    if (config) return store.markFailed(message)
+    store = createStore({ backend: createMemoryBackend() })
+    await store.load()
+    store.markFailed(message)
+    config = createConfigService({ backend: storeConfigBackend(store), logger })
+    resolveReady({ store, config })
+  }
 }
 
 /**
@@ -438,16 +382,6 @@ function resolveSessionWorkspace(ctx, sessionId) {
   if (!registry) return null
   for (const w of registry.list()) if (w.sessionIds.includes(sessionId)) return w.id
   return null
-}
-
-/** Conversation source used until host/conversation.js is wired. */
-function placeholderConversation() {
-  return {
-    detect: async () => [],
-    changedSessions: async () => [],
-    sessionTail: async () => null,
-    workspaceActivity: async () => ({}),
-  }
 }
 
 /**
@@ -526,9 +460,6 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
       return agents.ensureChannelSession(String(b.channelId ?? '')).then((r) => ({ sessionId: r.sessionId, created: r.created }))
     case 'ask':
       return agents.askChannel(String(b.channelId ?? ''), String(b.question ?? ''))
-    case 'disabled-notice':
-      agents.setDisabledNotice(b.mode)
-      return { mode: b.mode }
     case 'flush-relays':
       return { result: await agents.flushPendingRelays(), pending: (store.getState().pendingRelays ?? []).length }
     case 'wake-now':

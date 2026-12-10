@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createScriptRunner, resolveArgv, buildScriptEnv, validateRunSpec, classifyConfineError } from '../host/probe.js'
+import { createScriptRunner, resolveArgv, buildScriptEnv, classifyConfineError } from '../host/probe.js'
 
 /** A fake DSH subprocess handle driven by `behaviour`. */
 function fakeSubprocess(behaviour) {
@@ -40,9 +40,6 @@ test('helpers', () => {
   assert.deepEqual(resolveArgv(['node', 'a.js'], '/n'), ['/n', 'a.js'])
   assert.deepEqual(resolveArgv(['gh', 'pr'], '/n'), ['gh', 'pr'])
   assert.deepEqual(buildScriptEnv({ passEnv: ['GH_TOKEN', 'MISSING'], hostEnv: { GH_TOKEN: 't', OTHER: 'x' }, extra: { TD_CHANNEL_ID: 'c' } }), { GH_TOKEN: 't', TD_CHANNEL_ID: 'c' })
-  assert.equal(validateRunSpec(spec()), null)
-  assert.match(validateRunSpec(spec({ writableRoots: [] })), /writableRoots/)
-  assert.match(validateRunSpec(spec({ argv: [] })), /argv/)
   assert.equal(classifyConfineError({ code: 'SANDBOX_UNAVAILABLE' }), 'sandbox-unavailable')
   assert.equal(classifyConfineError({ code: 'SANDBOX_PREPARATION_FAILED' }), 'sandbox-preparation')
 })
@@ -105,7 +102,6 @@ test('sandbox unavailable, preparation and runner failures never run unconfined'
   assert.equal(throwing.errorCode, 'spawn-failed')
   const dirFail = await runner(sandbox(), sp, { ensureDir: async () => { throw new Error('EACCES') } }).run(spec())
   assert.match(dirFail.error, /EACCES/)
-  assert.equal((await runner(sandbox(), sp).run({ argv: [] })).errorCode, 'invalid-spec')
 })
 
 test('available() checks services and caches', async () => {

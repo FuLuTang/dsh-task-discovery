@@ -31,44 +31,32 @@ export function sessionTitle(sessions, id) {
   }
 }
 
-/** Whether the Host session list has this id. */
-export function sessionKnown(sessions, id) {
-  return sessionAvailability(sessions, undefined, id) === 'available'
-}
-
 /**
- * @param {string|{parentSessionId:string, childSessionId:string}} target
+ * @param {string} id
  * @param {{sessions?:any, workspaces?:any, workspace?:{openSession?:Function}, warn?:(e:unknown)=>void,
  *   timeoutMs?:number, stillWanted?:() => boolean}} deps
  *   stillWanted: checked after the list refresh; false (the user moved on) cancels the navigation.
  * @returns {Promise<{ok:true} | {ok:false, reason:'unavailable'|'archived'|'cancelled'|'failed'}>}
  */
-export async function openSessionResult(target, { sessions, workspaces, workspace, warn, timeoutMs = REFRESH_TIMEOUT_MS, stillWanted } = {}) {
+export async function openSessionResult(id, { sessions, workspaces, workspace, warn, timeoutMs = REFRESH_TIMEOUT_MS, stillWanted } = {}) {
   if (!workspace || typeof workspace.openSession !== 'function') return { ok: false, reason: 'failed' }
-  if (typeof target === 'string') {
-    if (!target) return { ok: false, reason: 'unavailable' }
-    let state = sessionAvailability(sessions, workspaces, target)
-    if (state === 'unavailable' && typeof sessions?.refresh === 'function') {
-      // Not in the list yet (just created, list not loaded): refresh once, bounded in time.
-      await Promise.race([
-        Promise.resolve().then(() => sessions.refresh()).catch(() => {}),
-        new Promise(resolve => setTimeout(resolve, timeoutMs)),
-      ])
-      if (stillWanted && !stillWanted()) return { ok: false, reason: 'cancelled' }
-      state = sessionAvailability(sessions, workspaces, target)
-    }
-    if (state !== 'available') return { ok: false, reason: state }
+  if (!id) return { ok: false, reason: 'unavailable' }
+  let state = sessionAvailability(sessions, workspaces, id)
+  if (state === 'unavailable' && typeof sessions?.refresh === 'function') {
+    // Not in the list yet (just created, list not loaded): refresh once, bounded in time.
+    await Promise.race([
+      Promise.resolve().then(() => sessions.refresh()).catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, timeoutMs)),
+    ])
+    if (stillWanted && !stillWanted()) return { ok: false, reason: 'cancelled' }
+    state = sessionAvailability(sessions, workspaces, id)
   }
+  if (state !== 'available') return { ok: false, reason: state }
   try {
-    workspace.openSession(target)
+    workspace.openSession(id)
     return { ok: true }
   } catch (error) {
     warn?.(error)
     return { ok: false, reason: 'failed' }
   }
-}
-
-/** Boolean form for callers that only need success / failure. */
-export async function openSessionChecked(target, deps) {
-  return (await openSessionResult(target, deps)).ok
 }

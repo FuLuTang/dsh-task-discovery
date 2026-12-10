@@ -200,9 +200,10 @@ test('load repairs lists: dangling ids dropped, unlisted actives relisted up to 
   const store = createStore({ backend })
   await store.load()
   assert.equal(store.getState().rev, 7)
-  assert.deepEqual(store.loadReport.droppedListIds, ['gone'])
-  assert.equal(store.getState().lists.global.length, 2)
-  assert.equal(store.loadReport.unlisted.length, 1)
+  const global = store.getState().lists.global
+  assert.equal(global.length, 2)
+  assert.ok(!global.includes('gone'), 'dangling id dropped')
+  assert.equal(global[0], 'a')
 })
 
 test('config service over the store: get, update, validation, subscribe, log', async () => {
@@ -244,16 +245,14 @@ test('silent transactions do not bump rev or signal a rev change', async () => {
   assert.equal(changes.length, 1)
 })
 
-test('load normalizes events and state from the first spec', async () => {
+test('load fills missing state keys with defaults', async () => {
   const backend = createMemoryBackend({
-    state: { lists: { global: ['a'], workspaces: {} }, lastExpirySweepAt: 5 },
-    events: [{ ...ev('a'), dedupeKey: 'k', expiresAt: 1 }],
+    state: { lists: { global: ['a'], workspaces: {} } },
+    events: [ev('a')],
   })
   const store = createStore({ backend })
   await store.load()
-  assert.ok(!('dedupeKey' in store.getEvent('a')))
   assert.deepEqual(store.getState().feedbackQueue, [])
-  assert.ok(!('lastExpirySweepAt' in store.getState()))
   assert.equal(store.getState().mainLastWakeAt, null)
 })
 

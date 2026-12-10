@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createEvent, transitionEvent, verifyEvent, recordShown, makeFeedback, applyAnchorStates, searchTombstones, tombstonesBefore,
-  updateEvent, activeAnchors, validateEventInput, relatedTombstones, normalizeEvent, isValidIcon, RELATED_TOMBSTONES_UNANCHORED,
+  updateEvent, activeAnchors, validateEventInput, relatedTombstones, isValidIcon, RELATED_TOMBSTONES_UNANCHORED,
 } from '../host/core/events.js'
 import { emptyLists, newWorkspaceEntry } from '../host/core/lists.js'
 import { HOUR } from '../host/core/util.js'
@@ -174,15 +174,4 @@ test('tombstone search, paging, purge selection', () => {
   assert.deepEqual(searchTombstones(events, { q: 'GH#12' }).items.map((e) => e.id), ['b'])
   assert.deepEqual(searchTombstones(events, { offset: 1, limit: 1 }).items.map((e) => e.id), ['a'])
   assert.deepEqual(tombstonesBefore(events, T0 + 2).sort(), ['a', 'd'])
-})
-
-test('normalizeEvent upgrades records from the first spec', () => {
-  const old = { ...ev('a'), dedupeKey: 'k', expiresAt: 5 }
-  delete old.firstShownAt
-  delete old.shownDays
-  const n = normalizeEvent(old)
-  assert.ok(!('dedupeKey' in n) && !('expiresAt' in n))
-  assert.deepEqual([n.firstShownAt, n.lastShownAt, n.shownDays], [null, null, 0])
-  assert.equal(normalizeEvent({ ...ev('b'), status: 'invalid', statusReason: 'expired' }).statusReason, 'closed-by-agent')
-  assert.equal(normalizeEvent({ ...ev('b'), status: 'skipped', statusReason: null }).statusReason, null)
 })

@@ -1,4 +1,7 @@
-// Run-intensity presets (CONTRACT §2). Pure: covered by test/client-admin-logic.test.js.
+// Run-intensity presets (CONTRACT §2), for the confirmation shown when leaving Custom. Same values
+// as host/core/config-schema.js INTENSITY_PRESETS (that module cannot be bundled for the browser:
+// its util.js needs node:crypto); test/client-admin-logic.test.js keeps the two equal. The Host
+// applies a preset and keeps `intensity` in step with the six values.
 
 /** The six keys a preset owns, in display order. */
 export const INTENSITY_KEYS = Object.freeze([
@@ -12,42 +15,6 @@ export const PRESETS = Object.freeze({
 })
 
 export const INTENSITIES = Object.freeze(['frugal', 'balanced', 'active', 'custom'])
-
-/** Preset whose six values all equal the config's, or 'custom'. */
-export function matchPreset(config) {
-  for (const [name, values] of Object.entries(PRESETS)) {
-    if (INTENSITY_KEYS.every(key => config?.[key] === values[key])) return name
-  }
-  return 'custom'
-}
-
-/**
- * The intensity to show: the stored one when valid, otherwise inferred from the values.
- * A stored preset whose values no longer match is shown as custom (the Host should have
- * switched it already; this keeps the UI honest if it did not).
- */
-export function displayIntensity(config) {
-  const stored = config?.intensity
-  if (stored === 'custom') return 'custom'
-  if (stored in PRESETS) return matchPreset(config) === stored ? stored : 'custom'
-  return matchPreset(config)
-}
-
-/**
- * Apply a patch the way the Host does (CONTRACT §2 update rule), for optimistic display.
- * @param {object} config - current full config.
- * @param {object} patch
- * @returns {object} next config
- */
-export function applyLocalPatch(config, patch) {
-  const next = { ...config, ...patch }
-  if (typeof patch.intensity === 'string' && patch.intensity in PRESETS) {
-    Object.assign(next, PRESETS[patch.intensity])
-  } else if (!('intensity' in patch) && INTENSITY_KEYS.some(key => key in patch)) {
-    next.intensity = 'custom'
-  }
-  return next
-}
 
 /**
  * The values a preset would overwrite, for the confirmation shown when leaving Custom.

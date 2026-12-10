@@ -47,7 +47,7 @@ test('pure helpers', () => {
   assert.deepEqual(tail.map((m) => m.text), ['c', 'd', 'e'])
   assert.equal(tailMessages(toSimpleEvents([user(1, 'x'.repeat(10))]), 1, 4)[0].text, 'xxxx…')
   assert.equal(lastEventTime([{ time: 3 }, { time: 9 }, { time: 2 }]), 9)
-  assert.match(describeSession({ id: 's', title: 'T', workspaceTitle: 'W', lastEventAt: NOW, signals: { unclosedTurn: true, unansweredQuestion: false }, tail: [{ role: 'user', text: 'u' }] }), /never ended/)
+  assert.match(describeSession({ id: 's', title: 'T', workspaceTitle: 'W', lastEventAt: NOW, signals: { unclosedTurn: true }, tail: [{ role: 'user', text: 'u' }] }), /never ended/)
 })
 
 test('detect: first run sets the watermark without backfill; later changes are read once', async () => {
@@ -72,10 +72,9 @@ test('detect: first run sets the watermark without backfill; later changes are r
   assert.equal(items[0].externalId, 's1')
   assert.equal(items[0].scriptId, 'conversation')
   assert.equal(items[0].time, NOW - 80 * MIN)
-  assert.match(items[0].text, /assistant asked a question/)
   assert.match(items[0].text, /in workspace "Repo"/)
-  assert.deepEqual(src.lastChangedWorkspaceIds(), ['w1'])
   assert.equal(store.getChannel('conversation').progress.seen.s1, 'r2')
+  assert.ok(!('lastChangedWorkspaceIds' in store.getChannel('conversation').progress))
   assert.deepEqual(await src.detect(), [], 'read once per revision')
   assert.deepEqual(adapter.reads, ['s1'])
 })
@@ -123,11 +122,9 @@ test('detect: exclusions, recent activity, vanished sessions and read limits', a
   assert.equal((await limited.detect()).length, 1)
 })
 
-test('detect: disabled channel and single-flight', async () => {
+test('detect: disabled channel', async () => {
   const { src, store, adapter } = await setup({ revisions: { s: 'r' }, sessions: [sess('s')], logs: {} })
-  const [a, b] = [src.detect(), src.detect()]
-  assert.equal(a, b)
-  await a
+  await src.detect()
   await ops.updateChannelOp(store, { id: 'conversation', body: { enabled: false } })
   adapter.revisions.s = 'r2'
   assert.deepEqual(await src.detect(), [])
@@ -157,5 +154,4 @@ test('sessionTail, changedSessions, workspaceActivity, anchorStates', async () =
   init.archived.push('a')
   assert.deepEqual(await src.anchorStates([{ externalId: 'a' }, { externalId: 'b' }, { externalId: 'zz' }]), { a: 'closed', b: 'unknown', zz: 'closed' })
   assert.deepEqual(await src.anchorStates([]), {})
-  assert.deepEqual(src.workspaceTitles().map((w) => w.title), ['Repo', 'Plugin', 'Empty'])
 })

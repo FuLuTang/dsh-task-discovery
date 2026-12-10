@@ -6,6 +6,7 @@
 import { filterSessions, zeroCostSignals, conversationAnchorStates } from './core/conversation-filter.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { truncateUtf8 } from './core/util.js'
+import { isOwnerMessage } from './turns.js'
 
 /** @typedef {import('./core/types.js').TdPendingItem} TdPendingItem */
 /** @typedef {import('./core/conversation-filter.js').SessionSummary} SessionSummary */
@@ -39,8 +40,8 @@ export function textOf(content) {
 }
 
 /**
- * Raw DSH session events -> simplified events. Only human user messages
- * (source.kind 'user') count as 'user'. A turn closed after the fact as
+ * Raw DSH session events -> simplified events. Only messages the owner sent
+ * (isOwnerMessage) count as 'user'. A turn closed after the fact as
  * 'interrupted' (crash orphan, synthesized on cold reads) stays open.
  * @param {{type:string, time:number, data:any}[]} events
  * @returns {SimpleEvent[]}
@@ -53,7 +54,7 @@ export function toSimpleEvents(events) {
     else if (e.type === 'turn/end') {
       if (e.data?.reason?.kind !== 'interrupted') out.push({ type: 'turn/end', at: e.time })
     } else if (e.type === 'user/message') {
-      if (e.data?.source?.kind === 'user') out.push({ type: 'user', at: e.time, text: textOf(e.data?.content) })
+      if (isOwnerMessage(e.data)) out.push({ type: 'user', at: e.time, text: textOf(e.data?.content) })
     } else if (e.type === 'assistant/message') {
       const text = textOf(e.data?.message?.content)
       if (text) out.push({ type: 'assistant', at: e.time, text })
@@ -89,10 +90,10 @@ export function tailMessages(simple, turns, maxChars = TAIL_MESSAGE_CHARS) {
 
 /**
  * Pending text for one changed session.
- * @param {{id:string, title:string|null, workspaceTitle:string|null, lastEventAt:number, signals:{unclosedTurn:boolean, unansweredQuestion:boolean}, tail:{role:string, text:string}[]}} s
+ * @param {{id:string, title:string|null, workspaceTitle:string|null, lastEventAt:number, signals:{unclosedTurn:boolean}, tail:{role:string, text:string}[]}} s
  */
 export function describeSession(s) {
-  const sig = [s.signals.unclosedTurn && 'a turn started but never ended', s.signals.unansweredQuestion && 'the assistant asked a question the user has not answered'].filter(Boolean)
+  const sig = [s.signals.unclosedTurn && 'a turn started but never ended'].filter(Boolean)
   const lines = [
     `Session ${s.id}${s.title ? ` "${s.title}"` : ''}${s.workspaceTitle ? ` in workspace "${s.workspaceTitle}"` : ''} changed; last activity ${new Date(s.lastEventAt).toISOString()}.`,
     `Signals: ${sig.length ? sig.join('; ') : 'none'}.`,
@@ -104,7 +105,7 @@ export function describeSession(s) {
 
 /**
  * Probe watermark stored in the conversation channel's `progress`.
- * @typedef {{initializedAt:number, seen:Record<string,string|null>, lastChangedWorkspaceIds?:string[]}} ConversationProgress
+ * @typedef {{initializedAt:number, seen:Record<string,string|null>}} ConversationProgress
  */
 
 /**
@@ -172,10 +173,6 @@ export function dshSessionAdapter(ctx) {
  */
 export function createConversationSource({ ctx, adapter, store, logger, now = Date.now, maxReads = MAX_READS_PER_DETECT, quietMs = () => QUIET_MS }) {
   const dsh = adapter ?? dshSessionAdapter(ctx)
-  /** @type {Promise<TdPendingItem[]>|null} */
-  let detecting = null
-  /** @type {string[]} */
-  let lastChanged = []
 
   /** Plugin-owned sessions: main + every channel session. */
   function ownSessionIds() {
@@ -244,8 +241,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
       /** @type {Record<string,string|null>} */
       const seen = {}
       for (const [id, rev] of revisions) seen[id] = rev
-      await writeProgress(() => ({ initializedAt: t, seen, lastChangedWorkspaceIds: [] }))
-      lastChanged = []
+      await writeProgress(() => ({ initializedAt: t, seen }))
       return []
     }
     const { bySession } = workspaceIndex()
@@ -265,7 +261,6 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
     const items = []
     /** @type {Record<string,string|null>} */
     const advanced = {}
-    const changedWs = new Set()
     for (const s of candidates.slice(0, maxReads)) {
       let events
       try {
@@ -280,7 +275,6 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
       const simple = toSimpleEvents(events)
       const signals = zeroCostSignals(simple)
       advanced[s.id] = s.revision
-      if (s.workspaceId) changedWs.add(s.workspaceId)
       items.push({
         scriptId: CONVERSATION_CHANNEL_ID,
         at: t,
@@ -297,29 +291,18 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
         }),
       })
     }
-    lastChanged = [...changedWs]
     const present = new Set(revisions.keys())
     await writeProgress((p) => {
       const seen = { ...(p?.seen ?? {}), ...advanced }
       for (const id of Object.keys(seen)) if (!present.has(id)) delete seen[id]
-      return { initializedAt: p?.initializedAt ?? t, seen, lastChangedWorkspaceIds: lastChanged }
+      return { initializedAt: p?.initializedAt ?? t, seen }
     })
     return items
   }
 
   return {
-    /** Zero-model probe; single-flight. @returns {Promise<TdPendingItem[]>} */
-    detect() {
-      if (!detecting) detecting = runDetect().finally(() => (detecting = null))
-      return detecting
-    },
-
-    /** Workspaces of the sessions the latest detect() reported as changed. */
-    lastChangedWorkspaceIds() {
-      if (lastChanged.length) return [...lastChanged]
-      const p = /** @type {any} */ (store.getChannel(CONVERSATION_CHANNEL_ID)?.progress)
-      return Array.isArray(p?.lastChangedWorkspaceIds) ? [...p.lastChangedWorkspaceIds] : []
-    },
+    /** Zero-model probe (the scheduler runs it under the channel lock). @returns {Promise<TdPendingItem[]>} */
+    detect: runDetect,
 
     /**
      * Anchor states for conversation events: archived or vanished sessions are closed.
@@ -395,11 +378,6 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
         out[w.id] = best
       }
       return out
-    },
-
-    /** Workspace titles for the wake context. */
-    workspaceTitles() {
-      return dsh.workspaces().map((w) => ({ id: w.id, title: w.title }))
     },
   }
 }

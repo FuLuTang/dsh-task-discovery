@@ -41,11 +41,6 @@ export function samplePool(t, now, { sessionLinkId = null } = {}) {
   return pool
 }
 
-/** Backwards-compatible: the first PREVIEW_VISIBLE samples. */
-export function sampleItems(t, now, options) {
-  return samplePool(t, now, options).slice(0, PREVIEW_VISIBLE)
-}
-
 /**
  * Rotation state for the removal demo: which pool entries show, and where the reserve cursor is.
  * Shown entries get a per-turn key (`<id>#<turn>`) so an entry coming back after a full cycle is

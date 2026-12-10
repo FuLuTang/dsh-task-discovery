@@ -18,7 +18,7 @@
 //
 // No DSH imports; time and lookups are injected.
 
-import { meterAssistantMessage, meterTick, newTurnMeter, textOfContent, usageDelta } from './turns.js'
+import { isOwnerMessage, meterAssistantMessage, meterTick, newTurnMeter, textOfContent, usageDelta } from './turns.js'
 
 /** Ancestor walk limit (restriction lookups in agents.js). */
 export const MAX_DEPTH = 16
@@ -45,19 +45,6 @@ export const ADMIT_GRACE_MS = 3_000
  * @property {Set<string>} children descendant session ids attributed to this turn
  * @property {number|null} leftInboxAt first time the message was seen outside the inbox
  */
-
-/**
- * Whether a user/message was sent by the user personally (the GUI prompt of
- * the owner): source kind 'user' without a `principal` (DSH records a
- * principal only for a caller other than the owner). The plugin's own
- * messages carry the kind 'task-discovery'.
- * @param {any} data user/message data
- */
-export function isOwnerMessage(data) {
-  const s = data?.source
-  // 'retry' is the owner's retry button (empty content), same principal rule.
-  return (s?.kind === 'user' || s?.kind === 'retry') && !s.principal
-}
 
 /**
  * The open turn of a session reconstructed from its event log (after a
@@ -149,18 +136,10 @@ export function createTurnTracker(deps) {
     if (records.get(rec.sessionId) === rec) records.delete(rec.sessionId)
     // No unmetered work may outlive the plugin turn.
     for (const sid of rec.children) {
-      try {
-        if (!deps.isRunning || deps.isRunning(sid)) cancel(sid, 'plugin turn ended')
-      } catch {
-        /* ignore */
-      }
+      if (!deps.isRunning || deps.isRunning(sid)) cancel(sid, 'plugin turn ended')
     }
-    try {
-      deps.onEnd?.(rec)
-    } catch {
-      /* ignore */
-    }
-    /** @type {any} */ (rec).resolve(reason)
+    deps.onEnd?.(rec)
+    ;/** @type {any} */ (rec).resolve(reason)
   }
 
   /**
@@ -171,12 +150,8 @@ export function createTurnTracker(deps) {
    */
   function abandon(rec, why) {
     if (rec.ended || rec.turn !== null) return
-    try {
-      const agent = agentOfRec(rec)
-      if (deps.inInbox?.(rec, agent)) deps.removeFromInbox?.(rec, agent)
-    } catch {
-      /* ignore */
-    }
+    const agent = agentOfRec(rec)
+    if (deps.inInbox?.(rec, agent)) deps.removeFromInbox?.(rec, agent)
     finish(rec, { kind: 'not-admitted', why })
   }
 
@@ -265,13 +240,7 @@ export function createTurnTracker(deps) {
         // is no longer queued (claimed and rejected, or removed): it will not run.
         // Still queued (it waits behind that turn): keep waiting.
         else if (rec.turn === null) {
-          let queued = null
-          try {
-            queued = deps.inInbox ? deps.inInbox(rec, agentOfRec(rec)) : null
-          } catch {
-            queued = null
-          }
-          if (queued !== true) abandon(rec, `turn ${data.turn} ended without admitting the plugin message`)
+          if (deps.inInbox?.(rec, agentOfRec(rec)) !== true) abandon(rec, `turn ${data.turn} ended without admitting the plugin message`)
         }
         break
       }

@@ -1,80 +1,41 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { INTENSITY_KEYS, PRESETS, applyLocalPatch, displayIntensity, matchPreset } from '../client/src/admin/presets.js'
+import { INTENSITY_KEYS, PRESETS } from '../client/src/admin/presets.js'
+import { INTENSITY_KEYS as HOST_INTENSITY_KEYS, INTENSITY_PRESETS as HOST_PRESETS } from '../host/core/config-schema.js'
 import {
-  NUMBER_FIELDS, dateInputToEpoch, formatArgv, invalidEnvNames, invalidPaths, isAbsolutePath, modelKey, newScriptId,
-  parseArgv, parseList, parseModelRef, parseNumberField, parseTools, sameModel,
+  NUMBER_UNITS, dateInputToEpoch, formatArgv, modelKey, newScriptId,
+  parseArgv, parseList, parseNumberField, sameModel,
 } from '../client/src/admin/validate.js'
 import { formatTokens, niceMax, usageBars, usageRatio } from '../client/src/admin/usage-chart.js'
 import { moveAcross, moveWithin, queueScopes } from '../client/src/admin/queue-ops.js'
 import { formatRelative, shortDay, todayInputValue } from '../client/src/admin/format.js'
 
-test('presets match the CONTRACT table', () => {
+test('presets match the CONTRACT table and the Host', () => {
   assert.deepEqual(INTENSITY_KEYS, ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily'])
   assert.deepEqual(Object.values(PRESETS.frugal), [120, 12, 12, 12, 7, 120])
   assert.deepEqual(Object.values(PRESETS.balanced), [60, 6, 6, 6, 3, 300])
   assert.deepEqual(Object.values(PRESETS.active), [30, 3, 2, 2, 1, 800])
+  assert.deepEqual(INTENSITY_KEYS, HOST_INTENSITY_KEYS)
+  assert.deepEqual(PRESETS, HOST_PRESETS)
 })
 
-test('matchPreset and displayIntensity', () => {
-  assert.equal(matchPreset({ ...PRESETS.active }), 'active')
-  assert.equal(matchPreset({ ...PRESETS.active, budgetDaily: 801 }), 'custom')
-  assert.equal(displayIntensity({ intensity: 'balanced', ...PRESETS.balanced }), 'balanced')
-  assert.equal(displayIntensity({ intensity: 'custom', ...PRESETS.balanced }), 'custom')
-  // A stored preset whose values drifted is shown as custom.
-  assert.equal(displayIntensity({ intensity: 'balanced', ...PRESETS.balanced, quietWakeHours: 7 }), 'custom')
-  // Missing intensity is inferred.
-  assert.equal(displayIntensity({ ...PRESETS.frugal }), 'frugal')
-})
-
-test('applyLocalPatch follows the Host update rule', () => {
-  const base = { intensity: 'balanced', ...PRESETS.balanced, maxItems: 3 }
-  const toActive = applyLocalPatch(base, { intensity: 'active', budgetDaily: 5 })
-  assert.equal(toActive.intensity, 'active')
-  assert.equal(toActive.budgetDaily, 800, 'preset values win over keys in the same patch')
-  const custom = applyLocalPatch(base, { quietWakeHours: 4 })
-  assert.equal(custom.intensity, 'custom')
-  assert.equal(custom.quietWakeHours, 4)
-  const other = applyLocalPatch(base, { maxItems: 2 })
-  assert.equal(other.intensity, 'balanced', 'keys outside the six leave the level alone')
-})
-
-test('parseNumberField validates numbers, integers and ranges', () => {
-  assert.deepEqual(parseNumberField('budgetDaily', ' 300 '), { ok: true, value: 300 })
-  assert.deepEqual(parseNumberField('budgetDaily', '1,200'), { ok: true, value: 1200 })
-  assert.equal(parseNumberField('budgetDaily', 'abc').error, 'not-number')
-  assert.equal(parseNumberField('budgetDaily', '').error, 'not-number')
-  assert.equal(parseNumberField('budgetDaily', '1.5').error, 'not-integer')
-  assert.equal(parseNumberField('maxItems', '4').error, 'range')
-  assert.equal(parseNumberField('discoveryIntervalDays', '0').ok, true)
-  for (const [key, spec] of Object.entries(NUMBER_FIELDS)) {
-    assert.ok(spec.min <= spec.max, key)
-    assert.equal(parseNumberField(key, String(spec.min)).ok, true, key)
-    assert.equal(parseNumberField(key, String(spec.max + 1)).ok, false, key)
-  }
-})
-
-test('preset values are inside the UI ranges', () => {
-  for (const preset of Object.values(PRESETS)) {
-    for (const key of INTENSITY_KEYS) assert.equal(parseNumberField(key, String(preset[key])).ok, true, key)
-  }
+test('parseNumberField reads integers; the range is the Host\'s', () => {
+  assert.deepEqual(parseNumberField(' 300 '), { ok: true, value: 300 })
+  assert.deepEqual(parseNumberField('1,200'), { ok: true, value: 1200 })
+  assert.equal(parseNumberField('abc').error, 'not-number')
+  assert.equal(parseNumberField('').error, 'not-number')
+  assert.equal(parseNumberField('1.5').error, 'not-integer')
+  assert.equal(parseNumberField('4000').ok, true)
+  for (const key of INTENSITY_KEYS) assert.ok(NUMBER_UNITS[key], key)
 })
 
 test('list, tools and argv parsing', () => {
   assert.deepEqual(parseList(' a\nb, c\n\na '), ['a', 'b', 'c'])
-  assert.equal(parseTools('  \n '), null)
-  assert.deepEqual(parseTools('bash\nweb_fetch'), ['bash', 'web_fetch'])
   assert.deepEqual(parseArgv('node\n scripts/a b.mjs \n\n--flag'), ['node', 'scripts/a b.mjs', '--flag'])
   assert.equal(formatArgv(['node', 'x']), 'node\nx')
-  assert.deepEqual(invalidEnvNames(['GH_TOKEN', '1BAD', 'ok_2', 'has-dash']), ['1BAD', 'has-dash'])
-  assert.ok(isAbsolutePath('/tmp/x') && isAbsolutePath('C:\\Users') && isAbsolutePath('\\\\server\\share'))
-  assert.deepEqual(invalidPaths(['/ok', 'rel/path', '~/x']), ['rel/path', '~/x'])
 })
 
 test('model refs', () => {
-  assert.deepEqual(parseModelRef('', ' '), { ok: true, value: null })
-  assert.deepEqual(parseModelRef(' ds ', 'chat'), { ok: true, value: { provider: 'ds', model: 'chat' } })
-  assert.equal(parseModelRef('ds', '').ok, false)
   assert.equal(modelKey(null), '')
   assert.notEqual(modelKey({ provider: 'a', model: 'b/c' }), modelKey({ provider: 'a/b', model: 'c' }))
   assert.ok(sameModel(null, null) && !sameModel(null, { provider: 'a', model: 'b' }))
@@ -173,11 +134,6 @@ test('tool whitelist keeps null, empty and listed apart', () => {
   assert.equal(toolsFor('all', 'x'), null)
   assert.deepEqual(toolsFor('plugin', 'x'), [])
   assert.deepEqual(toolsFor('list', 'web_fetch\nbash'), ['web_fetch', 'bash'])
-})
-
-test('script timeout is capped at 600 seconds', () => {
-  assert.equal(parseNumberField('timeoutSec', '600').ok, true)
-  assert.equal(parseNumberField('timeoutSec', '601').error, 'range')
 })
 
 test('knownText falls back for keys a newer host introduced', () => {

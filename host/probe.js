@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
  * @property {boolean} aborted          cancelled by the caller's signal (not the timeout)
  * @property {number} durationMs
  * @property {string} [error]           spawn / sandbox / runner failure (the command did not run properly)
- * @property {'sandbox-unavailable'|'sandbox-preparation'|'spawn-failed'|'runner-failed'|'invalid-spec'} [errorCode]
+ * @property {'sandbox-unavailable'|'sandbox-preparation'|'spawn-failed'|'runner-failed'} [errorCode]
  */
 
 export const STDERR_MAX_BYTES = 16 * 1024
@@ -78,23 +78,6 @@ const errMessage = (err) => String(/** @type {any} */ (err)?.message ?? err)
 export function classifyConfineError(err) {
   const code = /** @type {any} */ (err)?.code
   return code === 'SANDBOX_PREPARATION_FAILED' || code === 'SANDBOX_INVALID_TEMP_ROOT' ? 'sandbox-preparation' : 'sandbox-unavailable'
-}
-
-/**
- * Validate a run spec.
- * @param {unknown} spec
- * @returns {string|null} error message
- */
-export function validateRunSpec(spec) {
-  const s = /** @type {any} */ (spec)
-  if (!s || typeof s !== 'object') return 'spec must be an object'
-  if (!Array.isArray(s.argv) || s.argv.length === 0 || !s.argv.every((/** @type {unknown} */ a) => typeof a === 'string') || !s.argv[0]) return 'argv must be a non-empty string array'
-  if (typeof s.stdin !== 'string') return 'stdin must be a string'
-  if (typeof s.cwd !== 'string' || !s.cwd) return 'cwd is required'
-  if (!Array.isArray(s.writableRoots) || s.writableRoots.length === 0 || !s.writableRoots.every((/** @type {unknown} */ r) => typeof r === 'string' && r)) return 'writableRoots must list at least the state directory'
-  if (!(Number.isFinite(s.timeoutMs) && s.timeoutMs > 0)) return 'timeoutMs must be positive'
-  if (!(Number.isFinite(s.maxBytes) && s.maxBytes > 0)) return 'maxBytes must be positive'
-  return null
 }
 
 /**
@@ -167,8 +150,6 @@ export function createScriptRunner({
     /** @type {RunOutput} */
     const base = { ok: false, exitCode: null, signal: null, stdout: '', stderr: '', truncated: false, timedOut: false, aborted: false, durationMs: 0 }
     const fail = (/** @type {RunOutput['errorCode']} */ errorCode, /** @type {string} */ error, extra = {}) => ({ ...base, ...extra, errorCode, error, durationMs: now() - started })
-    const invalid = validateRunSpec(spec)
-    if (invalid) return fail('invalid-spec', invalid)
     if (spec.signal?.aborted) return fail('spawn-failed', 'aborted before start', { aborted: true })
     const sandbox = getSandbox()
     const subprocess = getSubprocess()
@@ -263,16 +244,11 @@ export function createScriptRunner({
 
 /** @param {any} reader */
 function readCollected(reader) {
-  try {
-    const r = reader?.readFrom(0)
-    if (r) return { text: String(r.text ?? ''), nextOffset: Number(r.nextOffset ?? 0), lossy: Boolean(r.lossy) }
-  } catch {
-    /* fall through */
-  }
-  return { text: '', nextOffset: 0, lossy: false }
+  const r = reader.readFrom(0)
+  return { text: r.text, nextOffset: r.nextOffset, lossy: r.lossy }
 }
 
-/** @param {any} ctx @param {string} name */
+/** A DSH service, or undefined when it is missing or the context refuses it. @param {any} ctx @param {string} name */
 function safeGet(ctx, name) {
   try {
     return ctx?.get?.(name)

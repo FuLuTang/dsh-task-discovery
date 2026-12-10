@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  filterSessions, initialWatermark, advanceWatermark, endsWithQuestion, zeroCostSignals, conversationAnchorStates,
+  filterSessions, initialWatermark, advanceWatermark, zeroCostSignals, conversationAnchorStates,
 } from '../host/core/conversation-filter.js'
 import { DEFAULT_CONFIG, applyConfigPatch, normalizeConfig, computeConfigState, validateConfigValue, CONFIG_KEYS, INTENSITY_PRESETS, INTENSITY_KEYS } from '../host/core/config-schema.js'
 import { validateChannelFields, newChannel, builtinConversationChannel, toChannelView, isAbsolutePathString } from '../host/core/channels.js'
@@ -33,19 +33,12 @@ test('watermarks start at now and advance', () => {
 })
 
 test('zero-cost signals', () => {
-  assert.ok(endsWithQuestion('Should I proceed?'))
-  assert.ok(endsWithQuestion('要我继续吗？'))
-  assert.ok(endsWithQuestion('Want me to **merge it?**  '))
-  assert.ok(endsWithQuestion('他说「可以吗？」'))
-  assert.ok(!endsWithQuestion('Done.'))
-  assert.ok(!endsWithQuestion('What? No, all done.'))
-  assert.deepEqual(zeroCostSignals([{ type: 'turn/start', at: 1 }, { type: 'user', at: 1, text: 'hi' }]), { unclosedTurn: true, unansweredQuestion: false })
+  assert.deepEqual(zeroCostSignals([{ type: 'turn/start', at: 1 }, { type: 'user', at: 1, text: 'hi' }]), { unclosedTurn: true })
   assert.deepEqual(zeroCostSignals([
     { type: 'turn/start', at: 1 }, { type: 'user', at: 1, text: 'x' }, { type: 'assistant', at: 2, text: 'Shall I?' }, { type: 'turn/end', at: 3 },
-  ]), { unclosedTurn: false, unansweredQuestion: true })
-  assert.deepEqual(zeroCostSignals([{ type: 'assistant', at: 2, text: 'Shall I?' }, { type: 'user', at: 3, text: 'no' }]), { unclosedTurn: false, unansweredQuestion: false })
-  assert.deepEqual(zeroCostSignals([]), { unclosedTurn: false, unansweredQuestion: false })
-  assert.deepEqual(zeroCostSignals([{ type: 'turn/end', at: 1 }]), { unclosedTurn: false, unansweredQuestion: false })
+  ]), { unclosedTurn: false }, 'a trailing question is not guessed at: the channel reads the last exchange')
+  assert.deepEqual(zeroCostSignals([]), { unclosedTurn: false })
+  assert.deepEqual(zeroCostSignals([{ type: 'turn/end', at: 1 }]), { unclosedTurn: false })
 })
 
 test('conversation anchor states', () => {
@@ -74,10 +67,9 @@ test('config: per-key validation, patch, normalize', () => {
   assert.deepEqual(bad.errors.map((e) => e.key).sort(), ['foo', 'listCap'])
   assert.equal(applyConfigPatch([], DEFAULT_CONFIG).ok, false)
 
-  const n = normalizeConfig({ maxItems: 5, listCap: 'x', junk: 1, eventTtlDays: 14, budgetMainCalls: 40 })
+  const n = normalizeConfig({ maxItems: 5, listCap: 'x', junk: 1 })
   assert.equal(n.config.maxItems, 5)
   assert.equal(n.config.listCap, 6)
-  assert.ok(!('eventTtlDays' in n.config), 'legacy keys dropped silently')
   assert.deepEqual(n.dropped.map((d) => d.key).sort(), ['junk', 'listCap'])
   assert.deepEqual(normalizeConfig(undefined).config, DEFAULT_CONFIG)
   assert.equal(normalizeConfig('x').dropped.length, 1)

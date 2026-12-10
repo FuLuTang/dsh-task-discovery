@@ -193,7 +193,7 @@ export function newChannel({ id, fields, now }) {
     enabled: fields.enabled ?? true,
     deleted: false,
     builtin: null,
-    // Who last switched the channel on or off: 'user' (admin page) or 'agent' (main agent tool). Recorded, not enforced.
+    // Who last switched the channel on or off: 'user' (admin page) or 'agent' (main agent tool); td_channel_upsert keeps a user switch outside the user's turns.
     enabledBy: null,
     // The channel's conversation (an ordinary session in the plugin workspace) and the title it was created with.
     sessionId: null,

@@ -51,7 +51,8 @@ export function nextLocalMidnight(now, tz) {
 const emptyDay = () => ({ calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 })
 
 /**
- * Add usage to today's bucket. Negative / non-finite deltas are ignored.
+ * Add usage to today's bucket. The delta comes from usageDelta (host/turns.js),
+ * which already turned the reported usage into non-negative numbers.
  * @param {Record<string,TdUsageDay>} usage
  * @param {{calls?:number, inputTokens?:number, outputTokens?:number, cacheReadTokens?:number}} delta
  * @param {number} now
@@ -61,14 +62,13 @@ const emptyDay = () => ({ calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTo
 export function recordUsage(usage, delta, now, tz) {
   const key = localDateKey(now, tz)
   const cur = { ...emptyDay(), ...(usage[key] ?? {}) }
-  const add = (/** @type {number|undefined} */ v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   return {
     ...usage,
     [key]: {
-      calls: cur.calls + add(delta.calls),
-      inputTokens: cur.inputTokens + add(delta.inputTokens),
-      outputTokens: cur.outputTokens + add(delta.outputTokens),
-      cacheReadTokens: cur.cacheReadTokens + add(delta.cacheReadTokens),
+      calls: cur.calls + (delta.calls ?? 0),
+      inputTokens: cur.inputTokens + (delta.inputTokens ?? 0),
+      outputTokens: cur.outputTokens + (delta.outputTokens ?? 0),
+      cacheReadTokens: cur.cacheReadTokens + (delta.cacheReadTokens ?? 0),
     },
   }
 }

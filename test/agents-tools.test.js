@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
-import { visibleTitle } from '../host/core/events.js'
 import { toolGroup, unknownToolNames, mainToolSpecs, MAIN_TOOL_NAMES } from '../host/tools-main.js'
 import { sessionReadTools, parseTime } from '../host/tools-channel.js'
 
@@ -126,12 +125,12 @@ test('channel upsert creates dirs, updates, deletes; run scripts and ask delegat
   JSON.parse(await tool('td_channel_upsert')({ id, enabled: false }))
   assert.equal(store.getChannel(id).enabled, false)
   assert.equal(store.getChannel(id).enabledBy, 'agent', 'a switch by the main agent is recorded as its own')
-  await assert.rejects(tool('td_channel_ask')({ channelId: id, question: 'q' }), /disabled/)
+  await assert.rejects(tool('td_channel_ask')({ id, question: 'q' }), /disabled/)
   const listed = (await tool('td_channel_list')({})).split('\n')
   assert.match(listed[1], new RegExp(`^${id} "GitHub" disabled \\(by agent\\) conversation=ok`), 'disabled channels are listed')
   await tool('td_channel_upsert')({ id, enabled: true })
   assert.deepEqual(calls.agents, [id], 'changing a channel does not create another conversation')
-  assert.match(await tool('td_channel_ask')({ channelId: id, question: 'how many?' }), /forty-two/)
+  assert.match(await tool('td_channel_ask')({ id, question: 'how many?' }), /forty-two/)
   assert.deepEqual(calls.asked, [[id, 'how many?']])
   assert.match(await tool('td_channel_run_scripts')({ id }), /"ok":true/)
   assert.deepEqual(calls.ran, [id])
@@ -143,10 +142,10 @@ test('channel upsert creates dirs, updates, deletes; run scripts and ask delegat
   assert.equal(full.enabledBy, 'agent')
   const moved = JSON.parse(await tool('td_channel_scripts_move')({ from: id, to: 'ch_x', scriptIds: ['sc_1'] }))
   assert.deepEqual(moved, { moved: ['sc_1'], filesCopied: ['scripts/a.js'] })
-  await assert.rejects(tool('td_channel_delete')({ channelId: id }), /deleted only at the user's request, and this turn was not started by the user\. Nothing was deleted/)
+  await assert.rejects(tool('td_channel_delete')({ id }), /deleted only at the user's request, and this turn was not started by the user\. Nothing was deleted/)
   assert.deepEqual(calls.deleted, [], 'refused before deleting')
   const userDelete = await setupUserTurnDelete(store, calls)
-  assert.deepEqual(JSON.parse(await userDelete({ channelId: id, mergeInto: 'conversation' })), { deleted: true, archived: true, filesRemoved: true, eventsMoved: 0, reminders: ['Deleted in a turn the user started: make sure the user asked for it.'], remindersNote: 'Saved as written; these are reminders, not errors. Change it if you agree.' })
+  assert.deepEqual(JSON.parse(await userDelete({ id, mergeInto: 'conversation' })), { deleted: true, archived: true, filesRemoved: true, eventsMoved: 0 })
   assert.deepEqual(calls.deleted, [[id, 'conversation', 'main-agent']])
 })
 
@@ -182,7 +181,7 @@ test('user-turn tool calls are logged with turnSource user; user-only config key
 test('session tools', async () => {
   const seen = []
   const [changed, tail] = sessionReadTools({
-    conversation: () => ({ changedSessions: async (s) => { seen.push(s); return [{ id: 's1' }] }, sessionTail: async (id, n) => (id === 's1' ? { id, n } : null) }),
+    conversation: () => ({ changedSessions: async (s) => { seen.push(s); return [{ id: 's1', updatedAt: NOW }] }, sessionTail: async (id, n) => (id === 's1' ? { ok: true, id, n, messages: [] } : { ok: false, message: `Unknown session ${id} (not found)` }) }),
     now: () => NOW,
   })
   assert.match(await changed.execute({}), /s1/)
@@ -218,50 +217,6 @@ test('notes writes are logged with the turn source; queues can be cleared', asyn
   const n = store.getState().feedbackQueue.length
   assert.deepEqual(await ops.clearQueuesOp(store, { feedback: true }), { feedback: n, relays: 0 })
   assert.equal(store.getState().feedbackQueue.length, 0)
-})
-
-test('revision 3 migration: channel sessions retired, report queue fields removed, runs once', async () => {
-  const { store } = await setup()
-  await store.transact((tx) => {
-    tx.state.reportQueue = [{ channelId: 'c', at: 1, text: 't' }]
-    tx.state.reportsDropped = 2
-    const c = tx.getChannel('conversation')
-    tx.putChannel({ ...c, sessionId: 'old-side-session', lastCompactedAt: 5 })
-  })
-  assert.equal(await ops.migrateRevision3Op(store), true)
-  const st = store.getState()
-  assert.equal(st.reportQueue, undefined)
-  assert.equal(st.reportsDropped, undefined)
-  const c = store.getChannel('conversation')
-  assert.equal(c.sessionId, null)
-  assert.equal(c.lastCompactedAt, undefined)
-  assert.equal(await ops.migrateRevision3Op(store), false)
-})
-
-test('revision 4 migration: subagent records dropped, tombstones, anchor links into titles, kickoff shape, once', async () => {
-  const { store } = await setup()
-  const gh = (await ops.createChannelOp(store, { body: { name: 'GitHub', scripts: [{ argv: ['gh'] }] } })).channel
-  const old = (await ops.createChannelOp(store, { body: { name: 'Old', instructions: 'x' } })).channel
-  const ev = await ops.createEventOp(store, { input: { title: 'Review PR 12', prompt: 'p', channelId: gh.id, anchor: { externalId: 'pr12', url: 'https://g/pr/12' } }, scope: 'global', config: { listCap: 6 } })
-  await store.transact((tx) => {
-    tx.putChannel({ ...tx.getChannel(gh.id), sessionId: 'session-sub-1', agentName: 'github-ab12', agentParentId: 's_main', agentRecordedAt: 5 })
-    tx.putChannel({ ...tx.getChannel(old.id), deleted: true })
-    tx.state.kickoffPending = { mainSessionId: 's', first: true, at: 1, channels: [] }
-  })
-  assert.equal(await ops.migrateRevision4Op(store), true)
-  const c = store.getChannel(gh.id)
-  assert.equal(c.sessionId, null, 'a subagent is not a channel conversation')
-  assert.ok(!('agentName' in c) && !('agentParentId' in c) && !('agentRecordedAt' in c))
-  assert.equal(c.enabledBy, null)
-  assert.equal(c.scripts.length, 1, 'settings stay')
-  const t = store.getChannel(old.id)
-  assert.equal(t.deleted, true)
-  assert.equal(t.name, 'Old')
-  assert.equal(t.instructions, '', 'tombstone keeps only id and name')
-  assert.equal(store.getEvent(ev.event.id).title, 'Review PR 12 [链接](https://g/pr/12)')
-  assert.deepEqual(store.getState().kickoffPending, { mainSessionId: 's', mode: 'existing', at: 1 })
-  assert.deepEqual(store.getState().pendingRelays, [])
-  assert.equal(await ops.migrateRevision4Op(store), false)
 })
 
 test('channel switches record who made them; delete with mergeInto moves active events; scripts move with progress and pending', async () => {
@@ -331,16 +286,6 @@ test('5: td_sessions_changed pages to older sessions with `before`', async () =>
   assert.ok(second.sessions.length > 0 && second.sessions.every((s) => !ids1.has(s.sessionId)), 'the next page holds the older sessions')
 })
 
-test('migration link rule: plain http(s) as [链接](url), anything else as text, visible length kept within 200', () => {
-  assert.equal(ops.titleWithLink('A', 'https://x/y'), 'A [链接](https://x/y)')
-  assert.equal(ops.titleWithLink('A', 'https://x/a b'), 'A https://x/a b')
-  assert.equal(ops.titleWithLink('A', 'https://x/(1)'), 'A https://x/(1)')
-  const long = ops.titleWithLink('t'.repeat(200), 'https://x/y')
-  assert.ok(long.endsWith(' [链接](https://x/y)'))
-  assert.ok(visibleTitle(long).length <= 200)
-  assert.equal(ops.titleWithLink('A', `https://x/${'y'.repeat(300)} z`), null)
-})
-
 test('a channel created switched off records who did it', async () => {
   const { store } = await setup()
   const a = (await ops.createChannelOp(store, { body: { name: 'A', enabled: false }, actor: 'ui' })).channel
@@ -355,10 +300,10 @@ test('td_channel_ask returns the text of a turn that failed after writing, with 
   void store
   const t2 = await setup({ askChannel: async () => ({ ok: false, answer: 'partial', error: 'turn ended: max-tokens', calls: 1 }) })
   const id2 = JSON.parse(await t2.tool('td_channel_upsert')({ name: 'G' })).channel.id
-  assert.match(await t2.tool('td_channel_ask')({ channelId: id2, question: 'q' }), /partial[\s\S]*did not complete: turn ended: max-tokens/)
+  assert.match(await t2.tool('td_channel_ask')({ id: id2, question: 'q' }), /partial[\s\S]*did not complete: turn ended: max-tokens/)
   const t3 = await setup({ askChannel: async () => ({ ok: false, answer: '', error: 'boom', calls: 0 }) })
   const id3 = JSON.parse(await t3.tool('td_channel_upsert')({ name: 'G' })).channel.id
-  await assert.rejects(t3.tool('td_channel_ask')({ channelId: id3, question: 'q' }), /boom/)
+  await assert.rejects(t3.tool('td_channel_ask')({ id: id3, question: 'q' }), /boom/)
   void id
 })
 
@@ -376,7 +321,6 @@ test('td_tools_list groups the tools a channel can be given, filters, hides td_ 
   const ok = JSON.parse(await tool('td_channel_upsert')({ id: c.channel.id, tools: ['read'] }))
   assert.equal(ok.unknownTools, undefined)
   assert.match(await tool('td_channel_ask')({ id: c.channel.id, question: 'q' }), /forty-two/)
-  assert.match(await tool('td_channel_ask')({ channelId: c.channel.id, question: 'q' }), /forty-two/, 'channelId still accepted')
   const off = JSON.parse(await tool('td_channel_upsert')({ name: 'Off', enabled: false }))
   assert.equal(off.channel.conversation.state, 'none', 'a channel created switched off gets no conversation')
   const none = await setup({ listTools: () => null })
@@ -435,7 +379,8 @@ test('command allowlist tools: list with sources, add narrow rules with a reason
   const ok = JSON.parse(await tool('td_channel_upsert')({ name: 'B', scripts: [{ argv: ['bili', 'feed', 'notifications'] }] }))
   assert.equal(ok.created, true)
   const interp = JSON.parse(await tool('td_channel_upsert')({ id: ok.channel.id, scripts: [{ argv: ['node', 'scripts/x.mjs'] }] }))
-  assert.ok(interp.scriptWarnings.some((w) => /could not be read/.test(w)), 'unreadable script file is reported, not refused')
+  assert.equal(interp.updated, true, 'a node script is left to the runtime guard')
+  assert.equal(interp.scriptWarnings, undefined)
 })
 
 test('icon descriptions list the brand slugs read at start and say emoji and icon names show in colour', async () => {

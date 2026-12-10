@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { placeCard } from '../client/src/ui/position.js'
-import { resolveIconName } from '../client/src/ui/icon-name.js'
+import { lucideName } from '../client/src/ui/icon-name.js'
 import { DEFAULT_ICON, ICON_NAMES } from '../client/src/icons.generated.js'
 import * as hostIcons from '../host/core/icon-names.generated.js'
 import { checkClientBundle } from '../scripts/check-client.mjs'
@@ -31,15 +31,13 @@ test('card is clamped into the viewport horizontally and limited in height', () 
   assert.equal(pos.top, 330 + 8)
 })
 
-test('icon names resolve, alias, and fall back', () => {
-  assert.equal(resolveIconName('mail'), 'mail')
-  assert.equal(resolveIconName(' Mail '), 'mail')
-  assert.equal(resolveIconName('lucide:github'), 'github')
-  assert.equal(resolveIconName('email'), 'mail')
-  assert.equal(resolveIconName('git_pull_request'), 'git-pull-request')
-  assert.equal(resolveIconName('no-such-icon'), DEFAULT_ICON)
-  assert.equal(resolveIconName(null), DEFAULT_ICON)
-  assert.equal(resolveIconName('constructor'), DEFAULT_ICON)
+test('icon names: built-in names only, nothing guessed', () => {
+  assert.equal(lucideName('mail'), 'mail')
+  assert.equal(lucideName(' Mail '), 'mail')
+  assert.equal(lucideName('email'), null)
+  assert.equal(lucideName('no-such-icon'), null)
+  assert.equal(lucideName(null), null)
+  assert.equal(lucideName('constructor'), null)
 })
 
 test('Host and Client icon lists agree and stay near 60', () => {

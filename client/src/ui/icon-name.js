@@ -1,39 +1,9 @@
 // Resolve the icon values that channels and events store: a built-in Lucide name or any emoji.
+// The tools list the built-in names for the model (host/tools-main.js iconHelp); an unknown name
+// is not guessed at, it falls back to the next candidate (the channel icon) or the default.
 // Pure: covered by node:test.
 
 import { DEFAULT_ICON, ICONS } from '../icons.generated.js'
-
-/** Common names a model may write that are not Lucide names. */
-const ALIASES = Object.freeze({
-  email: 'mail',
-  git: 'git-branch',
-  'pull-request': 'git-pull-request',
-  pr: 'git-pull-request',
-  commit: 'git-commit-horizontal',
-  chat: 'message-square',
-  message: 'message-square',
-  messages: 'messages-square',
-  doc: 'file-text',
-  document: 'file-text',
-  docs: 'book-open',
-  web: 'globe',
-  website: 'globe',
-  reminder: 'alarm-clock',
-  release: 'package',
-  'check-square': 'square-check',
-  checklist: 'list-checks',
-  todo: 'list-todo',
-  help: 'circle-help',
-  question: 'circle-help',
-  'help-circle': 'circle-help',
-  'bar-chart': 'chart-bar',
-  'line-chart': 'chart-line',
-  phone: 'smartphone',
-  'alert-triangle': 'triangle-alert',
-  warning: 'triangle-alert',
-  shell: 'terminal',
-  cli: 'square-terminal',
-})
 
 const has = key => Object.prototype.hasOwnProperty.call(ICONS, key)
 
@@ -70,11 +40,8 @@ function segmentCount(text) {
  */
 export function lucideName(name) {
   if (typeof name !== 'string') return null
-  const key = name.trim().toLowerCase().replace(/^lucide[:/-]/, '').replace(/[\s_]+/g, '-')
-  if (key === '') return null
-  if (has(key)) return key
-  const alias = ALIASES[key]
-  return alias && has(alias) ? alias : null
+  const key = name.trim().toLowerCase()
+  return key !== '' && has(key) ? key : null
 }
 
 /**
@@ -89,12 +56,4 @@ export function resolveIcon(...candidates) {
     if (name) return { kind: 'lucide', name }
   }
   return { kind: 'lucide', name: DEFAULT_ICON }
-}
-
-/**
- * Lucide name with the default as last resort (kept for callers that cannot draw emoji).
- * @param {unknown} name
- */
-export function resolveIconName(name) {
-  return lucideName(name) ?? DEFAULT_ICON
 }

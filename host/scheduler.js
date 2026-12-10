@@ -4,10 +4,9 @@
 // timer callback: the host process also runs the user's other sessions.
 
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, selectChannelsToWake, deliveryDecision, discoveryDecision, compactionDecision, clampFutureTimestamps, FAIL_STREAK_ALERT } from './core/due.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision } from './core/due.js'
 import { canStartWake, remainingToday, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
 import { activeAnchors, applyAnchorStates } from './core/events.js'
@@ -33,15 +32,15 @@ export const DISCOVERY_RETRY_MS = 60 * 60_000
 export const STDOUT_PREVIEW_CHARS = 4000
 
 /**
- * Concurrency limiter: `run(fn)` starts fn when fewer than `limit` are running.
- * @param {number} limit
+ * Concurrency limiter: `run(fn)` starts fn when fewer than `limit()` are running.
+ * @param {()=>number} limit read at every start, so a config change applies at once
  */
 export function createLimiter(limit) {
   let active = 0
   /** @type {(()=>void)[]} */
   const waiting = []
   const next = () => {
-    if (active >= Math.max(1, limit) || !waiting.length) return
+    if (active >= Math.max(1, limit()) || !waiting.length) return
     active++
     const start = /** @type {()=>void} */ (waiting.shift())
     start()
@@ -114,36 +113,17 @@ export function removeDelivered(queue, delivered) {
   })
 }
 
-/** @param {string} text */
-const hashKey = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16)
-
-/** @param {number} ms @param {AbortSignal} [signal] */
-function defaultSleep(ms, signal) {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve(undefined)
-    const t = setTimeout(done, ms)
-    function done() {
-      signal?.removeEventListener('abort', done)
-      clearTimeout(t)
-      resolve(undefined)
-    }
-    signal?.addEventListener('abort', done, { once: true })
-  })
-}
-
 /**
  * @typedef {object} SchedulerDeps
  * @property {Store} store
  * @property {{get:()=>TdConfig}} config
  * @property {import('./agents.js').AgentRuntime|any} agents
  * @property {{available:()=>Promise<boolean>, run:(spec:any)=>Promise<any>}} runScript  host/probe.js runner
- * @property {any} [conversation]     host/conversation.js source (detect, anchorStates, lastChangedWorkspaceIds, workspaceActivity, workspaceTitles)
+ * @property {any} [conversation]     host/conversation.js source (detect, anchorStates)
  * @property {{info?:Function, warn?:Function, error?:Function}} [logger]
  * @property {()=>number} [now]
  * @property {(fn:()=>void, ms:number)=>any} [setInterval]
  * @property {(h:any)=>void} [clearInterval]
- * @property {(ms:number, signal?:AbortSignal)=>Promise<unknown>} [sleep]  jitter sleep
- * @property {()=>number} [random]
  * @property {import('./core/budget.js').TzOffset} [tz]
  * @property {string} [dataDir]      plugin data dir; scripts live in <dataDir>/workspace/channels/<id>
  * @property {(channelId:string)=>{channelDir:string, stateDir:string}} [channelDirs]
@@ -159,8 +139,6 @@ export function createScheduler(deps) {
   const {
     store, config, agents, runScript, conversation, logger,
     now = Date.now,
-    sleep = defaultSleep,
-    random = Math.random,
     tz = systemTzOffset,
     hostEnv = process.env,
     heartbeatMs = HEARTBEAT_MS,
@@ -198,18 +176,12 @@ export function createScheduler(deps) {
   /** @type {Set<Promise<unknown>>} */ const extraJobs = new Set()
   /** Per-channel serialization of script runs. @type {Map<string, Promise<unknown>>} */
   const channelLocks = new Map()
-  /** Channels whose last wake failed; a clean script round does not reset their failStreak. @type {Set<string>} */
-  const wakeFailing = new Set()
   let deliveryRetryAt = 0
   let discoveryRetryAt = 0
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
-    try {
-      const text = err === undefined ? msg : `${msg}: ${/** @type {any} */ (err)?.stack ?? /** @type {any} */ (err)?.message ?? err}`
-      ;(logger?.[level] ?? logger?.warn)?.call(logger, `[task-discovery] ${text}`)
-    } catch {
-      /* logging must never throw */
-    }
+    const text = err === undefined ? msg : `${msg}: ${/** @type {any} */ (err)?.stack ?? /** @type {any} */ (err)?.message ?? err}`
+    ;(logger?.[level] ?? logger?.warn)?.call(logger, `[task-discovery] ${text}`)
   }
 
   /** Track a background job and swallow its errors. @param {Promise<unknown>} p @param {string} label */
@@ -221,30 +193,11 @@ export function createScheduler(deps) {
   }
 
   function pluginState() {
-    const problems = (() => {
-      try {
-        return agents?.problems?.() ?? []
-      } catch {
-        return []
-      }
-    })()
-    let mainState = null
-    try {
-      mainState = agents?.mainBinding?.()?.state ?? null
-    } catch {
-      mainState = null
-    }
     return computeConfigState(config.get(), {
-      mainState,
+      mainState: agents.mainBinding().state,
       storeFailed: Boolean(store.failure),
-      presetFailed: problems.some((/** @type {any} */ p) => p.code === 'preset-failed'),
-      modelAvailable: agents?.isModelAvailable ? (ref) => {
-        try {
-          return agents.isModelAvailable(ref)
-        } catch {
-          return true
-        }
-      } : null,
+      presetFailed: agents.problems().some((/** @type {any} */ p) => p.code === 'preset-failed'),
+      modelAvailable: (ref) => agents.isModelAvailable(ref),
     }).state
   }
 
@@ -262,6 +215,9 @@ export function createScheduler(deps) {
   }
 
   const remaining = () => remainingToday(store.getState().usage, config.get().budgetDaily, now(), tz)
+
+  /** Channel wakes of rounds and trial wakes share agentConcurrency (manual wakes do not wait). */
+  const wakeLimiter = createLimiter(() => config.get().agentConcurrency)
 
   /** Serialize work per channel. @template T @param {string} id @param {()=>Promise<T>} fn @returns {Promise<T>} */
   function withChannelLock(id, fn) {
@@ -281,18 +237,17 @@ export function createScheduler(deps) {
   /**
    * Run every script of one channel (serially) and record the results.
    * @param {string} channelId
-   * @param {{signal:AbortSignal, jitter:boolean, sandboxOk:boolean}} opts
+   * @param {{signal:AbortSignal, sandboxOk:boolean}} opts
    */
-  function runChannelScriptsInternal(channelId, { signal, jitter, sandboxOk }) {
+  function runChannelScriptsInternal(channelId, { signal, sandboxOk }) {
     return withChannelLock(channelId, async () => {
       const ch = store.getChannel(channelId)
       if (!ch || ch.deleted) return []
+      const errorBefore = new Map(ch.scripts.map((s) => [s.id, s.lastError ?? null]))
       const { channelDir, stateDir } = channelDirs(channelId)
       /** @type {{scriptId:string, at:number, evaluation:any, ok:boolean, error:string|null, itemCount:number, durationMs:number, stdoutPreview:string, stderrTail:string}[]} */
       const results = []
       for (const script of ch.scripts) {
-        if (signal.aborted) break
-        if (jitter) await sleep(100 + Math.floor(random() * 700), signal)
         if (signal.aborted) break
         const t = now()
         if (!sandboxOk) {
@@ -303,7 +258,7 @@ export function createScheduler(deps) {
         const anchors = activeAnchors(store.listEvents(), channelId)
         let out
         if (scriptRunner(script.argv) === 'refused') {
-          // Written before this rule: not run; the run fails with the reason and the main conversation is told once.
+          // Written before this rule: not run; the run fails as blocked, with the reason.
           out = { ok: false, exitCode: 97, signal: null, stdout: '', stderr: `TD-BLOCKED: ${refusedRunnerReason(script.argv)}`, truncated: false, timedOut: false, aborted: false, durationMs: 0 }
         } else try {
           await ensureDir(stateDir)
@@ -338,59 +293,20 @@ export function createScheduler(deps) {
           stderrTail: String(out.stderr ?? '').slice(-2000),
         })
       }
-      if (results.length) await recordScriptResults(channelId, results)
-      if (results.length) await noticeBlockedScripts(channelId, results)
+      if (!results.length) return results
+      await recordScriptResults(channelId, results)
+      // The main conversation is told when the command allowlist stops a script,
+      // once per change of that script's lastError.
+      for (const r of results) {
+        if (!r.evaluation.blocked || r.error === errorBefore.get(r.scriptId)) continue
+        try {
+          await agents.notifyScriptBlocked({ channelId, scriptId: r.scriptId, error: r.evaluation.blocked })
+        } catch (err) {
+          log('warn', 'could not tell the main conversation about a blocked script', err)
+        }
+      }
       return results
     })
-  }
-
-  /**
-   * Tell the main conversation once when a script is stopped by the command
-   * allowlist; again only after the script's definition, the refused command
-   * or the rules change.
-   * @param {string} channelId
-   * @param {{scriptId:string, ok:boolean, error:string|null}[]} results
-   */
-  async function noticeBlockedScripts(channelId, results) {
-    const ch = store.getChannel(channelId)
-    if (!ch) return
-    const st = /** @type {any} */ (store.getState())
-    const seen = st.blockedNotices && typeof st.blockedNotices === 'object' ? st.blockedNotices : {}
-    const rulesKey = activeRules(st).map((r) => r.pattern).join('\n')
-    /** @type {Record<string,string|null>} */
-    const updates = {}
-    /** @type {{scriptId:string, error:string}[]} */
-    const toSend = []
-    for (const r of results) {
-      const id = `${channelId}/${r.scriptId}`
-      const blocked = !r.ok && typeof r.error === 'string' && r.error.startsWith('blocked by the command allowlist:')
-      if (!blocked) {
-        if (seen[id]) updates[id] = null
-        continue
-      }
-      const sc = ch.scripts.find((x) => x.id === r.scriptId)
-      const key = hashKey(`${JSON.stringify(sc ? [sc.argv, sc.mode, sc.timeoutSec] : null)}\n${r.error}\n${rulesKey}`)
-      if (seen[id] === key) continue
-      updates[id] = key
-      toSend.push({ scriptId: r.scriptId, error: /** @type {string} */ (r.error) })
-    }
-    if (!Object.keys(updates).length) return
-    await store.transact((tx) => {
-      const s = /** @type {any} */ (tx.state)
-      const next = { ...(s.blockedNotices ?? {}) }
-      for (const [k, v] of Object.entries(updates)) {
-        if (v === null) delete next[k]
-        else next[k] = v
-      }
-      s.blockedNotices = next
-    }, { silent: true })
-    for (const b of toSend) {
-      try {
-        await agents.notifyScriptBlocked?.({ channelId, scriptId: b.scriptId, error: b.error })
-      } catch (err) {
-        logger?.warn?.(`[task-discovery] could not tell the main conversation about a blocked script: ${/** @type {any} */ (err)?.message ?? err}`)
-      }
-    }
   }
 
   /**
@@ -404,9 +320,7 @@ export function createScheduler(deps) {
       if (!ch || ch.deleted) return
       let next = ch
       for (const r of results) next = foldRunResult(next, r.scriptId, r.evaluation, r.at)
-      const anyFailed = results.some((r) => !r.evaluation.ok)
-      if (anyFailed || !wakeFailing.has(channelId)) next = applyRoundOutcome(next, { anyFailed })
-      tx.putChannel(next)
+      tx.putChannel(applyRoundOutcome(next, { anyFailed: results.some((r) => !r.evaluation.ok) }))
       const anchors = mergeAnchorStates(results.filter((r) => r.evaluation.ok).map((r) => r.evaluation.anchors))
       if (Object.keys(anchors).length) {
         const res = applyAnchorStates({ events: tx.events(), channelId, anchors, lists: tx.state.lists, now: tx.now })
@@ -423,7 +337,7 @@ export function createScheduler(deps) {
     return withChannelLock(CONVERSATION_CHANNEL_ID, async () => {
       const items = /** @type {TdPendingItem[]} */ (await conversation.detect())
       const anchors = activeAnchors(store.listEvents(), CONVERSATION_CHANNEL_ID)
-      const states = anchors.length && conversation.anchorStates ? await conversation.anchorStates(anchors) : {}
+      const states = anchors.length ? await conversation.anchorStates(anchors) : {}
       await store.transact((tx) => {
         const c = tx.getChannel(CONVERSATION_CHANNEL_ID)
         if (!c) return
@@ -442,42 +356,30 @@ export function createScheduler(deps) {
   // Channel wakes
 
   /**
-   * The check before waking the main conversation (feedback, discovery):
-   * load it (no model call), then compact when compactionDecision says so.
-   * Checked before every such wake. A load failure only warns; the wake goes on.
+   * Compact the main conversation when agents.compactMainIfDue says so (the
+   * one place that decides). Before a wake (load) it is brought into memory
+   * first, no model call, so its size can be read; the idle check only looks
+   * at a main conversation already in memory. A load failure only warns.
+   * @param {{load:boolean}} opts
    */
-  async function compactMainBeforeWakeIfDue() {
-    if (!agents.mainStatus().exists) return
+  async function compactMain({ load }) {
+    const m = agents.mainStatus()
+    if (!m.exists || (!load && !m.live)) return
     let agent
     try {
       agent = await agents.ensureMainLive()
     } catch (err) {
-      log('warn', 'loading the main conversation before a wake failed', err)
+      log('warn', 'loading the main conversation failed', err)
       return
     }
     await agents.compactMainIfDue(agent)
   }
 
-
   /**
-   * Whether channel conversations may be woken now: not while the main
-   * conversation is missing (frozen) or its configuration request is still
-   * owed. Concurrency (agentConcurrency), the budget and the runaway guard
-   * apply as before.
-   * @returns {string|null} reason to hold back, or null
-   */
-  function channelWakeHold({ duringKickoff = false } = {}) {
-    const m = agents.mainStatus()
-    if (m.ok === false) return 'main-missing'
-    // The configuration request after creating the main conversation goes first
-    // (unless that configuration turn itself asks for the wake).
-    if (!duringKickoff && /** @type {any} */ (store.getState()).kickoffPending) return 'busy'
-    // A busy main conversation or a user active there no longer holds channels
-    // back: their reports are steered in at the next step (revision 4).
-    return null
-  }
-
-  /**
+   * Wake one channel conversation. Callers have checked that the plugin is
+   * operational (main conversation present). A busy main conversation or a
+   * user active there does not hold channels back: their reports are steered
+   * in at the next step (revision 4).
    * @param {string} channelId
    * @param {'pending'|'self-check'|'no-script'} reason
    * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts
@@ -486,31 +388,13 @@ export function createScheduler(deps) {
     if (signal.aborted || !wakeAllowed(manual)) return { skipped: 'budget' }
     const ch = store.getChannel(channelId)
     if (!ch || ch.deleted || !ch.enabled) return { skipped: 'gone' }
-    const hold = channelWakeHold({ duringKickoff })
-    if (hold) return hold === 'busy' ? { busy: true } : { skipped: hold }
-    activeWakes++
-    try {
-      return await doWakeChannel(channelId, reason, ch, { signal })
-    } finally {
-      activeWakes--
-    }
-  }
-
-  /** Channel wakes in progress (rounds, manual and trial wakes alike). */
-  let activeWakes = 0
-
-  /**
-   * @param {string} channelId
-   * @param {'pending'|'self-check'|'no-script'} reason
-   * @param {import('./core/types.js').TdChannel} ch
-   * @param {{signal:AbortSignal}} opts
-   */
-  async function doWakeChannel(channelId, reason, ch, { signal }) {
+    // The configuration request after creating the main conversation goes first
+    // (unless that configuration turn itself asks for the wake).
+    if (!duringKickoff && store.getState().kickoffPending) return { busy: true }
     // One wake carries at most PENDING_ITEMS_MAX items (all of them are shown);
     // the rest stay for the next wake.
     const pending = ch.pending.slice(0, PENDING_ITEMS_MAX)
-    const events = store.listEvents()
-    const anchors = events
+    const anchors = store.listEvents()
       .filter((e) => e.status === 'active' && e.channelId === channelId && e.anchor)
       .map((e) => ({ externalId: /** @type {any} */ (e.anchor).externalId, url: /** @type {any} */ (e.anchor).url, title: e.title }))
     let res
@@ -527,8 +411,6 @@ export function createScheduler(deps) {
       if (res?.ok) tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: 0 })
       else tx.putChannel({ ...c, failStreak: c.failStreak + 1 })
     })
-    if (res?.ok) wakeFailing.delete(channelId)
-    else wakeFailing.add(channelId)
     if (!res?.ok) log('warn', `channel ${channelId} wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
     return res
   }
@@ -538,39 +420,31 @@ export function createScheduler(deps) {
 
   /** @param {{manual:boolean}} opts */
   async function runRound({ manual }) {
-    const ac = new AbortController()
-    const signal = AbortSignal.any([lifetime.signal, ac.signal])
+    const signal = lifetime.signal
     const cfg = config.get()
     await store.transact((tx) => {
       tx.state.lastScriptRoundAt = tx.now
     }, { silent: true })
     const channels = store.listChannels().filter((c) => c.enabled && !c.deleted)
     const withScripts = channels.filter((c) => c.scripts.length > 0)
-    let sandboxOk = false
-    if (withScripts.length) {
-      try {
-        sandboxOk = await runScript.available()
-      } catch (err) {
-        log('warn', 'sandbox availability check failed', err)
-      }
-    }
+    const sandboxOk = withScripts.length > 0 && await runScript.available()
     // Each channel enters its wake as soon as its own scripts are done: one
     // slow script never holds back the wakes of other channels.
-    const wakeLimiter = createLimiter(config.get().agentConcurrency)
     /** @type {Promise<unknown>[]} */
     const wakeJobs = []
     const queueWake = (/** @type {string} */ channelId) => {
       if (signal.aborted || !operational()) return
       const ch = store.getChannel(channelId)
       if (!ch) return
-      const [w] = selectChannelsToWake({ channels: [ch], config: config.get(), now: now(), wakeAllowed: wakeAllowed(manual) })
-      if (!w) return
-      wakeJobs.push(wakeLimiter.run(() => wakeChannel(w.channelId, w.reason, { signal, manual })).catch((err) => log('warn', `channel ${channelId} wake job failed`, err)))
+      const { quietWakeHours, conversationWakeHours } = config.get()
+      const reason = channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: now() })
+      if (!reason) return
+      wakeJobs.push(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal, manual })).catch((err) => log('warn', `channel ${channelId} wake job failed`, err)))
     }
     for (const c of channels) if (c.scripts.length === 0 && c.builtin !== 'conversation') queueWake(c.id)
     const scriptJobs = runPool(withScripts, cfg.scriptConcurrency, async (c) => {
       try {
-        return await runChannelScriptsInternal(c.id, { signal, jitter: true, sandboxOk })
+        return await runChannelScriptsInternal(c.id, { signal, sandboxOk })
       } finally {
         queueWake(c.id)
       }
@@ -616,48 +490,28 @@ export function createScheduler(deps) {
   // -------------------------------------------------------------------------
   // Main agent: delivery and discovery
 
-  async function mainBlocked() {
+  /** Busy and last user message of the main conversation. */
+  function mainBlocked() {
     const st = agents.mainStatus()
     return { busy: st.exists && st.live && !st.idle, lastUserMessageAt: st.lastUserMessageAt ?? null }
   }
 
-  async function buildWakeContext({ reports, feedback, trigger, involved }) {
-    const titles = conversation?.workspaceTitles?.() ?? []
-    /** @type {Record<string, number|null>} */
-    let activity = {}
-    try {
-      activity = (await conversation?.workspaceActivity?.()) ?? {}
-    } catch (err) {
-      log('warn', 'workspace activity failed', err)
-    }
-    const titleOf = new Map(titles.map((/** @type {any} */ w) => [w.id, w.title]))
-    const ids = new Set([...Object.keys(store.getState().lists.workspaces), ...titleOf.keys()])
-    return buildMainWakeContext({
-      state: store.getState(),
-      eventsById: store.eventsMap(),
-      channels: store.listChannels(),
-      dshWorkspaces: [...ids].map((id) => ({ id, title: titleOf.get(id) ?? id, lastUserMessageAt: activity[id] ?? null })),
-      config: config.get(),
-      now: now(),
-      tz,
-      involvedWorkspaceIds: involved,
-      trigger,
-      reports,
-      feedback,
-    })
-  }
-
-  const failingChannelList = () =>
-    store.listChannels().filter((c) => !c.deleted && c.failStreak >= FAIL_STREAK_ALERT).map((c) => ({ id: c.id, name: c.name, failStreak: c.failStreak }))
+  /**
+   * The part of a main wake that is not standing state: the feedback and the
+   * lists of the workspaces it involves (renderWakeNotice reads only those;
+   * the standing context is built by agents).
+   * @param {any[]} feedback
+   */
+  const wakeContextFor = (feedback) =>
+    buildMainWakeContext({ state: store.getState(), eventsById: store.eventsMap(), channels: [], dshWorkspaces: [], now: now(), feedback })
 
   async function maybeDeliver() {
     const t = now()
     if (t < deliveryRetryAt) return false
     const s = store.getState()
     const cfg = config.get()
-    const main = await mainBlocked()
+    const main = mainBlocked()
     const d = deliveryDecision({
-      reportCount: 0,
       feedbackCount: s.feedbackQueue.length,
       mainLastWakeAt: s.mainLastWakeAt,
       feedbackWakeHours: cfg.feedbackWakeHours,
@@ -668,26 +522,12 @@ export function createScheduler(deps) {
       wakeAllowed: wakeAllowed(false),
     })
     if (!d.deliver) return false
-    const reports = /** @type {any[]} */ ([])
     const feedback = [...s.feedbackQueue]
-    const wakeContext = await buildWakeContext({ reports, feedback, trigger: d.trigger, involved: [] })
-    try {
-      await compactMainBeforeWakeIfDue()
-    } catch (err) {
-      log('warn', 'pre-wake compaction of main failed', err)
-    }
+    const wakeContext = wakeContextFor(feedback)
+    await compactMain({ load: true })
     let res
     try {
-      res = await agents.deliverToMain({
-        source: 'feedback',
-        reports,
-        feedback,
-        wakeContext,
-        failingChannels: failingChannelList(),
-        remainingBudget: remaining(),
-        firstDiscovery: false,
-        signal: lifetime.signal,
-      })
+      res = await agents.deliverToMain({ source: 'feedback', wakeContext, firstDiscovery: false, signal: lifetime.signal })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
@@ -710,29 +550,16 @@ export function createScheduler(deps) {
     if (t < discoveryRetryAt) return false
     const s = store.getState()
     const cfg = config.get()
-    const d = discoveryDecision({ operational: true, firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: cfg.discoveryIntervalDays, now: t })
+    const d = discoveryDecision({ firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: cfg.discoveryIntervalDays, now: t })
     if (!d.due || !wakeAllowed(false)) return false
-    const main = await mainBlocked()
+    const main = mainBlocked()
     if (main.busy) return false
     if (main.lastUserMessageAt !== null && t - main.lastUserMessageAt < cfg.userActiveWindowMin * 60_000) return false
-    const wakeContext = await buildWakeContext({ reports: [], feedback: [], trigger: 'discovery', involved: [] })
-    try {
-      await compactMainBeforeWakeIfDue()
-    } catch (err) {
-      log('warn', 'pre-wake compaction of main failed', err)
-    }
+    const wakeContext = wakeContextFor([])
+    await compactMain({ load: true })
     let res
     try {
-      res = await agents.deliverToMain({
-        source: 'discovery',
-        reports: [],
-        feedback: [],
-        wakeContext,
-        failingChannels: failingChannelList(),
-        remainingBudget: remaining(),
-        firstDiscovery: d.reason === 'first',
-        signal: lifetime.signal,
-      })
+      res = await agents.deliverToMain({ source: 'discovery', wakeContext, firstDiscovery: d.reason === 'first', signal: lifetime.signal })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
@@ -764,32 +591,26 @@ export function createScheduler(deps) {
    * @returns {Promise<{done:boolean, result:any}>}
    */
   async function runKickoff({ onSent } = {}) {
-    const pending = /** @type {any} */ (store.getState()).kickoffPending
+    const st0 = store.getState()
+    const pending = st0.kickoffPending
     if (!pending) return { done: true, result: null }
-    const binding = agents.mainBinding?.()
-    if (binding && (binding.state !== 'ok' || binding.sessionId !== pending.mainSessionId)) {
+    const binding = agents.mainBinding()
+    if (binding.state !== 'ok' || binding.sessionId !== pending.mainSessionId) {
       // The conversation it was meant for is gone or replaced: drop it.
-      await store.transact((tx) => { /** @type {any} */ (tx.state).kickoffPending = null }, { silent: true })
+      await store.transact((tx) => { tx.state.kickoffPending = null }, { silent: true })
       return { done: true, result: null }
     }
-    const wakeContext = await buildWakeContext({ reports: [], feedback: [], trigger: 'discovery', involved: [] })
-    const mode = pending.mode === 'init' ? 'init' : 'existing'
-    const st0 = /** @type {any} */ (store.getState())
     // Channel reports queued while there was no main conversation go with it.
-    const relays = Array.isArray(st0.pendingRelays) ? [...st0.pendingRelays] : []
-    const dropped = Number(st0.pendingRelaysDropped ?? 0)
-    const channels = store.listChannels().filter((c) => !c.deleted).map((c) => ({ id: c.id, name: c.name, enabled: c.enabled, enabledBy: c.enabledBy ?? null, sessionState: agents.channelSessionState?.(c.id) ?? null }))
+    const relays = [...st0.pendingRelays]
+    const dropped = st0.pendingRelaysDropped
+    const channels = store.listChannels().filter((c) => !c.deleted).map((c) => ({ id: c.id, name: c.name, enabled: c.enabled, enabledBy: c.enabledBy ?? null, sessionState: agents.channelSessionState(c.id) }))
     let res
     try {
       res = await agents.deliverToMain({
         source: 'discovery',
-        reports: [],
-        feedback: [],
-        wakeContext,
-        failingChannels: failingChannelList(),
-        remainingBudget: remaining(),
+        wakeContext: wakeContextFor([]),
         firstDiscovery: !st0.firstDiscoveryDone,
-        kickoff: { mode, channels, relays, dropped, afterFreeze: Boolean(pending.afterFreeze) },
+        kickoff: { mode: pending.mode, channels, relays, dropped, afterFreeze: Boolean(pending.afterFreeze) },
         ignoreDailyCap: true,
         onSent,
         signal: lifetime.signal,
@@ -801,13 +622,13 @@ export function createScheduler(deps) {
     if (ran) {
       const at = now()
       await store.transact((tx) => {
-        const st = /** @type {any} */ (tx.state)
+        const st = tx.state
         st.kickoffPending = null
         // The configuration ran (to the end, or until the guard stopped it).
         st.firstDiscoveryDone = true
         const told = new Set(relays.map((r) => r.id))
-        st.pendingRelays = (Array.isArray(st.pendingRelays) ? st.pendingRelays : []).filter((/** @type {any} */ r) => !told.has(r.id))
-        st.pendingRelaysDropped = Math.max(0, Number(st.pendingRelaysDropped ?? 0) - dropped)
+        st.pendingRelays = st.pendingRelays.filter((r) => !told.has(r.id))
+        st.pendingRelaysDropped = Math.max(0, st.pendingRelaysDropped - dropped)
         st.lastDiscoveryAt = at
         st.mainLastWakeAt = at
         st.mainLastActivityAt = at
@@ -822,7 +643,7 @@ export function createScheduler(deps) {
   function startMainJob() {
     if (mainJob) return mainJob
     mainJob = (async () => {
-      if (/** @type {any} */ (store.getState()).kickoffPending) {
+      if (store.getState().kickoffPending) {
         await runKickoff()
         return
       }
@@ -837,61 +658,12 @@ export function createScheduler(deps) {
   }
 
   // -------------------------------------------------------------------------
-  // Idle compaction
-
-  /** @param {'main'|string} target */
-  async function doCompact(target) {
-    const res = await agents.compact(target)
-    // Only a real compaction moves lastCompactedAt; a skipped one (too small,
-    // nothing new) must not hide later activity from the next check.
-    if (!res?.ok || !res.compacted) return res
-    const at = now()
-    await store.transact((tx) => {
-      if (target === 'main') tx.state.mainLastCompactedAt = at
-    }, { silent: true })
-    return res
-  }
-
-  /** Context size and window of a compaction target (null when not live or unknown). @param {{target:string, live:boolean}} x */
-  const contextOf = (x) => {
-    if (!x.live) return { contextTokens: null, contextWindow: null }
-    if (typeof agents.contextInfo === 'function') {
-      const i = agents.contextInfo(x.target)
-      return { contextTokens: i.tokens, contextWindow: i.window }
-    }
-    return { contextTokens: agents.contextTokens(x.target), contextWindow: null }
-  }
-
-  async function compactIdle() {
-    if (!wakeAllowed(false)) return
-    const cfg = config.get()
-    const s = store.getState()
-    const t = now()
-    /** @type {{target:string, live:boolean, idle:boolean, lastActivityAt:number|null, lastCompactedAt:number|null}[]} */
-    const targets = []
-    const m = agents.mainStatus()
-    // Only the main conversation: channel conversations compact automatically
-    // through their preset, at a low threshold.
-    if (m.exists && m.ok !== false) targets.push({ target: 'main', live: m.live, idle: m.idle, lastActivityAt: s.mainLastActivityAt, lastCompactedAt: s.mainLastCompactedAt })
-    for (const x of targets) {
-      if (lifetime.signal.aborted) return
-      const d = compactionDecision({
-        inMemory: x.live, idle: x.idle, lastActivityAt: x.lastActivityAt, lastCompactedAt: x.lastCompactedAt,
-        ...contextOf(x), idleCompactMin: cfg.idleCompactMin, compactMinTokens: cfg.compactMinTokens, compactMinPercent: cfg.compactMinPercent, now: t,
-      })
-      if (d.due && d.windowUnknown) log('info', `context window of ${x.target} unknown: compacting by the other conditions only`)
-      if (!d.due) continue
-      try {
-        await doCompact(x.target)
-      } catch (err) {
-        log('warn', `compaction of ${x.target} failed`, err)
-      }
-    }
-  }
+  // Idle compaction (main conversation only: channel conversations compact
+  // automatically through their preset, at a low threshold)
 
   function startCompactJob() {
-    if (compactJob) return compactJob
-    compactJob = compactIdle()
+    if (compactJob || !wakeAllowed(false)) return compactJob
+    compactJob = compactMain({ load: false })
       .catch((err) => log('error', 'compaction job failed', err))
       .finally(() => {
         compactJob = null
@@ -908,40 +680,38 @@ export function createScheduler(deps) {
    * @param {string} state plugin state
    */
   function refusalReason(state) {
-    let mainState = null
-    try {
-      mainState = agents?.mainBinding?.()?.state ?? null
-    } catch {
-      mainState = null
-    }
-    if (state !== 'disabled' && mainState && mainState !== 'ok') return 'main-missing'
+    if (state !== 'disabled' && agents.mainBinding().state !== 'ok') return 'main-missing'
     return state === 'disabled' || state === 'unconfigured' ? state : 'error'
   }
 
-  /** Clamp stored and in-memory times that lie in the future (clock moved back). */
-  async function clampClock() {
-    const t = now()
-    if (deliveryRetryAt > t + DELIVERY_RETRY_MS) deliveryRetryAt = t
-    if (discoveryRetryAt > t + DISCOVERY_RETRY_MS) discoveryRetryAt = t
-    if (store.failure) return
-    const { statePatch, channelPatches } = clampFutureTimestamps({ state: store.getState(), channels: store.listChannels(), now: t })
-    if (!Object.keys(statePatch).length && !channelPatches.length) return
-    await store.transact((tx) => {
-      Object.assign(tx.state, statePatch)
-      for (const { id, patch } of channelPatches) {
-        const c = tx.getChannel(id)
-        if (c) tx.putChannel({ ...c, ...patch })
-      }
-    }, { silent: true })
-    log('warn', `clock moved backwards: clamped future timestamps (${[...Object.keys(statePatch), ...channelPatches.map((c) => c.id)].join(', ')})`)
+  /**
+   * Refusal shared by trial and manual wakes: stopped, plugin not ok, channel
+   * gone or disabled. null when the wake may go on.
+   * @param {string} channelId
+   */
+  function wakeRefusal(channelId) {
+    if (stopped) return 'stopped'
+    const st = pluginState()
+    if (st !== 'ok') return refusalReason(st)
+    const ch = store.getChannel(channelId)
+    if (!ch || ch.deleted) return 'gone'
+    return ch.enabled ? null : 'disabled'
   }
+
+  /**
+   * Reason of a trial or manual wake: pending items first; the conversation
+   * channel only wakes with pending items. null: nothing to do.
+   * @param {import('./core/types.js').TdChannel} ch
+   * @returns {'pending'|'self-check'|'no-script'|null}
+   */
+  const requestedWakeReason = (ch) =>
+    ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
 
   /** One heartbeat. Re-entrant calls while one runs return immediately. */
   async function tick() {
     if (stopped || ticking) return
     ticking = true
     try {
-      await clampClock()
       if (!operational()) return
       const s = store.getState()
       const cfg = config.get()
@@ -949,7 +719,7 @@ export function createScheduler(deps) {
       startMainJob()
       startCompactJob()
       // Channel reports queued while delivery was not possible (the owed configuration request carries them instead).
-      if (Array.isArray(/** @type {any} */ (s).pendingRelays) && /** @type {any} */ (s).pendingRelays.length && !(/** @type {any} */ (s).kickoffPending)) void agents.flushPendingRelays?.()
+      if (s.pendingRelays.length && !s.kickoffPending) void agents.flushPendingRelays()
     } catch (err) {
       log('error', 'heartbeat failed', err)
     } finally {
@@ -997,80 +767,58 @@ export function createScheduler(deps) {
     },
 
     /**
-     * Trial-run one channel's scripts now (no jitter), recording results like
-     * a round. For the conversation channel this runs the probe.
+     * Trial-run one channel's scripts now, recording results like a round.
+     * For the conversation channel this runs the probe.
      * @param {string} channelId
      */
     async runChannelScripts(channelId) {
       const ch = store.getChannel(channelId)
       if (!ch || ch.deleted) return []
       if (ch.builtin === 'conversation') {
-        const p = track(probeConversation(), 'conversation probe')
         const t = now()
-        const n = await p
+        const n = await track(probeConversation(), 'conversation probe')
         return [{ scriptId: CONVERSATION_CHANNEL_ID, ok: typeof n === 'number', error: typeof n === 'number' ? null : 'probe failed', itemCount: typeof n === 'number' ? n : 0, durationMs: now() - t }]
       }
-      let sandboxOk = false
-      try {
-        sandboxOk = await runScript.available()
-      } catch (err) {
-        log('warn', 'sandbox availability check failed', err)
-      }
-      const job = runChannelScriptsInternal(channelId, { signal: lifetime.signal, jitter: false, sandboxOk })
-      track(job, `trial run of ${channelId}`)
-      const results = await job.catch(() => [])
+      const sandboxOk = await runScript.available()
+      const results = /** @type {any[]} */ ((await track(runChannelScriptsInternal(channelId, { signal: lifetime.signal, sandboxOk }), `trial run of ${channelId}`)) ?? [])
       return results.map((r) => ({ scriptId: r.scriptId, ok: r.ok, error: r.error, itemCount: r.itemCount, durationMs: r.durationMs, stdoutPreview: r.stdoutPreview, stderrTail: r.stderrTail }))
     },
 
-    /**
-     * Wake one channel now for a self-check (POST /channels/:id/wake). Not held
-     * back by the daily cap; the runaway guard still applies. The conversation
-     * channel first runs its zero-model probe and is woken only with content.
-     * @param {string} channelId
-     * @returns {Promise<{started:boolean, reason?:string, ok?:boolean, error?:string|null}>}
-     */
     /**
      * Wake a channel right after its scripts ran (td_channel_run_scripts with
      * wake): it handles its pending items, or checks its source when it has no
      * scripts. Does not wait for the turn; the turn's result is relayed to the
      * main conversation as usual. Allowed during the configuration turn; the
-     * daily budget and agentConcurrency apply.
+     * daily budget applies, and it queues behind agentConcurrency.
      * @param {string} channelId
      * @returns {{woken:boolean, reason:string}}
      */
     trialWake(channelId) {
-      if (stopped) return { woken: false, reason: 'stopped' }
-      const st = pluginState()
-      if (st !== 'ok') return { woken: false, reason: refusalReason(st) }
-      const ch = store.getChannel(channelId)
-      if (!ch || ch.deleted) return { woken: false, reason: 'gone' }
-      if (!ch.enabled) return { woken: false, reason: 'disabled' }
+      const refused = wakeRefusal(channelId)
+      if (refused) return { woken: false, reason: refused }
       if (!wakeAllowed(false)) return { woken: false, reason: 'budget' }
-      if (activeWakes >= Math.max(1, config.get().agentConcurrency)) return { woken: false, reason: 'concurrency' }
-      if (agents.channelStatus?.(channelId)?.idle === false) return { woken: false, reason: 'busy' }
-      const reason = ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
+      if (!agents.channelStatus(channelId).idle) return { woken: false, reason: 'busy' }
+      const reason = requestedWakeReason(/** @type {TdChannel} */ (store.getChannel(channelId)))
       if (!reason) return { woken: false, reason: 'nothing' }
-      track(wakeChannel(channelId, reason, { signal: lifetime.signal, manual: false, duringKickoff: true }), `trial wake ${channelId}`)
+      track(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal: lifetime.signal, manual: false, duringKickoff: true })), `trial wake ${channelId}`)
       return { woken: true, reason }
     },
 
+    /**
+     * Wake one channel now for a self-check (POST /channels/:id/wake). Not held
+     * back by the daily cap or agentConcurrency; the runaway guard still
+     * applies. The conversation channel first runs its zero-model probe and is
+     * woken only with content.
+     * @param {string} channelId
+     * @returns {Promise<{started:boolean, reason?:string, ok?:boolean, error?:string|null}>}
+     */
     async wakeNow(channelId) {
-      if (stopped) return { started: false, reason: 'stopped' }
-      const st = pluginState()
-      if (st !== 'ok') return { started: false, reason: refusalReason(st) }
-      const ch = store.getChannel(channelId)
-      if (!ch || ch.deleted || !ch.enabled) return { started: false, reason: 'gone' }
-      if (ch.builtin === CONVERSATION_CHANNEL_ID) {
-        try {
-          await track(probeConversation(), 'conversation probe')
-        } catch {
-          return { started: false, reason: 'error' }
-        }
-        if (!(store.getChannel(channelId)?.pending.length)) return { started: false, reason: 'nothing' }
-      }
+      const refused = wakeRefusal(channelId)
+      if (refused) return { started: false, reason: refused === 'disabled' ? 'gone' : refused }
+      if (channelId === CONVERSATION_CHANNEL_ID && typeof (await track(probeConversation(), 'conversation probe')) !== 'number') return { started: false, reason: 'error' }
       const cur = store.getChannel(channelId)
-      if (!cur) return { started: false, reason: 'gone' }
-      const reason = cur.pending.length ? 'pending' : cur.scripts.length ? 'self-check' : 'no-script'
+      const reason = cur ? requestedWakeReason(cur) : null
+      if (!reason) return { started: false, reason: 'nothing' }
       const res = /** @type {any} */ (await track(wakeChannel(channelId, reason, { signal: lifetime.signal, manual: true }), `manual wake ${channelId}`))
       if (res?.busy) return { started: false, reason: 'busy' }
       if (res?.skipped) return { started: false, reason: res.skipped === 'budget' ? 'error' : res.skipped }
@@ -1087,29 +835,20 @@ export function createScheduler(deps) {
      */
     kickoff() {
       if (stopped) return Promise.resolve('deferred')
-      if (!(/** @type {any} */ (store.getState()).kickoffPending)) return Promise.resolve('none')
+      if (!store.getState().kickoffPending) return Promise.resolve('none')
+      // A heartbeat job holds the main agent: it runs the kickoff first.
+      if (mainJob) return Promise.resolve('deferred')
+      // The first answer wins: 'started' as soon as the message is in.
       return new Promise((resolve) => {
-        let settled = false
-        const done = (/** @type {'started'|'deferred'} */ v) => {
-          if (!settled) {
-            settled = true
-            resolve(v)
-          }
-        }
-        if (mainJob) {
-          // A heartbeat job holds the main agent: it runs the kickoff first.
-          done('deferred')
-          return
-        }
-        const job = runKickoff({ onSent: () => done('started') })
+        const job = runKickoff({ onSent: () => resolve('started') })
           .then((r) => {
             if (mainJob === job) mainJob = null
-            done(r.result === null ? 'none' : r.result?.calls > 0 || r.result?.ok ? 'started' : 'deferred')
+            resolve(r.result === null ? 'none' : r.result?.calls > 0 || r.result?.ok ? 'started' : 'deferred')
           })
           .catch((err) => {
             if (mainJob === job) mainJob = null
             log('error', 'configuration request failed', err)
-            done('deferred')
+            resolve('deferred')
           })
         mainJob = job
         track(job, 'configuration request')

@@ -233,6 +233,8 @@ test('missing hooks answer 501; present hooks are used', async (t) => {
   assert.deepEqual((await call('GET', '/models')).body, { models: [{ provider: 'p', model: 'm', label: 'M' }] })
   const ws = (await call('GET', '/workspaces')).body.workspaces
   assert.deepEqual(ws.map((w) => [w.id, w.type, w.classified, w.internal]), [['w_ded', 'dedicated', true, false], ['w_new', 'general', false, false], ['w_int', 'excluded', true, true]])
+  // index.js keeps the store in step with DSH's list (syncWorkspacesOp on start and on change).
+  await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w_ded' }, { id: 'w_exc' }, { id: 'w_new' }, { id: 'w_int' }], internalIds: ['w_int'] })
   const put = await call('PUT', '/workspaces/w_new', { type: 'dedicated', description: 'repo' })
   assert.deepEqual(put.body, { id: 'w_new', type: 'dedicated', description: 'repo', classified: true })
   assert.equal((await call('PUT', '/workspaces/w_int', { type: 'general' })).status, 409)
@@ -287,7 +289,7 @@ test('channels CRUD', async (t) => {
   assert.equal(builtin.status, 400)
   assert.equal(builtin.body.error.code, 'builtin-channel')
   assert.deepEqual((await call('DELETE', '/channels/ch_2')).body, { ok: true, archived: true, filesRemoved: true })
-  assert.deepEqual(deleted, [['ch_2', 'ui']])
+  assert.deepEqual(deleted, [['conversation', 'ui'], ['ch_2', 'ui']], 'the built-in channel is refused by the delete itself')
   assert.equal((await call('DELETE', '/channels/ch_2')).status, 404)
   assert.equal((await call('GET', '/channels')).body.channels.length, 1)
   const log = (await call('GET', '/log?limit=2')).body

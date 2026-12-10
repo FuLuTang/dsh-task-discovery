@@ -347,13 +347,10 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
  */
 
 /** @typedef {object} MainWakeInput
- * @property {'report'|'feedback'|'discovery'} source
- * @property {import('./core/types.js').TdReport[]} reports
- * @property {import('./core/types.js').TdFeedback[]} feedback
- * @property {object} wakeContext         host/core/wake.js 生成的结构化数据
- * @property {{id:string,name:string,failStreak:number}[]} failingChannels
- * @property {number} remainingBudget
+ * @property {'feedback'|'discovery'} source
+ * @property {object} wakeContext         host/core/wake.js 生成的结构化数据（反馈、反馈涉及的工作区列表、丢弃计数；列表、渠道和额度在常驻上下文里）
  * @property {boolean} firstDiscovery     source 为 discovery 且是首次时为 true
+ * @property {object} [kickoff]           开始配置：{mode, channels, relays, dropped, afterFreeze}，同时带 ignoreDailyCap、onSent
  * @property {AbortSignal} [signal]
  */
 ```
@@ -372,9 +369,9 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 `spec`：`{ argv, stdin, cwd, writableRoots, env, timeoutMs, maxBytes, signal }`；`RunOutput`：`{ ok, exitCode, stdout, stderr, truncated, timedOut, durationMs, error? }`。沙箱不可用时 `available()` 为 false，`run` 直接返回失败，不退回无沙箱执行。
 
-### `host/conversation.js`：`createConversationSource({ ctx, store, config, logger, now }) → { detect(): Promise<TdPendingItem[]>, changedSessions(sinceMs), sessionTail(sessionId, turns), workspaceActivity(): Promise<Record<string, number|null>> }`
+### `host/conversation.js`：`createConversationSource({ ctx, store, config, logger, now }) → { detect(): Promise<TdPendingItem[]>, anchorStates(anchors), changedSessions(sinceMs), sessionTail(sessionId, turns), workspaceActivity(): Promise<Record<string, number|null>> }`
 
-`detect` 是内置对话渠道的零模型探测，由调度方在脚本轮里调用，结果并入 `conversation` 渠道的 `pending`。另外三个函数给会话工具和工作区索引用。
+`detect` 是内置对话渠道的零模型探测，由调度方在脚本轮里、持渠道锁调用（因此自身不再做单飞），结果并入 `conversation` 渠道的 `pending`。「用户本人发的消息」与 host/turns.js 的 `isOwnerMessage` 同一规则（source.kind 为 user 或 retry 且无 principal）。另外三个函数给会话工具和工作区索引用。
 
 ### 用量字段
 
@@ -386,7 +383,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ## 8. 实现过程中确定的补充（与前文冲突时以本节为准）
 
-- `TdState` 另有：`approvalRestore: {sessionId, policy, hadOverride}|null`（插件回合期间切换审批前的原值，崩溃后启动时据此恢复）、`reportsDropped` / `feedbackDropped`（队列溢出丢弃的条数，下次投递时告诉主 Agent 后清零）、`conversationToolsMigrated`。
+- `TdState` 另有：`approvalRestore: {sessionId, policy, hadOverride}|null`（插件回合期间切换审批前的原值，崩溃后启动时据此恢复）、`reportsDropped` / `feedbackDropped`（队列溢出丢弃的条数，下次投递时告诉主 Agent 后清零）。
 - 队列上限：`reportQueue` 50、`feedbackQueue` 100，超出丢最旧。一次唤醒最多交付 50 条待处理内容，成功后只清掉已交付的。
 - `problems[].code` 另有 `sandbox-partial`：沙箱强制程度不完整的提示，不改变 `state`。`state` 为 `ok` 时 `problems` 也可能非空。
 - `GET /channels` 每项另有 `warnings: {code, message}[]`。目前只有 `writable-paths-ignored-by-scripts`。
@@ -411,7 +408,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `POST /channels/:id/open`：返回 `{ parentSessionId, childSessionId, mode: 'continuable' }`；渠道还没有子代理时 404。
 - `POST /run` 与 `/wake` 没启动时的 `reason` 取值：`running`、`busy`、`unconfigured`、`disabled`、`error`、`main-missing`、`nothing`、`gone`、`unsupported`、`stopped`。
 - 渠道记录：`sessionId` 是子代理的会话 id；另有 `agentName`、`agentParentId`（所属主对话）、`agentRecordedAt`；`lastCompactedAt` 删除。已删除的渠道保留这些字段，它的子代理照常受工具限制并计入用量。
-- 单例状态：`reportQueue`、`reportsDropped` 删除；新增 `revision3Migrated`。
+- 单例状态：`reportQueue`、`reportsDropped` 删除。
 - 主 Agent 的工具：`td_channel_ask` 删除（改用 DSH 自带的 `send_message` / `list_agents` / `wait_agent`）；`td_channel_upsert` 创建时返回 `agentName`（失败时带 `agentError`）；`td_channel_list` 每项带子代理名字。渠道 agent 不再有 `td_report`。
 - 第 7 节里 `wakeChannel` 的语义改为：经官方接口唤醒该渠道的子代理并等这一回合结束；结果由官方完成通知送达主对话。`deliverToMain` 只用于反馈和找新渠道。`compact` 只对主对话有效。
 
@@ -440,16 +437,11 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ### 数据
 - 渠道记录新增 `enabledBy`、`sessionTitle`，墓碑另有 `deletedAt`；删除 `agentName`、`agentParentId`、`agentRecordedAt`。
 - 单例状态：
-  - 新增 `pendingRelays: TdRelay[]`（上限 50，超出丢最旧）、`pendingRelaysDropped`、`revision4Migrated`；
+  - 新增 `pendingRelays: TdRelay[]`（上限 50，超出丢最旧）、`pendingRelaysDropped`；
   - `kickoffPending` 改为 `{mainSessionId, mode: 'init'|'existing', at}`。
 - `TdRelay = {id, channelId, name, at, text, error: string|null, origin: 'plugin'|'user'|'other'}`。
 - 事件 `title` 最多 200 个可见字符（链接文字计入，链接地址不计），原始长度最多 2000 字符。`anchor.url` 只交给脚本，不再显示给用户。
-- 迁移 `migrateRevision4Op`：
-  - 清空旧的子代理 `sessionId`；
-  - 删除渠道上的子代理字段；
-  - 已删除的渠道转为墓碑；
-  - 有效事件的锚点链接以 `[link](url)` 追加到标题末尾；
-  - 改写 `kickoffPending` 的形状。
+- 第三、四轮的数据迁移只用于首发前的存档，已删除；0.1.0 起的存档直接是本节的形状。
 
 ### 主 Agent 的工具
 - `td_channel_list`：
@@ -469,8 +461,12 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### 内部接口（`createAgentRuntime`）
 - 新增：
-  - `ensureChannelSession(id) → {sessionId, agent, created}`：按渠道串行。新建时依次 `sessionController.create({workspaceId, agentPreset})`、`sessionTitle.rename`、`workingDirectory.set(状态目录)`、`model.select`。
-  - `channelSessionState(id)`、`deleteChannel(id, {mergeInto, actor})`、`moveScripts`、`askChannel`、`flushPendingRelays`、`ensureMissingSessions`、`setDisabledNotice`（调试用）。
+  - `ensureChannelSession(id) → {sessionId, agent, created}`：按渠道串行。新建时依次 `sessionController.create({workspaceId, agentPreset})`、`sessionController.rename`、`workingDirectory.set(状态目录)`、`model.select`。
+  - `channelSessionState(id)`、`deleteChannel(id, {mergeInto, actor})`、`moveScripts`、`askChannel`、`flushPendingRelays`、`ensureMissingSessions`。
+- `start()` 先一次性检查所需的 DSH 模块导出（`defineTool`、`AgentToolRegistry`、`createUserMessage`、`extractTextContent`、`setApprovalPolicy`、`setSandboxMode`）和服务（`agents`、`tools`、`sessionController`、`sessionPersistence`、`workspaceRegistry`、`approval`、`sandboxPolicy`、`agentPresets`、`workingDirectory`）；缺任何一项就把缺的名字写进 `preset-failed` 问题，运行时不启动（不装配任何会话），之后的代码直接使用这些模块和服务，不再逐处判空。`settings`、`tokenMeter`、`sessionQuery` 是可选的。
+- 插件回合的等待结果另带 `endKind`（DSH 回合结束原因的 kind）和 `stillRunning`（超过等待上限仍在跑，继续按插件回合计量和守护）。等待上限只有一个：失控保护的时间上限加一段宽限。渠道回合以 `blocked` 结束且渠道已停用时，唤醒算成功（`code: 'ok'`）。
+- 审批恢复只有两处：插件回合结束时（`turnEnded`，含插件卸载时被结束的回合），和会话的 agent 出现时（`agent/created`，或启动时已在内存）——后者覆盖崩溃后的遗留记录，包括被替换掉的旧主会话。
+- 模型同步：插件只会选配置里的模型，它触发的 `model/selection` 与配置相同，在写回前的等值判断处就结束，不再另做「插件自己的选择」标记。
 - 删除：`ensureChannelAgent`、`ensureAllChannelAgents`、`verifyChannelAgents`。
 - `openChannel(ch)` 改为异步，返回 `{sessionId}|null`。
 - 回传（`host/relay.js`）：
@@ -506,11 +502,11 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 渠道角色：理解这个来源；回传讲清变了什么、对用户意味着什么、相关的计划与期限；回答提问时附出处与读取时间；可以在状态目录里记自己的笔记；保留只读探测要求。
   - 发现与开始配置：「sources of news」改为「sources of information about the user's work and life」；逐类过一遍来源（消息通知、代码与任务表、文档、笔记、记忆、聊天记录）；没有通知机制的来源，脚本可以只查修改时间；总结列出放弃的来源及原因；不点名任何具体工具或服务（测试中有禁词检查）。
 
-- 开始配置之后立即跑一轮脚本：`runKickoff` 这一轮跑完（或花过调用后被中止）就调 `roundSoon()`。没有轮次在跑就立即 `startRound({manual:false})`；正在跑就记一个 `roundAgain` 标记，等那一轮结束后再跑一轮。这样配置期间试跑得到的待处理条目，以及新建的渠道，不必等到下一个整点轮次。唤醒仍走 `runRound` → `queueWake` → `selectChannelsToWake` 这条原路径，当日额度规则照常生效。
+- 开始配置之后立即跑一轮脚本：`runKickoff` 这一轮跑完（或花过调用后被中止）就调 `roundSoon()`。没有轮次在跑就立即 `startRound({manual:false})`；正在跑就记一个 `roundAgain` 标记，等那一轮结束后再跑一轮。这样配置期间试跑得到的待处理条目，以及新建的渠道，不必等到下一个整点轮次。唤醒仍走 `runRound` → `queueWake`（`channelWakeReason`）这条原路径，当日额度规则照常生效。
 - `channelWakeReason`：没有脚本、而且从没被唤醒过（`lastWakeAt === null`）的渠道，原因直接为 `'no-script'`，在下一轮就第一次被唤醒；之后才按 quietWakeHours 计时。有脚本的渠道不变，静默时间仍从 createdAt 起算。
 - 提示词：DISCOVERY_REACH 补充「记着计划、项目、资料的地方（记忆、知识库、笔记、文档）也是来源，不能以『是资料不是待办』为由放弃」；READ_ONLY_PROBING（渠道角色和发现请求共用）与主角色都补充「不读取凭据、令牌、密钥类文件」。
-- 渠道唤醒不再让路：`channelWakeHold` 只在主对话缺失（`main-missing`）或欠着开始配置（`busy`）时挡住唤醒；主对话正忙、用户 userActiveWindowMin 内在主对话发过消息，都不再挡（回传本来就以 steer 插入）。`agentConcurrency`、主对话步数上限、每日额度和失控保护照旧。插件自己投递给主对话的消息（反馈、发现）仍按原规则等待主对话空闲、用户不活跃。
-- `td_channel_run_scripts({id, wake?})`：`wake: true` 时，脚本跑完立即唤醒该渠道去处理待处理条目（没有脚本的渠道就自己查一次来源），不等这一轮结束；这一轮的结果照常作为回传送到主对话。返回值带 `wake: {woken: true, reason, note}` 或 `{woken: false, reason, why}`，reason 取值：stopped、main-missing、disabled、gone、budget、concurrency、busy、nothing。实现为 `scheduler.trialWake(id)`：走现有的 wakeChannel 路径，每日额度照旧（不按手动处理），全局并发计数 `activeWakes` 不超过 agentConcurrency；在开始配置那一轮里也允许（channelWakeHold 的 `duringKickoff`）。
+- 渠道唤醒不再让路：只在主对话缺失（调用方先查插件状态，返回 `main-missing`）或欠着开始配置（`wakeChannel` 返回 `busy`）时挡住唤醒；主对话正忙、用户 userActiveWindowMin 内在主对话发过消息，都不再挡（回传本来就以 steer 插入）。`agentConcurrency`、主对话步数上限、每日额度和失控保护照旧。插件自己投递给主对话的消息（反馈、发现）仍按原规则等待主对话空闲、用户不活跃。
+- `td_channel_run_scripts({id, wake?})`：`wake: true` 时，脚本跑完立即唤醒该渠道去处理待处理条目（没有脚本的渠道就自己查一次来源），不等这一轮结束；这一轮的结果照常作为回传送到主对话。返回值带 `wake: {woken: true, reason, note}` 或 `{woken: false, reason, why}`，reason 取值：stopped、main-missing、disabled、gone、budget、busy、nothing。实现为 `scheduler.trialWake(id)`：走现有的 wakeChannel 路径，每日额度照旧（不按手动处理）；与脚本轮的唤醒共用一个按 agentConcurrency 限流的队列（满了就排队，不再拒绝）；在开始配置那一轮里也允许（`wakeChannel` 的 `duringKickoff`）。手动唤醒（`wakeNow`）不排这个队。
 - 开始配置那一轮的消息送达之后（`kickoffTurnRunning`），渠道回传直接 steer 进这一轮，不再排到开始配置消息后面；只有消息还没送达时才排队。
 - `td_channel_ask`：渠道还没有对话、或对话已归档时，先新建对话再提问（`ensureChannelSession`，已有行为，补了测试）。
 - 主角色提示词新增一条事实：写好或改好渠道的脚本后，运行一次，并让渠道对话处理脚本找到的内容，再看它回传的报告，以此确认渠道能用、能告诉主 Agent 什么。
@@ -525,7 +521,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 守卫：主对话和渠道对话上，`bash` 与 `pwsh` 的命令先按未加引号的 `;`、`&&`、`||`、`|`、`&` 和换行拆开，每一段去掉无害的重定向（`2>&1`、`>/dev/null`、输入重定向）和开头的变量赋值后，必须与某条规则整段匹配（`^(?:pattern)$`）。`$(…)`、反引号（双引号里也算）、进程替换、子 shell、`{ … }`、here-document、引号不配对、重定向到绝对路径或含 `..` 的路径、`eval`/`source`/`exec`/`xargs`/`env`/`sh -c`/`node -e` 这类会执行别的命令的写法，一律拒绝。拒绝理由给出被拒的那一段和原因；渠道被拒时提示「在汇报里请主对话放行」，主对话被拒时提示「确认不改外部状态就用 td_cli_allow」。
   - 主 Agent 工具：`td_cli_list({query?})`、`td_cli_allow({pattern, reason})`（来源记为 agent）。新规则必须能编译、足够窄（`.*`、能匹配无关命令的一律拒绝），并且写明理由。主对话可以为渠道的请求加，也可以为自己加，不需要用户批准；用户事后在管理页查看和撤销。
   - HTTP：`GET /cli-rules` 返回 `{rules}`；`POST /cli-rules {pattern, reason}` 返回 `{rule, added}`（来源记为 user）；`DELETE /cli-rules/:id` 返回 `{ok}`。
-  - 脚本：td_channel_upsert 写入脚本时按同一份白名单检查，有被拒的命令就报错。argv 本身就是命令的脚本（argv[0] 不是 node、python 等解释器）按整条命令精确检查。由解释器运行的脚本：扫描文件里字面写死的 execFileSync/execFile/spawn/spawnSync/execSync/exec 调用，逐条检查；运行时才拼出来的命令只检查程序名；绝对路径调用、eval 或 new Function、读不到的脚本文件，只在结果的 `scriptWarnings` 里报出来，不拦截。`-e`/`-c` 这类内联代码直接拒绝。管理页由用户写的脚本不检查。
+  - 脚本：td_channel_upsert 写入脚本时只看 argv（`scriptRunner` 一个判定）：argv[0] 是 node 或 Python（含 python3.11 这类带版本号的写法）时交给运行时守卫，它启动的每条命令在运行时检查，写入时不扫描脚本文件；argv[0] 是 bash、ruby 等其他解释器时直接拒绝；其余情况把 argv 当成一条命令，按白名单精确检查，被拒就报错。管理页由用户写的脚本不检查。（2026-12-10：删掉了按正则扫描脚本源码和 `scriptWarnings`，它只认 JS 写法，和运行时守卫重复。）
   - `git fetch` 不在内置规则里，原因写在 `GIT_FETCH_NOTE`。
   - 提示词：READ_ONLY_PROBING（渠道角色、发现请求、开始配置消息共用）说明服务器端的状态改变、只用确定不改状态的读法、一读就清零的内容只看未读数、命令受白名单约束；主角色写明白名单与 td_cli_allow 的使用条件；渠道角色写明被拒后可以请主对话放行。
 - 脚本运行时守卫（`host/script-guard.js`、`host/runtime-guard/`）：每次运行渠道脚本前，把当前白名单写到 `workspace/.td-guard/rules.json`，并在 `workspace/.td-guard/bin/` 生成 PATH 替身（覆盖白名单规则开头点名的程序，以及 curl、wget 等网络工具；Windows 上不生成）。脚本的环境变量里注入 `NODE_OPTIONS=--require …/preload.cjs`、`PYTHONPATH=…/python`（sitecustomize）、`PATH=<bin>:…`，以及 `TD_GUARD_RULES`、`TD_GUARD_NODE`、`TD_GUARD_DIR`。
@@ -537,7 +533,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 挡不住的：绝对路径调用、改 PATH、自己设置 TD_GUARD_* 或 TD_GUARD_TRUSTED（shell 等非 Node、非 Python 脚本）；`python -I` 或 `-S`；原始 socket 和其他客户端库；本身就改状态的 GET。
 - 提示词：READ_ONLY_PROBING 补充：脚本可以用任何语言写；运行时它启动的每条命令和每个非 GET/HEAD 请求都要检查，被拒就以错误结束；GET 也可能改状态，只用确定不改状态的接口。
 - 内置规则的全局选项：git 允许 `-C <dir>`、`--no-pager`、`--literal-pathspecs`、`--git-dir=`、`--work-tree=`，`-c` 只允许显示类配置（color.*、core.quotepath、column.ui、i18n.logOutputEncoding、log.showSignature、safe.directory）。core.sshCommand、core.pager、core.fsmonitor、diff.external、credential.helper 等会让 git 运行别的程序，所以不允许。gh 允许 `-R/--repo`。bili 允许 `--compact`、`--pretty`、`--raw`（只改变输出格式）；`--dry-run`、`--wait` 只跟写操作有关，不在内。已存的内置规则如果 pattern 或 reason 与新版本不同，启动时就地更新（记一条 update 日志）；用户删掉的不会加回来。
-- 脚本被白名单拦下时通知主对话：`scheduler.noticeBlockedScripts` 在脚本结果记录完之后检查，错误以「blocked by the command allowlist:」开头才算。去重键 `state.blockedNotices["<channelId>/<scriptId>"]` = hash(脚本的 argv/mode/timeout、错误文本、全部规则的 pattern)：键不变就不再通知；脚本跑通一次就清掉这个键。通知调用 `agents.notifyScriptBlocked`，生成一条 `kind: 'script-blocked'` 的回传记录，投递方式与渠道回传相同（steer、inject，或排队等下一次开始配置），在主对话里显示为 `<script-blocked channel name at>` 块。改了脚本文件内容但 argv 没变，不算「脚本变了」。
+- 脚本被白名单拦下时通知主对话：脚本结果记录完之后，`evaluateRun` 返回的 `blocked`（拦截原因，不带错误前缀）不为空、且这次的错误与该脚本上次的 `lastError` 不同，才通知一次；同一原因反复被拦不再通知，跑通一次（lastError 清空）或换了被拦的命令会再通知。不再使用 `state.blockedNotices`。通知调用 `agents.notifyScriptBlocked({channelId, scriptId, error})`（error 即拦截原因），生成一条 `kind: 'script-blocked'` 的回传记录，投递方式与渠道回传相同（steer、inject，或排队等下一次开始配置），在主对话里显示为 `<script-blocked channel name at>` 块。
 - 主角色提示词新增「Blocked scripts」一条，说明会收到这类通知、由主 Agent 判断放行还是改脚本。
 
 ## 12. 彩色图标与品牌图标（2026-12-05）
@@ -548,7 +544,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。和品牌同名的普通名称 `github`、`gitlab`、`rss` 也按品牌处理。
 2. 单个 emoji：画成 Twemoji 彩色图标。`color-icons.json` 收录全部 Twemoji（肤色变体除外，前端去掉肤色修饰后按默认肤色请求）。前端从不画系统 emoji（系统字体缺字时会显示空方框）：彩色图标取到之前或没有这个 emoji 时，显示下一个候选（渠道图标）的线条图标，否则默认线条图标。
-3. Lucide 名称（含别名）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标，并按类别上色（如 `git-pull-request`、`git-merge`、`git-branch` 用代码类的颜色，彼此形状仍不同）。
+3. Lucide 名称（只认内置名称，不猜别名；认不出的退到渠道图标，再退到默认图标）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标，并按类别上色（如 `git-pull-request`、`git-merge`、`git-branch` 用代码类的颜色，彼此形状仍不同）。
 4. 以上都不是：默认图标 `lightbulb`（映射为 💡）。
 
 先显示线条图标，彩色图标取到后再替换；取不到时保持线条图标。
@@ -653,20 +649,12 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - 脚本被拦后怎么处理（每次只通知一次、由你决定放行还是改脚本），写在 script-blocked 通知开头（`SCRIPT_BLOCKED_LEAD`），只在触发时出现。
   - 渠道 agent：「回答要引用来源并说明读取时间」移到提问消息（renderChannelAskMessage）里；「被拒的命令可以在报告里请主 agent 放行」本来就写在拒绝提示里，所以从渠道 role 段删掉。
   - 字符数（实测）：主 role 9,290 → 5,727；渠道 role 3,151 → 2,826；td_ 工具定义合计 19,619 → 20,266。净减约 3,200 字符。
-- **宿主检查**（`host/core/reminders.js`）：不拦截，只在检查触发时，往工具结果里加 `reminders`（字符串数组）和 `remindersNote`（"Saved as written; these are reminders, not errors. Change it if you agree."），不触发就没有这两个字段。
-  - `td_event_create` / `td_event_update`（update 只在改了 title 或 prompt 时检查，查合并后的值）：
-    - 相对日期词：8 种语言都查，链接目标不算；德语只查小写 morgen；西语 mañana 也可能是「早上」，误报可以接受，提醒措辞是「looks like a relative date」。
-    - 标题没有链接；标题链接全部指向插件自己的对话（主对话或渠道对话的 sessionId）。
-    - prompt 里没有 URL、路径或 id；prompt 里没有日期。
-    - 输出语言为 zh、ja、ru 时，标题里没有对应文字。
-  - `td_channel_upsert`：
-    - 新建时没有 instructions；tools 为 null；node/Python 脚本的第一个文件参数在渠道目录里不存在；
-    - 渠道是启用状态，而这次改了 scripts、instructions、tools 或 shell，提醒试跑。
-  - `td_channel_run_scripts`：有新条目没带 url。
+- **宿主检查**（`host/core/reminders.js`）：不拦截，只在检查触发时，往工具结果里加 `reminders`（字符串数组）和 `remindersNote`（"Saved as written; these are reminders, not errors. Change it if you agree."），不触发就没有这两个字段。只剩两条：
+  - `td_channel_upsert`：tools 为 null。
   - `td_cli_allow`：规则能匹配 `STATE_CHANGING_SAMPLES` 里任一会改状态的样例命令（git push、rm、curl -X POST、gh pr merge 等）。
-  - `td_notes_write`：长度超过 18,000；或者旧文本至少 400 字符、新文本不到它的一半（这时返回 JSON：`{saved, chars, reminders, remindersNote}`；没有提醒时仍返回 `saved (N chars)`）。
+  - 2026-12-10 删掉的检查（规则已写在工具说明里，只靠提示词管）：建议的相对日期词（8 种语言逐词匹配，误判「说明日期」「明日方舟」、德法 hier 互撞）、标题没链接或链接全指向插件自己的对话、prompt 没有来源或日期、标题不是输出语言的文字；渠道新建没有 instructions、脚本文件不存在、改完提醒试跑；run_scripts 条目没带 url；notes 接近上限或大幅缩水。`td_notes_write` 只返回 `saved (N chars)`，超过 20000 字符照旧报错。
 - **按轮次来源硬拒绝**（`deps.isUserTurn()`：当前轮次里有用户亲自发的消息）：
-  - `td_channel_upsert` 要改一个 enabledBy 为 user 的渠道的开关（新值和当前值不同）时：在插件发起的轮次里直接报错，什么都不改；在用户发起的轮次里照做，并加一条提醒。
-  - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做，并加一条提醒。
+  - `td_channel_upsert` 要改一个 enabledBy 为 user 的渠道的开关（新值和当前值不同）时：在插件发起的轮次里直接报错，什么都不改；在用户发起的轮次里照做。
+  - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做。参数只认 `id`（不再接受 `channelId` 别名；`td_channel_ask` 同样）。
 - **`td_tools_list` 的来源**：改成合并全局注册表（`tools.getAll()`）和主对话自身视图（`tools.getAll(mainAgent)`），按名字去重。这样以后收窄主对话的工具集时，它仍能列出渠道可以用的全部工具；没有主对话时也能列。
 - **唤醒时的短提醒**（`SUGGESTION_REMINDER`，186 字符）：每条主对话唤醒消息（renderMainWakeMessage：反馈、发现、配置）和每条带渠道报告的回传通知，最后都加这一行；只有 script-blocked 的通知不加。这是有意的重复：工具说明和 system 都在请求开头的前缀里，而唤醒消息追加在历史末尾，是模型开始干活前最后读到的内容；而且只是追加，不破坏缓存。每次唤醒多出 188 字符，每条回传通知多出 187 字符。

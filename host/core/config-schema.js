@@ -46,11 +46,6 @@ export const INTENSITY_PRESETS = Object.freeze({
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 }),
 })
 
-/** Keys from earlier spec revisions; ignored silently when found in stored config. */
-export const LEGACY_KEYS = Object.freeze([
-  'eventTtlDays', 'budgetChannelCalls', 'budgetChannelMin', 'budgetMainCalls', 'budgetMainMin', 'budgetDiscoveryCalls', 'budgetDiscoveryMin',
-])
-
 /**
  * @typedef {{kind:'boolean'}
  *   | {kind:'model'}
@@ -184,7 +179,6 @@ export function normalizeConfig(raw) {
   const dropped = []
   if (isPlainObject(raw)) {
     for (const [key, value] of Object.entries(raw)) {
-      if (LEGACY_KEYS.includes(key)) continue
       const res = validateConfigValue(key, value)
       if (res.ok) config[key] = res.value
       else dropped.push({ key, reason: res.reason })

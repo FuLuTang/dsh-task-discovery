@@ -22,8 +22,12 @@ function fakeAgents(over = {}) {
     tokens: {},
     problems: () => [],
     isModelAvailable: () => true,
+    mainBinding: () => ({ sessionId: 's', state: 'ok' }),
     mainStatus: () => a.main,
     channelStatus: (id) => a.channel[id] ?? { sessionId: null, live: false, idle: true },
+    channelSessionState: () => 'ok',
+    async flushPendingRelays() {},
+    async notifyScriptBlocked() {},
     async wakeChannel(id, input) {
       a.calls.wake.push({ id, input })
       return a.wakeResult(id, input)
@@ -32,21 +36,25 @@ function fakeAgents(over = {}) {
       a.calls.deliver.push(input)
       return a.deliverResult(input)
     },
-    async compact(target) {
-      a.calls.compact.push(target)
-      return { ok: true, compacted: true }
-    },
-    contextTokens: (t) => a.tokens[t] ?? null,
     windows: {},
-    contextInfo: (t) => ({ tokens: a.main.live || t !== 'main' ? (a.tokens[t] ?? null) : null, window: a.windows[t] ?? null }),
     loadFails: false,
     async ensureMainLive() {
       if (a.loadFails) throw new Error('cannot resume')
       a.main.live = true
       return { id: 'main' }
     },
-    // Same decision as the runtime (agents.compactMainIfDue), over the fake state.
+    // Same decision as the runtime (agents.compactMainIfDue), over the fake state;
+    // like the runtime, a call while one runs waits for it and does not compact again.
     async compactMainIfDue() {
+      if (a.compacting) {
+        await a.compacting
+        return { compacted: false, reason: 'in-progress' }
+      }
+      a.compacting = a.decideAndCompact().finally(() => { a.compacting = null })
+      return a.compacting
+    },
+    compacting: null,
+    async decideAndCompact() {
       const { compactionDecision } = await import('../host/core/due.js')
       const st = a.store.getState()
       const c = a.cfg.get()
@@ -107,9 +115,6 @@ function fakeConversation() {
     changedWs: ['w1'],
     async detect() { c.detects++; const out = c.items; c.items = []; return out },
     async anchorStates(anchors) { return Object.fromEntries(anchors.map((a) => [a.externalId, c.closed?.includes(a.externalId) ? 'closed' : 'unknown'])) },
-    lastChangedWorkspaceIds: () => c.changedWs,
-    async workspaceActivity() { return { w1: T0 - HOUR } },
-    workspaceTitles: () => [{ id: 'w1', title: 'Repo' }],
   }
   return c
 }
@@ -125,7 +130,6 @@ async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunne
   const cfg = createConfigService({ backend: storeConfigBackend(store) })
   Object.assign(agents, { store, cfg, now: () => clock.t })
   const intervals = []
-  const sleeps = []
   const logs = []
   const sched = createScheduler({
     store, config: cfg, agents, runScript: runner, conversation,
@@ -133,8 +137,6 @@ async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunne
     now: () => clock.t,
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length },
     clearInterval: () => {},
-    sleep: async (ms) => { sleeps.push(ms) },
-    random: () => 0.5,
     tz: 0,
     channelDirs: (id) => ({ channelDir: `/ws/channels/${id}`, stateDir: `/ws/channels/${id}/state` }),
     ensureDir: async () => {},
@@ -143,7 +145,7 @@ async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunne
   t.after(() => sched.stop())
   const addChannel = async (body) => (await ops.createChannelOp(store, { body: { name: 'c', ...body } })).channel
   const settle = async () => { for (let i = 0; i < 20; i++) await tick() }
-  return { store, cfg, agents, runner, conversation, sched, clock, intervals, sleeps, logs, addChannel, settle }
+  return { store, cfg, agents, runner, conversation, sched, clock, intervals, logs, addChannel, settle }
 }
 
 /** Tick and wait for the jobs it started. */
@@ -273,7 +275,7 @@ test('failures do not advance progress and count failStreak; sandbox unavailable
   assert.match(h.store.getChannel(ch.id).scripts[0].lastError, /runner exploded/)
 })
 
-test('script concurrency, per-channel serial execution and jitter', async (t) => {
+test('script concurrency and per-channel serial execution', async (t) => {
   const h = await setup(t, { config: { scriptConcurrency: 2 } })
   for (let i = 0; i < 5; i++) await h.addChannel({ name: `c${i}`, scripts: [script('a'), script('b'), script('c')] })
   h.runner.delay = 5
@@ -283,9 +285,6 @@ test('script concurrency, per-channel serial execution and jitter', async (t) =>
   assert.equal(h.runner.calls.length, 15)
   assert.equal(h.runner.maxInFlight, 2)
   assert.equal(h.runner.perChannelMax, 1)
-  assert.equal(h.sleeps.length, 15)
-  assert.ok(h.sleeps.every((ms) => ms >= 100 && ms < 800))
-  assert.equal(h.sleeps[0], 450, 'random source is injected')
 })
 
 test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', async (t) => {
@@ -325,11 +324,11 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   h.agents.wakeChannel = async () => ({ ok: false, stopped: 'busy' })
   h.clock.t += HOUR
   await beat(h)
-  assert.equal(h.store.getChannel(a.id).failStreak, 1)
+  assert.equal(h.store.getChannel(a.id).failStreak, 0, 'a clean script round resets it; busy adds nothing')
   h.agents.wakeChannel = async () => { throw new Error('agent crash') }
   h.clock.t += HOUR
   await beat(h)
-  assert.equal(h.store.getChannel(a.id).failStreak, 2, 'clean script rounds do not hide agent failures')
+  assert.equal(h.store.getChannel(a.id).failStreak, 1, 'a failed wake counts')
   assert.ok(h.logs.some((l) => /agent crash/.test(l)))
   h.agents.wakeChannel = async () => ({ ok: true })
   h.clock.t += HOUR
@@ -384,7 +383,8 @@ test('delivery to main: feedback only, user active, busy, failure back-off, feed
   assert.equal(h.agents.calls.deliver.length, 2)
   const input = h.agents.calls.deliver[1]
   assert.equal(input.source, 'feedback')
-  assert.equal(input.feedback.length, 1)
+  assert.equal(input.wakeContext.feedback.length, 1)
+  assert.ok(!('failingChannels' in input) && !('remainingBudget' in input) && !('reports' in input))
   assert.deepEqual(Object.keys(input.wakeContext.workspaceLists), ['w1'], 'feedback workspaces')
   const s = h.store.getState()
   assert.deepEqual([s.feedbackQueue.length, s.mainLastWakeAt], [0, h.clock.t])
@@ -610,7 +610,6 @@ test('runChannelScripts trial run and conversation probe; errors never escape', 
   assert.equal(res.length, 1)
   assert.deepEqual([res[0].ok, res[0].itemCount, res[0].stderrTail], [true, 2, 'warn'])
   assert.match(res[0].stdoutPreview, /items/)
-  assert.equal(h.sleeps.length, 0, 'no jitter for trial runs')
   assert.equal(h.store.getChannel(ch.id).pending.length, 2)
   assert.deepEqual(await h.sched.runChannelScripts('nope'), [])
   h.conversation.items = [{ scriptId: 'conversation', at: T0, externalId: 's9', url: null, time: null, text: 't' }]
@@ -710,10 +709,12 @@ test('trial wake after a script run: wakes at once (also during the configuratio
   assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
   const noScript = await h.addChannel({})
   await h.cfg.update({ agentConcurrency: 1 })
-  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: false, reason: 'concurrency' })
+  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: true, reason: 'no-script' }, 'a channel without scripts is woken too')
+  await h.settle()
+  assert.equal(h.agents.calls.wake.length, 1, 'it queues behind agentConcurrency')
   release()
   await h.settle()
-  assert.deepEqual(h.sched.trialWake(noScript.id), { woken: true, reason: 'no-script' }, 'a channel without scripts is woken too')
+  assert.equal(h.agents.calls.wake.length, 2, 'and starts once the running wake ends')
   release()
   await ops.updateChannelOp(h.store, { id: noScript.id, body: { enabled: false } })
   assert.deepEqual(h.sched.trialWake(noScript.id), { woken: false, reason: 'disabled' })
@@ -722,7 +723,7 @@ test('trial wake after a script run: wakes at once (also during the configuratio
   assert.deepEqual(h.sched.trialWake(ch.id), { woken: false, reason: 'budget' })
 })
 
-test('a script stopped by the command allowlist is reported to the main conversation once per script, command and rules', async (t) => {
+test('a script stopped by the command allowlist is reported to the main conversation once per change of its lastError', async (t) => {
   const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
   const notes = []
   h.agents.notifyScriptBlocked = async (n) => { notes.push(n) }
@@ -733,24 +734,20 @@ test('a script stopped by the command allowlist is reported to the main conversa
   assert.equal(notes.length, 1)
   assert.equal(notes[0].channelId, ch.id)
   assert.equal(notes[0].scriptId, 's')
-  assert.match(notes[0].error, /blocked by the command allowlist: execFileSync "bili feed replies"/)
+  assert.match(notes[0].error, /^execFileSync "bili feed replies"/, 'the reason, without the error prefix')
   await h.sched.runChannelScripts(ch.id)
   assert.equal(notes.length, 1, 'same script, same command: not again')
   cmd = 'bili feed inbox'
   await h.sched.runChannelScripts(ch.id)
   assert.equal(notes.length, 2, 'another command: told again')
-  await ops.addCliRuleOp(h.store, { pattern: 'ls -l', reason: 'local', actor: 'ui' })
-  await h.sched.runChannelScripts(ch.id)
-  assert.equal(notes.length, 3, 'rules changed: told again')
   h.runner.behaviour = () => ({ exitCode: 0, stdout: '{"items":[]}' })
   await h.sched.runChannelScripts(ch.id)
-  assert.equal(h.store.getState().blockedNotices[`${ch.id}/s`], undefined, 'a clean run forgets the notice')
   h.runner.behaviour = () => ({ exitCode: 97, stdout: '', stderr: `TD-BLOCKED: execFileSync "${cmd}" — x\n` })
   await h.sched.runChannelScripts(ch.id)
-  assert.equal(notes.length, 4, 'blocked again after working: told again')
+  assert.equal(notes.length, 3, 'blocked again after working: told again')
   h.runner.behaviour = () => ({ exitCode: 1, stdout: '', stderr: 'boom' })
   await h.sched.runChannelScripts(ch.id)
-  assert.equal(notes.length, 4, 'ordinary failures are not reported this way')
+  assert.equal(notes.length, 3, 'ordinary failures are not reported this way')
 })
 
 test('an existing script with a refused interpreter is not run; the run fails with the reason and the main conversation is told once', async (t) => {
@@ -768,7 +765,7 @@ test('an existing script with a refused interpreter is not run; the run fails wi
   assert.equal(notes.length, 1, 'told once')
 })
 
-test('plugin-started compaction needs the context at compactMinPercent of the window; unknown window falls back; a load failure does not stop the wake', async (t) => {
+test('plugin-started compaction needs the context at compactMinPercent of the window; a load failure does not stop the wake', async (t) => {
   // idle compaction: 30% of a 100k window is below 40%
   const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, mainLastActivityAt: T0 - 2 * HOUR } })
   h.agents.tokens.main = 30_000
@@ -780,12 +777,11 @@ test('plugin-started compaction needs the context at compactMinPercent of the wi
   assert.deepEqual(h.agents.calls.compact, ['main'], 'at 40%: compacted')
   await h.cfg.update({ compactMinPercent: 60 })
   assert.equal(h.cfg.get().compactMinPercent, 60)
-  // pre-wake path: unknown window falls back to the other conditions
+  // pre-wake path: unknown window falls back to the other conditions (decided and logged in agents.compactMainIfDue)
   const h2 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
   h2.agents.tokens.main = 20_000
   await beat(h2)
   assert.deepEqual(h2.agents.calls.compact, ['main'])
-  assert.ok(h2.logs.some((l) => /context window of main unknown/.test(String(l))), 'the fallback is recorded')
   // pre-wake path: a load failure only warns, the wake goes on
   const h3 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
   h3.agents.main.live = false
@@ -793,7 +789,7 @@ test('plugin-started compaction needs the context at compactMinPercent of the wi
   await beat(h3)
   assert.deepEqual(h3.agents.calls.compact, [])
   assert.equal(h3.agents.calls.deliver.length, 1, 'the wake still happens')
-  assert.ok(h3.logs.some((l) => /loading the main conversation before a wake failed/.test(String(l))))
+  assert.ok(h3.logs.some((l) => /loading the main conversation failed/.test(String(l))))
 })
 
 test('the check before a wake: due by the same rules when the main conversation is idle, skipped while it runs', async (t) => {

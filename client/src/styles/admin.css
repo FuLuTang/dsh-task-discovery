@@ -553,8 +553,6 @@ textarea.tda-input {
 .tda-inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tda-after-list { margin-top: 4px; }
 
-.tda-manual-model { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tda-manual-model .tda-input { width: 140px; }
 
 /* ---------- lists (channels, queue, tombstones, log) ---------- */
 

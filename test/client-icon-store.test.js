@@ -13,7 +13,7 @@ test('resolution order: brand → emoji → Lucide → default', () => {
   assert.deepEqual(pickIcon('brand:github').base, { kind: 'lucide', name: 'github' }, 'shown until the logo arrives')
   assert.deepEqual(pickIcon('📅'), { base: { kind: 'lucide', name: 'lightbulb' }, remote: { kind: 'icon', key: '1f4c5' } })
   assert.deepEqual(pickIcon('calendar'), { base: { kind: 'lucide', name: 'calendar' }, remote: { kind: 'icon', key: 'calendar' } })
-  assert.deepEqual(pickIcon('email').remote, { kind: 'icon', key: 'mail' }, 'aliases resolve first')
+  assert.deepEqual(pickIcon('email', 'mail').remote, { kind: 'icon', key: 'mail' }, 'an unknown name falls to the channel icon, no aliases')
   assert.deepEqual(pickIcon('nonsense'), { base: { kind: 'lucide', name: 'lightbulb' }, remote: { kind: 'icon', key: 'lightbulb' } })
 })
 

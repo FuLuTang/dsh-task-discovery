@@ -64,14 +64,14 @@
 - **队列上限**：汇报 50、反馈 100，超出丢最旧并累计 `reportsDropped` / `feedbackDropped`，下一次投递时作为事实告诉主 Agent，投递成功后清零。渲染时汇报最多 50 条、每条 4000 字。
 - **`td_config`**：非用户回合拒绝修改 `budgetDaily` `guardCalls` `guardMin` `intensity` `debug`。
 - **提示词**：角色段补齐状态含义、不过期、`verified` 刷新、显示事实、反馈字段、外部数据；输出语言和显示条数放进常驻 context（与笔记同一段）；唤醒消息只出现一次额度/触发/失败渠道，事件时间改为相对时长，零值省略，排除类工作区合并一行；汇报和待处理内容用 `<report …>…</report>`、`<item …>…</item>` 包住并转义闭合标记；脚本约定只写在 `td_channel_upsert.scripts` 一处；`td_event_search` 默认 10 条、提示词截到 200 字；`td_channel_list` 默认每渠道一行，带 `id` 才给完整设置。
-- **对话渠道**：默认白名单 `[]`，已有记录启动时迁移一次（state `conversationToolsMigrated`）。
+- **对话渠道**：默认白名单 `[]`。
 - **热重载**：dispose 时先注销预设、关 API，然后依次停调度器、运行时，最后关 store；完成的 Promise 挂在 `globalThis[Symbol.for('dsh-task-discovery.shutdown')]`，新实例 load store 前等它（最多 60 秒）。init 的每个 await 后检查是否已 dispose。
 - **开发令牌**：只接受来自回环地址且没有转发头的请求；`/dev/agent` 的会话类动作只能操作插件自己的会话，删除了 `create-session`。
 
 ### 对外形状变化（供同步 CONTRACT）
 
 - `TdLogEntry.turnSource` 增加 `'feedback'`；`target` 增加 `'notes'`。
-- `TdState` 新增：`approvalRestore: {sessionId, policy, hadOverride}|null`、`reportsDropped`、`feedbackDropped`、`conversationToolsMigrated`。
+- `TdState` 新增：`approvalRestore: {sessionId, policy, hadOverride}|null`、`reportsDropped`、`feedbackDropped`。
 - `problems[].code` 新增 `sandbox-partial`（不改变 state）。
 - `GET /channels` 每项新增 `warnings: string[]`（目前只有 `writable-paths-ignored-by-scripts`，Windows 上出现）。
 - `POST /run` 返回调度器的真实结果：`{started:false, reason}` 或 `{started:true}`。`HEAD /stream` 只回头部。
@@ -88,7 +88,7 @@
 - **`td_config`** 受限键只在“当前打开的回合由用户自己的消息开启”时放行；没有打开的回合或来源不明一律拒绝。
 - **派生会话**：只计 `origin === 'subagent'`、创建时间不早于插件回合开始、且能沿父链（活会话头或 `sessionPersistence.list()` 的持久化会话头，缓存 30 秒，深度 16）追到该插件会话的后代；插件回合结束时取消仍在运行的后代。渠道会话后代的工具限制用同一套父链查找（冷的中间层会先刷新一次索引）。
 - **热重载交接（`host/lifecycle.js`）**：`globalThis` 上的完成信号用 `chainShutdown` 串起来，A→B→C 时 C 仍等到 A 关好库；等待 60 秒仍未完成时不打开库，进入 `store-failed`，原因写明需要重新启用插件。
-- **时钟**：每次心跳先把晚于当前时间的时间戳夹到当前时间并写回（state 与渠道的 `lastXxxAt`、脚本 `lastRunAt`），内存里的重试时间同理，`mainStatus.lastUserMessageAt` 读时夹紧。两次压缩之间必须有真实的新活动（`lastActivityAt > lastCompactedAt`）。
+- **时钟**：不再处理时钟回拨（心跳不夹紧未来时间戳，`core/due.js` 也不特判）。两次压缩之间必须有真实的新活动（`lastActivityAt > lastCompactedAt`）。
 - **外部内容定界**：标记属性值转义 `& " < >`、换行和控制字符；失败渠道只在渠道行上标 `(failing)`，不再单独一行。
 - **工具返回**：所有列表（列表读取、检索、会话变化、会话尾部、渠道完整视图的脚本、试跑结果、工作区）按整个元素截断，返回 `omitted` 和 `more`（怎么取其余部分）；不再截断 JSON 字符串。
 - **丢弃计数**：投递成功后只减去这次唤醒数据里报告过的数量。
@@ -109,7 +109,7 @@
   3. 等待达到上限；
   4. 插件卸载。
 - 插件自己的取消一律带 `keepInbox: true`。
-- **审批恢复的所有路径**：正常结束、被取消（`turn/end` aborted）、未被接纳、插件卸载（`stop()` 里立即恢复，不走推迟的钩子）、宿主崩溃后重启（持久化记录，主会话出现时恢复）。每条路径都有测试，且都只恢复一次。
+- **审批恢复的所有路径**：正常结束、被取消（`turn/end` aborted）、未被接纳、插件卸载（被结束的回合走同一个推迟的结束钩子）、宿主崩溃后重启（持久化记录，该会话的 agent 出现时恢复）。代码里只有两处恢复：回合结束（`turnEnded`）和 agent 出现（`agent/created` 或启动时已在内存）。每条路径都有测试，且都只恢复一次。
 - **派生会话归属**在 `agent/created` 时确定：只有 `origin === 'subagent'`、创建时间不早于插件回合开始、且**直接父会话**就是该插件回合的会话或一个已归属该回合的会话，才归属；不穿过未归属的中间层。已归属的后代在插件回合结束后才第一次调模型时，计入用量并被取消。
 - **回合来源**按回合里实际接纳的消息判定：含插件自己的消息 → 插件回合；否则含用户本人的消息 → 用户回合；否则 → 其他。用户本人的消息标识是 `source.kind === 'user'` 且没有 `principal`（`dsh-api-session-controller/src/index.ts` 的 `prompt`：只有调用者不是所有者时才写 `principal`）。
 - **热重载超时文案**：说明新实例没有读写插件数据，并要求重启 DSH（重新启用插件停不掉旧实例）。
@@ -183,7 +183,7 @@
 - 「每次唤醒都重选模型」已删除。
 
 **删除与迁移**
-- `migrateRevision3Op`（一次性）：清空渠道的旧会话 id 和 `lastCompactedAt`，删除 `reportQueue`、`reportsDropped`。
+- 首发前存档用的迁移（`migrateRevision3Op` / `migrateRevision4Op`）已删除。
 
 **对外形状变化**
 - 主 Agent 工具：删除 `td_channel_ask`；`td_channel_upsert` 创建时返回 `agentName`（失败时带 `agentError`）；`td_channel_list` 每行带 `subagent=<名字>`，完整视图带 `agentName`。
@@ -204,7 +204,7 @@
   - `stop()` 最多等 15 秒，让进行中的创建完成。
 - **重建主对话的限制**：`createMain` 在主对话有效时报 `main-exists`，路由返回 409。
 - **取消归档后的复查**：0.2、1、3 秒各查一次，之后由每分钟的定时检查接手。
-- **模型同步标记**：插件自己发起切换时打的标记 60 秒后过期；切换失败时当场删除。
+- **模型同步**：插件只选配置里的模型，它引起的 `model/selection` 与配置相同，写回前的等值判断即可挡住；原先的「插件自己的选择」标记（60 秒过期）已删除。
 - **常驻上下文**：
   - 时间只写日期；去掉待处理条数；失败渠道只标 `failing`；
   - 引号内的值一律转义；
@@ -249,7 +249,7 @@
 
 - **渠道对话**：每个渠道对应插件工作区里的一个普通对话。
   - 建立：`ensureChannelSession`（按渠道串行）。记录里的对话可用就直接用；已归档或日志不存在就新建：`sessionController.create({workspaceId, agentPreset: 渠道预设})`。
-  - 新建后依次：`sessionTitle.rename`（标题「渠道 · 名字」，只设这一次）→ `workingDirectory.set(状态目录)`（沙箱根随之移到状态目录）→ `model.select(渠道模型)`。
+  - 新建后依次：`sessionController.rename`（标题「渠道 · 名字」，只设这一次；与主对话同一写法）→ `workingDirectory.set(状态目录)`（沙箱根随之移到状态目录）→ `model.select(渠道模型)`。
   - 装配：仍在 `agent/created` 里按会话 id 完成（白名单、沙箱、审批、可写目录）。
   - 何时建：创建渠道时立即建；重载、新建主对话或主对话恢复时，为从没有过对话的启用渠道补建；对话失效的渠道，下次轮到它时再重建。
 - **唤醒与提问**：

@@ -1,7 +1,7 @@
 // Store-level operations shared by the HTTP routes and (later) the main-agent
 // tools: each runs one transaction combining pure core logic with logging.
 
-import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent, LIMITS, visibleTitle } from './core/events.js'
+import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
@@ -77,7 +77,7 @@ export function transitionEventOp(store, { id, to, reason = null, workspaceId = 
         const over = state.feedbackQueue.length - FEEDBACK_QUEUE_MAX
         if (over > 0) {
           state.feedbackQueue.splice(0, over)
-          ;/** @type {any} */ (state).feedbackDropped = Number(/** @type {any} */ (state).feedbackDropped ?? 0) + over
+          state.feedbackDropped += over
         }
       }
     }
@@ -170,20 +170,10 @@ export function syncWorkspacesOp(store, { workspaces, internalIds = [] }) {
  * @param {Store} store
  */
 export function ensureBuiltinChannelsOp(store) {
-  const ch = store.getChannel(CONVERSATION_CHANNEL_ID)
-  const needsMigration = ch && !(/** @type {any} */ (store.getState()).conversationToolsMigrated)
-  if (ch && !needsMigration) return Promise.resolve(false)
+  if (store.getChannel(CONVERSATION_CHANNEL_ID)) return Promise.resolve(false)
   return store.transact((tx) => {
-    const cur = tx.getChannel(CONVERSATION_CHANNEL_ID)
-    if (!cur) {
-      tx.putChannel(builtinConversationChannel(tx.now))
-      tx.log({ target: 'channel', targetId: CONVERSATION_CHANNEL_ID, action: 'create', summary: 'built-in conversation channel' })
-    } else if (cur.tools === null) {
-      // Migration: the built-in channel no longer inherits every host tool by default.
-      tx.putChannel({ ...cur, tools: [] })
-      tx.log({ target: 'channel', targetId: CONVERSATION_CHANNEL_ID, action: 'update', summary: 'tool whitelist set to [] (only the plugin tools)' })
-    }
-    ;/** @type {any} */ (tx.state).conversationToolsMigrated = true
+    tx.putChannel(builtinConversationChannel(tx.now))
+    tx.log({ target: 'channel', targetId: CONVERSATION_CHANNEL_ID, action: 'create', summary: 'built-in conversation channel' })
     return true
   })
 }
@@ -297,15 +287,14 @@ export const RELAY_QUEUE_MAX = 50
  */
 export function queueRelayOp(store, relay) {
   return store.transact((tx) => {
-    const st = /** @type {any} */ (tx.state)
-    const q = Array.isArray(st.pendingRelays) ? st.pendingRelays : []
+    const st = tx.state
+    const q = st.pendingRelays
     q.push(relay)
     const over = q.length - RELAY_QUEUE_MAX
     if (over > 0) {
       q.splice(0, over)
-      st.pendingRelaysDropped = Number(st.pendingRelaysDropped ?? 0) + over
+      st.pendingRelaysDropped += over
     }
-    st.pendingRelays = q
   }, { silent: true })
 }
 
@@ -316,10 +305,10 @@ export function queueRelayOp(store, relay) {
  */
 export function takeRelaysOp(store, { ids, droppedTold = 0 }) {
   return store.transact((tx) => {
-    const st = /** @type {any} */ (tx.state)
+    const st = tx.state
     const set = new Set(ids)
-    st.pendingRelays = (Array.isArray(st.pendingRelays) ? st.pendingRelays : []).filter((r) => !set.has(r.id))
-    st.pendingRelaysDropped = Math.max(0, Number(st.pendingRelaysDropped ?? 0) - droppedTold)
+    st.pendingRelays = st.pendingRelays.filter((r) => !set.has(r.id))
+    st.pendingRelaysDropped = Math.max(0, st.pendingRelaysDropped - droppedTold)
   }, { silent: true })
 }
 
@@ -359,9 +348,9 @@ export function writeNotesOp(store, { text, actor = 'system', turnSource = null 
  */
 export function clearQueuesOp(store, { feedback = false, relays = false }) {
   return store.transact((tx) => {
-    const st = /** @type {any} */ (tx.state)
-    const out = { feedback: feedback ? tx.state.feedbackQueue.length : 0, relays: relays ? (st.pendingRelays ?? []).length : 0 }
-    if (feedback) tx.state.feedbackQueue = []
+    const st = tx.state
+    const out = { feedback: feedback ? st.feedbackQueue.length : 0, relays: relays ? st.pendingRelays.length : 0 }
+    if (feedback) st.feedbackQueue = []
     if (relays) {
       st.pendingRelays = []
       st.pendingRelaysDropped = 0
@@ -420,113 +409,29 @@ export function queueView(store) {
   return { global: /** @type {TdEvent[]} */ (pick(lists.global)), workspaces }
 }
 
-
-/**
- * Revision 3 migration (once): channels used to own hidden side sessions;
- * they now map to subagents of the main conversation. Old session ids and
- * channel compaction bookkeeping are dropped; subagents are created when a
- * main conversation is bound.
- * @param {Store} store
- */
-export function migrateRevision3Op(store) {
-  if (/** @type {any} */ (store.getState()).revision3Migrated) return Promise.resolve(false)
-  return store.transact((tx) => {
-    for (const c of Array.from(tx.channels())) {
-      const { lastCompactedAt: _l, ...rest } = /** @type {any} */ (c)
-      tx.putChannel({ ...rest, sessionId: null, agentName: null, agentParentId: null })
-    }
-    const st = /** @type {any} */ (tx.state)
-    delete st.reportQueue
-    delete st.reportsDropped
-    st.revision3Migrated = true
-    tx.log({ target: 'channel', targetId: '*', action: 'update', summary: 'revision 3: channels become subagents of the main conversation; old channel sessions retired' })
-    return true
-  })
-}
-
-/**
- * An old title with its anchor link appended for revision 4: `[链接](url)`
- * when the url is a plain http(s) address, otherwise the url as plain text.
- * The visible length stays within the limit by shortening the old title.
- * Returns null when nothing sensible fits.
- * @param {string} title
- * @param {string} url
- */
-export function titleWithLink(title, url) {
-  const clean = /^https?:\/\/[^\s()\[\]]+$/.test(url)
-  const suffix = clean ? ` [链接](${url})` : ` ${url}`
-  const suffixVisible = clean ? 3 : suffix.length
-  const room = LIMITS.title - suffixVisible
-  if (room < 10) return null
-  let base = title
-  if (visibleTitle(base).length > room) base = `${base.slice(0, Math.max(1, room - 1))}…`
-  const out = `${base}${suffix}`
-  return visibleTitle(out).length <= LIMITS.title && out.length <= LIMITS.titleRaw ? out : null
-}
-
-/**
- * Revision 4 migration (once): channels are ordinary conversations in the
- * plugin workspace again. The revision-3 subagent records are dropped (their
- * session ids are subagents, not channel conversations); `enabledBy` starts
- * unknown; deleted channels become tombstones; an event's anchor link moves
- * into its title as `[link](url)` (items have no separate link any more);
- * an owed configuration request gets the new shape.
- * @param {Store} store
- */
-export function migrateRevision4Op(store) {
-  if (/** @type {any} */ (store.getState()).revision4Migrated) return Promise.resolve(false)
-  return store.transact((tx) => {
-    for (const c of Array.from(tx.channels())) {
-      const { agentName: _a, agentParentId: _p, agentRecordedAt: _r, ...rest } = /** @type {any} */ (c)
-      if (c.deleted) {
-        tx.putChannel(channelTombstone(/** @type {any} */ (rest), tx.now))
-        continue
-      }
-      tx.putChannel({ ...rest, sessionId: null, sessionTitle: null, enabledBy: rest.enabledBy ?? null })
-    }
-    for (const e of tx.events()) {
-      const url = e.anchor?.url
-      if (e.status !== 'active' || !url || e.title.includes(url)) continue
-      const title = titleWithLink(e.title, url)
-      if (title) tx.putEvent({ ...e, title })
-    }
-    const st = /** @type {any} */ (tx.state)
-    if (st.kickoffPending) st.kickoffPending = { mainSessionId: st.kickoffPending.mainSessionId, mode: 'existing', at: st.kickoffPending.at ?? tx.now }
-    if (!Array.isArray(st.pendingRelays)) st.pendingRelays = []
-    st.revision4Migrated = true
-    tx.log({ target: 'channel', targetId: '*', action: 'update', summary: 'revision 4: channels are ordinary conversations; subagent records dropped; anchor links moved into titles' })
-    return true
-  })
-}
-
 /**
  * Seed the built-in command rules the store has not seen yet (once each, so a
  * rule the user removed stays removed).
  * @param {Store} store
  */
 export function ensureBuiltinCliRulesOp(store) {
-  const st = /** @type {any} */ (store.getState())
-  const seen = new Set(Array.isArray(st.cliBuiltinSeen) ? st.cliBuiltinSeen : [])
-  const missing = BUILTIN_CLI_RULES.filter((r) => !seen.has(r.id))
-  const stored = Array.isArray(st.cliRules) ? st.cliRules : []
+  const st = store.getState()
+  const missing = BUILTIN_CLI_RULES.filter((r) => !st.cliBuiltinSeen.includes(r.id))
   // A built-in rule still present but changed in this version is updated in place.
-  const stale = BUILTIN_CLI_RULES.filter((b) => stored.some((/** @type {any} */ x) => x.id === b.id && x.source === 'builtin' && (x.pattern !== b.pattern || x.reason !== b.reason)))
+  const stale = BUILTIN_CLI_RULES.filter((b) => st.cliRules.some((x) => x.id === b.id && x.source === 'builtin' && (x.pattern !== b.pattern || x.reason !== b.reason)))
   if (!missing.length && !stale.length) return Promise.resolve(false)
   return store.transact((tx) => {
-    const s = /** @type {any} */ (tx.state)
-    const rules = (Array.isArray(s.cliRules) ? s.cliRules : []).map((/** @type {any} */ x) => {
-      const b = x.source === 'builtin' ? BUILTIN_CLI_RULES.find((r) => r.id === x.id) : null
-      return b && (x.pattern !== b.pattern || x.reason !== b.reason) ? { ...x, pattern: b.pattern, reason: b.reason } : x
+    const s = tx.state
+    const rules = s.cliRules.map((x) => {
+      const b = stale.find((r) => r.id === x.id)
+      return b && x.source === 'builtin' ? { ...x, pattern: b.pattern, reason: b.reason } : x
     })
     if (stale.length) tx.log({ target: 'cli', targetId: '*', action: 'update', summary: `built-in command rules updated: ${stale.map((r) => r.id).join(', ')}` })
-    const seenNow = new Set(Array.isArray(s.cliBuiltinSeen) ? s.cliBuiltinSeen : [])
-    for (const r of BUILTIN_CLI_RULES) {
-      if (seenNow.has(r.id)) continue
-      seenNow.add(r.id)
-      if (!rules.some((/** @type {any} */ x) => x.id === r.id)) rules.push({ id: r.id, pattern: r.pattern, source: 'builtin', reason: r.reason, addedAt: tx.now })
+    for (const r of missing) {
+      if (!rules.some((x) => x.id === r.id)) rules.push({ id: r.id, pattern: r.pattern, source: 'builtin', reason: r.reason, addedAt: tx.now })
     }
     s.cliRules = rules
-    s.cliBuiltinSeen = [...seenNow]
+    s.cliBuiltinSeen = [...s.cliBuiltinSeen, ...missing.map((r) => r.id)]
     if (missing.length) tx.log({ target: 'cli', targetId: '*', action: 'create', summary: `built-in command rules: ${missing.map((r) => r.id).join(', ')}` })
     return true
   })
@@ -542,9 +447,9 @@ export function addCliRuleOp(store, { pattern, reason, newId = makeId, actor = '
     const v = validateRulePattern(pattern)
     if (!v.ok) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: v.message })
     if (typeof reason !== 'string' || !reason.trim()) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: 'reason must say why the command changes no outside state' })
-    const s = /** @type {any} */ (tx.state)
-    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
-    const existing = rules.find((/** @type {any} */ r) => r.pattern === pattern)
+    const s = tx.state
+    const rules = s.cliRules
+    const existing = rules.find((r) => r.pattern === pattern)
     if (existing) return /** @type {const} */ ({ ok: true, rule: existing, existed: true })
     if (rules.length >= 200) return /** @type {const} */ ({ ok: false, code: 'list-full', message: 'the command allowlist holds at most 200 rules' })
     const rule = { id: newId('cli'), pattern: /** @type {string} */ (pattern), source: actor === 'ui' ? 'user' : 'agent', reason: reason.trim().slice(0, 1000), addedAt: tx.now }
@@ -561,11 +466,10 @@ export function addCliRuleOp(store, { pattern, reason, newId = makeId, actor = '
  */
 export function removeCliRuleOp(store, { id, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
-    const s = /** @type {any} */ (tx.state)
-    const rules = Array.isArray(s.cliRules) ? s.cliRules : []
-    const rule = rules.find((/** @type {any} */ r) => r.id === id)
+    const s = tx.state
+    const rule = s.cliRules.find((r) => r.id === id)
     if (!rule) return /** @type {const} */ ({ ok: false, code: 'not-found' })
-    s.cliRules = rules.filter((/** @type {any} */ r) => r.id !== id)
+    s.cliRules = s.cliRules.filter((r) => r.id !== id)
     tx.log({ actor, turnSource, target: 'cli', targetId: id, action: 'delete', summary: rule.pattern.slice(0, 300) })
     return /** @type {const} */ ({ ok: true })
   })

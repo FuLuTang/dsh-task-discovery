@@ -3,12 +3,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  resolveOutputLanguage, renderMainWakeMessage, renderChannelWakeMessage, renderChannelInstructions, renderNotesContext,
+  resolveOutputLanguage, renderMainWakeMessage, renderChannelWakeMessage, renderChannelInstructions,
   MAIN_ROLE_SECTION, READ_ONLY_PROBING, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, relaySummary, DISCOVERY_REACH, kickoffRequest, discoveryRequest, clip, PENDING_ITEMS_MAX, renderMainContext,
 } from '../host/prompts.js'
 import {
   usageDelta, newTurnMeter, meterAssistantMessage, meterTick, wakeResult, busyResult, channelToolFilter, turnSourceOf,
-  isUserTypedMessage, lastUserMessageTime, textOfContent, SHELL_TOOL_NAMES,
+  isOwnerMessage, lastUserMessageTime, textOfContent, SHELL_TOOL_NAMES,
 } from '../host/turns.js'
 import { buildPresetDefinitions, createPresetManager, MAIN_PRESET_ID, CHANNEL_PRESET_ID, CHANNEL_COMPACTION_THRESHOLD_RATIO } from '../host/presets.js'
 import { flattenCatalog, createModelCatalog, failedProviders } from '../host/models.js'
@@ -33,8 +33,8 @@ test('output language: explicit setting wins, auto follows host zh*, else Englis
 
 test('plugin wake message: feedback only (state lives in the standing context); discovery goal; language', () => {
   const wakeContext = buildMainWakeContext({
-    state: defaultState(), eventsById: new Map(), channels: [], dshWorkspaces: [], config: { budgetDaily: 300 }, now: NOW, tz: 0,
-    trigger: 'feedback', feedback: [{ kind: 'clicked', eventId: 'ev_1', title: 'T', scope: 'global', workspaceId: null, at: NOW }],
+    state: defaultState(), eventsById: new Map(), channels: [], dshWorkspaces: [], now: NOW,
+    feedback: [{ kind: 'clicked', eventId: 'ev_1', title: 'T', scope: 'global', workspaceId: null, at: NOW }],
   })
   const text = renderMainWakeMessage({ source: 'feedback', wakeContext, firstDiscovery: false, tz: 0 })
   assert.match(text, /User feedback \(1\)/)
@@ -62,11 +62,9 @@ test('channel wake message lists pending items, clips long text and lists anchor
   assert.equal(clip('abc', 5), 'abc')
 })
 
-test('channel instructions and notes context', () => {
+test('channel instructions', () => {
   assert.match(renderChannelInstructions({ name: 'Mail', instructions: 'watch inbox', builtin: null }), /watch inbox/)
   assert.match(renderChannelInstructions({ name: 'Conv', instructions: '', builtin: 'conversation' }), /built-in conversation channel/)
-  assert.match(renderNotesContext(''), /empty/)
-  assert.match(renderNotesContext('likes PRs'), /likes PRs/)
 })
 
 test('usage delta and turn meter: guard by calls, wrap-up notice once', () => {
@@ -131,8 +129,8 @@ test('plugin turn vs user turn', () => {
   assert.equal(turnSourceOf({ pluginTurnActive: true, wakeSource: 'discovery' }), 'discovery')
   const userMsg = { type: 'user/message', time: 5, data: { source: { kind: 'user' } } }
   const pluginMsg = { type: 'user/message', time: 9, data: { source: { kind: 'task-discovery' } } }
-  assert.equal(isUserTypedMessage(userMsg), true)
-  assert.equal(isUserTypedMessage(pluginMsg), false)
+  assert.equal(isOwnerMessage(userMsg.data), true)
+  assert.equal(isOwnerMessage(pluginMsg.data), false)
   assert.equal(lastUserMessageTime([userMsg, pluginMsg, { type: 'turn/end' }]), 5)
   assert.equal(lastUserMessageTime([pluginMsg]), null)
   assert.equal(textOfContent([{ type: 'text', text: 'a' }, { type: 'reasoning', text: 'x' }, { type: 'text', text: 'b' }]), 'ab')
@@ -157,24 +155,34 @@ test('preset definitions: summary model pair, read-only channel fs, platform she
 
 test('preset manager: unregisters before re-registering, reports failures', async () => {
   const live = new Set()
+  /** @type {any[]} */
+  let rows = []
   const presets = {
     async register(/** @type {any} */ def) {
       if (live.has(def.id)) throw new Error(`Duplicate agent preset: ${def.id}`)
       live.add(def.id)
       return async () => { live.delete(def.id) }
     },
+    list: async () => rows,
   }
-  const mgr = createPresetManager({ getPresets: () => presets, logger: {} })
+  const mgr = createPresetManager({ getPresets: () => presets, logger: {}, auditDelayMs: 60_000 })
   await mgr.sync({ provider: 'p', model: 'm' })
   await mgr.sync({ provider: 'p', model: 'm2' })
   await mgr.sync({ provider: 'p', model: 'm2' })
   assert.equal(mgr.error(), null)
   assert.equal(live.size, 2)
+  // the registry marks a preset it cannot activate as broken; other fields are not read
+  rows = [{ id: MAIN_PRESET_ID, diagnostic: 'x' }, { id: 'other', broken: 'y' }]
+  await mgr.audit()
+  assert.equal(mgr.error(), null)
+  rows = [{ id: CHANNEL_PRESET_ID, broken: 'plugin missing' }]
+  await mgr.audit()
+  assert.equal(mgr.error(), `${CHANNEL_PRESET_ID}: plugin missing`)
   await mgr.stop()
   assert.equal(live.size, 0)
   const none = createPresetManager({ getPresets: () => undefined, logger: {} })
   await none.sync(null)
-  assert.match(String(none.error()), /not available/)
+  assert.match(String(none.error()), /registration failed/)
 })
 
 test('model catalog: flatten, failed providers, availability', async () => {
@@ -187,15 +195,6 @@ test('model catalog: flatten, failed providers, availability', async () => {
   assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'deepseek-flash' }), true)
   assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'nope' }), false)
   assert.equal(mc.isAvailable({ provider: 'broken', model: 'any' }), true)
-})
-
-test('due decisions survive a clock moved backwards', async () => {
-  const { isScriptRoundDue, channelWakeReason, discoveryDecision, deliveryDecision } = await import('../host/core/due.js')
-  assert.equal(isScriptRoundDue({ lastScriptRoundAt: NOW + 3600_000, scriptIntervalMin: 60, now: NOW }), true)
-  const ch = { enabled: true, deleted: false, builtin: null, pending: [], scripts: [], lastWakeAt: NOW + 3600_000, createdAt: NOW, minWakeIntervalMin: 0 }
-  assert.equal(channelWakeReason(ch, { quietWakeHours: 6, conversationWakeHours: 6, now: NOW }), 'no-script')
-  assert.equal(discoveryDecision({ operational: true, firstDiscoveryDone: true, lastDiscoveryAt: NOW + 1, discoveryIntervalDays: 3, now: NOW }).due, true)
-  assert.equal(deliveryDecision({ reportCount: 1, feedbackCount: 0, mainLastWakeAt: null, feedbackWakeHours: 6, mainBusy: false, mainLastUserMessageAt: NOW + 60_000, userActiveWindowMin: 15, now: NOW }).deliver, true)
 })
 
 test('configuration request: full initialisation vs existing channels (switch state, who switched, escaped); discovery reach names no tool', () => {
@@ -256,7 +255,7 @@ test('configuration request wording: built-in channel named, approval fact inste
   assert.doesNotMatch(MAIN_ROLE_SECTION, /only when the user asks/, 'the deletion rule lives in td_channel_delete')
   assert.match(CHANNEL_ROLE_SECTION, /including turns the user starts here/)
   assert.match(discoveryRequest(true), /standing context/)
-  const wake = renderMainWakeMessage({ source: 'discovery', wakeContext: null, firstDiscovery: false, kickoff: { mode: 'init', channels: [] }, tz: 0 })
+  const wake = renderMainWakeMessage({ source: 'discovery', wakeContext: { now: 0, feedback: [], workspaceLists: {}, dropped: {} }, firstDiscovery: false, kickoff: { mode: 'init', channels: [] }, tz: 0 })
   assert.match(wake, /^\[task-discovery\] Plugin wake \(configuration\)\./)
 })
 

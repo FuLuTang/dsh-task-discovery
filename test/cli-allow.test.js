@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BUILTIN_CLI_RULES, checkCommand, splitCommand, normalizePart, validateRulePattern } from '../host/core/cli-allow.js'
-import { checkScript, isInterpreted } from '../host/core/script-check.js'
+import { checkScript } from '../host/core/script-check.js'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import * as ops from '../host/ops.js'
 
@@ -34,23 +34,16 @@ test('new patterns must compile and be narrow', () => {
   assert.equal(validateRulePattern('.+').ok, false)
 })
 
-test('scripts: direct command lines are judged like shell commands; interpreted scripts are scanned', () => {
+test('scripts: direct command lines are judged like shell commands; node / Python programs are left to the runtime guard', () => {
   const R = BUILTIN_CLI_RULES
-  assert.equal(checkScript({ argv: ['gh', 'api', 'notifications'] }, R, () => null).ok, true)
-  assert.equal(checkScript({ argv: ['bili', 'feed', 'replies'] }, R, () => null).ok, false)
-  assert.equal(checkScript({ argv: ['node', '-e', '1'] }, R, () => null).ok, false)
-  assert.equal(isInterpreted(['/usr/bin/python3', 'x.py']), true)
-  const good = "execFileSync('gh', ['api', 'notifications?all=true']); execFileSync('bili', ['feed', 'notifications'])"
-  assert.deepEqual(checkScript({ argv: ['node', 'scripts/a.mjs'] }, R, () => good), { ok: true, refused: [], warnings: [] })
-  const bad = "execFileSync('bili', ['feed', 'replies', '--limit', '5'])"
-  assert.equal(checkScript({ argv: ['node', 'scripts/a.mjs'] }, R, () => bad).refused[0].command, 'bili feed replies --limit 5')
-  const dyn = "execFileSync('gh', args); execSync(`git -C ${d} status`); eval('x'); execFileSync('/usr/bin/curl', ['-X', 'POST', 'u'])"
-  const r = checkScript({ argv: ['node', 'scripts/b.mjs'] }, R, () => dyn)
-  assert.equal(r.ok, false, 'the absolute-path POST is refused')
-  assert.ok(r.warnings.some((w) => /computed at run time/.test(w)))
-  assert.ok(r.warnings.some((w) => /eval/.test(w)))
-  assert.ok(r.warnings.some((w) => /absolute path/.test(w)))
-  assert.ok(checkScript({ argv: ['node', 'scripts/c.mjs'] }, R, () => null).warnings.some((w) => /could not be read/.test(w)))
+  assert.equal(checkScript({ argv: ['gh', 'api', 'notifications'] }, R).ok, true)
+  const bad = checkScript({ argv: ['bili', 'feed', 'replies'] }, R)
+  assert.equal(bad.ok, false)
+  assert.equal(bad.refused[0].command, 'bili feed replies')
+  assert.deepEqual(checkScript({ argv: ['node', 'scripts/a.mjs'] }, R), { ok: true, refused: [] })
+  // A versioned Python is a Python program, not a command line.
+  assert.deepEqual(checkScript({ argv: ['/usr/bin/python3.11', 'scripts/a.py'] }, R), { ok: true, refused: [] })
+  assert.deepEqual(checkScript({ argv: [] }, R), { ok: true, refused: [] })
 })
 
 test('store: built-ins are seeded once (a removed one stays removed); rules are added and removed with a log entry', async () => {
@@ -97,9 +90,9 @@ test('stored built-in rules are refreshed when the plugin updates them; removed 
 test('scripts: node, Python or a single allowed command; other interpreters are refused with the reason', async () => {
   const { scriptRunner } = await import('../host/core/script-check.js')
   const R = BUILTIN_CLI_RULES
-  for (const [argv, kind] of [[['node', 'a.mjs'], 'node'], [['/usr/bin/node', 'a.mjs'], 'node'], [['python3', 'a.py'], 'python'], [['python', 'a.py'], 'python'], [['/usr/bin/python3.12', 'a.py'], 'python'], [['gh', 'api', 'x'], 'command'], [['bash', 'a.sh'], 'refused'], [['sh', 'a.sh'], 'refused'], [['/bin/zsh', 'a'], 'refused'], [['ruby', 'a.rb'], 'refused'], [['perl', 'a.pl'], 'refused'], [['pwsh', 'a.ps1'], 'refused'], [['deno', 'run', 'a.ts'], 'refused']]) assert.equal(scriptRunner(argv), kind, argv.join(' '))
-  const r = checkScript({ argv: ['bash', 'scripts/a.sh'] }, R, () => 'gh api notifications')
+  for (const [argv, kind] of [[['node', 'a.mjs'], 'node'], [['/usr/bin/node', 'a.mjs'], 'node'], [['python3', 'a.py'], 'python'], [['python', 'a.py'], 'python'], [['/usr/bin/python3.12', 'a.py'], 'python'], [['gh', 'api', 'x'], 'command'], [['bash', 'a.sh'], 'refused'], [['sh', 'a.sh'], 'refused'], [['/bin/zsh', 'a'], 'refused'], [['ruby', 'a.rb'], 'refused'], [['perl', 'a.pl'], 'refused'], [['pwsh', 'a.ps1'], 'refused'], [['deno', 'run', 'a.ts'], 'refused'], [['python3', '-I', 'a.py'], 'refused'], [['python3', '-u', '-E', 'a.py'], 'refused'], [['python', '-W', 'ignore', '-S', 'a.py'], 'refused'], [['python3', 'a.py', '-E'], 'python'], [['python3', '-Wignore', 'a.py'], 'python']]) assert.equal(scriptRunner(argv), kind, argv.join(' '))
+  const r = checkScript({ argv: ['bash', 'scripts/a.sh'] }, R)
   assert.equal(r.ok, false)
-  assert.match(r.refused[0].why, /"bash" scripts are not allowed: channel scripts are node or Python programs, or a single allowed command, because the runtime protection fully covers only Node and Python; rewrite it in node or Python/)
-  assert.equal(checkScript({ argv: ['python3', 'scripts/a.py'] }, R, () => "import subprocess\nsubprocess.run(['gh', 'api', 'notifications'])").ok, true)
+  assert.match(r.refused[0].why, /"bash" scripts are not allowed.*rewrite it in node or Python/)
+  assert.equal(checkScript({ argv: ['python3', 'scripts/a.py'] }, R).ok, true)
 })

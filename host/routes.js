@@ -313,12 +313,7 @@ export function createApiHandler(deps) {
 
   /** Channel view with the state of its conversation. @param {TdChannel} c */
   function channelView(c) {
-    let state = null
-    try {
-      state = hooks.channelSessionState?.(c.id) ?? null
-    } catch {
-      state = null
-    }
+    const state = hooks.channelSessionState?.(c.id) ?? null
     return toChannelView(c, state ? { session: { state } } : {})
   }
 
@@ -334,6 +329,18 @@ export function createApiHandler(deps) {
     const fn = /** @type {any} */ (hooks)[name]
     if (typeof fn !== 'function') throw new HttpError(501, 'not-implemented', `${name} is not available yet`)
     return fn
+  }
+
+  /**
+   * Start a job that may run long: a refusal ({started:false}) or a failure answers at once;
+   * still running after 300 ms means it started.
+   * @param {string} label @param {()=>Promise<any>} fn
+   */
+  async function startInBackground(label, fn) {
+    const job = Promise.resolve().then(fn)
+    job.catch((/** @type {Error} */ err) => deps.logger?.warn?.(`[task-discovery] ${label} failed: ${err?.message ?? err}`))
+    const early = await Promise.race([job.catch(() => ({ started: false, reason: 'error' })), new Promise((r) => setTimeout(() => r(null), 300))])
+    return early ?? { started: true }
   }
 
   /**
@@ -368,7 +375,7 @@ export function createApiHandler(deps) {
       async handle({ url, store, config }) {
         const st = status(store, config)
         const hasSession = url.searchParams.has('sessionId') && url.searchParams.get('sessionId') !== ''
-        const storeFailed = Boolean(store.failure) || st.problems.some((p) => p.code === 'store-failed')
+        const storeFailed = st.problems.some((p) => p.code === 'store-failed')
         const workspaceId = showsItems(st.state, storeFailed) ? await sessionWorkspace(url) : null
         const s = store.getState()
         const events = selectDisplayEvents({
@@ -486,15 +493,7 @@ export function createApiHandler(deps) {
       async handle({ params, store, body }) {
         const id = decodeParam(params[0])
         const patch = asObject(await body())
-        let internal = false
-        if (hooks.listWorkspaces) {
-          const dsh = await hooks.listWorkspaces()
-          const hit = dsh.find((w) => w.id === id)
-          internal = Boolean(hit?.internal)
-          if (hit && !Object.hasOwn(store.getState().lists.workspaces, id)) {
-            await ops.syncWorkspacesOp(store, { workspaces: dsh, internalIds: dsh.filter((w) => w.internal).map((w) => w.id) })
-          }
-        }
+        const internal = Boolean((await requireHook('listWorkspaces')()).find((w) => w.id === id)?.internal)
         const res = await ops.updateWorkspaceOp(store, { id, patch, internal, actor: 'ui' })
         if (!res.ok) throw opError(res)
         const ws = res.workspace
@@ -591,10 +590,7 @@ export function createApiHandler(deps) {
       path: /^\/channels\/([^/]+)$/,
       async handle({ params, store }) {
         const id = decodeParam(params[0])
-        const ch = store.getChannel(id)
-        if (ch?.builtin && !ch.deleted) throw new HttpError(400, 'builtin-channel', 'The built-in channel cannot be deleted; switch it off instead.')
-        const del = requireHook('deleteChannel')
-        const res = await del(id, { actor: 'ui' })
+        const res = await requireHook('deleteChannel')(id, { actor: 'ui' })
         if (!res.ok) throw opError(res)
         return { ok: true, archived: Boolean(res.archived), filesRemoved: Boolean(res.filesRemoved) }
       },
@@ -626,11 +622,7 @@ export function createApiHandler(deps) {
         const ch = store.getChannel(decodeParam(params[0]))
         if (!ch || ch.deleted) return { started: false, reason: 'gone' }
         const wake = requireHook('wakeChannel')
-        const job = Promise.resolve().then(() => wake(ch))
-        job.catch((/** @type {Error} */ err) => deps.logger?.warn?.(`[task-discovery] manual self-check failed: ${err?.message ?? err}`))
-        // The wake runs on; a refusal answers at once.
-        const early = await Promise.race([job.catch(() => ({ started: false, reason: 'error' })), new Promise((r) => setTimeout(() => r(null), 300))])
-        return early ?? { started: true }
+        return startInBackground('manual self-check', () => wake(ch))
       },
     },
     { method: 'GET', path: /^\/queue$/, handle: ({ store }) => ops.queueView(store) },
@@ -689,16 +681,7 @@ export function createApiHandler(deps) {
       path: /^\/run$/,
       async handle() {
         const run = requireHook('runNow')
-        // The round runs in the background; answer whether it really started.
-        /** @type {Promise<{started:boolean, reason?:string}>} */
-        const job = Promise.resolve()
-          .then(() => run({ manual: true }))
-          .then((r) => (r && typeof r === 'object' && 'started' in r ? r : { started: true }))
-        job.catch((/** @type {Error} */ err) => deps.logger?.warn?.(`[task-discovery] manual round failed: ${err?.message ?? err}`))
-        // runNow resolves when the round ends; a refusal resolves at once.
-        const early = await Promise.race([job.catch(() => ({ started: false, reason: 'error' })), new Promise((r) => setTimeout(() => r(null), 300))])
-        // Still running after the grace period: it started.
-        return early ?? { started: true }
+        return startInBackground('manual round', () => run({ manual: true }))
       },
     },
     {

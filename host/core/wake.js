@@ -1,16 +1,14 @@
 // What the main agent sees about the plugin's state: the facts (global list,
-// workspace index, channels, budget) and two renderings — the standing context
+// workspace index, channels) and two renderings — the standing context
 // block (stable text: dates, not times; no fast-changing counters) and the
 // part of a plugin wake that is not standing state (feedback, involved lists).
 // Text that comes from outside or from the user is escaped as attribute values.
 
-import { dailyStatus } from './budget.js'
 import { FAIL_STREAK_ALERT } from './due.js'
 
 /** @typedef {import('./types.js').TdEvent} TdEvent */
 /** @typedef {import('./types.js').TdState} TdState */
 /** @typedef {import('./types.js').TdChannel} TdChannel */
-/** @typedef {import('./types.js').TdConfig} TdConfig */
 /** @typedef {import('./types.js').TdFeedback} TdFeedback */
 /** @typedef {import('./budget.js').TzOffset} TzOffset */
 
@@ -42,15 +40,12 @@ import { FAIL_STREAK_ALERT } from './due.js'
 /**
  * @typedef {object} MainWakeContext
  * @property {number} now
- * @property {'feedback'|'discovery'|'manual'|null} trigger
- * @property {{date:string, used:number, limit:number, remaining:number}} budget
  * @property {EventFacts[]} global
  * @property {WorkspaceIndexRow[]} workspaces
  * @property {Record<string, EventFacts[]>} workspaceLists only workspaces involved in this wake
  * @property {{id:string, name:string, enabled:boolean, lastWakeAt:number|null, failStreak:number, pendingCount:number, scriptCount:number}[]} channels
- * @property {string[]} failingChannels
  * @property {TdFeedback[]} feedback
- * @property {{feedback:number}} [dropped] feedback entries discarded since the last delivery because the queue was full
+ * @property {{feedback:number}} dropped feedback entries discarded since the last delivery because the queue was full
  */
 
 /** @param {TdEvent} e @returns {EventFacts} */
@@ -73,26 +68,20 @@ export function eventFacts(e) {
  * Build the wake context.
  *
  * "Involved" workspaces are decided by facts only: workspaces that appear in
- * the feedback queue (scope or session workspace) plus `involvedWorkspaceIds`
- * passed by the caller.
+ * the feedback (scope or session workspace).
  * @param {object} args
  * @param {TdState} args.state
  * @param {ReadonlyMap<string, TdEvent>} args.eventsById
  * @param {TdChannel[]} args.channels
  * @param {{id:string, title:string, lastUserMessageAt:number|null}[]} args.dshWorkspaces from the host
- * @param {Pick<TdConfig,'budgetDaily'>} args.config
  * @param {number} args.now
- * @param {TzOffset} args.tz
- * @param {string[]} [args.involvedWorkspaceIds]
- * @param {MainWakeContext['trigger']} [args.trigger]
  * @param {TdFeedback[]} [args.feedback] defaults to state.feedbackQueue
  * @returns {MainWakeContext}
  */
-export function buildMainWakeContext({ state, eventsById, channels, dshWorkspaces, config, now, tz, involvedWorkspaceIds = [], trigger = null, feedback }) {
+export function buildMainWakeContext({ state, eventsById, channels, dshWorkspaces, now, feedback }) {
   const facts = (/** @type {string[]} */ ids) =>
     ids.map((id) => eventsById.get(id)).filter((e) => e && e.status === 'active').map((e) => eventFacts(/** @type {TdEvent} */ (e)))
-  const fb = feedback ?? state.feedbackQueue ?? []
-  const day = dailyStatus(state.usage, config.budgetDaily, now, tz)
+  const fb = feedback ?? state.feedbackQueue
 
   const titles = new Map(dshWorkspaces.map((w) => [w.id, w]))
   /** @type {WorkspaceIndexRow[]} */
@@ -110,7 +99,7 @@ export function buildMainWakeContext({ state, eventsById, channels, dshWorkspace
     })
   }
 
-  const involved = new Set(involvedWorkspaceIds)
+  const involved = new Set()
   for (const f of fb) {
     if (f.scope && f.scope !== 'global') involved.add(f.scope)
     if (f.workspaceId) involved.add(f.workspaceId)
@@ -125,17 +114,14 @@ export function buildMainWakeContext({ state, eventsById, channels, dshWorkspace
   const live = channels.filter((c) => !c.deleted)
   return {
     now,
-    trigger,
-    budget: { date: day.date, used: day.calls, limit: day.limit, remaining: day.remaining },
     global: facts(state.lists.global),
     workspaces,
     workspaceLists,
     channels: live.map((c) => ({
       id: c.id, name: c.name, enabled: c.enabled, lastWakeAt: c.lastWakeAt, failStreak: c.failStreak, pendingCount: c.pending.length, scriptCount: c.scripts.length,
     })),
-    failingChannels: live.filter((c) => c.failStreak >= FAIL_STREAK_ALERT).map((c) => c.id),
     feedback: fb,
-    dropped: { feedback: Number(/** @type {any} */ (state).feedbackDropped ?? 0) },
+    dropped: { feedback: state.feedbackDropped },
   }
 }
 
@@ -209,15 +195,13 @@ export const FEEDBACK_NOTE = Object.freeze({
  * feedback, drop counts and the lists of the workspaces this wake involves.
  * Empty when there is nothing to say.
  * @param {MainWakeContext} ctx
- * @param {TzOffset} _tz
  * @returns {string}
  */
-export function renderWakeNotice(ctx, _tz) {
+export function renderWakeNotice(ctx) {
   const ago = (/** @type {number|null} */ ms) => formatAgo(ms, ctx.now)
   /** @type {string[]} */
   const lines = []
-  const dropped = /** @type {any} */ (ctx).dropped ?? {}
-  if (dropped.feedback) lines.push(`${dropped.feedback} older feedback entries were dropped because the feedback queue was full.`)
+  if (ctx.dropped.feedback) lines.push(`${ctx.dropped.feedback} older feedback entries were dropped because the feedback queue was full.`)
   if (ctx.feedback.length) {
     const shown = ctx.feedback.slice(-RENDER_LIMITS.feedback)
     lines.push(`User feedback (${ctx.feedback.length}${shown.length < ctx.feedback.length ? `, newest ${shown.length} shown` : ''}):`)

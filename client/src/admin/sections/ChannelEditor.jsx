@@ -6,12 +6,11 @@ import { Icon } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
-import { channelOpenTarget } from '../channel-open.js'
 import { channelDisplayName } from '../../i18n/channel-name.js'
 import { notStartedKey } from '../reasons.js'
 import { useExternalChange, useNow, useResource, useSaveState } from '../hooks.js'
 import {
-  formatArgv, formatList, invalidEnvNames, invalidPaths, modelKey, newScriptId, parseArgv, parseList, toolsFor, toolsMode,
+  formatArgv, formatList, modelKey, newScriptId, parseArgv, parseList, toolsFor, toolsMode,
 } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
 import { FieldRow } from '../controls/layout.jsx'
@@ -123,11 +122,7 @@ export function ChannelEditor({ channel, patchLocal, removeLocal }) {
               multiline
               rows={2}
               monospace
-              parse={(text) => {
-                const list = parseList(text)
-                const bad = invalidEnvNames(list)
-                return bad.length ? { ok: false, message: t('validate.env', { names: bad.join(', ') }) } : { ok: true, value: list }
-              }}
+              parse={text => ({ ok: true, value: parseList(text) })}
               onCommit={passEnv => write({ passEnv })}
               labelledBy={ids.labelId}
               describedBy={ids.descId}
@@ -144,11 +139,7 @@ export function ChannelEditor({ channel, patchLocal, removeLocal }) {
               multiline
               rows={2}
               monospace
-              parse={(text) => {
-                const list = parseList(text)
-                const bad = invalidPaths(list)
-                return bad.length ? { ok: false, message: t('validate.path', { paths: bad.join(', ') }) } : { ok: true, value: list }
-              }}
+              parse={text => ({ ok: true, value: parseList(text) })}
               onCommit={writablePaths => write({ writablePaths })}
               labelledBy={ids.labelId}
               describedBy={ids.descId}
@@ -349,9 +340,7 @@ function ChannelActions({ channel }) {
   })
   const open = () => runOpen(async () => {
     const res = await adminApi.openChannel(channel.id)
-    const target = channelOpenTarget(res)
-    if (!target) throw new Error(t('ch.openNoSession'))
-    if (!(await actions.openSession(target))) throw new Error(t('ch.openFailed'))
+    if (!(await actions.openSession(res.sessionId))) throw new Error(t('ch.openFailed'))
   })
   const wake = () => runWake(async () => {
     setWakeNote(null)

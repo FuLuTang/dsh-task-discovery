@@ -1,32 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hoverDecision } from '../client/src/dock/row-layout.js'
-import { channelOpenTarget } from '../client/src/admin/channel-open.js'
-import { PREVIEW_STORAGE_KEY, createPreviewSource, parsePreviewFlag, sampleItems } from '../client/src/dock/preview.js'
+import { hoverStep } from '../client/src/dock/row-layout.js'
+import { PREVIEW_STORAGE_KEY, PREVIEW_VISIBLE, createPreviewSource, parsePreviewFlag, samplePool } from '../client/src/dock/preview.js'
 import { visibleItems } from '../client/src/api/feed-state.js'
 import en from '../client/src/i18n/en.js'
 import zh from '../client/src/i18n/zh.js'
 import { PROBLEM_CODES, problemKey } from '../client/src/i18n/problems.js'
-import { hasLinks } from '../client/src/dock/inline-links.js'
+import { parseInlineLinks } from '../client/src/dock/inline-links.js'
+
+const hasLinks = title => parseInlineLinks(title).some(segment => segment.type !== 'text')
 
 test('hover expands immediately, but never from ↗ / × or over the expanded entry', () => {
-  assert.equal(hoverDecision({ index: 1, onAction: false, shownIndex: -1 }), 'expand')
-  assert.equal(hoverDecision({ index: 1, onAction: true, shownIndex: -1 }), 'none')
-  assert.equal(hoverDecision({ index: 1, onAction: false, shownIndex: 1 }), 'none')
-  assert.equal(hoverDecision({ index: null, onAction: false, shownIndex: -1 }), 'none')
-  assert.equal(hoverDecision({ index: Number.NaN, onAction: false, shownIndex: -1 }), 'none')
-})
-
-test('channel open target: subagent address, legacy id, or nothing', () => {
-  assert.deepEqual(channelOpenTarget({ parentSessionId: 'p', childSessionId: 'c' }), { parentSessionId: 'p', childSessionId: 'c', mode: 'continuable' })
-  assert.deepEqual(channelOpenTarget({ parentSessionId: 'p', childSessionId: 'c', mode: 'one-shot' }).mode, 'one-shot')
-  assert.equal(channelOpenTarget({ sessionId: 's' }), 's')
-  assert.equal(channelOpenTarget({ parentSessionId: 'p' }), null)
-  assert.equal(channelOpenTarget(null), null)
+  const decision = input => hoverStep(null, input).decision
+  assert.equal(decision({ index: 1, onAction: false, shownIndex: -1 }), 'expand')
+  assert.equal(decision({ index: 1, onAction: true, shownIndex: -1 }), 'none')
+  assert.equal(decision({ index: 1, onAction: false, shownIndex: 1 }), 'none')
+  assert.equal(decision({ index: null, onAction: false, shownIndex: -1 }), 'none')
+  assert.equal(decision({ index: Number.NaN, onAction: false, shownIndex: -1 }), 'none')
 })
 
 test('preview samples cover a link + emoji, a long title and a built-in icon, all marked as samples', () => {
-  const items = sampleItems(k => en[k] ?? k, 0)
+  const items = samplePool(k => en[k] ?? k, 0).slice(0, PREVIEW_VISIBLE)
   assert.equal(items.length, 3)
   assert.ok(items.every(item => item.sample === true && item.id.startsWith('preview:')))
   assert.ok(hasLinks(en['preview.item1.title']) && /\p{Extended_Pictographic}/u.test(items[0].icon))
@@ -96,16 +90,11 @@ test('main-missing hint wording per state', () => {
   for (const k of ['preview.close', 'preview.bannerNote', 'main.exists', 'main.createFailed', 'main.effect.takeover', 'settings.model.synced', 'settings.mainModel.syncNote', 'settings.channelModel.syncNote']) assert.ok(en[k] && zh[k], k)
 })
 
-import { createFeedback, mainBusy } from '../client/src/admin/kickoff.js'
+import { createFeedback } from '../client/src/admin/kickoff.js'
 
-test('creation feedback follows kickoff and tolerates unknown values', () => {
+test('creation feedback follows kickoff', () => {
   assert.equal(createFeedback({ sessionId: 's', kickoff: 'started' }).key, 'main.createdKickoff')
   assert.equal(createFeedback({ sessionId: 's', kickoff: 'deferred' }).key, 'main.createdDeferred')
   assert.equal(createFeedback({ sessionId: 's', kickoff: 'something-new' }).key, 'main.created')
-  assert.equal(createFeedback({ sessionId: 's' }).key, 'main.created')
-  assert.equal(createFeedback(null).key, 'main.created')
-  for (const k of ['main.createdKickoff', 'main.createdDeferred', 'main.created', 'main.effect.first', 'main.effect.again', 'banner.mainBusy']) assert.ok(en[k] && zh[k], k)
-  assert.equal(mainBusy({ state: 'ok', busy: true }), true)
-  assert.equal(mainBusy({ state: 'ok' }), false)
-  assert.equal(mainBusy(null), false)
+  for (const k of ['main.createdKickoff', 'main.createdDeferred', 'main.created', 'main.effect.first', 'main.effect.again']) assert.ok(en[k] && zh[k], k)
 })

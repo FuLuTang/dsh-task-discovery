@@ -19,7 +19,7 @@ import { useHoverCapable } from '../ui/hooks.js'
 import { ConfigHint } from './ConfigHint.jsx'
 import { RowStrip } from './RowStrip.jsx'
 import { StackList } from './StackList.jsx'
-import { dockMode, hintBelowItems, isDraftEmpty, recentlyHidden, rememberHidden, sentSince, submissionIds } from './visibility.js'
+import { dockMode, hintBelowItems, isDraftEmpty, sentSince, submissionIds } from './visibility.js'
 import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
@@ -52,16 +52,12 @@ export function Dock(props) {
   const blank = useSession(selectBlank)
   // Hide for the rest of this front-end visit once the user sends a message here (REVISION-4).
   const submissions = useSession(submissionIds)
-  // Insurance for a remount right after the first send (the new-conversation page keeps the same
-  // session id and the composer stays mounted, but a host change could remount the slot): a dock
-  // that unmounted moments ago while hidden comes back hidden. Real switches take longer.
   const sentRef = useRef(null)
   if (sentRef.current === null || sentRef.current.sessionId !== sessionId) {
-    sentRef.current = { sessionId, baseline: submissions, sent: recentlyHidden(sessionId, Date.now()) }
+    sentRef.current = { sessionId, baseline: submissions, sent: false }
   }
   if (!sentRef.current.sent && sentSince(sentRef.current.baseline, submissions)) sentRef.current.sent = true
   const sentHere = sentRef.current.sent
-  useEffect(() => () => { if (sentRef.current?.sent) rememberHidden(sentRef.current.sessionId, Date.now()) }, [])
   const phase = useInput(selectPhase)
   const draftEmpty = useInput(isDraftEmpty)
   const hoverCapable = useHoverCapable(useMediaQuery)

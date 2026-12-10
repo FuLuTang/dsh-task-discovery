@@ -88,31 +88,19 @@ export function advanceWatermark(watermark, read) {
 }
 
 /**
- * True when the text ends with a question (ASCII or full-width '?'), ignoring
- * trailing whitespace, closing quotes/brackets and markdown emphasis.
- * @param {string} text
- */
-export function endsWithQuestion(text) {
-  const trimmed = String(text).replace(/[\s"'”’」』）)\]*_`~]+$/u, '')
-  return /[?？]$/u.test(trimmed)
-}
-
-/**
- * Zero-cost signals from a session's simplified events (chronological).
+ * Zero-cost signals from a session's simplified events (chronological): facts
+ * of the log the last exchange does not show. Whether the user still owes an
+ * answer is read from that exchange by the channel model, not guessed here.
  * @param {SimpleEvent[]} events
- * @returns {{unclosedTurn:boolean, unansweredQuestion:boolean}}
+ * @returns {{unclosedTurn:boolean}}
  */
 export function zeroCostSignals(events) {
   let open = 0
-  /** @type {SimpleEvent|null} */
-  let lastMessage = null
   for (const e of events) {
     if (e.type === 'turn/start') open++
     else if (e.type === 'turn/end') open = Math.max(0, open - 1)
-    else if (e.type === 'user' || e.type === 'assistant') lastMessage = e
   }
-  const unansweredQuestion = lastMessage !== null && lastMessage.type === 'assistant' && endsWithQuestion(lastMessage.text ?? '')
-  return { unclosedTurn: open > 0, unansweredQuestion }
+  return { unclosedTurn: open > 0 }
 }
 
 /**

@@ -1,10 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  isScriptRoundDue, nextScriptRoundAt, channelWakeReason, selectChannelsToWake, deliveryDecision, discoveryDecision,
-  compactionDecision, compactBeforeFirstWake, failingChannels,
+  isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, compactionDecision,
 } from '../host/core/due.js'
-import * as due from '../host/core/due.js'
 import {
   localDateKey, nextLocalMidnight, recordUsage, pruneUsage, dailyStatus, usageReport, canStartWake, checkGuard, remainingToday, crossedDailyLimit,
 } from '../host/core/budget.js'
@@ -51,34 +49,21 @@ test('channel wake reasons: every combination', () => {
   assert.equal(channelWakeReason({ ...conv, pending: [pend], lastWakeAt: at - 2 * HOUR, minWakeIntervalMin: 9999 }, { ...o, conversationWakeHours: 2, now: at }), 'pending', 'record value ignored for the builtin')
 })
 
-test('selectChannelsToWake orders pending first and honours budget', () => {
-  const now = T0 + 10 * HOUR
-  const channels = [ch({ id: 'a', lastWakeAt: T0 }), ch({ id: 'b', pending: [pend], lastWakeAt: T0 + HOUR }), ch({ id: 'c', scripts: [sc], lastWakeAt: T0 - HOUR }), ch({ id: 'd', scripts: [sc], lastWakeAt: now })]
-  assert.deepEqual(selectChannelsToWake({ channels, config: DEFAULT_CONFIG, now }), [
-    { channelId: 'b', reason: 'pending' }, { channelId: 'c', reason: 'self-check' }, { channelId: 'a', reason: 'no-script' },
-  ])
-  assert.deepEqual(selectChannelsToWake({ channels, config: DEFAULT_CONFIG, now, wakeAllowed: false }), [])
-})
-
-test('delivery decision: reports, or feedback after feedbackWakeHours', () => {
-  const base = { reportCount: 0, feedbackCount: 0, mainLastWakeAt: T0 - HOUR, feedbackWakeHours: 6, mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 15, now: T0 }
-  assert.deepEqual(deliveryDecision(base), { deliver: false, trigger: null, reason: 'empty' })
-  assert.deepEqual(deliveryDecision({ ...base, reportCount: 2 }), { deliver: true, trigger: 'reports', reason: null })
-  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1 }), { deliver: false, trigger: null, reason: 'feedback-waiting' })
-  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1, mainLastWakeAt: T0 - 6 * HOUR }), { deliver: true, trigger: 'feedback', reason: null })
-  assert.equal(deliveryDecision({ ...base, feedbackCount: 1, mainLastWakeAt: null }).trigger, 'feedback', 'never woken')
-  assert.equal(deliveryDecision({ ...base, feedbackCount: 1, reportCount: 1 }).trigger, 'reports', 'reports do not wait')
-  for (const extra of [{ reportCount: 1 }, { feedbackCount: 1, mainLastWakeAt: null }]) {
-    assert.equal(deliveryDecision({ ...base, ...extra, mainBusy: true }).reason, 'main-busy')
-    assert.equal(deliveryDecision({ ...base, ...extra, mainLastUserMessageAt: T0 - 14 * MINUTE }).reason, 'user-active')
-    assert.equal(deliveryDecision({ ...base, ...extra, mainLastUserMessageAt: T0 - 15 * MINUTE }).deliver, true)
-    assert.equal(deliveryDecision({ ...base, ...extra, wakeAllowed: false }).reason, 'budget')
-  }
+test('delivery decision: feedback after feedbackWakeHours', () => {
+  const base = { feedbackCount: 0, mainLastWakeAt: T0 - HOUR, feedbackWakeHours: 6, mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 15, now: T0 }
+  assert.deepEqual(deliveryDecision(base), { deliver: false, reason: 'empty' })
+  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1 }), { deliver: false, reason: 'feedback-waiting' })
+  assert.deepEqual(deliveryDecision({ ...base, feedbackCount: 1, mainLastWakeAt: T0 - 6 * HOUR }), { deliver: true, reason: null })
+  const ready = { ...base, feedbackCount: 1, mainLastWakeAt: null }
+  assert.equal(deliveryDecision(ready).deliver, true, 'never woken')
+  assert.equal(deliveryDecision({ ...ready, mainBusy: true }).reason, 'main-busy')
+  assert.equal(deliveryDecision({ ...ready, mainLastUserMessageAt: T0 - 14 * MINUTE }).reason, 'user-active')
+  assert.equal(deliveryDecision({ ...ready, mainLastUserMessageAt: T0 - 15 * MINUTE }).deliver, true)
+  assert.equal(deliveryDecision({ ...ready, wakeAllowed: false }).reason, 'budget')
 })
 
 test('discovery decision', () => {
-  const b = { operational: true, firstDiscoveryDone: true, lastDiscoveryAt: T0, discoveryIntervalDays: 3, now: T0 + 3 * DAY }
-  assert.deepEqual(discoveryDecision({ ...b, operational: false, firstDiscoveryDone: false }), { due: false, reason: null })
+  const b = { firstDiscoveryDone: true, lastDiscoveryAt: T0, discoveryIntervalDays: 3, now: T0 + 3 * DAY }
   assert.deepEqual(discoveryDecision({ ...b, firstDiscoveryDone: false, discoveryIntervalDays: 0 }), { due: true, reason: 'first' })
   assert.deepEqual(discoveryDecision(b), { due: true, reason: 'periodic' })
   assert.equal(discoveryDecision({ ...b, now: T0 + 2 * DAY }).due, false)
@@ -97,12 +82,6 @@ test('compaction decision: four conditions', () => {
   assert.equal(compactionDecision({ ...b, lastCompactedAt: T0 - 1 }).due, true)
   assert.equal(compactionDecision({ ...b, contextTokens: 7999 }).reason, 'too-small')
   assert.equal(compactionDecision({ ...b, contextTokens: null }).reason, 'too-small')
-  assert.equal(compactBeforeFirstWake({ ...b, inMemory: undefined }).due, true)
-})
-
-test('no expiry sweep; failing channels', () => {
-  assert.equal(due.isExpirySweepDue, undefined)
-  assert.deepEqual(failingChannels([ch({ id: 'a', failStreak: 3 }), ch({ id: 'b', failStreak: 2 }), ch({ id: 'c', failStreak: 5, deleted: true })]), ['a'])
 })
 
 test('local dates with injected offsets (including function / DST form)', () => {
@@ -124,7 +103,7 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   const lateUtc = Date.UTC(2026, 11, 4, 22, 59) // 23:59 local
   const afterMidnight = Date.UTC(2026, 11, 4, 23, 1) // 00:01 local next day
   let u = recordUsage({}, { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 }, lateUtc, tz)
-  u = recordUsage(u, { calls: 1, inputTokens: -5, outputTokens: NaN }, afterMidnight, tz)
+  u = recordUsage(u, { calls: 1 }, afterMidnight, tz)
   assert.deepEqual(u, {
     '2026-12-04': { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 },
     '2026-12-05': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 },

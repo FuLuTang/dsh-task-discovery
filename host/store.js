@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import { deepClone, deepFreeze, isPlainObject, randomString, stableStringify } from './core/util.js'
 import { emptyLists, repairLists, addToList, GLOBAL_SCOPE } from './core/lists.js'
 import { normalizeConfig } from './core/config-schema.js'
-import { normalizeEvent } from './core/events.js'
 
 /** @typedef {import('./core/types.js').TdState} TdState */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
@@ -46,6 +45,11 @@ export function defaultState() {
     mainLastActivityAt: null,
     mainLastCompactedAt: null,
     feedbackQueue: [],
+    feedbackDropped: 0,
+    pendingRelays: [],
+    pendingRelaysDropped: 0,
+    cliRules: [],
+    cliBuiltinSeen: [],
     usage: {},
     rev: 0,
   }
@@ -62,12 +66,7 @@ export function normalizeState(raw) {
   /** @type {any} */
   const out = { ...base, ...raw }
   if (!isPlainObject(out.lists)) out.lists = emptyLists()
-  // Revision 3 dropped the report queue (channel turns are relayed to the main conversation).
-  if (out.kickoffPending !== null && (typeof out.kickoffPending !== 'object' || typeof out.kickoffPending?.mainSessionId !== 'string')) out.kickoffPending = null
-  delete out.reportQueue
-  delete out.reportsDropped
   if (!Array.isArray(out.feedbackQueue)) out.feedbackQueue = []
-  delete out.lastExpirySweepAt
   if (!isPlainObject(out.usage)) out.usage = {}
   if (typeof out.rev !== 'number' || !Number.isFinite(out.rev)) out.rev = 0
   return out
@@ -250,8 +249,6 @@ class StoreImpl {
     this.closing = false
     /** @type {Promise<unknown>} */ this._tail = Promise.resolve()
     /** @type {Set<(c:StoreChange)=>void>} */ this._listeners = new Set()
-    /** @type {{droppedListIds:string[], relisted:string[], unlisted:string[]}} */
-    this.loadReport = { droppedListIds: [], relisted: [], unlisted: [] }
   }
 
   /** Load from the backend. Never throws; failures set `failure` (read-only mode). */
@@ -265,29 +262,22 @@ class StoreImpl {
       this.loaded = true
       return
     }
-    for (const ev of data.events) this._events.set(ev.id, deepFreeze(normalizeEvent(ev)))
+    for (const ev of data.events) this._events.set(ev.id, deepFreeze(ev))
     for (const ch of data.channels) this._channels.set(ch.id, deepFreeze(ch))
     this._config = deepFreeze(isPlainObject(data.config) ? data.config : {})
     const state = normalizeState(data.state)
+    // A crash between writing events and state can leave active events in no list: they rejoin the global list while it has room.
     const repaired = repairLists(state.lists, this._events)
     let lists = repaired.lists
-    /** @type {string[]} */
-    const relisted = []
-    /** @type {string[]} */
-    const unlisted = []
     const { listCap } = normalizeConfig(this._config).config
     for (const id of repaired.unlisted) {
       const res = addToList(lists, GLOBAL_SCOPE, id, { listCap })
-      if (res.ok) {
-        lists = res.lists
-        relisted.push(id)
-      } else unlisted.push(id)
+      if (res.ok) lists = res.lists
     }
     state.lists = lists
     this._state = deepFreeze(state)
     this._log = data.log.slice(-this.logCap)
     this._logTotal = data.logTotal
-    this.loadReport = { droppedListIds: repaired.dropped, relisted, unlisted }
     if (data.problems.length) {
       this.markFailed(`Corrupt or unreadable store files (kept on disk): ${data.problems.map((p) => `${p.file}: ${p.message}`).join('; ')}`)
     }

@@ -59,7 +59,7 @@
 
 - `index.js` 中的 `hooks`：`runNow`（scheduler）、`runChannel`（probe）、`openMain` / `openChannel`（agents）、`listModels`。这些钩子缺失时，对应接口返回 501。
 - `facts()`：以后接入 `roundRunning`、`modelAvailable`、`sandboxAvailable`、`presetFailed`。
-- scheduler 心跳：用 `due.isScriptRoundDue`、`selectChannelsToWake`、`deliveryDecision`、`discoveryDecision`、`compactionDecision` 判断该做什么；脚本结果交给 `script-io.evaluateRun` / `foldRunResult` / `applyRoundOutcome`，再用 `events.applyAnchorStates` 处理锚点。已经没有过期清扫。
+- scheduler 心跳：用 `due.isScriptRoundDue`、`channelWakeReason`、`deliveryDecision`、`discoveryDecision` 判断该做什么（压缩是否到时由 `agents.compactMainIfDue` 里的 `compactionDecision` 一处判断）；脚本结果交给 `script-io.evaluateRun` / `foldRunResult` / `applyRoundOutcome`，再用 `events.applyAnchorStates` 处理锚点。已经没有过期清扫。
 - 唤醒主 Agent：`wake.buildMainWakeContext` 生成内容后用 `renderMainWakeContext` 渲染；投递成功后清空 `reportQueue` / `feedbackQueue`，并写入 `mainLastWakeAt`。
 - 主 Agent 工具直接复用 `ops.js` 的 `createEventOp` / `updateEventOp` / `transitionEventOp`（`closed-by-agent`）/ `setListOp` 等，传入 `actor:'main-agent'`。
 - 渠道汇报：`wake.makeReport` 校验后 push 到 `state.reportQueue`。
@@ -88,13 +88,13 @@
 ### 5.2 行为说明
 
 - **脚本**：`cwd` 是 `<dataDir>/workspace/channels/<id>`，所以 argv 可以写 `node scripts/x.js`。可写根依次是 `<cwd>/state`（即 workspaceRoot）和渠道的 `writablePaths`。env 由 passEnv 指定的变量加上 `TD_CHANNEL_ID`、`TD_STATE_DIR` 组成。超时取 `timeoutSec×1000`，输出上限 256 KB，stderr 保留尾部 16 KB。取消后最多等 10 秒，等进程组清空。被 `stop()` 取消的那一次运行不写入结果。
-- **failStreak**：脚本轮有失败就 +1；全部成功则清零，但如果该渠道上次唤醒失败（只记在内存里），脚本成功不会清零，以免掩盖 agent 的失败。唤醒成功清零，唤醒失败 +1，返回 `busy` 时不计数。
+- **failStreak**：脚本轮有失败就 +1，全部成功则清零。唤醒成功清零，唤醒失败 +1，返回 `busy` 时不计数。有脚本的渠道，唤醒失败之后下一轮脚本全部成功会把计数清零（唤醒回合里的错误另由回传告诉主对话）。
 - **对话探测**：
-  - 水位线存在 conversation 渠道记录的 `progress` 字段，内容为 `{initializedAt, seen:{sessionId:revision}, lastChangedWorkspaceIds}`。它通过 silent 事务写入，不暴露给 HTTP（`toChannelView` 去掉了它）。
+  - 水位线存在 conversation 渠道记录的 `progress` 字段，内容为 `{initializedAt, seen:{sessionId:revision}}`。它通过 silent 事务写入，不暴露给 HTTP（`toChannelView` 去掉了它）。
   - 每次最多读 20 个会话，剩下的留到下一轮。读到最后事件不足 30 分钟的会话，不推进它的水位线。
   - 每个有变化的会话产出一条 pending：`externalId` 为会话 id，`text` 包含标题、所在工作区、两个信号和最后一轮对话。
 - **投递 / 发现**：失败且原因不是 `busy` 时，只在内存里退避，投递 15 分钟、发现 60 分钟。发现同样要求主 Agent 空闲、用户不活跃、当日额度未用完。
-- **压缩**：主会话和每个有 sessionId 的渠道会话，每分钟按 `core/due.compactionDecision` 检查一次。本进程内第一次唤醒某个目标前，用 `compactBeforeFirstWake` 先检查一次。成功后记 `lastCompactedAt`（silent 写入）。当日额度用完时不压缩。
+- **压缩**：只压缩主会话（渠道会话由预设自动压缩）。两个触发点都调 `agents.compactMainIfDue`，由它按 `core/due.compactionDecision` 判断：每分钟一次（主会话已在内存里时；当日额度用完时不做），以及每次插件唤醒主会话之前（先把主会话载入内存，不调模型；载入失败只记警告，唤醒照常）。成功后由 agents 记 `mainLastCompactedAt`（silent 写入）。DSH 自带的自动压缩（dsh-compaction-basic，接近上下文上限的 80% 时在 pre-step 触发）另外照常生效；插件这里是空闲时按较低比例（compactMinPercent）提前压缩以省用量。
 - **runNow**：插件状态不是 ok、已有一轮在跑、或调度已停止时，返回 `{started:false, reason}`；否则等这一轮跑完再返回 `{started:true}`。手动轮的唤醒不受每日上限阻挡。
 
 ### 5.3 接线（index.js 需要做的事）
@@ -141,7 +141,7 @@ ctx.effect(() => () => { void scheduler.stop().then(() => agents.stop()) }, 'tas
 
 ### 5.5 第四批修改
 
-- 时钟回拨：`core/due.js` 里任何“上次时间戳晚于现在”都视为到期（脚本轮、渠道唤醒、安静间隔、发现、反馈等待、用户活跃、空闲压缩），不会让调度停住。
+- 时钟回拨：`core/due.js` 里任何“上次时间戳晚于现在”都视为到期（脚本轮、渠道唤醒、安静间隔、发现、反馈等待、用户活跃、空闲压缩），不会让调度停住。（后已删除：时钟回拨极少见，最坏只是计划晚跑一轮。）
 - 脚本轮：每个渠道自己的脚本跑完就进入它的唤醒（并发仍受 `agentConcurrency` 限制），没有脚本的渠道一开轮就排队；慢脚本不再挡住别的渠道。
 - `store.atomicWriteFile` 的 rename 遇到 EPERM / EBUSY / EACCES 最多重试 5 次（指数退避）。
 - `probe.js` 记录沙箱强制程度，非 `full` 且有带脚本的启用渠道时 `problems` 出现 `sandbox-partial`。
@@ -149,7 +149,7 @@ ctx.effect(() => () => { void scheduler.stop().then(() => agents.stop()) }, 'tas
 
 ### 5.6 第五批
 
-- `scheduler.tick` 每次先 `clampFutureTimestamps`（`core/due.js`），把未来时间夹到现在并写回，并夹紧内存里的投递 / 发现重试时间。
+- `scheduler.tick` 每次先 `clampFutureTimestamps`（`core/due.js`），把未来时间夹到现在并写回，并夹紧内存里的投递 / 发现重试时间。（后已删除，同上。）
 - `index.js` 的热重载交接改为串联（`host/lifecycle.js`），等待超时进入 `store-failed` 而不是与旧实例同时打开库。
 - 实测发现：在 `session/event` 监听器里对同一会话调用 `setApprovalPolicy`（会话追加事件）会失败，因为会话正在发布事件；需要推迟到下一个宏任务。
 
@@ -178,7 +178,7 @@ ctx.effect(() => () => { void scheduler.stop().then(() => agents.stop()) }, 'tas
 
 - 冻结：`scheduler.tick` 在插件状态不是 ok 时直接返回；`runNow` 返回 `main-missing`。
 - 回传排队：心跳时，若有 `pendingRelays` 且没有欠着开始配置，就调 `agents.flushPendingRelays()`；开始配置成功后清掉随消息交付的回传。
-- 调试接口：新增 `temp-main`（新建并绑定临时主对话，可带 `kickoff: 'init'|'existing'`）、`channel-raw`（直接改渠道运行时字段，不记录开关来源）、`channel-session`、`ask`、`disabled-notice`、`flush-relays`；删除 `set-agent-record`、`verify-agents`。`rebind-main` 不再清空渠道记录。
+- 调试接口：新增 `temp-main`（新建并绑定临时主对话，可带 `kickoff: 'init'|'existing'`）、`channel-raw`（直接改渠道运行时字段，不记录开关来源）、`channel-session`、`ask`、`flush-relays`（另有过 `disabled-notice`，已随停用提示一起删除）；删除 `set-agent-record`、`verify-agents`。`rebind-main` 不再清空渠道记录。
 - 路由：`PATCH /channels/:id` 与 PUT 同义；`DELETE /channels/:id` 走 `hooks.deleteChannel`；`/status` 新增 `frozen`。
 
 ### 5.10 第四轮复核修正

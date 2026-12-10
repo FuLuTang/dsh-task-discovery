@@ -45,11 +45,9 @@ export function badgeText(count) {
  */
 export function countsFromQueue(queue, status) {
   const out = new Map()
-  if (!queue || typeof queue !== 'object') return out
-  if (status && (status.state === 'disabled' || status.enabled === false)) return out
-  for (const [id, list] of Object.entries(queue.workspaces ?? {})) {
-    const n = Array.isArray(list) ? list.filter(e => !e || e.status === undefined || e.status === 'active').length : 0
-    if (n > 0) out.set(id, n)
+  if (status.state === 'disabled') return out
+  for (const [id, list] of Object.entries(queue.workspaces)) {
+    if (list.length > 0) out.set(id, list.length)
   }
   return out
 }
@@ -140,22 +138,17 @@ export function badgeRules(counts) {
 
 /**
  * Install the badges: one <style> element of our own, rewritten when the counts, the preview
- * switch or the workspace list change. Removed on dispose.
+ * switch or the workspace list change (every queue change bumps the live rev). Removed on dispose.
  * @param {{
  *   doc?: Document,
  *   loadCounts: () => Promise<Map<string, number>>,
  *   loadWorkspaceIds?: () => Promise<string[]>,
  *   subscribeRev?: (fn: () => void) => () => void,
  *   preview?: {getSnapshot: () => boolean, subscribe: (fn: () => void) => () => void},
- *   setInterval?: Function, clearInterval?: Function, pollMs?: number,
  * }} options
  * @returns {() => void}
  */
-export function installSidebarBadges({
-  doc = document, loadCounts, loadWorkspaceIds, subscribeRev, preview,
-  setInterval: setTimer = globalThis.setInterval, clearInterval: clearTimer = globalThis.clearInterval,
-  pollMs = 60_000,
-}) {
+export function installSidebarBadges({ doc = document, loadCounts, loadWorkspaceIds, subscribeRev, preview }) {
   let disposed = false
   const style = doc.createElement('style')
   style.setAttribute('data-plugin-css', 'dsh-task-discovery:sidebar-badges')
@@ -183,7 +176,6 @@ export function installSidebarBadges({
     else render()
   }
 
-  const timer = setTimer(() => { void refresh() }, pollMs)
   const unsubscribeRev = typeof subscribeRev === 'function' ? subscribeRev(() => { void refresh() }) : null
   const unsubscribePreview = typeof preview?.subscribe === 'function' ? preview.subscribe(onPreview) : null
   void refresh()
@@ -191,7 +183,6 @@ export function installSidebarBadges({
   return function dispose() {
     if (disposed) return
     disposed = true
-    clearTimer(timer)
     try { unsubscribeRev?.() } catch { /* ignore */ }
     try { unsubscribePreview?.() } catch { /* ignore */ }
     style.remove()

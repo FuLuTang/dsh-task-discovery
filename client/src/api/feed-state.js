@@ -2,46 +2,8 @@
 
 import { MAX_VISIBLE } from '../constants.js'
 
-const STATES = new Set(['ok', 'unconfigured', 'error', 'disabled'])
-
-/**
- * Coerce an untrusted /items body into the ItemsResponse shape (CONTRACT §4).
- * Malformed items are dropped instead of crashing the slot.
- * @param {unknown} raw
- * @returns {{state:string, problems:{code:string,message:string}[], rev:number, max:number, items:object[]}}
- */
-export function normalizeItemsResponse(raw) {
-  const body = raw && typeof raw === 'object' ? raw : {}
-  const state = STATES.has(body.state) ? body.state : 'error'
-  const problems = Array.isArray(body.problems)
-    ? body.problems
-      .filter(p => p && typeof p === 'object' && typeof p.code === 'string')
-      .map(p => ({ code: p.code, message: typeof p.message === 'string' ? p.message : '' }))
-    : []
-  const items = Array.isArray(body.items)
-    ? body.items
-      .filter(it => it && typeof it === 'object' && typeof it.id === 'string' && typeof it.title === 'string')
-      .map(it => ({
-        id: it.id,
-        title: it.title,
-        prompt: typeof it.prompt === 'string' ? it.prompt : it.title,
-        icon: typeof it.icon === 'string' ? it.icon : '',
-        // Not in CONTRACT today; used as the icon fallback if the Host ever sends it.
-        channelIcon: typeof it.channelIcon === 'string' ? it.channelIcon : null,
-        channelName: typeof it.channelName === 'string' ? it.channelName : '',
-        verifiedAt: Number.isFinite(it.verifiedAt) ? it.verifiedAt : null,
-        // Which list it came from (host 6d5313a): this workspace's own list or the global one.
-        scope: it.scope === 'workspace' || it.scope === 'global' ? it.scope : null,
-      }))
-    : []
-  return {
-    state,
-    problems,
-    rev: Number.isFinite(body.rev) ? body.rev : 0,
-    max: Number.isFinite(body.max) && body.max > 0 ? Math.floor(body.max) : MAX_VISIBLE,
-    items,
-  }
-}
+// /items bodies (CONTRACT §4: {state, problems, rev, max, items}) come from this plugin's own
+// Host (host/routes.js, host/core/lists.js toItemView) and are used as they are.
 
 /**
  * Whether a freshly fetched response should replace the cached one.
@@ -71,7 +33,7 @@ export function isStale(cached, knownRev) {
 export function visibleItems(data, hidden) {
   // Items show in any state the Host returns them for (REVISION-3 §9), except a disabled plugin.
   if (!data || data.state === 'disabled') return []
-  const cap = Math.min(MAX_VISIBLE, data.max || MAX_VISIBLE)
+  const cap = Math.min(MAX_VISIBLE, data.max)
   const out = []
   for (const item of data.items) {
     if (hidden.has(item.id)) continue

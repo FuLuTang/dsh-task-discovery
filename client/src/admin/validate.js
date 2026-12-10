@@ -1,43 +1,40 @@
 // Form parsing and validation for the management page. Pure: covered by node:test.
-// Ranges are UI guards; the Host validates again and its answer wins.
+// Ranges and field rules are the Host's (host/core/config-schema.js, host/core/channels.js);
+// a value it refuses comes back as the save error.
 
-/** Numeric config fields: [min, max, unit key]. */
-export const NUMBER_FIELDS = Object.freeze({
-  scriptIntervalMin: { min: 5, max: 1440, unit: 'unit.min' },
-  quietWakeHours: { min: 1, max: 168, unit: 'unit.hour' },
-  conversationWakeHours: { min: 1, max: 168, unit: 'unit.hour' },
-  feedbackWakeHours: { min: 1, max: 168, unit: 'unit.hour' },
-  discoveryIntervalDays: { min: 0, max: 365, unit: 'unit.day' },
-  budgetDaily: { min: 1, max: 100000, unit: 'unit.call' },
-  maxItems: { min: 1, max: 3, unit: 'unit.item' },
-  listCap: { min: 1, max: 50, unit: 'unit.item' },
-  scriptConcurrency: { min: 1, max: 16, unit: 'unit.count' },
-  agentConcurrency: { min: 1, max: 8, unit: 'unit.count' },
-  guardCalls: { min: 10, max: 1000, unit: 'unit.call' },
-  guardMin: { min: 5, max: 240, unit: 'unit.min' },
-  idleCompactMin: { min: 5, max: 1440, unit: 'unit.min' },
-  compactMinTokens: { min: 0, max: 1000000, unit: 'unit.token' },
-  compactMinPercent: { min: 10, max: 80, unit: 'unit.percent' },
-  userActiveWindowMin: { min: 0, max: 1440, unit: 'unit.min' },
+/** Unit label key of each numeric field. */
+export const NUMBER_UNITS = Object.freeze({
+  scriptIntervalMin: 'unit.min',
+  quietWakeHours: 'unit.hour',
+  conversationWakeHours: 'unit.hour',
+  feedbackWakeHours: 'unit.hour',
+  discoveryIntervalDays: 'unit.day',
+  budgetDaily: 'unit.call',
+  maxItems: 'unit.item',
+  listCap: 'unit.item',
+  scriptConcurrency: 'unit.count',
+  agentConcurrency: 'unit.count',
+  guardCalls: 'unit.call',
+  guardMin: 'unit.min',
+  idleCompactMin: 'unit.min',
+  compactMinTokens: 'unit.token',
+  compactMinPercent: 'unit.percent',
+  userActiveWindowMin: 'unit.min',
   // Channel fields
-  minWakeIntervalMin: { min: 0, max: 10080, unit: 'unit.min' },
-  timeoutSec: { min: 1, max: 600, unit: 'unit.sec' },
+  minWakeIntervalMin: 'unit.min',
+  timeoutSec: 'unit.sec',
 })
 
 /**
- * Parse an integer typed by the user.
- * @param {string} key - a NUMBER_FIELDS key.
+ * Parse an integer typed by the user (the range is checked by the Host).
  * @param {string} raw
- * @returns {{ok:true, value:number} | {ok:false, error:'not-number'|'not-integer'|'range', min:number, max:number}}
+ * @returns {{ok:true, value:number} | {ok:false, error:'not-number'|'not-integer'}}
  */
-export function parseNumberField(key, raw) {
-  const spec = NUMBER_FIELDS[key]
+export function parseNumberField(raw) {
   const text = String(raw ?? '').trim().replace(/[,，\s]/g, '')
-  const { min, max } = spec
-  if (text === '' || !/^[+-]?\d+(\.\d+)?$/.test(text)) return { ok: false, error: 'not-number', min, max }
+  if (text === '' || !/^[+-]?\d+(\.\d+)?$/.test(text)) return { ok: false, error: 'not-number' }
   const value = Number(text)
-  if (!Number.isInteger(value)) return { ok: false, error: 'not-integer', min, max }
-  if (value < min || value > max) return { ok: false, error: 'range', min, max }
+  if (!Number.isInteger(value)) return { ok: false, error: 'not-integer' }
   return { ok: true, value }
 }
 
@@ -52,12 +49,6 @@ export function parseList(text) {
     out.push(value)
   }
   return out
-}
-
-/** Tool whitelist from text (kept for callers that only have text): empty means "no restriction" (null). */
-export function parseTools(text) {
-  const list = parseList(text)
-  return list.length === 0 ? null : list
 }
 
 /**
@@ -93,31 +84,6 @@ export function parseArgv(text) {
 }
 
 export const formatArgv = argv => (Array.isArray(argv) ? argv.join('\n') : '')
-
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
-
-/** @returns {string[]} names that are not valid environment variable names */
-export function invalidEnvNames(list) {
-  return list.filter(name => !ENV_NAME.test(name))
-}
-
-/** Absolute paths: POSIX "/...", Windows "C:\..." or UNC "\\host\...". */
-export function isAbsolutePath(path) {
-  return /^\//.test(path) || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\]/.test(path)
-}
-
-export function invalidPaths(list) {
-  return list.filter(path => !isAbsolutePath(path))
-}
-
-/** Model reference from two free-text inputs; both empty clears the model. */
-export function parseModelRef(provider, model) {
-  const p = String(provider ?? '').trim()
-  const m = String(model ?? '').trim()
-  if (p === '' && m === '') return { ok: true, value: null }
-  if (p === '' || m === '') return { ok: false, error: 'required' }
-  return { ok: true, value: { provider: p, model: m } }
-}
 
 /** Stable key for a {provider, model} pair in a <select>. */
 export const modelKey = ref => (ref ? `${ref.provider}\u0000${ref.model}` : '')

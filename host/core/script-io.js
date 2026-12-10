@@ -105,6 +105,7 @@ export function hashOutput(stdout) {
  * @typedef {object} RunEvaluation
  * @property {boolean} ok
  * @property {string|null} error
+ * @property {string|null} blocked reason given by the runtime guard when it stopped the run (the command allowlist), else null
  * @property {TdPendingItem[]} pending new pending items
  * @property {Record<string,'open'|'closed'|'unknown'>} anchors
  * @property {boolean} progressChanged
@@ -124,14 +125,17 @@ export const GUARD_BLOCKED_EXIT = 97
  * @returns {RunEvaluation}
  */
 export function evaluateRun({ script, outcome, now }) {
-  const fail = (/** @type {string} */ error) => ({ ok: false, error, pending: [], anchors: {}, progressChanged: false, progress: script.progress })
+  const fail = (/** @type {string} */ error, /** @type {string|null} */ blocked = null) => ({ ok: false, error, blocked, pending: [], anchors: {}, progressChanged: false, progress: script.progress })
   if (outcome.spawnError) return fail(`spawn failed: ${outcome.spawnError}`)
   if (outcome.timedOut) return fail(`timed out after ${script.timeoutSec}s`)
   if (outcome.outputOverflow || byteLength(outcome.stdout) > MAX_OUTPUT_BYTES) return fail(`output exceeds ${MAX_OUTPUT_BYTES} bytes`)
   // The runtime guard stopped something: the run fails, whatever the exit code (a shell may go on).
   {
     const line = String(outcome.stderr || '').split('\n').reverse().find((l) => l.startsWith('TD-BLOCKED:'))
-    if (line) return fail(`blocked by the command allowlist: ${line.slice('TD-BLOCKED:'.length).trim()}`)
+    if (line) {
+      const reason = line.slice('TD-BLOCKED:'.length).trim()
+      return fail(`blocked by the command allowlist: ${reason}`, reason)
+    }
   }
   if (outcome.exitCode !== 0) {
     const tail = (outcome.stderr || '').trim().slice(-500)
@@ -143,12 +147,12 @@ export function evaluateRun({ script, outcome, now }) {
     const prev = isPlainObject(script.progress) && typeof script.progress.hash === 'string' ? script.progress.hash : null
     const progress = { hash }
     if (prev === null || prev === hash) {
-      return { ok: true, error: null, pending: [], anchors: {}, progressChanged: prev === null, progress: prev === null ? progress : script.progress }
+      return { ok: true, error: null, blocked: null, pending: [], anchors: {}, progressChanged: prev === null, progress: prev === null ? progress : script.progress }
     }
     const text = truncateUtf8(asText(outcome.stdout), SNAPSHOT_TEXT_BYTES).text
     /** @type {TdPendingItem} */
     const item = { scriptId: script.id, at: now, externalId: null, url: null, time: null, text: text || '(empty output)' }
-    return { ok: true, error: null, pending: [item], anchors: {}, progressChanged: true, progress }
+    return { ok: true, error: null, blocked: null, pending: [item], anchors: {}, progressChanged: true, progress }
   }
 
   const parsed = parseJsonOutput(outcome.stdout)
@@ -156,7 +160,7 @@ export function evaluateRun({ script, outcome, now }) {
   /** @type {TdPendingItem[]} */
   const pending = parsed.items.map((it) => ({ scriptId: script.id, at: now, externalId: it.externalId, url: it.url, time: it.time, text: it.text }))
   const progressChanged = parsed.hasProgress && JSON.stringify(parsed.progress) !== JSON.stringify(script.progress)
-  return { ok: true, error: null, pending, anchors: parsed.anchors, progressChanged, progress: parsed.hasProgress ? parsed.progress : script.progress }
+  return { ok: true, error: null, blocked: null, pending, anchors: parsed.anchors, progressChanged, progress: parsed.hasProgress ? parsed.progress : script.progress }
 }
 
 /**

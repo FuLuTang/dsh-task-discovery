@@ -19,7 +19,6 @@ test('counts: active items per workspace list, 99+, nothing while the plugin is 
       a: [{ id: '1', status: 'active' }, { id: '2', status: 'active' }],
       b: [],
       c: Array.from({ length: 120 }, (_, i) => ({ id: `c${i}`, status: 'active' })),
-      d: [{ id: 'x', status: 'invalid' }],
     },
   }
   const counts = countsFromQueue(queue, { state: 'ok' })
@@ -82,7 +81,6 @@ function fakeDoc() {
 
 test('install writes only our own <style>; preview swaps in samples; dispose removes everything', async () => {
   const doc = fakeDoc()
-  const timers = new Set()
   let previewValue = false
   const previewListeners = new Set()
   const preview = { getSnapshot: () => previewValue, subscribe: (fn) => { previewListeners.add(fn); return () => previewListeners.delete(fn) } }
@@ -93,8 +91,6 @@ test('install writes only our own <style>; preview swaps in samples; dispose rem
     loadWorkspaceIds: async () => ['ws_x', 'ws_y', 'ws_z'],
     subscribeRev: () => { revSubs += 1; return () => { revSubs -= 1 } },
     preview,
-    setInterval: (fn) => { const id = { fn }; timers.add(id); return id },
-    clearInterval: id => timers.delete(id),
   })
   await new Promise(r => setTimeout(r, 10))
   assert.equal(doc.head.kids.length, 1)
@@ -107,7 +103,6 @@ test('install writes only our own <style>; preview swaps in samples; dispose rem
   assert.doesNotMatch(style.textContent, /ws_a|ws_z/, 'real counts replaced; the 0 sample has no rule')
   dispose()
   assert.equal(doc.head.kids.length, 0, 'style removed')
-  assert.equal(timers.size, 0)
   assert.equal(revSubs, 0)
   assert.equal(previewListeners.size, 0)
   dispose()
@@ -115,7 +110,7 @@ test('install writes only our own <style>; preview swaps in samples; dispose rem
 
 test('a failing data load leaves an empty sheet, never an exception', async () => {
   const doc = fakeDoc()
-  const dispose = installSidebarBadges({ doc, loadCounts: async () => { throw new Error('offline') }, setInterval: () => 1, clearInterval: () => {} })
+  const dispose = installSidebarBadges({ doc, loadCounts: async () => { throw new Error('offline') } })
   await new Promise(r => setTimeout(r, 10))
   assert.equal(doc.head.kids[0].textContent, '')
   dispose()

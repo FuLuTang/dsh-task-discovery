@@ -92,23 +92,6 @@ export function isValidIcon(v) {
 }
 
 /**
- * Fill fields missing from records written by earlier versions and drop
- * removed ones (dedupeKey, expiresAt).
- * @param {any} raw
- * @returns {TdEvent}
- */
-export function normalizeEvent(raw) {
-  const { dedupeKey: _d, expiresAt: _e, ...rest } = raw
-  return {
-    ...rest,
-    firstShownAt: rest.firstShownAt ?? null,
-    lastShownAt: rest.lastShownAt ?? null,
-    shownDays: typeof rest.shownDays === 'number' ? rest.shownDays : 0,
-    statusReason: rest.status === 'active' ? null : rest.status === 'skipped' ? (rest.statusReason === 'not-interested' ? 'not-interested' : null) : (INVALID_REASONS.includes(rest.statusReason) ? rest.statusReason : rest.status === 'invalid' ? 'closed-by-agent' : null),
-  }
-}
-
-/**
  * @typedef {object} EventInput
  * @property {string} title
  * @property {string} prompt
@@ -248,9 +231,8 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     statusAt: null,
   }
   const added = addToList(lists, scope, id, { listCap: config.listCap, position })
-  /* c8 ignore next */
-  if (!added.ok) return added.code === 'unknown-scope' ? { ok: false, code: 'unknown-scope' } : { ok: false, code: 'list-full', list: [] }
-  return { ok: true, event, lists: added.lists, updated: false, relatedTombstones: relatedTombstones(all, value) }
+  // Scope and room were checked above, and a new id is in no list.
+  return { ok: true, event, lists: /** @type {{lists:TdLists}} */ (added).lists, updated: false, relatedTombstones: relatedTombstones(all, value) }
 }
 
 /**

@@ -60,11 +60,6 @@ export function plainTitle(title) {
   return parseInlineLinks(title).map(segment => segment.text).join('')
 }
 
-/** Whether a title contains at least one usable link (web or conversation). */
-export function hasLinks(title) {
-  return parseInlineLinks(title).some(segment => segment.type !== 'text')
-}
-
 /**
  * Open a conversation link. `open` resolves to {ok, reason} (see session-open.js) or a boolean.
  * A failure is reported with its reason, never turned into a web navigation; a navigation the

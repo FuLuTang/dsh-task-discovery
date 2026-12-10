@@ -17,8 +17,8 @@ export function registerSidebarBadges(ctx, shared) {
     }
     // Preview samples follow the workspace list order (internal workspaces left out).
     const loadWorkspaceIds = async () => {
-      const res = await apiRequest('GET', 'workspaces')
-      return (Array.isArray(res?.workspaces) ? res.workspaces : []).filter(w => w && !w.internal && typeof w.id === 'string').map(w => w.id)
+      const { workspaces } = await apiRequest('GET', 'workspaces')
+      return workspaces.filter(w => !w.internal).map(w => w.id)
     }
     // Refetch on the shared live rev (SSE, or its polling fallback), debounced.
     const subscribeRev = (fn) => {

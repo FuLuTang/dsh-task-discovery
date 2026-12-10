@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { hasLinks, parseInlineLinks, plainTitle, safeUrl } from '../client/src/dock/inline-links.js'
+import { parseInlineLinks, plainTitle, safeUrl } from '../client/src/dock/inline-links.js'
+
+const hasLinks = title => parseInlineLinks(title).some(segment => segment.type !== 'text')
 import { ENTER_MS, LEAVE_MS, nextSettleIn, reconcileSlots, settleSlots } from '../client/src/dock/stack-motion.js'
 import { sentSince, submissionIds } from '../client/src/dock/visibility.js'
 import { DELETE_CONSEQUENCES, channelCard, deleteOutcome } from '../client/src/admin/channel-card.js'
@@ -103,7 +105,6 @@ test('delete confirmation lists three consequences and the outcome is reported h
   for (const key of DELETE_CONSEQUENCES) assert.ok(en[key] && zh[key], key)
   assert.ok(/不可撤销/.test(zh['ch.deleteConfirm.final']))
   assert.equal(deleteOutcome({ ok: true, archived: true, filesRemoved: true }), null)
-  assert.equal(deleteOutcome({ ok: true }), null, 'older hosts')
   assert.equal(deleteOutcome({ ok: true, archived: false, filesRemoved: true }), 'notArchived')
   assert.equal(deleteOutcome({ ok: true, archived: true, filesRemoved: false }), 'filesKept')
   assert.equal(deleteOutcome({ ok: true, archived: false, filesRemoved: false }), 'bothKept')
@@ -161,14 +162,14 @@ test('clicking a conversation link calls openSession; failures are reported, nev
   for (const k of ['tip.session', 'dock.openSession', 'dock.openSessionFailed']) assert.ok(en[k] && zh[k], k)
 })
 
-import { openSessionChecked, sessionKnown } from '../client/src/session-open.js'
+import { openSessionResult as openResult } from '../client/src/session-open.js'
 
 test('openSession confirms the id in the client session list before navigating', async () => {
   const list = { ids: ['a'], byId: { a: {} } }
   const sessions = { list: { getSnapshot: () => list }, refresh: async () => { list.ids.push('b') } }
   const opened = []
   const workspace = { openSession: (t) => { opened.push(t) } }
-  assert.equal(sessionKnown(sessions, 'a'), true)
+  const openSessionChecked = async (id, deps) => (await openResult(id, deps)).ok
   assert.equal(await openSessionChecked('a', { sessions, workspace }), true)
   // Unknown at first, known after one refresh (e.g. just created).
   assert.equal(await openSessionChecked('b', { sessions, workspace }), true)
@@ -181,8 +182,6 @@ test('openSession confirms the id in the client session list before navigating',
   // Navigation that throws is a failure; no workspace service is a failure.
   assert.equal(await openSessionChecked('a', { sessions, workspace: { openSession() { throw new Error('boom') } }, warn() {} }), false)
   assert.equal(await openSessionChecked('a', { sessions }), false)
-  // Subagent addresses (legacy) are passed through without the list check.
-  assert.equal(await openSessionChecked({ parentSessionId: 'p', childSessionId: 'c' }, { sessions, workspace }), true)
 })
 
 import { pointerTarget, samePointerTarget } from '../client/src/dock/row-layout.js'
@@ -216,17 +215,6 @@ test('an expansion is dropped when the pointer no longer rests on the same part 
   assert.equal(samePointerTarget({ index: 1, part: 'link' }, { index: 1, part: 'body' }), false, 'a link that moved away turns into the fill button')
   assert.equal(samePointerTarget({ index: 1, part: 'body' }, { index: 2, part: 'body' }), false)
   assert.equal(samePointerTarget(null, { index: 1, part: 'body' }), false)
-})
-
-import { REMOUNT_GRACE_MS, recentlyHidden, rememberHidden } from '../client/src/dock/visibility.js'
-
-test('a dock remounted right after a send stays hidden; coming back later shows it again', () => {
-  rememberHidden('s1', 1000)
-  assert.equal(recentlyHidden('s1', 1000 + 200), true)
-  assert.equal(recentlyHidden('s1', 1000 + 300), false, 'the record is consumed')
-  rememberHidden('s2', 0)
-  assert.equal(recentlyHidden('s2', REMOUNT_GRACE_MS + 1), false, 'a real switch back takes longer')
-  assert.equal(recentlyHidden('never', 5), false)
 })
 
 import { RECHECK_MOVE_PX, expansionRecheck } from '../client/src/dock/row-layout.js'
@@ -482,12 +470,7 @@ test('pointer card never covers the composer: limited above it, flipped above th
   assert.ok(tight.top + tight.maxHeight <= 560 - 4)
 })
 
-test('item scope: kept from the host, shown on the card, global ones look lighter', async () => {
-  const { normalizeItemsResponse } = await import('../client/src/api/feed-state.js')
-  const data = normalizeItemsResponse({ state: 'ok', rev: 1, items: [
-    { id: 'a', title: 'A', scope: 'workspace' }, { id: 'b', title: 'B', scope: 'global' }, { id: 'c', title: 'C', scope: 'weird' },
-  ] })
-  assert.deepEqual(data.items.map(i => i.scope), ['workspace', 'global', null])
+test('item scope: shown on the card, global ones look lighter', async () => {
   for (const k of ['card.scope.workspace', 'card.scope.global']) assert.ok(en[k] && zh[k], k)
   assert.equal(zh['card.scope.workspace'], '当前工作区')
   assert.equal(en['card.scope.global'], 'Global')

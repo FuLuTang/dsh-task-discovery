@@ -15,15 +15,7 @@ export const adminApi = Object.freeze({
   putChannel: (chId, patch) => apiRequest('PUT', `channels/${id(chId)}`, { body: patch }),
   deleteChannel: chId => apiRequest('DELETE', `channels/${id(chId)}`),
   /** Switch a channel on or off as the user (the Host records enabledBy: 'user'). */
-  async setChannelEnabled(chId, enabled) {
-    try {
-      return await apiRequest('PATCH', `channels/${id(chId)}`, { body: { enabled } })
-    } catch (error) {
-      // Hosts before REVISION-4 have no PATCH route.
-      if (error?.status === 404 || error?.status === 405) return apiRequest('PUT', `channels/${id(chId)}`, { body: { enabled } })
-      throw error
-    }
-  },
+  setChannelEnabled: (chId, enabled) => apiRequest('PATCH', `channels/${id(chId)}`, { body: { enabled } }),
   runChannel: chId => apiRequest('POST', `channels/${id(chId)}/run`),
   openChannel: chId => apiRequest('POST', `channels/${id(chId)}/open`),
   queue: () => apiRequest('GET', 'queue'),

@@ -2,12 +2,15 @@
 // definitions are pure; the manager registers them with ctx.agentPresets,
 // re-registers when the channel model (their summarization model) changes,
 // and unregisters on stop. Duplicate ids throw in DSH, so every registration
-// is undone before the next one.
+// is undone before the next one. A preset that registered but cannot be
+// activated is marked `broken` in the registry list, checked a little later.
 
 export const MAIN_PRESET_ID = 'task-discovery-main'
 export const CHANNEL_PRESET_ID = 'task-discovery-channel'
 
 const IS_WIN = process.platform === 'win32'
+/** Delay before the registry list is checked for a broken preset (activation happens after registration). */
+const AUDIT_DELAY_MS = 5_000
 
 /**
  * Automatic-compaction threshold of channel conversations, as a fraction of the
@@ -90,9 +93,9 @@ export function buildPresetDefinitions(summaryModel, { win = IS_WIN } = {}) {
 const modelKey = (m) => (m ? `${m.provider}\u0000${m.model}` : '')
 
 /**
- * @param {{getPresets:()=>any, logger:{warn?:Function, info?:Function}}} deps
+ * @param {{getPresets:()=>any, logger:{warn?:Function, info?:Function}, auditDelayMs?:number}} deps
  */
-export function createPresetManager({ getPresets, logger }) {
+export function createPresetManager({ getPresets, logger, auditDelayMs = AUDIT_DELAY_MS }) {
   /** @type {(()=>Promise<void>)[]} */
   let unregisters = []
   /** @type {string|null} */
@@ -102,6 +105,8 @@ export function createPresetManager({ getPresets, logger }) {
   let stopped = false
   /** @type {Promise<void>} */
   let chain = Promise.resolve()
+  /** @type {any} */
+  let auditTimer = null
 
   async function unregisterAll() {
     const list = unregisters
@@ -122,21 +127,30 @@ export function createPresetManager({ getPresets, logger }) {
     const key = modelKey(summaryModel)
     if (registeredKey === key && unregisters.length === 2) return
     const presets = getPresets()
-    if (!presets || typeof presets.register !== 'function') {
-      error = 'The agentPresets service is not available.'
-      return
-    }
     await unregisterAll()
-    error = null
     const defs = buildPresetDefinitions(summaryModel)
     try {
       for (const def of [defs.main, defs.channel]) unregisters.push(await presets.register(def))
       registeredKey = key
       error = null
+      clearTimeout(auditTimer)
+      auditTimer = setTimeout(() => void audit(), auditDelayMs)
+      auditTimer.unref?.()
     } catch (err) {
       error = `Preset registration failed: ${/** @type {Error} */ (err)?.message ?? err}`
       logger.warn?.(`[task-discovery] ${error}`)
       await unregisterAll()
+    }
+  }
+
+  /** A registered preset the registry marks broken becomes the error. Never throws. */
+  async function audit() {
+    if (stopped || !unregisters.length) return
+    try {
+      const bad = (await getPresets().list()).filter((/** @type {any} */ p) => (p.id === MAIN_PRESET_ID || p.id === CHANNEL_PRESET_ID) && p.broken)
+      if (bad.length) error = bad.map((/** @type {any} */ p) => `${p.id}: ${p.broken}`).join('; ')
+    } catch (err) {
+      logger.warn?.(`[task-discovery] preset audit failed: ${/** @type {Error} */ (err)?.message ?? err}`)
     }
   }
 
@@ -148,23 +162,14 @@ export function createPresetManager({ getPresets, logger }) {
       })
       return chain
     },
-    /** Check the registry's diagnostics for our presets (never throws). */
-    async audit() {
-      const presets = getPresets()
-      if (!presets || typeof presets.list !== 'function' || !unregisters.length) return
-      try {
-        const all = await presets.list()
-        const bad = (Array.isArray(all) ? all : []).filter((p) => (p?.id === MAIN_PRESET_ID || p?.id === CHANNEL_PRESET_ID) && (p.diagnostic || p.error || p.broken))
-        if (bad.length) error = bad.map((p) => `${p.id}: ${p.diagnostic ?? p.error ?? p.broken}`).join('; ')
-      } catch (err) {
-        logger.warn?.(`[task-discovery] preset audit failed: ${/** @type {Error} */ (err)?.message ?? err}`)
-      }
-    },
+    /** Check the registry list for a broken preset now (tests; also runs by itself after each registration). */
+    audit,
     /** Last error, or null when both presets are registered. */
     error: () => error,
     registered: () => unregisters.length === 2,
     async stop() {
       stopped = true
+      clearTimeout(auditTimer)
       await chain.catch(() => {})
       await unregisterAll()
     },

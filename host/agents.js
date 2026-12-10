@@ -26,15 +26,15 @@ import {
   relaySummary, renderChannelAskMessage, renderChannelInstructions, renderChannelWakeMessage, renderMainWakeMessage, renderMainContext,
   renderRelayMessage, resolveOutputLanguage,
 } from './prompts.js'
-import { createRelayCollector, turnTextsFromLog, describeTurnEnd, PLUGIN_STOP_REASONS } from './relay.js'
+import { createRelayCollector, turnTextsFromLog, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
 import { labels } from './labels.js'
 import { compactionDecision } from './core/due.js'
 import { activeRules } from './core/cli-allow.js'
-import { busyResult, channelToolFilter, isUserTypedMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
+import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
 import { sessionReadTools } from './tools-channel.js'
-import { createTurnTracker, createHeaderIndex, isOwnerMessage, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
+import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
 export { MAIN_PRESET_ID, CHANNEL_PRESET_ID }
 
@@ -42,11 +42,8 @@ const GUARD_TICK_MS = 15_000
 const END_GRACE_MS = 60_000
 const IDLE_WAIT_MS = 15_000
 const COMPACT_TIMEOUT_MS = 10 * 60_000
-const LOCALE_TTL_MS = 60_000
 const BINDING_RECHECK_MS = 60_000
 const STANDING_DEBOUNCE_MS = 1_000
-/** A plugin model-selection mark is forgotten after this long (no event came). */
-const OWN_SELECTION_TTL_MS = 60_000
 /** How long stop() waits for channel conversations being created. */
 const STOP_CREATION_WAIT_MS = 15_000
 /** Inbox items that are context for the next step, not input: they do not make an idle agent busy. */
@@ -55,6 +52,10 @@ const CONTEXT_SOURCE_KINDS = new Set(['working-directory', 'runtime-context', 't
 export const MAIN_ONLY_TOOL_RE = /^(td_|schedule_)/
 /** Characters of channel reports per message when queued reports are delivered. */
 const RELAY_BATCH_CHARS = 32_000
+/** DSH module exports the runtime cannot work without (checked once at start). */
+const REQUIRED_MODULES = ['defineTool', 'AgentToolRegistry', 'createUserMessage', 'extractTextContent', 'setApprovalPolicy', 'setSandboxMode']
+/** DSH services the runtime cannot work without (checked once at start). */
+const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'approval', 'sandboxPolicy', 'agentPresets', 'workingDirectory']
 
 /**
  * @typedef {import('./turns.js').TurnMeter} TurnMeter
@@ -117,22 +118,16 @@ export function createAgentRuntime(deps) {
   const conversation = () => (typeof deps.conversation === 'function' ? deps.conversation() : deps.conversation)
   const runChannelScripts = deps.runChannelScripts ?? (async () => { throw new Error('Script runner is not available yet.') })
 
-  /** @param {string} name */
-  const svc = (name) => {
-    try {
-      return ctx.get?.(name)
-    } catch {
-      return undefined
-    }
-  }
+  /** A DSH service (undefined when not provided; the required ones are checked at start). @param {string} name */
+  const svc = (name) => ctx.get(name)
 
   const presets = createPresetManager({ getPresets: () => svc('agentPresets'), logger })
   const models = createModelCatalog({ getSessionController: () => svc('sessionController'), logger, now })
 
-  /** Lazily imported DSH modules. @type {{defineTool?:Function, AgentToolRegistry?:any, createUserMessage?:Function, extractTextContent?:Function, setApprovalPolicy?:Function, setSandboxMode?:Function}} */
+  /** Lazily imported DSH modules (all present once start() passed its check). @type {Record<string, any>} */
   const dsh = {}
-  /** @type {string[]} */
-  const importErrors = []
+  /** Why the runtime did not start (missing DSH modules or services), or null. @type {string|null} */
+  let startError = null
 
   /** @type {(()=>void)[]} */
   const disposers = []
@@ -162,19 +157,15 @@ export function createAgentRuntime(deps) {
   const rebindTimers = new Set()
   /** Whether a channel conversation's log exists (false = gone), by session id. @type {Map<string, boolean>} */
   const sessionExists = new Map()
-  /** Model selections the plugin itself is making, by session id (to tell them from the user's); marks expire. @type {Map<string, {provider:string, model:string, at:number}[]>} */
-  const ownSelections = new Map()
   /** Channel model switches that could not be applied yet (applied when the conversation next comes up). @type {Map<string, {provider:string, model:string}>} */
   const pendingModel = new Map()
-  /** Last known per-channel model (to detect changes from store notifications). @type {Map<string, string>} */
-  const channelModelSeen = new Map()
 
   /** @type {number|null} */
   let lastUserMessageAt = null
   let started = false
   let stopped = false
-  /** @type {{at:number, value:string|null}|null} */
-  let localeCache = null
+  /** start() found everything it needs and registered the main tools: agents may be armed. */
+  let ready = false
   /** Cached result of the asynchronous log-existence check. @type {{sessionId:string|null, exists:boolean|null}} */
   let logCheck = { sessionId: null, exists: null }
   /** Last reported binding state (to notify clients on change). @type {MainState|null} */
@@ -191,23 +182,17 @@ export function createAgentRuntime(deps) {
 
   /** Host UI locale preference ('zh', 'en', ...) or null when not set / unknown. */
   function hostLocale() {
-    if (localeCache && now() - localeCache.at < LOCALE_TTL_MS) return localeCache.value
     /** @type {string|null} */
     let value = null
     try {
-      const settings = svc('settings')
-      const list = typeof settings?.describe === 'function' ? settings.describe() : []
-      for (const d of list) {
+      for (const d of svc('settings')?.describe() ?? []) {
         const ns = String(d?.ns ?? '')
-        if (ns === 'locale' || ns.endsWith(':locale')) {
-          const pref = d?.value?.preference
-          if (typeof pref === 'string' && pref) value = pref
-        }
+        const pref = d?.value?.preference
+        if ((ns === 'locale' || ns.endsWith(':locale')) && typeof pref === 'string' && pref) value = pref
       }
     } catch {
       value = null
     }
-    localeCache = { at: now(), value }
     return value
   }
 
@@ -221,13 +206,9 @@ export function createAgentRuntime(deps) {
 
   /** @param {string} channelId */
   async function ensureChannelDirs(channelId) {
-    const gone = () => store.getChannel(channelId)?.deleted === true
-    if (gone()) return
     const d = channelDirs(channelId)
     await mkdir(d.scripts, { recursive: true })
     await mkdir(d.state, { recursive: true })
-    // Deleted meanwhile: do not leave an empty directory behind.
-    if (gone()) await removeChannelDir(channelId).catch(() => {})
   }
 
   /** Remove a channel's directory (id checked, path confined to channels/). @param {string} channelId */
@@ -273,7 +254,6 @@ export function createAgentRuntime(deps) {
 
   /** @param {string} text @param {string} [notice] */
   function userMessage(text, notice) {
-    if (!dsh.createUserMessage) throw new Error('@deepseek-ai/dsh-llm is not available')
     return dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, ...(notice ? { notice } : {}) } })
   }
 
@@ -283,7 +263,6 @@ export function createAgentRuntime(deps) {
    * @param {import('./tools-channel.js').ToolSpec} spec
    */
   function toDshTool(spec) {
-    if (!dsh.defineTool) throw new Error('@deepseek-ai/dsh-tools is not available')
     return dsh.defineTool({
       name: spec.name,
       description: spec.description,
@@ -300,51 +279,18 @@ export function createAgentRuntime(deps) {
     })
   }
 
-  /** @param {string} sid @param {{provider:string, model:string}} sel @returns {{provider:string, model:string, at:number}} the mark */
-  function markOwnSelection(sid, sel) {
-    const t = now()
-    const list = (ownSelections.get(sid) ?? []).filter((m) => t - m.at < OWN_SELECTION_TTL_MS)
-    const mark = { provider: sel.provider, model: sel.model, at: t }
-    list.push(mark)
-    ownSelections.set(sid, list.slice(-4))
-    return mark
-  }
-
-  /** Remove a mark whose selection did not happen. @param {string} sid @param {object} mark */
-  function dropOwnSelection(sid, mark) {
-    const list = ownSelections.get(sid)
-    if (!list) return
-    const rest = list.filter((m) => m !== mark)
-    if (rest.length) ownSelections.set(sid, rest)
-    else ownSelections.delete(sid)
-  }
-
-  /** @param {string} sid @param {any} data @returns {boolean} true when the plugin made this selection (unexpired mark) */
-  function consumeOwnSelection(sid, data) {
-    const list = ownSelections.get(sid)
-    if (!list) return false
-    const t = now()
-    const live = list.filter((m) => t - m.at < OWN_SELECTION_TTL_MS)
-    const i = live.findIndex((m) => m.provider === data?.provider && m.model === data?.model)
-    if (i >= 0) live.splice(i, 1)
-    if (live.length) ownSelections.set(sid, live)
-    else ownSelections.delete(sid)
-    return i >= 0
-  }
-
-  /** @param {any} agent @param {{provider:string, model:string}|null} sel */
+  /**
+   * Switch an agent to the configured model. The plugin only ever selects the
+   * configured model, so the `model/selection` event it causes matches the
+   * settings and is not written back (see onModelSelection).
+   * @param {any} agent @param {{provider:string, model:string}|null} sel
+   */
   function selectModel(agent, sel) {
     if (!sel || !agent) return
     try {
-      const cur = agent.model?.current?.()
+      const cur = agent.model.current()
       if (cur && cur.provider === sel.provider && cur.model === sel.model) return
-      const mark = markOwnSelection(agent.id, sel)
-      try {
-        agent.model?.select?.({ provider: sel.provider, model: sel.model })
-      } catch (err) {
-        dropOwnSelection(agent.id, mark)
-        throw err
-      }
+      agent.model.select({ provider: sel.provider, model: sel.model })
     } catch (err) {
       logger.warn?.(`[task-discovery] model selection failed: ${msg(err)}`)
     }
@@ -369,10 +315,10 @@ export function createAgentRuntime(deps) {
   /** Session headers, live or (for cold sessions) from the persistence listing. */
   const headers = createHeaderIndex({
     live: (sid) => {
-      const h = svc('agents')?.get(sid)?.session?.header
+      const h = svc('agents').get(sid)?.session.header
       return h ? { parentSession: h.parentSession ?? null, origin: h.origin ?? null, createdAt: typeof h.createdAt === 'number' ? h.createdAt : null } : undefined
     },
-    list: () => svc('sessionPersistence')?.list?.(),
+    list: () => svc('sessionPersistence').list(),
     now,
   })
 
@@ -380,7 +326,7 @@ export function createAgentRuntime(deps) {
   function cancelSession(sid, why) {
     try {
       // keepInbox: abort only the running turn; input other people queued survives.
-      svc('agents')?.get(sid)?.cancel({ kind: 'hook', reason: `task-discovery: ${why}` }, { keepInbox: true })
+      svc('agents').get(sid)?.cancel({ kind: 'hook', reason: `task-discovery: ${why}` }, { keepInbox: true })
     } catch (err) {
       logger.warn?.(`[task-discovery] cancel failed: ${msg(err)}`)
     }
@@ -399,7 +345,7 @@ export function createAgentRuntime(deps) {
   const tracker = createTurnTracker({
     now,
     onUsage: (delta) => saveUsage(delta),
-    agentOf: (sid) => svc('agents')?.get(sid),
+    agentOf: (sid) => svc('agents').get(sid),
     // Channel conversations are accounted per session, never as a plugin turn's descendants.
     exempt: (sid) => Boolean(channelOfSession(sid)),
     inInbox: (rec, agent) => {
@@ -418,10 +364,10 @@ export function createAgentRuntime(deps) {
     },
     todayCalls: () => todayCalls(),
     cancel: cancelSession,
-    isRunning: (sid) => svc('agents')?.get(sid)?.status === 'running',
+    isRunning: (sid) => svc('agents').get(sid)?.status === 'running',
     onWrapUp: (rec) => {
       try {
-        svc('agents')?.get(rec.sessionId)?.inject(userMessage(WRAP_UP_NOTICE, 'wrap-up'))
+        svc('agents').get(rec.sessionId)?.inject(userMessage(WRAP_UP_NOTICE, 'wrap-up'))
       } catch (err) {
         logger.warn?.(`[task-discovery] wrap-up notice failed: ${msg(err)}`)
       }
@@ -429,16 +375,30 @@ export function createAgentRuntime(deps) {
     // turn/end is observed while the session is publishing that event; a
     // session append (such as the approval restore) must wait until it is done.
     onEnd: (rec) => {
-      const t = setTimeout(() => {
-        try {
-          rec.meta?.onEnd?.(rec)
-        } catch (err) {
-          logger.warn?.(`[task-discovery] turn end hook failed: ${msg(err)}`)
-        }
-      }, 0)
+      const t = setTimeout(() => turnEnded(rec), 0)
       t.unref?.()
     },
   })
+
+  /**
+   * After a plugin turn ended (or its message could not be sent): the caller's
+   * hook, then the approval policy the plugin switched for it is put back.
+   * One of the two places an approval switch is undone; the other is an agent
+   * coming up (agent/created, or live at start), which covers a crash.
+   * @param {import('./turn-tracker.js').PluginTurn} rec
+   */
+  function turnEnded(rec) {
+    try {
+      rec.meta?.onEnd?.(rec)
+    } catch (err) {
+      logger.warn?.(`[task-discovery] turn end hook failed: ${msg(err)}`)
+    }
+    try {
+      void restorePendingApproval(svc('agents').get(rec.sessionId) ?? rec.agent)
+    } catch (err) {
+      logger.warn?.(`[task-discovery] restoring the approval policy failed: ${msg(err)}`)
+    }
+  }
 
   const guardConfig = () => {
     const c = cfg()
@@ -456,39 +416,32 @@ export function createAgentRuntime(deps) {
       const isMain = sid === mainId()
       const channel = isMain ? undefined : channelOfSession(sid)
       if (isMain) {
-        if (isUserTypedMessage(event) && isOwnerMessage(event.data)) lastUserMessageAt = typeof event.time === 'number' ? Math.min(event.time, now()) : now()
+        if (event.type === 'user/message' && isOwnerMessage(event.data)) lastUserMessageAt = typeof event.time === 'number' ? event.time : now()
         if (event.type === 'turn/end' && !store.failure) ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
       }
       if (event.type === 'model/selection' && (isMain || channel)) onModelSelection(sid, event.data, channel)
       // A channel conversation's turn the plugin did not start: metered and
       // guarded like a plugin turn unless the user opened it personally.
       if (channel && event.type === 'assistant/message' && !tracker.record(sid)) {
-        const live = svc('agents')?.get(sid)
+        const live = svc('agents').get(sid)
         if (live && !tracker.openTurn(sid)) knownOpenTurn(live)
         const open = tracker.openTurn(sid)
         if (open && open.origin !== 'user' && open.turn === event.data?.turn) {
-          tracker.adopt({ sessionId: sid, agent: svc('agents')?.get(sid) ?? null, turn: open.turn, config: guardConfig(), meta: { source: 'channel', channelId: channel.id } })
+          tracker.adopt({ sessionId: sid, agent: live ?? null, turn: open.turn, config: guardConfig(), meta: { source: 'channel', channelId: channel.id } })
         }
       }
       // The relay reads who started the turn before the tracker closes it.
       if (channel) {
         try {
-          const rec = tracker.record(sid)
-          if (rec?.meta?.source === 'ask' && typeof rec.turn === 'number') askTurns.set(`${sid}#${rec.turn}`, rec.meta)
           relay.onEvent(session, event)
         } catch (err) {
           logger.warn?.(`[task-discovery] collecting a channel turn failed: ${msg(err)}`)
         }
         // Automatic compaction of a channel conversation is a model call the plugin causes (unless the user's own turn triggered it).
-        if (event.type === 'compaction/summary' && tracker.openTurn(sid)?.origin !== 'user') {
-          try {
-            saveUsage(usageDelta(event.data?.usage))
-          } catch {
-            /* ignore */
-          }
-        }
+        if (event.type === 'compaction/summary' && tracker.openTurn(sid)?.origin !== 'user') saveUsage(usageDelta(event.data?.usage))
       }
       tracker.onEvent(session, event)
+      // Turns started by td_channel_ask, remembered (once admitted) past the tracker record for the relay.
       if (channel && event.type !== 'turn/end') {
         const rec = tracker.record(sid)
         if (rec?.meta?.source === 'ask' && typeof rec.turn === 'number') askTurns.set(`${sid}#${rec.turn}`, rec.meta)
@@ -500,14 +453,14 @@ export function createAgentRuntime(deps) {
 
   /**
    * A model selection recorded in the main conversation or a channel
-   * conversation. Selections the plugin made are skipped; others came from the
-   * user and are written back to the plugin settings (last change wins).
+   * conversation. One that differs from the settings came from the user and is
+   * written back to them (last change wins); the plugin itself only selects
+   * the configured model, so its own selections end at the equality check.
    * @param {string} sid
    * @param {any} data
    * @param {import('./core/types.js').TdChannel|undefined} channel
    */
   function onModelSelection(sid, data, channel) {
-    if (consumeOwnSelection(sid, data)) return
     const sel = typeof data?.provider === 'string' && typeof data?.model === 'string' ? { provider: data.provider, model: data.model } : null
     if (!sel) return
     if (!channel) {
@@ -519,7 +472,6 @@ export function createAgentRuntime(deps) {
     if (channel.deleted) return
     const effective = channel.model ?? cfg().channelModel
     if (effective && effective.provider === sel.provider && effective.model === sel.model) return
-    channelModelSeen.set(channel.id, `${sel.provider}/${sel.model}`)
     ops.updateChannelOp(store, { id: channel.id, body: { model: sel }, actor: 'system' }).catch((err) => logger.warn?.(`[task-discovery] writing back the model of ${channel.id} failed: ${msg(err)}`))
   }
 
@@ -544,20 +496,17 @@ export function createAgentRuntime(deps) {
     if (typeof turn !== 'number') return
     // A reminder the main agent scheduled for itself (DSH schedule, source kind 'schedule') or a channel report.
     const source = messages.some((m) => m?.source?.kind === 'schedule') ? 'schedule' : 'report'
-    const rec = tracker.adopt({ sessionId: agent.id, agent, turn, config: guardConfig(), meta: { source, onEnd: () => void restorePendingApproval(agent) } })
+    // Its end puts the approval policy back (turnEnded).
+    const rec = tracker.adopt({ sessionId: agent.id, agent, turn, config: guardConfig(), meta: { source } })
     if (!rec) return
     const prev = approvalOf(agent.session)
+    if (prev === 'never') return
     // A record left by an earlier instance already holds the user's policy: keep it.
-    const pendingRestore = /** @type {any} */ (store.getState()).approvalRestore
-    if (pendingRestore?.sessionId === agent.id) {
-      if (prev !== 'never' && !rec.ended) dsh.setApprovalPolicy?.(agent.session, 'never')
-      return
-    }
-    if (prev !== 'never' && typeof dsh.setApprovalPolicy === 'function') {
-      await ops.patchStateRuntimeOp(store, { approvalRestore: { sessionId: agent.id, policy: prev } })
-      if (!rec.ended) dsh.setApprovalPolicy(agent.session, 'never')
-      else await restorePendingApproval(agent)
-    }
+    // Otherwise the switch is persisted before it is made: a crash mid-turn must
+    // not leave the user's session at never. A turn that ended during the write
+    // is not switched; its record is dropped at the next restore.
+    if (/** @type {any} */ (store.getState()).approvalRestore?.sessionId !== agent.id) await ops.patchStateRuntimeOp(store, { approvalRestore: { sessionId: agent.id, policy: prev } })
+    if (!rec.ended) dsh.setApprovalPolicy(agent.session, 'never')
   }
 
   /**
@@ -595,36 +544,31 @@ export function createAgentRuntime(deps) {
   const idleNow = (agent) => agent.status === 'idle' && !tracker.busy(agent.id) && inboxEmpty(agent)
 
   /**
-   * Wait for a registered plugin turn to end (bounded); settle it when its
-   * message is never admitted.
+   * Wait for a registered plugin turn to end, up to the runaway guard's time
+   * limit plus a grace period (the guard itself stops the turn at its limit).
+   * A message never admitted by then is settled; a turn still running stays a
+   * plugin turn (metered, guarded) until its turn/end and is reported with
+   * `stillRunning`. `endKind` is how the turn ended (DSH reason kind).
    * @param {import('./turn-tracker.js').PluginTurn} rec
    * @param {{signal?:AbortSignal}} opts
    */
   async function awaitTurn(rec, { signal } = {}) {
-    const c = cfg()
     let aborted = false
     const onAbort = () => {
       aborted = true
       cancelSession(rec.sessionId, PLUGIN_STOP_REASONS.aborted)
     }
     signal?.addEventListener('abort', onAbort, { once: true })
+    const texts = () => ({ text: rec.lastText, texts: [...rec.texts] })
     try {
-      const ceiling = c.guardMin * 60_000 + END_GRACE_MS * 2
-      let reason = await withTimeout(rec.done, ceiling)
-      if (reason === undefined && !rec.ended && rec.turn === null) {
-        tracker.abandon(rec, 'not admitted before the wait limit')
-        reason = rec.endReason
-      } else if (reason === undefined && !rec.ended) {
-        cancelSession(rec.sessionId, PLUGIN_STOP_REASONS.noTurnEnd)
-        reason = await withTimeout(rec.done, END_GRACE_MS)
-        // Still running: it stays a plugin turn (metered, guarded) until its turn/end.
-        if (reason === undefined) return { ...wakeResult({ meter: rec.meter, reason: null, now: now(), aborted, error: 'turn did not end in time (still tracked)' }), text: rec.lastText, texts: [...rec.texts] }
-      }
-      const agent = svc('agents')?.get(rec.sessionId)
-      if (agent) await withTimeout(Promise.resolve(agent.whenIdle?.()).catch(() => {}), IDLE_WAIT_MS)
-      return { ...wakeResult({ meter: rec.meter, reason: rec.endReason ?? reason ?? null, now: now(), aborted }), text: rec.lastText, texts: [...rec.texts] }
+      await withTimeout(rec.done, cfg().guardMin * 60_000 + END_GRACE_MS)
+      if (!rec.ended && rec.turn === null) tracker.abandon(rec, 'not admitted before the wait limit')
+      if (!rec.ended) return { ...wakeResult({ meter: rec.meter, reason: null, now: now(), aborted, error: 'turn did not end in time (still tracked)' }), ...texts(), endKind: null, stillRunning: true }
+      const agent = svc('agents').get(rec.sessionId)
+      if (agent) await withTimeout(Promise.resolve(agent.whenIdle()).catch(() => {}), IDLE_WAIT_MS)
+      return { ...wakeResult({ meter: rec.meter, reason: rec.endReason, now: now(), aborted }), ...texts(), endKind: /** @type {any} */ (rec.endReason)?.kind ?? null, stillRunning: false }
     } catch (err) {
-      return { ...wakeResult({ meter: rec.meter, reason: null, now: now(), aborted, error: msg(err) }), text: rec.lastText, texts: [...rec.texts] }
+      return { ...wakeResult({ meter: rec.meter, reason: null, now: now(), aborted, error: msg(err) }), ...texts(), endKind: null, stillRunning: false }
     } finally {
       signal?.removeEventListener('abort', onAbort)
     }
@@ -650,7 +594,7 @@ export function createAgentRuntime(deps) {
       agent.followup(message)
     } catch (err) {
       tracker.withdraw(rec)
-      rec.meta?.onEnd?.(rec)
+      turnEnded(rec)
       return { ...wakeResult({ meter: rec.meter, reason: null, now: now(), error: msg(err) }), text: '' }
     }
     try {
@@ -672,8 +616,8 @@ export function createAgentRuntime(deps) {
     let archived = false
     let workspaceExists = true
     try {
-      archived = Boolean(sid && registry?.archivedSessionIds?.includes(sid))
-      workspaceExists = !st.mainWorkspaceId || !registry || registry.get(st.mainWorkspaceId) !== undefined
+      archived = Boolean(sid && registry.archivedSessionIds.includes(sid))
+      workspaceExists = !st.mainWorkspaceId || registry.get(st.mainWorkspaceId) !== undefined
     } catch {
       /* registry unavailable: unknown, treated as present */
     }
@@ -686,11 +630,8 @@ export function createAgentRuntime(deps) {
     try {
       const sid = mainId()
       if (sid) {
-        const p = svc('sessionPersistence')
-        if (typeof p?.stat === 'function') {
-          const snap = await p.stat(sid).catch(() => null)
-          logCheck = { sessionId: sid, exists: snap === undefined ? false : snap === null ? logCheck.exists : true }
-        }
+        const snap = await svc('sessionPersistence').stat(sid).catch(() => null)
+        logCheck = { sessionId: sid, exists: snap === undefined ? false : snap === null ? logCheck.exists : true }
       } else logCheck = { sessionId: null, exists: null }
       const state = mainBinding().state
       if (state !== lastBinding) {
@@ -725,9 +666,9 @@ export function createAgentRuntime(deps) {
   async function liveMain() {
     const b = mainBinding()
     if (b.state !== 'ok' || !b.sessionId) throw Object.assign(new Error(`main conversation ${b.state}`), { code: 'main-missing' })
-    const live = svc('agents')?.get(b.sessionId)
+    const live = svc('agents').get(b.sessionId)
     if (live) return live
-    const r = await svc('sessionController')?.resolveAgent?.(b.sessionId)
+    const r = await svc('sessionController').resolveAgent(b.sessionId)
     if (!r?.agent) throw new Error(`main conversation cannot be resumed: ${msg(r?.error ?? 'unknown')}`)
     return r.agent
   }
@@ -758,14 +699,12 @@ export function createAgentRuntime(deps) {
   async function doCreateMain() {
     const registry = svc('workspaceRegistry')
     const sc = svc('sessionController')
-    if (!registry || !sc) throw new Error('Workspace registry or session controller is not available.')
     if (!cfg().mainModel || !cfg().channelModel) throw Object.assign(new Error('Select the main and channel models first.'), { code: 'unconfigured' })
     await refreshBinding()
     if (mainBinding().state === 'ok') throw Object.assign(new Error('The main conversation is still valid; it is not replaced.'), { code: 'main-exists' })
     const dir = await canonicalWorkspaceDir()
     const ws = (await registry.resolveByPath(dir).catch(() => undefined)) ?? (await registry.create(dir, labels(language()).workspace))
     const previous = mainId()
-    if (previous) await settleApprovalFor(previous)
     const created = await sc.create({ workspaceId: ws.id, agentPreset: MAIN_PRESET_ID })
     const sid = created.sessionId
     try {
@@ -775,7 +714,6 @@ export function createAgentRuntime(deps) {
     }
     // Pinned once when created, so it is easy to find; the user may unpin it and it is not pinned again.
     try {
-      if (typeof registry.pinSession !== 'function') throw new Error('pinSession is not available')
       await registry.pinSession(sid)
     } catch (err) {
       logger.warn?.(`[task-discovery] pinning the main session failed: ${msg(err)}`)
@@ -794,7 +732,7 @@ export function createAgentRuntime(deps) {
     })
     logCheck = { sessionId: sid, exists: true }
     lastUserMessageAt = null
-    const agent = svc('agents')?.get(sid) ?? (await sc.resolveAgent(sid))?.agent
+    const agent = svc('agents').get(sid) ?? (await sc.resolveAgent(sid))?.agent
     if (agent) {
       armMain(agent)
       selectModel(agent, cfg().mainModel)
@@ -825,7 +763,7 @@ export function createAgentRuntime(deps) {
       peekSupported: (exec) => {
         if (exec?.definition) return declaresMarkRead(exec.definition)
         if (exec?.schema) return declaresMarkRead(exec.schema)
-        const def = (svc('tools')?.getAll?.(exec?.agent ?? agent) ?? []).find((/** @type {any} */ t) => t?.name === 'email_read')
+        const def = svc('tools').getAll(exec?.agent ?? agent).find((/** @type {any} */ t) => t?.name === 'email_read')
         return declaresMarkRead(def)
       },
     })
@@ -835,36 +773,26 @@ export function createAgentRuntime(deps) {
   /** @param {any} session */
   function approvalOf(session) {
     const a = svc('approval')
-    return a?.overrideOf?.(session) ?? a?.config?.policy ?? 'ask'
+    return a.overrideOf(session) ?? a.config.policy ?? 'ask'
   }
 
   /** Attach tools, role section and standing contexts to the main session's agent. @param {any} agent */
   function armMain(agent) {
     try {
-      if (stopped || !agent || agent.id !== mainId() || armed.has(agent.id)) return
+      if (!ready || stopped || !agent || agent.id !== mainId() || armed.has(agent.id)) return
       /** @type {(()=>void)[]} */
       const dispose = []
       const offGuard = installStateGuard(agent)
       if (offGuard) dispose.push(offGuard)
-      if (mainRegistry) {
-        mainRegistry.set(agent, [...MAIN_TOOL_NAMES])
-        dispose.push(() => {
-          try {
-            mainRegistry?.set(agent, [])
-          } catch {
-            /* agent gone */
-          }
-        })
-      }
-      const sp = agent.ctx?.systemPrompt
-      if (sp) {
-        dispose.push(sp.section({ name: 'task-discovery:role', order: 2000, text: MAIN_ROLE_SECTION, interpolate: false }))
-        dispose.push(sp.context({ name: 'task-discovery:notes', order: 960, interpolate: false, text: () => renderMainContext({ notes: store.getState().notes, language: language(), maxItems: cfg().maxItems, listCap: cfg().listCap }) }))
-        dispose.push(sp.context({ name: 'task-discovery:state', order: 961, interpolate: false, text: () => standingText }))
-        dispose.push(sp.context({ name: 'task-discovery:budget', order: 962, interpolate: false, text: () => budgetText() }))
-      }
+      const registry = mainRegistry
+      registry.set(agent, [...MAIN_TOOL_NAMES])
+      dispose.push(() => registry.set(agent, []))
+      const sp = agent.ctx.systemPrompt
+      dispose.push(sp.section({ name: 'task-discovery:role', order: 2000, text: MAIN_ROLE_SECTION, interpolate: false }))
+      dispose.push(sp.context({ name: 'task-discovery:notes', order: 960, interpolate: false, text: () => renderMainContext({ notes: store.getState().notes, language: language(), maxItems: cfg().maxItems, listCap: cfg().listCap }) }))
+      dispose.push(sp.context({ name: 'task-discovery:state', order: 961, interpolate: false, text: () => standingText }))
+      dispose.push(sp.context({ name: 'task-discovery:budget', order: 962, interpolate: false, text: () => budgetText() }))
       armed.set(agent.id, { agent, dispose })
-      if (/** @type {any} */ (store.getState()).approvalRestore && !tracker.record(agent.id)) void restorePendingApproval(agent)
       scheduleStandingRefresh()
     } catch (err) {
       logger.warn?.(`[task-discovery] arming the main agent failed: ${msg(err)}`)
@@ -906,9 +834,7 @@ export function createAgentRuntime(deps) {
         eventsById: store.eventsMap(),
         channels: store.listChannels(),
         dshWorkspaces: dshWs.map((w) => ({ id: w.id, title: w.title, lastUserMessageAt: activity[w.id] ?? null })),
-        config: cfg(),
         now: now(),
-        tz,
         feedback: [],
       })
       const channelExtras = Object.fromEntries(store.listChannels().map((c) => [c.id, { enabledBy: c.enabledBy ?? null, session: channelSessionState(c) }]))
@@ -941,15 +867,14 @@ export function createAgentRuntime(deps) {
       if (!cfg().mainModel) return wakeResult({ meter: newTurnMeter(t0), reason: null, now: now(), error: 'no main model configured' })
       const agent = await liveMain()
       if (!idleNow(agent)) return busyResult(now())
-      await restorePendingApproval(agent)
       armMain(agent)
       await refreshStanding()
       const text = renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, lang: language(), tz })
       const session = agent.session
       const prev = approvalOf(session)
-      const needSwitch = prev !== 'never' && typeof dsh.setApprovalPolicy === 'function'
+      const needSwitch = prev !== 'never'
       // Persist the switch before making it: a crash mid-turn must not leave the
-      // user's session at never.
+      // user's session at never. The turn's end puts it back (turnEnded).
       if (needSwitch) await ops.patchStateRuntimeOp(store, { approvalRestore: { sessionId: agent.id, policy: prev } })
       const res = await runTurn(agent, text, {
         signal: input.signal,
@@ -957,12 +882,11 @@ export function createAgentRuntime(deps) {
           source: input.source,
           onEnd: () => {
             if (input.kickoff) kickoffTurnRunning = false
-            if (needSwitch) void restorePendingApproval(agent)
             ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
           },
         },
         beforeSend: () => {
-          if (needSwitch) dsh.setApprovalPolicy?.(session, 'never')
+          if (needSwitch) dsh.setApprovalPolicy(session, 'never')
         },
         onSent: () => {
           // The configuration turn is running: channel reports reach it directly from now on.
@@ -973,6 +897,7 @@ export function createAgentRuntime(deps) {
         guard: input.ignoreDailyCap ? { ...guardConfig(), budgetDaily: Number.MAX_SAFE_INTEGER } : undefined,
       })
       if (input.kickoff && !res.ok) kickoffTurnRunning = false
+      // Not sent: nothing was switched.
       if (res.stopped === 'busy' && needSwitch) await ops.patchStateRuntimeOp(store, { approvalRestore: null })
       const { text: _t, ...out } = res
       if (out.ok) {
@@ -998,6 +923,7 @@ export function createAgentRuntime(deps) {
    * restored yet (also after a crash: the switch is persisted first). DSH has
    * no "clear override" write; when the session had no override the value
    * written back is the effective default (same behaviour).
+   * Called when a plugin turn ends (turnEnded) and when an agent comes up.
    * @param {any} agent live agent of the session named in the record
    */
   async function restorePendingApproval(agent) {
@@ -1005,47 +931,24 @@ export function createAgentRuntime(deps) {
       const pending = /** @type {any} */ (store.getState()).approvalRestore
       if (!pending || !agent || pending.sessionId !== agent.id) return
       if (tracker.record(agent.id)) return
-      if (approvalOf(agent.session) === 'never' && pending.policy !== 'never') dsh.setApprovalPolicy?.(agent.session, pending.policy)
+      if (approvalOf(agent.session) === 'never' && pending.policy !== 'never') dsh.setApprovalPolicy(agent.session, pending.policy)
       await ops.patchStateRuntimeOp(store, { approvalRestore: null })
     } catch (err) {
       logger.warn?.(`[task-discovery] restoring the approval policy failed: ${msg(err)}`)
     }
   }
 
-  /**
-   * Settle a leftover approval record for a session that is being replaced:
-   * restore it there when it is live (or can be resumed), otherwise drop it.
-   * @param {string} sessionId
-   */
-  async function settleApprovalFor(sessionId) {
-    const pending = /** @type {any} */ (store.getState()).approvalRestore
-    if (!pending || pending.sessionId !== sessionId) return
-    try {
-      const live = svc('agents')?.get(sessionId) ?? (await svc('sessionController')?.resolveAgent?.(sessionId).catch(() => null))?.agent
-      if (live) {
-        await restorePendingApproval(live)
-        return
-      }
-    } catch {
-      /* fall through */
-    }
-    await ops.patchStateRuntimeOp(store, { approvalRestore: null }).catch(() => {})
-  }
-
   async function initLastUserMessage() {
     try {
       const sid = mainId()
       if (!sid) return
-      const live = svc('agents')?.get(sid)
+      const live = svc('agents').get(sid)
       /** @type {readonly any[]} */
       let events = []
-      if (live?.session?.snapshotEvents) events = live.session.snapshotEvents()
-      else {
-        const q = svc('sessionQuery')
-        if (q?.readSession) events = (await q.readSession(sid))?.events ?? []
-      }
-      const t = lastUserMessageTime(events.filter((e) => e?.type !== 'user/message' || isOwnerMessage(e.data)))
-      if (t !== null && (lastUserMessageAt === null || t > lastUserMessageAt)) lastUserMessageAt = Math.min(t, now())
+      if (live) events = live.session.snapshotEvents()
+      else events = (await svc('sessionQuery')?.readSession(sid))?.events ?? []
+      const t = lastUserMessageTime(events)
+      if (t !== null && (lastUserMessageAt === null || t > lastUserMessageAt)) lastUserMessageAt = t
     } catch (err) {
       logger.debug?.(`[task-discovery] reading main session activity failed: ${msg(err)}`)
     }
@@ -1088,7 +991,7 @@ export function createAgentRuntime(deps) {
    */
   function armChannel(agent) {
     try {
-      if (stopped || !agent?.ctx) return undefined
+      if (!ready || stopped || !agent) return undefined
       const ch = channelOfSession(agent.id)
       if (!ch) return undefined
       const prev = channelArms.get(agent.id)
@@ -1145,19 +1048,10 @@ export function createAgentRuntime(deps) {
     const ch = store.getChannel(arm.channelId)
     if (!ch) throw new Error('channel vanished')
     const session = agent.session
-    // Enabled again: a disabled-channel notice still waiting in the inbox would reach the next turn.
-    if (ch.enabled) {
-      try {
-        for (const m of [...(agent.inbox?.nextStep ?? [])]) if (m?.source?.kind === MESSAGE_SOURCE_KIND && (m.source.notice === 'channel-disabled' || m.source.summary === '渠道已停用' || m.source.summary === 'Channel disabled')) agent.inbox.remove?.(m.id)
-      } catch {
-        /* inbox not readable */
-      }
-    }
     // Sandbox: workspace-write rooted at the conversation's working directory
     // (the channel's state directory), approval never.
-    const policy = svc('sandboxPolicy')
-    if (dsh.setSandboxMode && policy?.overrideOf?.(session) !== 'workspace-write') dsh.setSandboxMode(session, 'workspace-write')
-    if (dsh.setApprovalPolicy && approvalOf(session) !== 'never') dsh.setApprovalPolicy(session, 'never')
+    if (svc('sandboxPolicy').overrideOf(session) !== 'workspace-write') dsh.setSandboxMode(session, 'workspace-write')
+    if (approvalOf(session) !== 'never') dsh.setApprovalPolicy(session, 'never')
     if (arm.restrict) {
       try {
         arm.restrict()
@@ -1166,8 +1060,7 @@ export function createAgentRuntime(deps) {
       }
       arm.restrict = null
     }
-    const toolsSvc = svc('tools')
-    const available = toolsSvc ? toolsSvc.getAll(agent).map((/** @type {any} */ t) => t.name) : []
+    const available = svc('tools').getAll(agent).map((/** @type {any} */ t) => t.name)
     const filter = channelToolFilter({ whitelist: ch.tools, shell: ch.shell, available, ownTools: arm.ownTools })
     /** @type {any} */
     const restriction = {}
@@ -1195,7 +1088,7 @@ export function createAgentRuntime(deps) {
         /* ignore */
       }
     }
-    if (!policy?.registerWritableRoot || !ch) return
+    if (!ch) return
     for (const p of ch.writablePaths) {
       try {
         const st = await stat(p)
@@ -1217,7 +1110,7 @@ export function createAgentRuntime(deps) {
     const sid = ch?.sessionId
     if (!sid) return 'none'
     try {
-      if (svc('workspaceRegistry')?.archivedSessionIds?.includes(sid)) return 'archived'
+      if (svc('workspaceRegistry').archivedSessionIds.includes(sid)) return 'archived'
     } catch {
       /* unknown: fall through */
     }
@@ -1227,7 +1120,6 @@ export function createAgentRuntime(deps) {
   /** Re-check that channel conversations still have a log. */
   async function refreshChannelSessions() {
     const p = svc('sessionPersistence')
-    if (typeof p?.stat !== 'function') return
     for (const ch of store.listChannels()) {
       if (!ch.sessionId || ch.deleted) continue
       const snap = await p.stat(ch.sessionId).catch(() => null)
@@ -1245,24 +1137,21 @@ export function createAgentRuntime(deps) {
    */
   async function sessionUsable(sid) {
     try {
-      if (svc('workspaceRegistry')?.archivedSessionIds?.includes(sid)) return 'gone'
+      if (svc('workspaceRegistry').archivedSessionIds.includes(sid)) return 'gone'
     } catch {
       return 'unknown'
     }
-    const p = svc('sessionPersistence')
-    if (typeof p?.stat === 'function') {
-      let snap
-      try {
-        snap = await p.stat(sid)
-      } catch {
-        return 'unknown'
-      }
-      if (snap === undefined) {
-        sessionExists.set(sid, false)
-        return 'gone'
-      }
-      if (snap) sessionExists.set(sid, true)
+    let snap
+    try {
+      snap = await svc('sessionPersistence').stat(sid)
+    } catch {
+      return 'unknown'
     }
+    if (snap === undefined) {
+      sessionExists.set(sid, false)
+      return 'gone'
+    }
+    if (snap) sessionExists.set(sid, true)
     return 'usable'
   }
 
@@ -1287,13 +1176,12 @@ export function createAgentRuntime(deps) {
     const ch = store.getChannel(channelId)
     if (!ch || ch.deleted) throw Object.assign(new Error(`channel ${channelId} not found`), { code: 'gone' })
     const sc = svc('sessionController')
-    if (!sc) throw new Error('The session controller is not available.')
     if (ch.sessionId) {
       const usable = await sessionUsable(ch.sessionId)
       if (usable === 'unknown') throw Object.assign(new Error(`the state of the conversation ${ch.sessionId} cannot be checked now; retried later`), { code: 'retry' })
       if (usable === 'usable') {
         // An existing conversation that does not come up is retried later, never replaced (it would be orphaned).
-        let live = svc('agents')?.get(ch.sessionId)
+        let live = svc('agents').get(ch.sessionId)
         if (!live) {
           const r = await Promise.resolve(sc.resolveAgent(ch.sessionId)).catch((err) => ({ error: err }))
           live = r?.agent
@@ -1308,7 +1196,7 @@ export function createAgentRuntime(deps) {
     if (!model) throw Object.assign(new Error('no channel model configured'), { code: 'unconfigured' })
     const registry = svc('workspaceRegistry')
     const dir = await canonicalWorkspaceDir()
-    const ws = registry ? await Promise.resolve(registry.resolveByPath(dir)).catch(() => undefined) : undefined
+    const ws = await Promise.resolve(registry.resolveByPath(dir)).catch(() => undefined)
     if (!ws) throw Object.assign(new Error('the plugin workspace does not exist (create the main conversation first)'), { code: 'workspace-missing' })
     await ensureChannelDirs(channelId)
     const created = await sc.create({ workspaceId: ws.id, agentPreset: CHANNEL_PRESET_ID })
@@ -1334,18 +1222,16 @@ export function createAgentRuntime(deps) {
       throw Object.assign(new Error(`channel ${channelId} was deleted meanwhile`), { code: 'gone' })
     }
     sessionExists.set(sid, true)
-    const agent = svc('agents')?.get(sid) ?? (await sc.resolveAgent(sid))?.agent
+    const agent = svc('agents').get(sid) ?? (await sc.resolveAgent(sid))?.agent
     if (!agent) throw new Error(`the new conversation ${sid} cannot be opened`)
     try {
-      const titles = svc('sessionTitle')
-      if (titles?.rename) titles.rename(agent.session, title)
-      else await sc.rename({ sessionId: sid, title })
+      await sc.rename({ sessionId: sid, title })
     } catch (err) {
       logger.warn?.(`[task-discovery] naming the conversation of ${channelId} failed: ${msg(err)}`)
     }
     try {
       // The sandbox root follows the working directory: only the channel's own state directory is writable.
-      await svc('workingDirectory')?.set?.(agent, channelDirs(channelId).state, AbortSignal.timeout(30_000))
+      await svc('workingDirectory').set(agent, channelDirs(channelId).state, AbortSignal.timeout(30_000))
     } catch (err) {
       logger.warn?.(`[task-discovery] setting the working directory of ${channelId} failed: ${msg(err)}`)
     }
@@ -1395,7 +1281,7 @@ export function createAgentRuntime(deps) {
     const token = reserve(key)
     if (!token) return busy()
     try {
-      const recorded = ch.sessionId ? svc('agents')?.get(ch.sessionId) : undefined
+      const recorded = ch.sessionId ? svc('agents').get(ch.sessionId) : undefined
       if (recorded && !idleNow(recorded)) return busy()
       const { agent } = await ensureChannelSession(channelId)
       if (!idleNow(agent)) return busy()
@@ -1412,9 +1298,9 @@ export function createAgentRuntime(deps) {
         },
       })
       const res = await runTurn(agent, text, { signal, meta })
-      // Switched off during the turn: not a failure of the channel.
-      if (!res.ok && /turn ended: blocked/.test(String(res.error ?? '')) && !store.getChannel(channelId)?.enabled) {
-        return { ...res, ok: true, stopped: null, error: undefined, code: 'disabled-midway' }
+      // Switched off during the turn (its next step was blocked): not a failure of the channel.
+      if (!res.ok && res.endKind === 'blocked' && !store.getChannel(channelId)?.enabled) {
+        return { ...res, ok: true, stopped: null, error: undefined, code: 'ok' }
       }
       return { ...res, code: res.ok ? 'ok' : res.stopped ?? 'error' }
     } catch (err) {
@@ -1443,7 +1329,7 @@ export function createAgentRuntime(deps) {
       now: now(),
       tz,
     })
-    const { text: _t, texts: _x, code: _c, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel' })
+    const { text: _t, texts: _x, code: _c, endKind: _k, stillRunning: _r, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel' })
     return out
   }
 
@@ -1460,7 +1346,7 @@ export function createAgentRuntime(deps) {
     const meta = { source: 'ask' }
     const res = await channelTurn(channelId, renderChannelAskMessage({ question, remainingBudget: remaining }), { signal, source: 'ask', meta })
     // Still running after the wait: from now on it is an ordinary channel turn, relayed when it ends.
-    if (/did not end in time/.test(String(res.error ?? ''))) meta.source = 'channel'
+    if (res.stillRunning) meta.source = 'channel'
     const answer = (res.texts?.length ? res.texts.join('\n\n') : res.text) || ''
     return { ok: res.ok, answer, error: res.error, calls: res.calls, code: res.code, stopped: res.stopped }
   }
@@ -1472,12 +1358,11 @@ export function createAgentRuntime(deps) {
    */
   async function armDescendant(agent) {
     try {
-      if (stopped || !agent?.ctx || !agent.session?.header?.parentSession) return
+      if (stopped || !agent?.session.header.parentSession) return
       if (channelOfSession(agent.id)) return
       const ch = await channelAncestorOf(agent.session.header.parentSession)
       if (!ch || stopped) return
-      const toolsSvc = svc('tools')
-      const available = toolsSvc ? toolsSvc.getAll(agent).map((/** @type {any} */ t) => t.name) : []
+      const available = svc('tools').getAll(agent).map((/** @type {any} */ t) => t.name)
       const filter = channelToolFilter({ whitelist: ch.tools, shell: ch.shell, available })
       /** @type {any} */
       const restriction = {}
@@ -1487,7 +1372,7 @@ export function createAgentRuntime(deps) {
     } catch (err) {
       logger.warn?.(`[task-discovery] restricting a child of a channel conversation failed: ${msg(err)}`)
       try {
-        agent.cancel?.({ kind: 'hook', reason: 'task-discovery: child restriction failed' })
+        agent.cancel({ kind: 'hook', reason: 'task-discovery: child restriction failed' })
       } catch {
         /* ignore */
       }
@@ -1529,37 +1414,10 @@ export function createAgentRuntime(deps) {
     }
   }
 
-  /**
-   * How a stopped step of a disabled channel is made visible: 'none' (the
-   * turn just ends as blocked) or 'inject' (a notice is left in the
-   * conversation's inbox). Chosen from the live test; see docs/dev-notes.md.
-   * @type {'none'|'inject'}
-   */
-  let disabledNotice = 'none'
-  /** Last time a notice was left, per session (one per minute at most). @type {Map<string, number>} */
-  const disabledNoticeAt = new Map()
-
-  /** @param {any} payload */
-  function onBlockedChannelStep(payload) {
-    const agent = payload?.agent
-    const ch = channelOfSession(agent?.id)
-    logger.info?.(`[task-discovery] channel ${ch?.id} is disabled: its turn was stopped before any model call`)
-    if (disabledNotice !== 'inject' || !agent || !dsh.createUserMessage) return
-    const last = disabledNoticeAt.get(agent.id) ?? 0
-    if (now() - last < 60_000) return
-    disabledNoticeAt.set(agent.id, now())
-    const text = labels(language()).channelDisabledText(ch?.name ?? '')
-    try {
-      agent.inject(dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', notice: 'channel-disabled', summary: labels(language()).channelDisabled } }))
-    } catch (err) {
-      logger.warn?.(`[task-discovery] leaving the disabled-channel notice failed: ${msg(err)}`)
-    }
-  }
-
-  /** True when this step belongs to a disabled channel's conversation (it is stopped before any model call). @param {any} payload */
-  function blockedChannelStep(payload) {
+  /** The disabled channel whose conversation this step belongs to (the step is stopped before any model call). @param {any} payload */
+  function blockedChannelOf(payload) {
     const ch = channelOfSession(payload?.agent?.id)
-    return Boolean(ch && !ch.enabled)
+    return ch && !ch.enabled ? ch : undefined
   }
 
   /**
@@ -1579,22 +1437,18 @@ export function createAgentRuntime(deps) {
       if (!target || target.deleted || mergeInto === channelId) return { ok: false, code: 'invalid-input', message: `mergeInto ${mergeInto} is not another existing channel` }
     }
     return channelLock(channelId, async () => {
-      let archived = false
       if (ch.sessionId) {
         // The conversation must be archived first: otherwise it would stay usable, unrestricted and unmetered.
         const registry = svc('workspaceRegistry')
         try {
-          if (registry?.archivedSessionIds?.includes(ch.sessionId)) archived = true
-          else if (registry?.archiveSession) {
+          if (!registry.archivedSessionIds.includes(ch.sessionId)) {
             if (tracker.record(ch.sessionId)) cancelSession(ch.sessionId, PLUGIN_STOP_REASONS.deleted)
             await registry.archiveSession(ch.sessionId, { stopActivity: true })
-            archived = true
           }
         } catch (err) {
           logger.warn?.(`[task-discovery] archiving the conversation of ${channelId} failed: ${msg(err)}`)
           return { ok: false, code: 'archive-failed', message: `the channel's conversation could not be archived (${msg(err)}); nothing was deleted` }
         }
-        if (!archived) return { ok: false, code: 'archive-failed', message: "the channel's conversation cannot be archived now; nothing was deleted" }
       }
       const res = await ops.deleteChannelOp(store, { id: channelId, mergeInto, actor, turnSource })
       if (!res.ok) return res
@@ -1607,7 +1461,7 @@ export function createAgentRuntime(deps) {
         logger.warn?.(`[task-discovery] removing the files of ${channelId} failed: ${msg(err)}`)
       }
       scheduleStandingRefresh()
-      return { ok: true, archived, filesRemoved, moved: res.moved }
+      return { ok: true, archived: Boolean(ch.sessionId), filesRemoved, moved: res.moved }
     })
   }
 
@@ -1680,7 +1534,7 @@ export function createAgentRuntime(deps) {
     const ch = store.getChannel(channelId)
     const sel = channelModel(channelId)
     if (!ch || ch.deleted || !sel || !ch.sessionId) return
-    const live = svc('agents')?.get(ch.sessionId)
+    const live = svc('agents').get(ch.sessionId)
     if (live) selectModel(live, sel)
     else pendingModel.set(channelId, sel)
   }
@@ -1722,23 +1576,14 @@ export function createAgentRuntime(deps) {
     return { skip: false, origin: open?.origin === 'user' ? /** @type {const} */ ('user') : /** @type {const} */ ('other') }
   }
 
-  const extractText = (/** @type {any} */ content) => {
-    if (typeof dsh.extractTextContent === 'function') {
-      try {
-        return dsh.extractTextContent(Array.isArray(content) ? content : [], { separator: '' })
-      } catch {
-        /* fall through */
-      }
-    }
-    return Array.isArray(content) ? content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join('') : ''
-  }
+  const extractText = (/** @type {any} */ content) => dsh.extractTextContent(content ?? [], { separator: '' })
 
   const relay = createRelayCollector({
     channelOf: (sid) => channelOfSession(sid),
     turnInfo: relayTurnInfo,
     readTurnTexts: (sid, turn) => {
       try {
-        return turnTextsFromLog(svc('agents')?.get(sid)?.session?.snapshotEvents?.(), turn, extractText)
+        return turnTextsFromLog(svc('agents').get(sid)?.session.snapshotEvents(), turn, extractText)
       } catch {
         return null
       }
@@ -1761,7 +1606,6 @@ export function createAgentRuntime(deps) {
    * @param {{dropped?:number, quiet?:boolean}} [opts]
    */
   function sendRelays(main, relays, { dropped = 0, quiet = false } = {}) {
-    if (!dsh.createUserMessage) throw new Error('@deepseek-ai/dsh-llm is not available')
     const lang = language()
     const text = renderRelayMessage({ relays, dropped, lang, tz })
     const message = dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', summary: relaySummary(relays, lang) } })
@@ -1813,7 +1657,7 @@ export function createAgentRuntime(deps) {
   async function notifyScriptBlocked({ channelId, scriptId, error }) {
     const ch = store.getChannel(channelId)
     if (!ch) return
-    const text = `Script "${scriptId}" of this channel was stopped: ${error.replace(/^blocked by the command allowlist:\s*/, '')}\nIts findings are not collected until the command is allowed (td_cli_allow, only when it changes no outside state) or the script is changed (td_channel_upsert).`
+    const text = `Script "${scriptId}" of this channel was stopped: ${error}\nIts findings are not collected until the command is allowed (td_cli_allow, only when it changes no outside state) or the script is changed (td_channel_upsert).`
     /** @type {import('./core/types.js').TdRelay} */
     const r = { id: `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`, channelId, name: ch.name, at: now(), text, error: null, origin: 'plugin', kind: 'script-blocked' }
     await deliverRelay(r, { guardStopped: false })
@@ -1887,22 +1731,24 @@ export function createAgentRuntime(deps) {
   function liveAgentOf(target) {
     if (target === 'main') {
       const sid = mainId()
-      return sid ? svc('agents')?.get(sid) : undefined
+      return sid ? svc('agents').get(sid) : undefined
     }
     const sid = store.getChannel(target)?.sessionId
-    return sid ? svc('agents')?.get(sid) : undefined
+    return sid ? svc('agents').get(sid) : undefined
   }
 
   /** Last compaction outcome (diagnostics). @type {Map<string, {at:number, result:any}>} */
   const compactLog = new Map()
 
-  /**
-   * Compact the main conversation (channel conversations compact automatically).
-   * @param {'main'|string} target
-   */
   /** In-flight compaction of the main conversation (relays wait for it). @type {Promise<unknown>|null} */
   let mainCompaction = null
 
+  /**
+   * Compact the main conversation now (channel conversations compact
+   * automatically). Whether it is due is decided by the caller
+   * (compactMainIfDue); a manual request compacts unconditionally.
+   * @param {'main'|string} target
+   */
   async function compact(target) {
     if (target !== 'main') return { ok: false, compacted: false, error: 'channel conversations compact automatically' }
     const token = reserve('main')
@@ -1923,12 +1769,8 @@ export function createAgentRuntime(deps) {
       const agent = liveAgentOf('main')
       if (!agent) return { ok: false, compacted: false, error: 'agent not in memory' }
       if (!idleNow(agent)) return { ok: false, compacted: false, error: 'agent busy' }
-      const engine = svc('agentPresets')?.serviceFor?.(agent, 'compaction')
+      const engine = svc('agentPresets').serviceFor(agent, 'compaction')
       if (!engine?.compactNow) return { ok: false, compacted: false, error: 'no compaction service for this agent' }
-      const st = store.getState()
-      if (st.mainLastCompactedAt !== null && (st.mainLastActivityAt === null || st.mainLastActivityAt <= st.mainLastCompactedAt)) return { ok: true, compacted: false }
-      const tokens = contextTokens('main')
-      if (tokens !== null && tokens < cfg().compactMinTokens) return { ok: true, compacted: false }
       const result = await engine.compactNow(agent, AbortSignal.timeout(COMPACT_TIMEOUT_MS))
       if (result) {
         saveUsage({ calls: 1 })
@@ -2004,7 +1846,7 @@ export function createAgentRuntime(deps) {
 
   function mainStatus() {
     const b = mainBinding()
-    const agent = b.sessionId && b.state === 'ok' ? svc('agents')?.get(b.sessionId) : undefined
+    const agent = b.sessionId && b.state === 'ok' && ready ? svc('agents').get(b.sessionId) : undefined
     return {
       exists: b.state === 'ok',
       ok: b.state === 'ok',
@@ -2019,7 +1861,7 @@ export function createAgentRuntime(deps) {
   /** @param {string} channelId */
   function channelStatus(channelId) {
     const ch = store.getChannel(channelId)
-    const agent = ch?.sessionId ? svc('agents')?.get(ch.sessionId) : undefined
+    const agent = ch?.sessionId && ready ? svc('agents').get(ch.sessionId) : undefined
     return {
       sessionId: ch?.sessionId ?? null,
       session: channelSessionState(ch),
@@ -2047,7 +1889,7 @@ export function createAgentRuntime(deps) {
     const out = []
     const pe = presets.error()
     if (pe) out.push({ code: 'preset-failed', message: pe })
-    if (importErrors.length) out.push({ code: 'preset-failed', message: `DSH modules unavailable: ${importErrors.join('; ')}` })
+    if (startError) out.push({ code: 'preset-failed', message: startError })
     const c = cfg()
     for (const [label, ref] of /** @type {[string, any][]} */ ([['main', c.mainModel], ['channel', c.channelModel]])) {
       if (ref && models.loaded() && !models.isAvailable(ref)) out.push({ code: 'model-unavailable', message: `The ${label} model ${ref.provider}/${ref.model} is not available.` })
@@ -2057,7 +1899,7 @@ export function createAgentRuntime(deps) {
 
   /** Facts for computeConfigState (routes /status and /items). */
   function facts() {
-    const pe = presets.error() ?? (importErrors.length ? `DSH modules unavailable: ${importErrors.join('; ')}` : null)
+    const pe = presets.error() ?? startError
     return {
       presetFailed: Boolean(pe),
       presetError: pe,
@@ -2082,26 +1924,25 @@ export function createAgentRuntime(deps) {
       Object.assign(dsh, deps.dshModules)
       return
     }
-    /** @param {string} spec */
-    const load = async (spec) => {
-      try {
-        return await import(spec)
-      } catch (err) {
-        importErrors.push(`${spec}: ${msg(err)}`)
-        return null
-      }
-    }
-    const tools = await load('@deepseek-ai/dsh-tools')
-    const pipeline = await load('@deepseek-ai/dsh-tools/pipeline')
-    const llm = await load('@deepseek-ai/dsh-llm')
-    const approval = await load('@deepseek-ai/dsh-user-approval')
-    const sandbox = await load('@deepseek-ai/dsh-sandbox-policy')
-    dsh.defineTool = tools?.defineTool
-    dsh.AgentToolRegistry = pipeline?.AgentToolRegistry
-    dsh.createUserMessage = llm?.createUserMessage
-    dsh.extractTextContent = llm?.extractTextContent
-    dsh.setApprovalPolicy = approval?.setApprovalPolicy
-    dsh.setSandboxMode = sandbox?.setSandboxMode
+    // A package that cannot be imported leaves its exports missing; start() reports them.
+    const specs = ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-user-approval', '@deepseek-ai/dsh-sandbox-policy']
+    const [tools, pipeline, llm, approval, sandbox] = await Promise.all(specs.map((s) => import(s).catch(() => null)))
+    Object.assign(dsh, {
+      defineTool: tools?.defineTool,
+      AgentToolRegistry: pipeline?.AgentToolRegistry,
+      createUserMessage: llm?.createUserMessage,
+      extractTextContent: llm?.extractTextContent,
+      setApprovalPolicy: approval?.setApprovalPolicy,
+      setSandboxMode: sandbox?.setSandboxMode,
+    })
+  }
+
+  /** What the runtime needs from DSH and does not have (empty when everything is there). */
+  function missingDsh() {
+    return [
+      ...REQUIRED_MODULES.filter((k) => typeof dsh[k] !== 'function'),
+      ...REQUIRED_SERVICES.filter((n) => !svc(n)).map((n) => `service ${n}`),
+    ]
   }
 
   /** @param {()=>void} fn */
@@ -2118,25 +1959,24 @@ export function createAgentRuntime(deps) {
     started = true
     await loadModules()
     if (stopped) return
+    // Checked once: everything below uses these modules and services directly.
+    const missing = missingDsh()
+    if (missing.length) {
+      startError = `DSH modules or services unavailable: ${missing.join(', ')}`
+      logger.warn?.(`[task-discovery] ${startError}; the agent runtime does not start`)
+      return
+    }
     await presets.sync(cfg().channelModel)
-    const auditTimer = setTimeout(() => { presets.audit().catch(() => {}) }, 5_000)
-    auditTimer.unref?.()
-    disposers.push(() => clearTimeout(auditTimer))
     models.refresh()
-    for (const c of store.listChannels()) channelModelSeen.set(c.id, c.model ? `${c.model.provider}/${c.model.model}` : '')
 
     disposers.push(config.subscribe((c, changed) => {
       guard(() => {
         if (changed.includes('channelModel')) {
-          void presets.sync(c.channelModel).then(() => {
-            const t = setTimeout(() => { presets.audit().catch(() => {}) }, 5_000)
-            t.unref?.()
-          })
+          void presets.sync(c.channelModel)
           for (const ch of store.listChannels()) if (!ch.model) syncChannelModel(ch.id)
         }
         if (changed.includes('mainModel')) void syncMainModel()
         if (changed.includes('channelModel') || changed.includes('mainModel')) models.refresh()
-        if (changed.includes('outputLanguage')) localeCache = null
         // Switched back on, or configured: missing conversations, queued channel reports.
         if (['channelModel', 'mainModel', 'enabled'].some((k) => changed.includes(k)) && c.enabled && c.mainModel && c.channelModel) {
           void ensureMissingSessions()
@@ -2148,10 +1988,8 @@ export function createAgentRuntime(deps) {
 
     // Main-agent tools: an AgentToolRegistry included once; tools appear only
     // for the agent we set them on, and are re-set whenever it is (re)created.
-    guard(() => {
-      if (!dsh.AgentToolRegistry || !dsh.defineTool) return
+    {
       const toolsSvc = svc('tools')
-      if (!toolsSvc) return
       const registry = new dsh.AgentToolRegistry()
       const specs = mainToolSpecs({
         store, config, now, tz,
@@ -2167,8 +2005,6 @@ export function createAgentRuntime(deps) {
         // restriction of the main conversation's tools never hides what a channel can be given.
         listTools: () => {
           const agent = liveAgentOf('main')
-          const toolsSvc = svc('tools')
-          if (!toolsSvc) return null
           /** @type {Map<string, {name:string, description:string}>} */
           const byName = new Map()
           const add = (/** @type {any[]} */ list) => {
@@ -2179,18 +2015,11 @@ export function createAgentRuntime(deps) {
           } catch {
             /* no global root */
           }
-          if (agent) {
-            try {
-              add(toolsSvc.getAll(agent))
-            } catch {
-              /* ignore */
-            }
-          }
+          if (agent) add(toolsSvc.getAll(agent))
           if (!byName.size) return agent ? [] : null
           // The main preset's own tools (td_*, schedule_*) are not available to channels.
           return [...byName.values()].filter((t) => !MAIN_ONLY_TOOL_RE.test(t.name))
         },
-        language: () => language(),
         channelSessionState: (id) => channelSessionState(store.getChannel(id)),
         askChannel: (id, q, signal) => askChannel(id, q, signal),
         deleteChannel: (id, opts) => deleteChannel(id, opts),
@@ -2201,7 +2030,8 @@ export function createAgentRuntime(deps) {
       for (const spec of specs) disposers.push(registry.register(toDshTool(spec)))
       disposers.push(toolsSvc.include(registry))
       mainRegistry = registry
-    })
+    }
+    ready = true
 
     guard(() => {
       const offCreated = ctx.on('agent/created', (/** @type {any} */ payload) => {
@@ -2210,8 +2040,10 @@ export function createAgentRuntime(deps) {
           armMain(agent)
           armChannel(agent)
           void armDescendant(agent)
-          const h = agent?.session?.header
-          if (h?.parentSession) tracker.attach(agent.id, { parentSession: h.parentSession, origin: h.origin ?? null, createdAt: h.createdAt ?? null })
+          // An approval switch left by a crash is undone when its session comes up.
+          void restorePendingApproval(agent)
+          const h = agent.session.header
+          if (h.parentSession) tracker.attach(agent.id, { parentSession: h.parentSession, origin: h.origin ?? null, createdAt: h.createdAt ?? null })
         })
       })
       const offDisposed = ctx.on('agent/disposed', (/** @type {any} */ payload) => {
@@ -2231,8 +2063,9 @@ export function createAgentRuntime(deps) {
       const offPreStep = ctx.on('agent/pre-step', async (/** @type {any} */ payload, /** @type {any} */ next) => {
         try {
           // A disabled channel's conversation does not run: stopped before any model call.
-          if (blockedChannelStep(payload)) {
-            onBlockedChannelStep(payload)
+          const blocked = blockedChannelOf(payload)
+          if (blocked) {
+            logger.info?.(`[task-discovery] channel ${blocked.id} is disabled: its turn was stopped before any model call`)
             return { kind: 'reject' }
           }
         } catch (err) {
@@ -2269,12 +2102,13 @@ export function createAgentRuntime(deps) {
         for (const t of rebindTimers) clearTimeout(t)
         rebindTimers.clear()
       })
-      for (const off of [offCreated, offDisposed, offPreStep, offEvent, offArchived, offUnarchiving, offDomain]) if (typeof off === 'function') disposers.push(off)
+      disposers.push(offCreated, offDisposed, offPreStep, offEvent, offArchived, offUnarchiving, offDomain)
     })
     guard(() => {
-      for (const a of svc('agents')?.list?.() ?? []) {
+      for (const a of svc('agents').list()) {
         armMain(a)
         armChannel(a)
+        void restorePendingApproval(a)
       }
     })
 
@@ -2293,9 +2127,8 @@ export function createAgentRuntime(deps) {
               logger.warn?.(`[task-discovery] refreshing channel conversation ${id} failed: ${msg(err)}`)
             }
           }
-          const key = ch?.model ? `${ch.model.provider}/${ch.model.model}` : ''
-          if (ch && !ch.deleted && channelModelSeen.has(id) && channelModelSeen.get(id) !== key) syncChannelModel(id)
-          if (ch) channelModelSeen.set(id, key)
+          // A no-op when the conversation already uses the channel's model.
+          if (ch && !ch.deleted) syncChannelModel(id)
         }
         scheduleStandingRefresh()
       })
@@ -2331,14 +2164,7 @@ export function createAgentRuntime(deps) {
         tracker.finish(rec, { kind: 'aborted', reason: { kind: 'hook', reason: 'plugin stopping' } })
       }
     }
-    // Restore a switched approval now rather than in the deferred end hook.
-    try {
-      const pending = /** @type {any} */ (store.getState()).approvalRestore
-      const live = pending ? svc('agents')?.get(pending.sessionId) : undefined
-      if (live) await restorePendingApproval(live)
-    } catch (err) {
-      logger.warn?.(`[task-discovery] restoring the approval policy on stop failed: ${msg(err)}`)
-    }
+    // The finished records put a switched approval back in their end hook (turnEnded).
     // Let conversations being created finish (bounded): their records are written first.
     if (sessionLocks.size) await withTimeout(Promise.allSettled([...sessionLocks.values()]), STOP_CREATION_WAIT_MS)
     for (const id of new Set([...channelArms.values()].map((a) => a.channelId))) releaseChannel(id)
@@ -2361,7 +2187,6 @@ export function createAgentRuntime(deps) {
     tickForTest: () => tracker.tick(),
     currentTurnSourceForTest: () => currentTurnSource(),
     isUserTurnForTest: () => isUserTurn(),
-    settleApprovalForTest: (/** @type {string} */ sid) => settleApprovalFor(sid),
     standingTextForTest: async () => {
       await refreshStanding()
       return standingText
@@ -2388,8 +2213,6 @@ export function createAgentRuntime(deps) {
     flushPendingRelays,
     /** The scheduler's per-channel lock (scripts, wakes, moves and deletions do not overlap). @param {any} fn */
     setChannelLock: (/** @type {any} */ fn) => { if (typeof fn === 'function') channelLock = fn },
-    /** Debug: how a disabled channel's stopped step is made visible. @param {'none'|'inject'} mode */
-    setDisabledNotice: (/** @type {'none'|'inject'} */ mode) => { disabledNotice = mode === 'inject' ? 'inject' : 'none' },
     wakeChannel,
     deliverToMain,
     notifyScriptBlocked,
@@ -2404,21 +2227,20 @@ export function createAgentRuntime(deps) {
     workspaceDir,
     /** Tool names currently visible to a session's live agent (diagnostics). @param {string} sessionId */
     toolNamesOf(sessionId) {
-      const agent = svc('agents')?.get(sessionId)
-      const toolsSvc = svc('tools')
-      return agent && toolsSvc ? toolsSvc.getAll(agent).map((/** @type {any} */ t) => t.name) : null
+      const agent = svc('agents').get(sessionId)
+      return agent ? svc('tools').getAll(agent).map((/** @type {any} */ t) => t.name) : null
     },
     /** Current approval policy of a live session (diagnostics). @param {string} sessionId */
     approvalOf(sessionId) {
-      const agent = svc('agents')?.get(sessionId)
-      return agent ? { effective: approvalOf(agent.session), override: svc('approval')?.overrideOf?.(agent.session) ?? null } : null
+      const agent = svc('agents').get(sessionId)
+      return agent ? { effective: approvalOf(agent.session), override: svc('approval').overrideOf(agent.session) ?? null } : null
     },
     language,
     compactLog: () => Object.fromEntries(compactLog),
     /** Registry rows of our presets, with activation diagnostics (diagnostics). */
     async presetRows() {
-      const list = await svc('agentPresets')?.list?.()
-      return (list ?? []).filter((/** @type {any} */ p) => p.id === MAIN_PRESET_ID || p.id === CHANNEL_PRESET_ID)
+      const list = await svc('agentPresets').list()
+      return list.filter((/** @type {any} */ p) => p.id === MAIN_PRESET_ID || p.id === CHANNEL_PRESET_ID)
     },
   }
 }

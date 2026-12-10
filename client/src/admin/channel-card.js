@@ -40,12 +40,10 @@ export const DELETE_CONSEQUENCES = Object.freeze([
 
 /**
  * What to tell the user after DELETE /channels/:id ({ok, archived, filesRemoved}).
- * Older hosts answer { ok: true } only: treat that as complete.
  * @returns {null | 'notArchived' | 'filesKept' | 'bothKept'} null = everything done.
  */
 export function deleteOutcome(res) {
-  const archived = res?.archived !== false
-  const files = res?.filesRemoved !== false
+  const { archived, filesRemoved: files } = res
   if (archived && files) return null
   if (!archived && !files) return 'bothKept'
   return archived ? 'filesKept' : 'notArchived'

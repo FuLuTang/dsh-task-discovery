@@ -69,13 +69,12 @@ export function apply(ctx) {
   }
 
   /**
-   * Show a session in the main area (ui-workspace openSession). `target` is a SessionId or a
-   * subagent address {parentSessionId, childSessionId, mode}. A plain id is first confirmed in the
+   * Show a session in the main area (ui-workspace openSession). The id is first confirmed in the
    * client's session list (refreshed once when missing), because navigating to an unknown id throws
    * or does nothing; see client/src/session-open.js.
    * @returns {Promise<{ok:boolean, reason?:string}>} see openSessionResult.
    */
-  const openSessionDetailed = (target, options = {}) => openSessionResult(target, {
+  const openSessionDetailed = (id, options = {}) => openSessionResult(id, {
     sessions: ctx.sessions,
     workspaces: ctx.get('workspaces'),
     workspace: ctx.get('uiWorkspace'),
@@ -83,7 +82,7 @@ export function apply(ctx) {
     ...options,
   })
   /** @returns {Promise<boolean>} */
-  const openSession = async target => (await openSessionDetailed(target)).ok
+  const openSession = async id => (await openSessionDetailed(id)).ok
 
   const shared = {
     store,

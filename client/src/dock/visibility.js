@@ -71,22 +71,3 @@ export function sentSince(baseline, current) {
   const known = new Set(baseline ? baseline.split('\n') : [])
   return current.split('\n').some(id => !known.has(id))
 }
-
-/** A remount within this window after an unmount while hidden keeps the bar hidden. */
-export const REMOUNT_GRACE_MS = 1500
-const hiddenAtUnmount = new Map()
-
-/** Record that a dock for this session unmounted while hidden after a send. */
-export function rememberHidden(sessionId, now) {
-  if (sessionId) hiddenAtUnmount.set(sessionId, now)
-}
-
-/**
- * Whether a dock mounting now for this session should start hidden: only if one unmounted
- * hidden within REMOUNT_GRACE_MS (a remount, not the user coming back). Consumes the record.
- */
-export function recentlyHidden(sessionId, now) {
-  const at = hiddenAtUnmount.get(sessionId)
-  hiddenAtUnmount.delete(sessionId)
-  return at !== undefined && now - at <= REMOUNT_GRACE_MS
-}

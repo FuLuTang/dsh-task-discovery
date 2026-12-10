@@ -2,12 +2,12 @@
 // its six values, and the rest under "More settings". Every change saves immediately with an
 // optimistic update that rolls back on failure.
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
-import { INTENSITIES, INTENSITY_KEYS, applyLocalPatch, displayIntensity, presetChanges } from '../presets.js'
-import { NUMBER_FIELDS, modelKey } from '../validate.js'
+import { INTENSITIES, INTENSITY_KEYS, presetChanges } from '../presets.js'
+import { NUMBER_UNITS, modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
 import { knownText, tc } from '../format.js'
 import { createFeedback } from '../kickoff.js'
@@ -27,38 +27,21 @@ const MORE_NUMBER_KEYS = [
   'idleCompactMin', 'compactMinTokens', 'compactMinPercent', 'userActiveWindowMin',
 ]
 
-/** Save one patch: optimistic local apply, server answer wins, rollback on failure. */
+/** Save one patch; the Host's answer is the new config. */
 function useConfigWriter(config, onConfigChanged) {
   const { actions } = useAdmin()
   return useCallback(async (patch) => {
-    const before = config.data
-    config.setData(current => applyLocalPatch(current, patch))
-    try {
-      const next = await adminApi.putConfig(patch)
-      if (next && typeof next === 'object') config.setData(next)
-      onConfigChanged?.()
-      actions.refreshDock()
-    } catch (error) {
-      config.setData(before)
-      throw error
-    }
+    config.setData(await adminApi.putConfig(patch))
+    onConfigChanged?.()
+    actions.refreshDock()
   }, [config, onConfigChanged, actions])
 }
 
 export function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
   const { t, err, rev } = useAdmin()
   const [othersOpen, setOthersOpen] = useState(false)
+  // Models switched inside a conversation are written back to the config, which bumps rev.
   const config = useResource(adminApi.config, { rev })
-  // Models changed inside a conversation are written back to the config by the Host, which may
-  // not bump rev; re-read quietly every minute and when the page regains focus. Controls being
-  // edited keep their drafts (TextField / ManualModel), selects simply follow the new value.
-  const reloadConfig = config.reload
-  useEffect(() => {
-    const timer = setInterval(reloadConfig, 60_000)
-    const onFocus = () => reloadConfig()
-    window.addEventListener('focus', onFocus)
-    return () => { clearInterval(timer); window.removeEventListener('focus', onFocus) }
-  }, [reloadConfig])
   const models = useResource(adminApi.models)
   const write = useConfigWriter(config, onConfigChanged)
 
@@ -105,7 +88,7 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
 
 function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
   const { t } = useAdmin()
-  const level = displayIntensity(cfg)
+  const level = cfg.intensity
   return (
     <div className="tda-models" data-emphasize={emphasize ? 'true' : undefined}>
       <div className="tda-subhead">
@@ -167,16 +150,8 @@ function MainBinding({ status, onChanged, emphasize }) {
   const [lastAction, setLastAction] = useState(null)
   const [created, setCreated] = useState(null)
   const channels = useResource(adminApi.channels, { rev })
-  const main = status?.data?.main
-  // Older Hosts send no `main`: say so instead of guessing.
-  if (!main || typeof main !== 'object') {
-    return (
-      <div className="tda-rows">
-        <FieldRow label={t('main.title')} description={t('main.unknown')} render={() => null} />
-      </div>
-    )
-  }
-  const state = typeof main.state === 'string' ? main.state : 'unknown'
+  const state = status?.data?.main?.state
+  if (!state) return null
   const ok = state === 'ok'
   const archived = state === 'archived'
   // Channel conversations a new main conversation can take over (one exists: ok or archived).
@@ -194,7 +169,7 @@ function MainBinding({ status, onChanged, emphasize }) {
   const open = () => run(async () => {
     setLastAction('open')
     const res = await adminApi.openMain()
-    if (!res?.sessionId || !(await actions.openSession(res.sessionId))) throw new Error(t('banner.openUnsupported'))
+    if (!(await actions.openSession(res.sessionId))) throw new Error(t('banner.openUnsupported'))
   })
 
   // What creating does, in one or two short sentences.
@@ -307,7 +282,7 @@ function ToggleRow({ cfg, write }) {
 function IntensityRow({ cfg, write, foldValues = false }) {
   const { t, err, confirm } = useAdmin()
   const [save, run] = useSaveState()
-  const current = displayIntensity(cfg)
+  const current = cfg.intensity
   const groupLabel = useId()
   const refs = useRef([])
   // Roving focus: arrows move focus only; Enter, Space or a click selects (selecting writes six values).
@@ -323,7 +298,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
       const changes = presetChanges(cfg, name)
       if (changes.length > 0) {
         const lines = changes.map(c => t('settings.intensity.change', {
-          label: t(`field.${c.key}.label`), from: c.from, to: c.to, unit: t(NUMBER_FIELDS[c.key].unit),
+          label: t(`field.${c.key}.label`), from: c.from, to: c.to, unit: t(NUMBER_UNITS[c.key]),
         }).trim())
         const ok = await confirm({
           title: t('settings.intensity.confirm.title', { name: t(`intensity.${name}`) }),
