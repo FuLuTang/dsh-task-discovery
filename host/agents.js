@@ -2041,6 +2041,8 @@ export function createAgentRuntime(deps) {
       name: 'task-discovery:sources',
       order: 230,
       interpolate: false,
+      // Kept when optional runtime context is switched off: the sources are needed wherever work is done.
+      required: true,
       text: (/** @type {any} */ ac) => (ac?.session?.id && ownSessionIds().includes(ac.session.id) ? '' : renderSourcesContext(store.listChannels())),
     }))
 
