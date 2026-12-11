@@ -424,3 +424,38 @@ test('the list-order description lets confirmed suggestions rank a little higher
   assert.ok(d)
   assert.match(d.description, /suggestions you confirmed against the original item can rank a little higher/)
 })
+
+test('pushGlobal: set by td_event_create / td_event_update, shown by td_list_get and td_event_search, described', async () => {
+  const { store, tool, specs } = await setup()
+  const ev = JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'Deadline', prompt: 'p', channelId: 'conversation', pushGlobal: true })).event
+  assert.equal(ev.pushGlobal, true)
+  assert.equal(store.getEvent(ev.id).pushGlobal, true)
+  const plain = JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'Plain', prompt: 'p', channelId: 'conversation' })).event
+  assert.equal(store.getEvent(plain.id).pushGlobal, false)
+  assert.ok(!('pushGlobal' in plain), 'only shown when set')
+  assert.deepEqual(JSON.parse(await tool('td_list_get')({ scope: 'w1' })).events.map((e) => [e.title, e.pushGlobal]), [['Deadline', true], ['Plain', undefined]])
+  assert.equal(JSON.parse(await tool('td_event_search')({ query: 'Deadline' })).events[0].pushGlobal, true)
+  await tool('td_event_update')({ id: ev.id, pushGlobal: false })
+  assert.equal(store.getEvent(ev.id).pushGlobal, false)
+  await tool('td_event_update')({ id: plain.id, title: 'Plain 2' })
+  assert.equal(store.getEvent(plain.id).pushGlobal, false, 'omitted keeps the value')
+  await assert.rejects(tool('td_event_update')({ id: plain.id, pushGlobal: 'yes' }), /pushGlobal must be a boolean/)
+  const g = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'G', prompt: 'p', channelId: 'conversation', pushGlobal: true })).event
+  assert.equal(g.pushGlobal, true, 'accepted on a global item without complaint (ignored for display)')
+  for (const name of ['td_event_create', 'td_event_update']) {
+    const d = specs.find((s) => s.name === name).parameters.pushGlobal
+    assert.equal(d.type, 'boolean')
+    assert.match(d.description, /every other workspace \(except excluded ones\)/)
+    assert.match(d.description, /new conversation in this item's workspace/)
+    assert.match(d.description, /do not overuse it/)
+  }
+})
+
+test('pushGlobal on an anchored create: kept when omitted, changed when given', async () => {
+  const { store, tool } = await setup()
+  const a = JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'A', prompt: 'p', channelId: 'conversation', anchorId: 'x:1', pushGlobal: true })).event
+  await tool('td_event_create')({ scope: 'w1', title: 'A again', prompt: 'p', channelId: 'conversation', anchorId: 'x:1' })
+  assert.equal(store.getEvent(a.id).pushGlobal, true)
+  await tool('td_event_create')({ scope: 'w1', title: 'A again', prompt: 'p', channelId: 'conversation', anchorId: 'x:1', pushGlobal: false })
+  assert.equal(store.getEvent(a.id).pushGlobal, false)
+})

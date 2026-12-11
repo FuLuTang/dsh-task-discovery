@@ -463,7 +463,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "4bd2580bcd70", "es": "a877979b18af", "fr": "8dbf43127712", "ja": "50f1fc92f15c", "pt": "48762d9a3dd7", "ru": "b308de4a35a1" };
+var REMOTE_I18N = { "de": "d922acb0a10d", "es": "fd5c0c158ccd", "fr": "bebe2d2875f0", "ja": "8b324109afe0", "pt": "16dbf52dc22a", "ru": "822a060d72a3" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -1005,6 +1005,12 @@ var en_default = {
   "dock.openSessionArchived": "This conversation is archived; find it under Archived on the left and unarchive it.",
   "card.scope.workspace": "Workspace",
   "card.scope.global": "Global",
+  "card.scope.other": "From · {name}",
+  "card.otherWorkspace": "another workspace",
+  "card.other.note": "A click opens a new conversation in {name}.",
+  "card.other.here": "Do it here",
+  "card.other.open": "Open {title}",
+  "dock.newSessionFailed": "Could not open a new conversation in this suggestion's workspace.",
   "channel.builtin.conversation": "Conversations",
   "tip.link": "Go to {site}",
   "tip.linkNoSite": "Open link",
@@ -1510,6 +1516,12 @@ var zh_default = {
   "dock.openSessionArchived": "这个对话已归档，可以在左侧的已归档里找到并取消归档。",
   "card.scope.workspace": "当前工作区",
   "card.scope.global": "全局",
+  "card.scope.other": "来自 · {name}",
+  "card.otherWorkspace": "另一个工作区",
+  "card.other.note": "直接点击会在{name}新开对话。",
+  "card.other.here": "在当前对话做",
+  "card.other.open": "打开 {title}",
+  "dock.newSessionFailed": "没能在这条推荐所在的工作区新开对话。",
   "channel.builtin.conversation": "对话",
   "tip.link": "跳转至 {site}",
   "tip.linkNoSite": "打开链接",
@@ -2235,6 +2247,50 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
 
+/* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
+   small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
+.tdx-card-other {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.tdx-card-other-note {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.tdx-card-other-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tdx-card-btn {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tdx-card-btn:hover,
+.tdx-card-btn:focus-visible {
+  border-color: var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+}
+.tdx-card-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+
 /* "Not interested": the user's choice (2026-12-06, option A). A small capsule with a faint neutral
    fill (no red in it) and a soft red outline and icon; hover / keyboard focus fill the thumb itself
    in red, the fill stays neutral. Light theme: a dark-based fill and a stronger outline, so the
@@ -2358,21 +2414,26 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 /* Setup hint under the items on the new-conversation page (plugin not ok, REVISION-3 §9). */
 .tdx-hint-below { margin-top: 6px; }
 
-/* Global suggestions (not from this workspace's own list) look lighter: half the border and fill
-   opacity in the single row, a fainter hover fill in both layouts. Text and icons keep their
-   normal colours, so contrast is unchanged. */
-.tdx-chip[data-scope='global'] {
+/* Global suggestions and those pushed from another workspace (not from this workspace's own list)
+   look lighter: half the border and fill opacity in the single row, a fainter hover fill in both
+   layouts. Text and icons keep their normal colours, so contrast is unchanged. */
+.tdx-chip[data-scope='global'],
+.tdx-chip[data-scope='other'] {
   border-color: color-mix(in srgb, var(--dsw-alias-border-l1) 50%, transparent);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 50%, transparent);
 }
 
 .tdx-chip[data-scope='global']:hover,
-.tdx-chip[data-scope='global']:focus-within {
+.tdx-chip[data-scope='global']:focus-within,
+.tdx-chip[data-scope='other']:hover,
+.tdx-chip[data-scope='other']:focus-within {
   border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 50%, transparent);
 }
 
 .tdx-stack-item[data-scope='global']:hover,
-.tdx-stack-item[data-scope='global']:focus-within {
+.tdx-stack-item[data-scope='global']:focus-within,
+.tdx-stack-item[data-scope='other']:hover,
+.tdx-stack-item[data-scope='other']:focus-within {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
 }
 
@@ -5012,10 +5073,37 @@ function itemChannelName(name2, t) {
   return name2.trim() === DEFAULT_CONVERSATION_NAME ? t(CONVERSATION_NAME_KEY) : name2;
 }
 
+// client/src/dock/other-workspace.js
+var MAX_SESSION_REFERENCES = 3;
+function titleSessionLinks(title) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const segment of parseInlineLinks(title)) {
+    if (segment.type !== "session" || seen.has(segment.sessionId)) continue;
+    seen.add(segment.sessionId);
+    out.push({ text: segment.text, sessionId: segment.sessionId });
+  }
+  return out;
+}
+function sessionReferenceUri(sessionId) {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(JSON.stringify(sessionId))) binary += String.fromCharCode(byte);
+  return `dsh-session:${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+function sessionMention(label, sessionId) {
+  return `@[${label.replace(/[\\\]]/g, (match) => `\\${match}`)}](${sessionReferenceUri(sessionId)})`;
+}
+function otherWorkspaceDraft(prompt, title) {
+  const mentions = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => sessionMention(link.text, link.sessionId));
+  return mentions.length ? `${prompt}
+${mentions.join(" ")}` : prompt;
+}
+
 // client/src/dock/ItemDetails.jsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
-function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, Portal, byTouch = false }) {
+function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId);
+  const homeName = item.scope === "other" ? item.home.name ?? t("card.otherWorkspace") : null;
   const promptRef = (0, import_react9.useRef)(null);
   const [overflow, setOverflow] = (0, import_react9.useState)(false);
   const [more, setMore] = (0, import_react9.useState)(false);
@@ -5067,8 +5155,15 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.prompt })
       }
     ),
+    item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }),
+        titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId))
+      ] })
+    ] }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-foot", children: [
-      item.scope ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`) }) : null,
+      item.scope ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`, { name: homeName }) }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "tdx-card-meta", children: [
         item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-source", children: itemChannelName(item.channelName, t) }) : null,
         date ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-date", children: t("card.checked", { date }) }) : null
@@ -5184,6 +5279,10 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
     if (onDismiss(item, index, { pointerType: null, reason: "not-interested" }) === false) return;
     card.close();
   }, [card, item, index, onDismiss]);
+  const handleUseIn = (0, import_react10.useCallback)((target) => {
+    if (onUse(item, index, { pointerType: null, target }) === false) return;
+    card.close();
+  }, [card, item, index, onUse]);
   const expand = onExpand && !measuring;
   const anchorProps = measuring ? {} : card.anchorProps;
   const className = variant === "chip" ? "tdx-item tdx-chip" : "tdx-item tdx-stack-item";
@@ -5267,7 +5366,7 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
             onClose: card.close,
             className: "tdx-card",
             point: variant === "stack" ? card.openPoint : null,
-            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemDetails, { item, t, localeId, openSession, onSessionFail, onNotInterested: handleNotInterested, Portal, byTouch }) })
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemDetails, { item, t, localeId, openSession, onSessionFail, onNotInterested: handleNotInterested, onUseIn: handleUseIn, Portal, byTouch }) })
           }
         ) : null,
         tip && !card.open ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemTip, { target: tipShown, tip, Portal }) : null
@@ -5981,6 +6080,15 @@ function Dock(props) {
       return false;
     }
     actions.markClicked(item.id, sessionId);
+    const target = info?.target ?? (item.scope === "other" ? "home" : "here");
+    if (target === "home") {
+      void actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title));
+      return void 0;
+    }
+    if (target !== "here") {
+      void actions.openWithDraft(sessionId, target.sessionId, item.prompt);
+      return void 0;
+    }
     inputActions.setDraft(item.prompt);
     requestAnimationFrame(() => actions.focusInput(sessionId));
   }, [actions, inputActions, sessionId]);
@@ -6088,9 +6196,46 @@ function SafeDock(props) {
   return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ErrorBoundary, { label: "suggestions dock", resetKey: `${props.sessionId}:${rev}`, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Dock, { ...props }) });
 }
 
+// client/src/admin/main-draft.js
+function draftWith(sentence, existing) {
+  const rest = typeof existing === "string" ? existing.trim() : "";
+  if (!rest) return sentence;
+  if (rest.startsWith(sentence.trim())) return existing;
+  return `${sentence}${rest}`;
+}
+async function openWithDraft({ sessionId, text, openSession, inputFor, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 20 }) {
+  if (!sessionId || !await openSession(sessionId)) return false;
+  for (let i = 0; i < tries; i += 1) {
+    const input = inputFor(sessionId);
+    if (input && typeof input.setDraft === "function") {
+      let existing = "";
+      try {
+        existing = input.state?.getSnapshot?.()?.draft ?? "";
+      } catch {
+      }
+      input.setDraft(draftWith(text, existing));
+      try {
+        input.focus?.();
+      } catch {
+      }
+      return true;
+    }
+    await wait(100);
+  }
+  return false;
+}
+
 // client/src/dock/register.js
 function registerDock(ctx, shared2) {
-  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, sessionTitle: sessionTitle2, sampleSessionId, t } = shared2;
+  const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, openSession, sessionTitle: sessionTitle2, sampleSessionId, t } = shared2;
+  const notify = (sessionId, text) => {
+    const input = sessionId ? conversationInput(sessionId) : void 0;
+    if (input && typeof input.notify === "function") input.notify("error", text);
+    else console.warn(`[dsh-task-discovery] ${text}`);
+  };
+  const draftIn = async (from, target, text) => {
+    if (!await openWithDraft({ sessionId: target, text, openSession, inputFor: conversationInput })) notify(from, t("dock.openSessionFailed"));
+  };
   const actions = Object.freeze({
     markClicked: (id2, sessionId) => {
       void store.markClicked(id2, sessionId);
@@ -6105,10 +6250,20 @@ function registerDock(ctx, shared2) {
     openConfig,
     openSessionDetailed: (id2, options) => openSessionDetailed(id2, options),
     notifyOpenFailed: (sessionId, reason) => {
-      const input = sessionId ? conversationInput(sessionId) : void 0;
-      const text = t(reason === "archived" ? "dock.openSessionArchived" : "dock.openSessionFailed");
-      if (input && typeof input.notify === "function") input.notify("error", text);
-      else console.warn(`[dsh-task-discovery] ${text}`);
+      notify(sessionId, t(reason === "archived" ? "dock.openSessionArchived" : "dock.openSessionFailed"));
+    },
+    /** Open an existing conversation with a draft (CONTRACT §19). */
+    openWithDraft: (from, target, text) => draftIn(from, target, text),
+    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
+    openNewInWorkspace: async (from, workspaceId, text) => {
+      let created;
+      try {
+        created = await apiRequest("POST", `workspaces/${encodeURIComponent(workspaceId)}/sessions`);
+      } catch {
+        notify(from, t("dock.newSessionFailed"));
+        return;
+      }
+      await draftIn(from, created.sessionId, text);
     },
     setPreview: (value) => previewSource.set(value),
     sampleSessionId: (current) => sampleSessionId(current)
@@ -8843,35 +8998,6 @@ function SafeAdminPage(props) {
       children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AdminPage, { ...props })
     }
   );
-}
-
-// client/src/admin/main-draft.js
-function draftWith(sentence, existing) {
-  const rest = typeof existing === "string" ? existing.trim() : "";
-  if (!rest) return sentence;
-  if (rest.startsWith(sentence.trim())) return existing;
-  return `${sentence}${rest}`;
-}
-async function openWithDraft({ sessionId, text, openSession, inputFor, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 20 }) {
-  if (!sessionId || !await openSession(sessionId)) return false;
-  for (let i = 0; i < tries; i += 1) {
-    const input = inputFor(sessionId);
-    if (input && typeof input.setDraft === "function") {
-      let existing = "";
-      try {
-        existing = input.state?.getSnapshot?.()?.draft ?? "";
-      } catch {
-      }
-      input.setDraft(draftWith(text, existing));
-      try {
-        input.focus?.();
-      } catch {
-      }
-      return true;
-    }
-    await wait(100);
-  }
-  return false;
 }
 
 // client/src/admin/register.js

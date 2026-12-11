@@ -83,6 +83,12 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     card.close()
   }, [card, item, index, onDismiss])
 
+  // Buttons of a pushed item's detail card (CONTRACT §19): 'here' or a title conversation link.
+  const handleUseIn = useCallback((target) => {
+    if (onUse(item, index, { pointerType: null, target }) === false) return
+    card.close()
+  }, [card, item, index, onUse])
+
   const expand = onExpand && !measuring
   const anchorProps = measuring ? {} : card.anchorProps
   const className = variant === 'chip' ? 'tdx-item tdx-chip' : 'tdx-item tdx-stack-item'
@@ -153,7 +159,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           point={variant === 'stack' ? card.openPoint : null}
         >
           <ErrorBoundary label="detail card" resetKey={item.id}>
-            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} Portal={Portal} byTouch={byTouch} />
+            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} onUseIn={handleUseIn} Portal={Portal} byTouch={byTouch} />
           </ErrorBoundary>
         </FloatingCard>
       ) : null}

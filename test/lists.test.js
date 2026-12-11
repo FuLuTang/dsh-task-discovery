@@ -135,6 +135,32 @@ test('display rule: every branch', () => {
   assert.deepEqual(ids({ workspaceId: null }), ['g1', 'g2', 'd1'])
 })
 
+test('display rule: pushed items (pushGlobal) come after the own list and before the global list', () => {
+  const events = map(
+    ev('g1'), ev('g2'),
+    ev('a1'), ev('a2', { pushGlobal: true }), ev('a3', { pushGlobal: true }),
+    ev('b1', { pushGlobal: true }), ev('b2'),
+    ev('x1', { pushGlobal: true }),
+    ev('gp', { pushGlobal: true }),
+    ev('dead', { pushGlobal: true, status: 'clicked' }),
+  )
+  const lists = {
+    global: ['g1', 'gp', 'g2'],
+    workspaces: {
+      a: newWorkspaceEntry('a', { type: 'dedicated', classified: true, eventIds: ['a1', 'a3', 'dead', 'a2'] }),
+      b: newWorkspaceEntry('b', { type: 'general', classified: true, eventIds: ['b2', 'b1'] }),
+      x: newWorkspaceEntry('x', { type: 'excluded', classified: true, eventIds: ['x1'] }),
+    },
+  }
+  const base = { pluginState: /** @type {const} */ ('ok'), lists, eventsById: events, maxItems: 10 }
+  const ids = (/** @type {any} */ o) => selectDisplayEvents({ ...base, ...o }).map((e) => e.id)
+  assert.deepEqual(ids({ workspaceId: 'a' }), ['a1', 'a3', 'a2', 'b1', 'x1', 'g1', 'gp', 'g2'], 'own list, then pushed items of other workspaces in workspace and list order (own ones not repeated), then global; pushGlobal on a global item changes nothing')
+  assert.deepEqual(ids({ workspaceId: 'b' }), ['a3', 'a2', 'b1', 'x1', 'g1', 'gp', 'g2'], 'a general workspace: its own pushed item still appears, in workspace order')
+  assert.deepEqual(ids({ workspaceId: null }), ['a3', 'a2', 'b1', 'x1', 'g1', 'gp', 'g2'], 'no workspace: pushed items too')
+  assert.deepEqual(ids({ workspaceId: 'x' }), [], 'an excluded workspace still shows nothing')
+  assert.deepEqual(ids({ workspaceId: 'a', maxItems: 4 }), ['a1', 'a3', 'a2', 'b1'])
+})
+
 test('toItemView icon fallback chain', () => {
   const e = ev('a', { anchor: { externalId: 'x', url: 'https://u' } })
   assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')

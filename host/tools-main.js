@@ -97,6 +97,9 @@ export function unknownToolNames(whitelist, available) {
  */
 export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 'onenote', 'teams', 'onedrive', 'excel', 'word', 'powerpoint', 'sharepoint', 'microsoft-todo', 'microsoft', 'skype', 'slack', 'line', 'asana', 'todoist', 'evernote', 'wecom', 'dingtalk', 'feishu', 'lark'])
 
+/** pushGlobal parameter help (CONTRACT §19). */
+const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; do not overuse it. Default false.'
+
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
   const slugs = brandSlugs()
@@ -115,6 +118,7 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   /** @type {Record<string, unknown>} */
   const v = { id: e.id, title: e.title, channel: e.channelId }
   if (e.icon) v.icon = e.icon
+  if (e.pushGlobal) v.pushGlobal = true
   if (e.anchor) {
     v.anchor = e.anchor.externalId
     if (e.anchor.url) v.url = e.anchor.url
@@ -230,10 +234,11 @@ Writing a suggestion:
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
         anchorUrl: { type: 'string', description: 'http(s) address of the tracked object, handed to the channel scripts; needs anchorId. It is not shown to the user: links for the user go inline in the title.' },
+        pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}) }
+        const input = { title: a.title, prompt: a.prompt, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
@@ -252,11 +257,12 @@ Writing a suggestion:
         prompt: { type: 'string', description: 'New prompt.' },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
+        pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
       },
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'icon', 'anchorUrl']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })

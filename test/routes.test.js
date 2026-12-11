@@ -102,6 +102,48 @@ test('items: session workspace resolution (dedicated / excluded)', async (t) => 
   assert.equal((await call('GET', '/items?sessionId=../../x')).status, 400)
 })
 
+test('items: pushed items are scope "other" with their home workspace; at home they are "workspace"', async (t) => {
+  const hooks = {
+    resolveSessionWorkspace: (id) => ({ s_ded: 'w_ded', s_gen: 'w_gen', s_exc: 'w_exc' })[id] ?? null,
+    listWorkspaces: () => [{ id: 'w_ded', path: '/a', title: 'Alpha' }, { id: 'w_gen', path: '/g', title: 'Gamma' }, { id: 'w_exc', path: '/c', title: 'C' }],
+  }
+  const { call, store } = await setup(t, { hooks })
+  await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w_ded' }, { id: 'w_exc' }, { id: 'w_gen' }] })
+  await devEvent(call, { title: 'global one', pushGlobal: true })
+  await devEvent(call, { title: 'ded pushed', scope: 'w_ded', pushGlobal: true })
+  await devEvent(call, { title: 'ded quiet', scope: 'w_ded' })
+  await devEvent(call, { title: 'gen pushed', scope: 'w_gen', pushGlobal: true })
+  const view = async (sid) => (await call('GET', `/items${sid ? `?sessionId=${sid}` : ''}`)).body.items.map((i) => [i.title, i.scope, i.home])
+  assert.deepEqual(await view('s_ded'), [['ded pushed', 'workspace', undefined], ['ded quiet', 'workspace', undefined], ['gen pushed', 'other', { id: 'w_gen', name: 'Gamma' }]])
+  assert.deepEqual(await view('s_gen'), [['ded pushed', 'other', { id: 'w_ded', name: 'Alpha' }], ['gen pushed', 'workspace', undefined], ['global one', 'global', undefined]], 'a general workspace shows its own pushed item as its own')
+  assert.deepEqual(await view(null), [['ded pushed', 'other', { id: 'w_ded', name: 'Alpha' }], ['gen pushed', 'other', { id: 'w_gen', name: 'Gamma' }], ['global one', 'global', undefined]])
+  assert.deepEqual(await view('s_exc'), [])
+})
+
+test('items: without workspace names the home has only its id', async (t) => {
+  const { call, store } = await setup(t)
+  await ops.createEventOp(store, { input: { title: 'pushed', prompt: 'p', channelId: 'dev', pushGlobal: true }, scope: 'w_ded', config: { listCap: 10 } })
+  assert.deepEqual((await call('GET', '/items')).body.items.map((i) => [i.scope, i.home]), [['other', { id: 'w_ded' }]])
+})
+
+test('POST /workspaces/:id/sessions creates an ordinary conversation in a known workspace', async (t) => {
+  const created = []
+  const hooks = {
+    listWorkspaces: () => [{ id: 'w_ded', path: '/a', title: 'Alpha' }],
+    createSession: async (workspaceId) => { created.push(workspaceId); return { sessionId: `s_new_${created.length}` } },
+  }
+  const { call } = await setup(t, { hooks })
+  const r = await call('POST', '/workspaces/w_ded/sessions')
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.body, { sessionId: 's_new_1' })
+  assert.deepEqual(created, ['w_ded'])
+  assert.equal((await call('POST', '/workspaces/w_gone/sessions')).status, 404)
+  assert.equal((await call('POST', '/workspaces/bad%20id/sessions')).status, 400)
+  assert.deepEqual(created, ['w_ded'], 'nothing created for an unknown workspace')
+  const { call: bare } = await setup(t, { hooks: { listWorkspaces: hooks.listWorkspaces } })
+  assert.equal((await bare('POST', '/workspaces/w_ded/sessions')).status, 501)
+})
+
 test('click / skip with sessionId records the session workspace in feedback', async (t) => {
   const hooks = { resolveSessionWorkspace: (id) => ({ s_ded: 'w_ded' })[id] ?? null }
   const { call, store } = await setup(t, { hooks })

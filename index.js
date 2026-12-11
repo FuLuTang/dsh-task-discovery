@@ -72,6 +72,11 @@ export function apply(ctx) {
   const hooks = {
     listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath),
     resolveSessionWorkspace: (sessionId) => resolveSessionWorkspace(ctx, sessionId),
+    // No agentPreset: the session controller resolves DSH's configured default preset.
+    createSession: async (workspaceId) => {
+      const { sessionId } = await ctx.get('sessionController').create({ workspaceId })
+      return { sessionId }
+    },
   }
 
   /** @type {ReturnType<typeof createApiHandler>|null} */

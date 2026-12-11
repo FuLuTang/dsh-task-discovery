@@ -663,6 +663,16 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 ## 18. 其他对话也知道接了哪些来源：howToUse（2026-12-10）
 
 - 渠道新增字段 `howToUse`（一行，≤300 字符）：这个来源有什么、用什么命令、工具或路径去取。主对话在 `td_channel_upsert` 里写（参数说明和「Setting up a channel」清单各有一句），管理页的渠道编辑器也能改（内置对话渠道不显示）。
-- 全局上下文 `task-discovery:sources`（order 230，`interpolate: false`）：注册在插件自己的 ctx 上，所以每个对话都有；内容是启用中、未删除、非内置且 howToUse 不为空的渠道，一行一个 `- 名字: howToUse`，前面一句说明。插件自己的主对话和渠道对话里为空（它们用 td_channel_list）。没有任何一条时为空，不占位置。渠道少变，文本稳定，不会频繁重发。
+- 全局上下文 `task-discovery:sources`（order 230，`interpolate: false`，`required: true`：部署关掉可选运行时上下文时也保留）：注册在插件自己的 ctx 上，所以每个对话都有；内容是启用中、未删除、非内置且 howToUse 不为空的渠道，一行一个 `- 名字: howToUse`，前面一句说明。插件自己的主对话和渠道对话里为空（它们用 td_channel_list）。没有任何一条时为空，不占位置。渠道少变，文本稳定，不会频繁重发。
 - 没填 howToUse 的提醒用用户原话 `提醒：该渠道未填充[howToUse]字段`（`HOW_TO_USE_REMINDER`），出现在：`td_channel_list` 的每行末尾、`td_channel_list` 带 id 时的 `reminder` 字段、`td_channel_upsert` 的 `reminders`、渠道报告回传里该渠道的第一份报告之后（每条通知每个渠道一次）。内置对话渠道不提醒。
 - `systemPrompt` 加入启动时检查的必需服务。
+
+## 19. 推送到所有工作区：pushGlobal（2026-12-11）
+
+- **字段**：事件新增 `pushGlobal: boolean`（默认 false；旧数据没有这个键，按 false 处理）。只对工作区列表里的条目有意义；全局列表里的条目上写了也照存，显示时不看，不报错也不提醒。条目被 `td_list_set` 移到别的列表后字段跟着走。
+- **主 Agent 工具**：`td_event_create`、`td_event_update` 各加参数 `pushGlobal`（布尔）。说明写：只对工作区条目有效；为 true 时这条也显示在其他所有工作区（excluded 除外）；在别的工作区点它，会在条目所在工作区新开一个对话并预填 prompt，标题里链到的对话作为引用带过去；只用于超出本工作区也重要的事（期限临近、不处理会有后果），不要滥用。带锚点的 `td_event_create` 命中已有条目时，没给 `pushGlobal` 就保留原值。`td_list_get`、`td_event_search` 的事件视图在为 true 时显示 `pushGlobal: true`，false 不显示。不加任何检查或 reminders。
+- **显示规则**（`selectDisplayEvents`，取代第 3 节的顺序）：会话所在工作区是 excluded 时什么都不显示；否则依次取 ① 本工作区列表（仅 dedicated 且已分类）② 推送条目：所有工作区列表里 `pushGlobal` 为 true 的活跃条目，工作区按 `lists.workspaces` 的顺序（同步自 DSH 工作区列表的顺序），每个列表内按列表顺序 ③ 全局列表。同一条不重复，总数到 `maxItems` 为止。②里包含本工作区自己的推送条目：本工作区是 general 或未分类时它的列表不显示，它的推送条目仍经②出现；已在①出现的不会再出现。条目所在工作区本身是 excluded 时，它的推送条目照样出现在别的工作区。
+- **`GET /items` 的 `scope`**（取代 10.x）：按条目当前所在的列表算——全局列表为 `'global'`；会话所在工作区的列表为 `'workspace'`（包括经②出现的本工作区推送条目）；其他工作区为 `'other'`，并附 `home: { id, name }`（`name` 是 DSH 工作区标题，来自 `listWorkspaces` 钩子；拿不到时只有 `id`，前端显示「另一个工作区」）。没有会话 id 时，工作区条目都是 `'other'`。
+- **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目，因为点击会先把条目变成墓碑、移出列表，之后已无法从条目 id 找回它的工作区。
+- **点击 `'other'` 条目**：先 `markClicked`（和其他条目一样），再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填：prompt，换行，再接标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)`，用空格隔开；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
+- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；提示词下面一行小字「直接点击会在<工作区名>新开对话。」，再一排小胶囊按钮：「在当前对话做」（填进当前对话，等同旧行为）和标题里每个对话链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用）。两种按钮都先 `markClicked`。列表里的淡化与全局条目相同（`data-scope='other'`）。

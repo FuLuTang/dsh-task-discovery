@@ -10,9 +10,12 @@ import { notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
+import { titleSessionLinks } from './other-workspace.js'
 
-export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, Portal, byTouch = false }) {
+export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId)
+  // A pushed item (CONTRACT §19) names the workspace it comes from.
+  const homeName = item.scope === 'other' ? item.home.name ?? t('card.otherWorkspace') : null
   const promptRef = useRef(null)
   const [overflow, setOverflow] = useState(false)
   const [more, setMore] = useState(false)
@@ -64,10 +67,25 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       >
         <div className="tdx-card-prompt-text">{item.prompt}</div>
       </div>
+      {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
+          the prompt in this conversation or in a conversation linked in the title instead. */}
+      {item.scope === 'other' ? (
+        <div className="tdx-card-other">
+          <div className="tdx-card-other-note">{t('card.other.note', { name: homeName })}</div>
+          <div className="tdx-card-other-actions">
+            <button type="button" className="tdx-card-btn" onClick={() => onUseIn('here')}>{t('card.other.here')}</button>
+            {titleSessionLinks(item.title).map(link => (
+              <button key={link.sessionId} type="button" className="tdx-card-btn" onClick={() => onUseIn({ sessionId: link.sessionId })}>
+                {t('card.other.open', { title: link.text })}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {/* One line: [scope] source · date on the left (a long source name is cut with an ellipsis;
           the full text stays in the DOM for screen readers), "Not interested" centred on the right. */}
       <div className="tdx-card-foot">
-        {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`)}</span> : null}
+        {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`, { name: homeName })}</span> : null}
         <span className="tdx-card-meta">
           {item.channelName ? <span className="tdx-card-source">{itemChannelName(item.channelName, t)}</span> : null}
           {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}

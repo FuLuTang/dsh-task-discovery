@@ -98,10 +98,11 @@ export function isValidIcon(v) {
  * @property {string} channelId
  * @property {string|null} [icon]
  * @property {{externalId:string, url?:string|null}|null} [anchor]
+ * @property {boolean} [pushGlobal] default false
  */
 
 /**
- * @typedef {{title:string, prompt:string, channelId:string, icon:string|null, anchor:{externalId:string, url:string|null}|null}} ValidEventInput
+ * @typedef {{title:string, prompt:string, channelId:string, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
  */
 
 /**
@@ -112,13 +113,14 @@ export function isValidIcon(v) {
 export function validateEventInput(input) {
   const bad = (/** @type {string} */ message) => ({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('invalid-input'), message })
   if (!isPlainObject(input)) return bad('input must be an object')
-  const { title, prompt, channelId, icon = null, anchor = null } = /** @type {any} */ (input)
+  const { title, prompt, channelId, icon = null, anchor = null, pushGlobal = false } = /** @type {any} */ (input)
   if (!isNonEmptyString(title) || !visibleTitle(title).trim()) return bad('title must be a non-empty string')
   if (visibleTitle(title).length > LIMITS.title) return bad(`title must be at most ${LIMITS.title} visible characters (link targets not counted)`)
   if (title.length > LIMITS.titleRaw) return bad(`title must be at most ${LIMITS.titleRaw} characters including links`)
   if (!isNonEmptyString(prompt) || prompt.length > LIMITS.prompt) return bad(`prompt must be a non-empty string of at most ${LIMITS.prompt} chars`)
   if (!isNonEmptyString(channelId)) return bad('channelId must be a non-empty string')
   if (icon !== null && !isValidIcon(icon)) return bad('icon must be null, a built-in icon name or an emoji')
+  if (typeof pushGlobal !== 'boolean') return bad('pushGlobal must be a boolean')
   /** @type {{externalId:string,url:string|null}|null} */
   let anchorOut = null
   if (anchor !== null) {
@@ -128,7 +130,7 @@ export function validateEventInput(input) {
     if (url !== null && url !== '' && !isHttpUrl(url)) return bad('anchor.url must be null or an http(s) URL')
     anchorOut = { externalId, url: url || null }
   }
-  return { ok: true, value: { title: title.trim(), prompt, channelId, icon, anchor: anchorOut } }
+  return { ok: true, value: { title: title.trim(), prompt, channelId, icon, anchor: anchorOut, pushGlobal } }
 }
 
 /**
@@ -197,6 +199,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
       prompt: pick('prompt', existing.prompt),
       channelId: pick('channelId', existing.channelId),
       icon: pick('icon', existing.icon),
+      pushGlobal: pick('pushGlobal', existing.pushGlobal),
       anchor: { externalId: existing.anchor?.externalId, url: Object.hasOwn(anchorIn, 'url') && anchorIn.url !== undefined ? anchorIn.url : existing.anchor?.url ?? null },
     }
     const mv = validateEventInput(merged)
@@ -221,6 +224,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     channelId: value.channelId,
     icon: value.icon,
     anchor: value.anchor,
+    pushGlobal: value.pushGlobal,
     createdAt: now,
     verifiedAt: now,
     firstShownAt: null,
@@ -238,7 +242,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
 /**
  * Update editable fields of an active event; marks it verified now.
  * @param {TdEvent} event
- * @param {unknown} patch {title?, prompt?, icon?, anchorUrl?}
+ * @param {unknown} patch {title?, prompt?, icon?, anchorUrl?, pushGlobal?}
  * @param {number} now
  * @returns {{ok:true, event:TdEvent} | {ok:false, code:'not-active'|'invalid-input', message?:string}}
  */
@@ -246,19 +250,19 @@ export function updateEvent(event, patch, now) {
   if (event.status !== 'active') return { ok: false, code: 'not-active' }
   if (!isPlainObject(patch)) return { ok: false, code: 'invalid-input', message: 'patch must be an object' }
   /** @type {Record<string, unknown>} */
-  const merged = { title: event.title, prompt: event.prompt, channelId: event.channelId, icon: event.icon, anchor: event.anchor }
+  const merged = { title: event.title, prompt: event.prompt, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
   for (const key of Object.keys(patch)) {
     if (key === 'anchorUrl') {
       if (!event.anchor) return { ok: false, code: 'invalid-input', message: 'event has no anchor' }
       merged.anchor = { externalId: event.anchor.externalId, url: patch.anchorUrl }
       continue
     }
-    if (!['title', 'prompt', 'icon'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
+    if (!['title', 'prompt', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
     merged[key] = patch[key]
   }
   const v = validateEventInput(merged)
   if (!v.ok) return v
-  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, icon: v.value.icon, anchor: v.value.anchor, verifiedAt: now } }
+  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
 }
 
 /** Allowed transitions out of 'active' and the reasons each accepts. */

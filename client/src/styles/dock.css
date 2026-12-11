@@ -672,6 +672,50 @@
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
 
+/* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
+   small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
+.tdx-card-other {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+.tdx-card-other-note {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.tdx-card-other-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tdx-card-btn {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tdx-card-btn:hover,
+.tdx-card-btn:focus-visible {
+  border-color: var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+}
+.tdx-card-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+
 /* "Not interested": the user's choice (2026-12-06, option A). A small capsule with a faint neutral
    fill (no red in it) and a soft red outline and icon; hover / keyboard focus fill the thumb itself
    in red, the fill stays neutral. Light theme: a dark-based fill and a stronger outline, so the
@@ -795,21 +839,26 @@
 /* Setup hint under the items on the new-conversation page (plugin not ok, REVISION-3 §9). */
 .tdx-hint-below { margin-top: 6px; }
 
-/* Global suggestions (not from this workspace's own list) look lighter: half the border and fill
-   opacity in the single row, a fainter hover fill in both layouts. Text and icons keep their
-   normal colours, so contrast is unchanged. */
-.tdx-chip[data-scope='global'] {
+/* Global suggestions and those pushed from another workspace (not from this workspace's own list)
+   look lighter: half the border and fill opacity in the single row, a fainter hover fill in both
+   layouts. Text and icons keep their normal colours, so contrast is unchanged. */
+.tdx-chip[data-scope='global'],
+.tdx-chip[data-scope='other'] {
   border-color: color-mix(in srgb, var(--dsw-alias-border-l1) 50%, transparent);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 50%, transparent);
 }
 
 .tdx-chip[data-scope='global']:hover,
-.tdx-chip[data-scope='global']:focus-within {
+.tdx-chip[data-scope='global']:focus-within,
+.tdx-chip[data-scope='other']:hover,
+.tdx-chip[data-scope='other']:focus-within {
   border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 50%, transparent);
 }
 
 .tdx-stack-item[data-scope='global']:hover,
-.tdx-stack-item[data-scope='global']:focus-within {
+.tdx-stack-item[data-scope='global']:focus-within,
+.tdx-stack-item[data-scope='other']:hover,
+.tdx-stack-item[data-scope='other']:focus-within {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
 }
 

@@ -3,7 +3,7 @@
 // becomes a JSON error response; nothing propagates to the web server.
 
 import { computeConfigState, runsScripts } from './core/config-schema.js'
-import { selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
+import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
 import { activeRules } from './core/cli-allow.js'
@@ -61,6 +61,7 @@ export class HttpError extends Error {
  * @property {()=>Promise<{provider:string, model:string, label:string}[]>} [listModels]
  * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} [listWorkspaces]
  * @property {(sessionId:string)=>Promise<string|null>|string|null} [resolveSessionWorkspace] for GET /items; missing = global list only
+ * @property {(workspaceId:string)=>Promise<{sessionId:string}>} [createSession] a new ordinary conversation (DSH default preset) in that workspace
  * @property {(action:string, body:unknown)=>Promise<unknown>} [devAgent] POST /dev/agent/:action (debug only)
  */
 
@@ -393,16 +394,24 @@ export function createApiHandler(deps) {
             deps.logger?.warn?.(`[task-discovery] recording display facts failed: ${err?.message ?? err}`),
           )
         }
+        // Where each item lives (CONTRACT §19): the global list, this session's workspace, or
+        // another workspace that pushed it (with that workspace's id and DSH name).
+        const homes = events.map((ev) => /** @type {string} */ (findScope(s.lists, ev.id)))
+        const others = homes.some((h) => h !== GLOBAL_SCOPE && h !== workspaceId)
+        /** @type {Map<string, string>} */
+        const names = new Map(others && hooks.listWorkspaces ? (await hooks.listWorkspaces()).map((w) => [w.id, w.title]) : [])
         return {
           state: st.state,
           problems: st.problems,
           rev: s.rev,
           max: st.cfg.maxItems,
-          items: events.map((ev) => ({
-            ...toItemView(ev, store.getChannel(ev.channelId)),
-            // Which list the item came from in this session's workspace: its own list or the global one.
-            scope: workspaceId !== null && (s.lists.workspaces[workspaceId]?.eventIds ?? []).includes(ev.id) ? 'workspace' : 'global',
-          })),
+          items: events.map((ev, i) => {
+            const home = homes[i]
+            const view = toItemView(ev, store.getChannel(ev.channelId))
+            if (home === GLOBAL_SCOPE) return { ...view, scope: 'global' }
+            if (home === workspaceId) return { ...view, scope: 'workspace' }
+            return { ...view, scope: 'other', home: names.has(home) ? { id: home, name: names.get(home) } : { id: home } }
+          }),
         }
       },
     },
@@ -498,6 +507,19 @@ export function createApiHandler(deps) {
         if (!res.ok) throw opError(res)
         const ws = res.workspace
         return { id: ws.id, type: ws.type, description: ws.description, classified: ws.classified }
+      },
+    },
+    {
+      // A suggestion pushed from another workspace is done there (CONTRACT §19): a new ordinary
+      // conversation in that workspace. Keyed by workspace, since the click has already taken the
+      // event out of its list.
+      method: 'POST',
+      path: /^\/workspaces\/([^/]+)\/sessions$/,
+      async handle({ params }) {
+        const id = decodeParam(params[0])
+        if (!(await requireHook('listWorkspaces')()).some((w) => w.id === id)) throw new HttpError(404, 'unknown-workspace', `Unknown workspace ${id}`)
+        const { sessionId } = await requireHook('createSession')(id)
+        return { sessionId }
       },
     },
     {
@@ -716,7 +738,7 @@ export function createApiHandler(deps) {
         const b = asObject(await body())
         const cfg = config.get()
         const scope = typeof b.scope === 'string' ? b.scope : GLOBAL_SCOPE
-        const input = { title: b.title, prompt: b.prompt, channelId: b.channelId ?? 'dev', icon: b.icon ?? null, anchor: b.anchor ?? null }
+        const input = { title: b.title, prompt: b.prompt, channelId: b.channelId ?? 'dev', icon: b.icon ?? null, anchor: b.anchor ?? null, pushGlobal: b.pushGlobal ?? false }
         const res = await ops.createEventOp(store, { input, scope, config: cfg, newId, actor: 'ui' })
         if (!res.ok) throw opError(res)
         return res.event

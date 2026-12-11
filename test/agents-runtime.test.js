@@ -1050,6 +1050,7 @@ test('sources context: registered once for every conversation, empty in the plug
   await ops.updateChannelOp(store, { id: chId, body: { howToUse: 'tickets: `tk list`' } })
   const reg = (f.env.globalContexts ?? []).filter((c) => c.name === 'task-discovery:sources')
   assert.equal(reg.length, 1)
+  assert.equal(reg[0].required, true)
   const text = reg[0].text
   assert.match(text({ session: { id: 's_other' } }), /- T: tickets: `tk list`/)
   assert.match(text({}), /- T: tickets/)

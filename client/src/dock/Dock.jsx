@@ -21,6 +21,7 @@ import { RowStrip } from './RowStrip.jsx'
 import { StackList } from './StackList.jsx'
 import { dockMode, hintBelowItems, isDraftEmpty, sentSince, submissionIds } from './visibility.js'
 import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
+import { otherWorkspaceDraft } from './other-workspace.js'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -88,6 +89,18 @@ export function Dock(props) {
     // Order matters (PLAN §7): tell the Host first, then fill and focus the composer.
     // The dock only renders over an empty draft, so setDraft never replaces user text.
     actions.markClicked(item.id, sessionId)
+    // Where the prompt goes (CONTRACT §19): the detail card of a pushed item may name this
+    // conversation (`here`) or a conversation linked in the title; a plain click on a pushed item
+    // opens a new conversation in its own workspace.
+    const target = info?.target ?? (item.scope === 'other' ? 'home' : 'here')
+    if (target === 'home') {
+      void actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title))
+      return undefined
+    }
+    if (target !== 'here') {
+      void actions.openWithDraft(sessionId, target.sessionId, item.prompt)
+      return undefined
+    }
     inputActions.setDraft(item.prompt)
     requestAnimationFrame(() => actions.focusInput(sessionId))
   }, [actions, inputActions, sessionId])

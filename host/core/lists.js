@@ -281,6 +281,13 @@ export function updateWorkspace(lists, id, patch, opts = {}) {
  * Display rule (REVISION-3 section 9, replacing CONTRACT section 3): the
  * queue belongs to the plugin, not to a main conversation. Items are shown
  * unless the master switch is off or the storage failed.
+ *
+ * Order (CONTRACT §19): this workspace's own list (dedicated and classified
+ * only), then pushed items — active events with pushGlobal from every
+ * workspace list, workspaces in the order of lists.workspaces and each list in
+ * its own order (this workspace's pushed items included, so they appear even
+ * when its list is not shown) — then the global list; nothing twice, at most
+ * maxItems. A session in an excluded workspace shows nothing.
  * @param {object} input
  * @param {PluginState} input.pluginState
  * @param {boolean} [input.storeFailed]
@@ -309,6 +316,7 @@ export function selectDisplayEvents({ pluginState, storeFailed = false, workspac
   }
   // Unclassified workspaces count as general (PLAN section 4).
   if (ws && ws.type === 'dedicated' && ws.classified) take(ws.eventIds)
+  for (const list of Object.values(lists.workspaces)) take(list.eventIds.filter((id) => eventsById.get(id)?.pushGlobal === true))
   take(lists.global)
   return out
 }

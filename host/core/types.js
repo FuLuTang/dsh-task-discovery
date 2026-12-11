@@ -26,6 +26,7 @@
  * @property {EventStatus} status
  * @property {StatusReason} statusReason
  * @property {number|null} statusAt
+ * @property {boolean} [pushGlobal] workspace items only: also shown in every other workspace (CONTRACT §19); absent = false
  */
 
 /** @typedef {'dedicated'|'general'|'excluded'} WorkspaceType */

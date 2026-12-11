@@ -2,13 +2,26 @@
 
 import { DOCK_ENTRY_ID, DOCK_ORDER, DOCK_SLOT, LOCALE_NS } from '../constants.js'
 import { SafeDock as Dock } from './Dock.jsx'
+import { apiRequest } from '../api/http.js'
+import { openWithDraft } from '../admin/main-draft.js'
 
 /**
  * @param {object} ctx - Client plugin context (slots, locale injected).
  * @param {object} shared - surfaces' shared services, see index.jsx.
  */
 export function registerDock(ctx, shared) {
-  const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, sessionTitle, sampleSessionId, t } = shared
+  const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, openSession, sessionTitle, sampleSessionId, t } = shared
+
+  /** Notice under the composer of the conversation the user is in. */
+  const notify = (sessionId, text) => {
+    const input = sessionId ? conversationInput(sessionId) : undefined
+    if (input && typeof input.notify === 'function') input.notify('error', text)
+    else console.warn(`[dsh-task-discovery] ${text}`)
+  }
+  /** Open a conversation with text left in its composer; tell `from` when that fails. */
+  const draftIn = async (from, target, text) => {
+    if (!(await openWithDraft({ sessionId: target, text, openSession, inputFor: conversationInput }))) notify(from, t('dock.openSessionFailed'))
+  }
 
   // One stable actions object: the inject factory may run per binding, and identity
   // churn would defeat the component's memoization.
@@ -20,10 +33,20 @@ export function registerDock(ctx, shared) {
     openConfig,
     openSessionDetailed: (id, options) => openSessionDetailed(id, options),
     notifyOpenFailed: (sessionId, reason) => {
-      const input = sessionId ? conversationInput(sessionId) : undefined
-      const text = t(reason === 'archived' ? 'dock.openSessionArchived' : 'dock.openSessionFailed')
-      if (input && typeof input.notify === 'function') input.notify('error', text)
-      else console.warn(`[dsh-task-discovery] ${text}`)
+      notify(sessionId, t(reason === 'archived' ? 'dock.openSessionArchived' : 'dock.openSessionFailed'))
+    },
+    /** Open an existing conversation with a draft (CONTRACT §19). */
+    openWithDraft: (from, target, text) => draftIn(from, target, text),
+    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
+    openNewInWorkspace: async (from, workspaceId, text) => {
+      let created
+      try {
+        created = await apiRequest('POST', `workspaces/${encodeURIComponent(workspaceId)}/sessions`)
+      } catch {
+        notify(from, t('dock.newSessionFailed'))
+        return
+      }
+      await draftIn(from, created.sessionId, text)
     },
     setPreview: value => previewSource.set(value),
     sampleSessionId: current => sampleSessionId(current),
