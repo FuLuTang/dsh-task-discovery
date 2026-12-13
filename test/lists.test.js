@@ -163,9 +163,21 @@ test('display rule: pushed items (pushGlobal) come after the own list and before
 
 test('toItemView icon fallback chain', () => {
   const e = ev('a', { anchor: { externalId: 'x', url: 'https://u' } })
-  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
+  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
   assert.equal(toItemView(e, undefined).channelIcon, null)
   assert.equal(toItemView({ ...e, icon: 'star' }, { name: 'Mail', icon: 'mail' }).icon, 'star')
   assert.equal(toItemView(e, undefined).icon, 'sparkles')
   assert.ok(!('url' in toItemView(ev('b'), null)))
+})
+
+test('toItemView: prompt and detail fall back to each other for display and use only', () => {
+  const both = toItemView(ev('a', { prompt: 'for the agent', detail: 'for the person' }), null)
+  assert.equal(both.prompt, 'for the agent')
+  assert.equal(both.detail, 'for the person')
+  const noPrompt = ev('b', { prompt: null, detail: 'for the person' })
+  assert.deepEqual([toItemView(noPrompt, null).prompt, toItemView(noPrompt, null).detail], ['for the person', 'for the person'])
+  assert.equal(noPrompt.prompt, null, 'the event itself keeps its null')
+  const noDetail = ev('c', { detail: null })
+  assert.equal(toItemView(noDetail, null).detail, 'prompt c')
+  assert.equal(noDetail.detail, null)
 })

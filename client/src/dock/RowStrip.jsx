@@ -28,7 +28,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
 /** Six ideographs: the minimum readable title (PLAN §7: icon + about six characters). */
-const MIN_PROBE = { id: '__probe__', title: '一二三四五六', prompt: '', icon: '', channelName: '', verifiedAt: null }
+const MIN_PROBE = { id: '__probe__', title: '一二三四五六', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
 
 function useNaturalWidths(items, measureEl, containerWidth) {

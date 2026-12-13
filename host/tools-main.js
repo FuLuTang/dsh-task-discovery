@@ -124,8 +124,11 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
     if (e.anchor.url) v.url = e.anchor.url
   }
   if (prompt) {
-    v.prompt = fullPrompt ? e.prompt : clip(e.prompt, 1500)
-    if (!fullPrompt && e.prompt.length > 1500) v.promptTruncated = true
+    if (e.prompt !== null) {
+      v.prompt = fullPrompt ? e.prompt : clip(e.prompt, 1500)
+      if (!fullPrompt && e.prompt.length > 1500) v.promptTruncated = true
+    }
+    if (e.detail) v.detail = e.detail
   }
   v.created = t(e.createdAt)
   v.verified = t(e.verifiedAt)
@@ -225,11 +228,13 @@ Writing a suggestion:
 - Title links go where the fact lives, where you can: the source, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way. Avoid links into conversations of the plugin's own workspace (the main conversation and the channel conversations): those are where agents process reports.
 - Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
 - The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
+- 标题、detail、prompt 各管一件事：标题让人一眼认出是什么事；detail 写给人看，说清来龙去脉；prompt 写给 Agent，点击后才填进输入框。
 - A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
-        title: { type: 'string', required: true, description: 'One short line (at most 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },
-        prompt: { type: 'string', required: true, description: 'Pasted into the input on click; see Writing a suggestion.' },
+        title: { type: 'string', required: true, description: '卡片上的一行标题，长度适中：中文 8–25 字；其他语言按显示宽度算（汉字、假名、全角字符算 2，其余字符算 1），总宽 16–50；太长会被截成省略号。One line (hard limit 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },
+        prompt: { type: 'string', description: '给 Agent 的指令，点击后填进输入框，卡片上不显示。see Writing a suggestion.' },
+        detail: { type: 'string', description: '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。' },
         channelId: { type: 'string', required: true, description: 'Channel the information came from.' },
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
@@ -238,7 +243,7 @@ Writing a suggestion:
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
+        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
@@ -254,7 +259,8 @@ Writing a suggestion:
       parameters: {
         id: { type: 'string', required: true, description: 'Event id.' },
         title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
-        prompt: { type: 'string', description: 'New prompt.' },
+        prompt: { type: 'string', description: '新的给 Agent 的指令。' },
+        detail: { type: 'string', description: '新的给人看的说明。' },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
         pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
@@ -262,7 +268,7 @@ Writing a suggestion:
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'detail', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
@@ -311,11 +317,11 @@ Writing a suggestion:
         if (status !== 'active') hits.push(...searchTombstones(events, { q: a.query ?? '', limit: 10_000 }).items)
         if (status !== 'tombstone') {
           const needle = normalizeText(a.query ?? '')
-          hits.push(...events.filter((e) => e.status === 'active' && (!needle || [e.title, e.prompt, e.anchor?.externalId, e.anchor?.url].some((s) => s && normalizeText(s).includes(needle)))))
+          hits.push(...events.filter((e) => e.status === 'active' && (!needle || [e.title, e.prompt, e.detail, e.anchor?.externalId, e.anchor?.url].some((s) => s && normalizeText(s).includes(needle)))))
         }
         const time = (/** @type {TdEvent} */ e) => (e.status === 'active' ? e.verifiedAt : e.statusAt ?? e.createdAt)
         hits = hits.sort((x, y) => time(y) - time(x))
-        const fit = fitList(hits.slice(0, limit).map((e) => ({ ...view(e), prompt: clip(e.prompt, 200) })))
+        const fit = fitList(hits.slice(0, limit).map((e) => ({ ...view(e), prompt: clip(e.prompt ?? e.detail ?? '', 200) })))
         return JSON.stringify({ total: hits.length, events: fit.items, ...(fit.omitted || hits.length > limit ? { omitted: fit.omitted + Math.max(0, hits.length - limit), more: 'narrow the query or channelId' } : {}) })
       },
     },

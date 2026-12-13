@@ -29,7 +29,7 @@ export default {
   'problem.unknown': '出现了未知问题',
   'notice.clickFailed': '未能告诉{app}这条推荐已经用过，它之后可能还会出现。',
   'notice.skipFailed': '未能跳过这条推荐，请稍后再试。',
-  'card.prompt': '完整提示词',
+  'card.prompt': '说明',
   'dock.openSession': '打开对话：{title}',
   'dock.openSessionFailed': '无法打开这个对话，可以在左侧列表里找到它。',
   'card.region': '推荐详情',

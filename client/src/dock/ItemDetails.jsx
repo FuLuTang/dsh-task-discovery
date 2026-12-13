@@ -49,7 +49,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
     observer.observe(el)
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
-  }, [item.prompt])
+  }, [item.detail])
   return (
     <div className="tdx-card-inner" role="region" aria-label={t('card.region')}>
       <div className="tdx-card-head">
@@ -65,7 +65,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
         tabIndex={overflow ? 0 : undefined}
         aria-label={t('card.prompt')}
       >
-        <div className="tdx-card-prompt-text">{item.prompt}</div>
+        <div className="tdx-card-prompt-text">{item.detail}</div>
       </div>
       {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
           the prompt in this conversation or in a conversation linked in the title instead. */}

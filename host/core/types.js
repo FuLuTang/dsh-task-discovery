@@ -14,7 +14,8 @@
  * @typedef {object} TdEvent
  * @property {string} id
  * @property {string} title
- * @property {string} prompt
+ * @property {string|null} prompt for the agent: pasted into the input on click (null: detail is pasted)
+ * @property {string|null} [detail] for the person: shown in the card (null or absent: prompt is shown)
  * @property {string} channelId
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
@@ -211,7 +212,8 @@
  * @typedef {object} ItemView
  * @property {string} id
  * @property {string} title
- * @property {string} prompt
+ * @property {string} prompt what a click pastes: the event's prompt, else its detail
+ * @property {string} detail what the card shows: the event's detail, else its prompt
  * @property {string} icon
  * @property {string} channelName
  * @property {string|null} channelIcon

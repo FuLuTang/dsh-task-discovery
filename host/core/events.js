@@ -19,6 +19,7 @@ export const LIMITS = Object.freeze({
   /** raw characters, links included */
   titleRaw: 2000,
   prompt: 8000,
+  detail: 2000,
   externalId: 500,
   url: 2000,
   icon: 64,
@@ -102,7 +103,7 @@ export function isValidIcon(v) {
  */
 
 /**
- * @typedef {{title:string, prompt:string, channelId:string, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
+ * @typedef {{title:string, prompt:string|null, detail:string|null, channelId:string, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
  */
 
 /**
@@ -113,11 +114,17 @@ export function isValidIcon(v) {
 export function validateEventInput(input) {
   const bad = (/** @type {string} */ message) => ({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('invalid-input'), message })
   if (!isPlainObject(input)) return bad('input must be an object')
-  const { title, prompt, channelId, icon = null, anchor = null, pushGlobal = false } = /** @type {any} */ (input)
+  const { title, channelId, icon = null, anchor = null, pushGlobal = false } = /** @type {any} */ (input)
+  // prompt (for the agent) and detail (for the person) may each be absent; one of them is needed.
+  const text = (/** @type {unknown} */ v) => (v === undefined || v === null || (typeof v === 'string' && !v.trim()) ? null : v)
+  const prompt = text(/** @type {any} */ (input).prompt)
+  const detail = text(/** @type {any} */ (input).detail)
   if (!isNonEmptyString(title) || !visibleTitle(title).trim()) return bad('title must be a non-empty string')
   if (visibleTitle(title).length > LIMITS.title) return bad(`title must be at most ${LIMITS.title} visible characters (link targets not counted)`)
   if (title.length > LIMITS.titleRaw) return bad(`title must be at most ${LIMITS.titleRaw} characters including links`)
-  if (!isNonEmptyString(prompt) || prompt.length > LIMITS.prompt) return bad(`prompt must be a non-empty string of at most ${LIMITS.prompt} chars`)
+  if (prompt !== null && (typeof prompt !== 'string' || prompt.length > LIMITS.prompt)) return bad(`prompt must be a string of at most ${LIMITS.prompt} chars, or null`)
+  if (detail !== null && (typeof detail !== 'string' || detail.length > LIMITS.detail)) return bad(`detail must be a string of at most ${LIMITS.detail} chars, or null`)
+  if (prompt === null && detail === null) return bad('give prompt or detail (or both)')
   if (!isNonEmptyString(channelId)) return bad('channelId must be a non-empty string')
   if (icon !== null && !isValidIcon(icon)) return bad('icon must be null, a built-in icon name or an emoji')
   if (typeof pushGlobal !== 'boolean') return bad('pushGlobal must be a boolean')
@@ -130,7 +137,7 @@ export function validateEventInput(input) {
     if (url !== null && url !== '' && !isHttpUrl(url)) return bad('anchor.url must be null or an http(s) URL')
     anchorOut = { externalId, url: url || null }
   }
-  return { ok: true, value: { title: title.trim(), prompt, channelId, icon, anchor: anchorOut, pushGlobal } }
+  return { ok: true, value: { title: title.trim(), prompt, detail, channelId, icon, anchor: anchorOut, pushGlobal } }
 }
 
 /**
@@ -197,6 +204,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     const merged = {
       title: pick('title', existing.title),
       prompt: pick('prompt', existing.prompt),
+      detail: pick('detail', existing.detail ?? null),
       channelId: pick('channelId', existing.channelId),
       icon: pick('icon', existing.icon),
       pushGlobal: pick('pushGlobal', existing.pushGlobal),
@@ -221,6 +229,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     id,
     title: value.title,
     prompt: value.prompt,
+    detail: value.detail,
     channelId: value.channelId,
     icon: value.icon,
     anchor: value.anchor,
@@ -242,7 +251,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
 /**
  * Update editable fields of an active event; marks it verified now.
  * @param {TdEvent} event
- * @param {unknown} patch {title?, prompt?, icon?, anchorUrl?, pushGlobal?}
+ * @param {unknown} patch {title?, prompt?, detail?, icon?, anchorUrl?, pushGlobal?}
  * @param {number} now
  * @returns {{ok:true, event:TdEvent} | {ok:false, code:'not-active'|'invalid-input', message?:string}}
  */
@@ -250,19 +259,19 @@ export function updateEvent(event, patch, now) {
   if (event.status !== 'active') return { ok: false, code: 'not-active' }
   if (!isPlainObject(patch)) return { ok: false, code: 'invalid-input', message: 'patch must be an object' }
   /** @type {Record<string, unknown>} */
-  const merged = { title: event.title, prompt: event.prompt, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
+  const merged = { title: event.title, prompt: event.prompt, detail: event.detail ?? null, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
   for (const key of Object.keys(patch)) {
     if (key === 'anchorUrl') {
       if (!event.anchor) return { ok: false, code: 'invalid-input', message: 'event has no anchor' }
       merged.anchor = { externalId: event.anchor.externalId, url: patch.anchorUrl }
       continue
     }
-    if (!['title', 'prompt', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
+    if (!['title', 'prompt', 'detail', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
     merged[key] = patch[key]
   }
   const v = validateEventInput(merged)
   if (!v.ok) return v
-  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
+  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
 }
 
 /** Allowed transitions out of 'active' and the reasons each accepts. */
@@ -392,7 +401,7 @@ export function searchTombstones(events, { q = '', offset = 0, limit = 50 } = {}
     .filter((e) => e.status !== 'active')
     .filter((e) => {
       if (!needle) return true
-      const hay = [e.title, e.prompt, e.anchor?.externalId, e.anchor?.url].filter(Boolean).map((s) => normalizeText(/** @type {string} */ (s)))
+      const hay = [e.title, e.prompt, e.detail, e.anchor?.externalId, e.anchor?.url].filter(Boolean).map((s) => normalizeText(/** @type {string} */ (s)))
       return hay.some((h) => h.includes(needle))
     })
     .sort((a, b) => (b.statusAt ?? 0) - (a.statusAt ?? 0) || (a.id < b.id ? -1 : 1))

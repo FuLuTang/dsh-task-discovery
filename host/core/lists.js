@@ -331,7 +331,9 @@ export function toItemView(ev, channel) {
   return {
     id: ev.id,
     title: ev.title,
-    prompt: ev.prompt,
+    // Each falls back to the other here, for display and use only; the event keeps its nulls.
+    prompt: /** @type {string} */ (ev.prompt ?? ev.detail),
+    detail: /** @type {string} */ (ev.detail ?? ev.prompt),
     icon: ev.icon || channel?.icon || DEFAULT_ITEM_ICON,
     channelName: channel?.name ?? '',
     channelIcon: channel?.icon ?? null,

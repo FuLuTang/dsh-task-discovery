@@ -463,7 +463,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "d922acb0a10d", "es": "fd5c0c158ccd", "fr": "bebe2d2875f0", "ja": "8b324109afe0", "pt": "16dbf52dc22a", "ru": "822a060d72a3" };
+var REMOTE_I18N = { "de": "e1922db71a3f", "es": "37341552717f", "fr": "fe47dd7c71b4", "ja": "9fc25f96bf6f", "pt": "7a66d3fdcfe3", "ru": "ab1034702b45" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -906,6 +906,12 @@ var admin_en_default = {
   "preview.item6.title": "Reply to Bob about next week's trip",
   "preview.item6.prompt": "(Sample) Reply to Bob and confirm next week's trip schedule.",
   "preview.item6.channel": "Mail",
+  "preview.item7.title": "Django project due Friday, two endpoints missing",
+  "preview.item7.link": "discussion",
+  "preview.item7.detail": "Moodle shows the projetwebdjango assignment due Friday. Against the local repo, the login and order endpoints are not written yet; the last commit was three days ago. Next I will check the group chat for whoever took them.",
+  "preview.item7.prompt": "(Sample) Check which endpoints projetwebdjango still lacks and plan them against the deadline.",
+  "preview.item7.channel": "Moodle",
+  "preview.item7.home": "projetwebdjango",
   "badges.label": "Sidebar badges",
   "badges.desc": "Shows each workspace’s own suggestion count in the left sidebar (not global ones); only in this browser.",
   "common.more": "Details",
@@ -997,7 +1003,7 @@ var en_default = {
   "problem.unknown": "An unknown problem occurred",
   "notice.clickFailed": "{app} could not record that this suggestion was used. It may appear again.",
   "notice.skipFailed": "Could not dismiss the suggestion. Try again later.",
-  "card.prompt": "Full prompt",
+  "card.prompt": "Explanation",
   "dock.openSession": "Open conversation: {title}",
   "dock.openSessionFailed": "Could not open this conversation; find it in the list on the left.",
   "card.region": "Suggestion details",
@@ -1418,6 +1424,12 @@ var admin_zh_default = {
   "preview.item6.title": "回复 Bob 关于下周出差的安排",
   "preview.item6.prompt": "（示例）帮我回复 Bob，确认下周出差的日程。",
   "preview.item6.channel": "邮件",
+  "preview.item7.title": "Django 项目周五交，后端还缺两个接口",
+  "preview.item7.link": "讨论",
+  "preview.item7.detail": "Moodle 显示 projetwebdjango 作业周五截止。我对照了本地仓库：登录和订单接口还没写，最近一次提交在三天前。接下来打算看小组群里有没有人认领这两个接口。",
+  "preview.item7.prompt": "（示例）检查 projetwebdjango 还缺哪些接口，按截止时间排个计划。",
+  "preview.item7.channel": "Moodle",
+  "preview.item7.home": "projetwebdjango",
   "badges.label": "侧栏角标",
   "badges.desc": "在左侧工作区行显示它自己的推荐数（不含全局）；只在这个浏览器生效。",
   "common.more": "说明",
@@ -1508,7 +1520,7 @@ var zh_default = {
   "problem.unknown": "出现了未知问题",
   "notice.clickFailed": "未能告诉{app}这条推荐已经用过，它之后可能还会出现。",
   "notice.skipFailed": "未能跳过这条推荐，请稍后再试。",
-  "card.prompt": "完整提示词",
+  "card.prompt": "说明",
   "dock.openSession": "打开对话：{title}",
   "dock.openSessionFailed": "无法打开这个对话，可以在左侧列表里找到它。",
   "card.region": "推荐详情",
@@ -3602,6 +3614,7 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
     id: `preview:${n}`,
     title: t(`preview.item${n}.title`),
     prompt: t(`preview.item${n}.prompt`),
+    detail: t(`preview.item${n}.prompt`),
     icon,
     channelIcon: null,
     channelName: t(`preview.item${n}.channel`),
@@ -3619,6 +3632,8 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
     item(6, "mail")
   ];
   if (sessionLinkId2) pool.splice(3, 0, item(4, "message-square", { title: t("preview.item4.title", { id: sessionLinkId2 }) }));
+  const link = sessionLinkId2 ? ` [${t("preview.item7.link")}](dsh://session/${sessionLinkId2})` : "";
+  pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, title: `${t("preview.item7.title")}${link}`, detail: t("preview.item7.detail") }));
   return pool;
 }
 function initialRotation(poolSize, visible = PREVIEW_VISIBLE) {
@@ -5136,7 +5151,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
     observer.observe(el);
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [item.prompt]);
+  }, [item.detail]);
   return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-inner", role: "region", "aria-label": t("card.region"), children: [
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-head", children: [
       /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Icon, { name: item.icon, fallback: item.channelIcon, size: 20, className: "tdx-card-icon" }),
@@ -5152,7 +5167,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         onScroll: (event) => setMore(moreBelow(event.currentTarget)),
         tabIndex: overflow ? 0 : void 0,
         "aria-label": t("card.prompt"),
-        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.prompt })
+        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
     item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
@@ -5573,7 +5588,7 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
 // client/src/dock/RowStrip.jsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var GAP_PX = 6;
-var MIN_PROBE = { id: "__probe__", title: "一二三四五六", prompt: "", icon: "", channelName: "", verifiedAt: null };
+var MIN_PROBE = { id: "__probe__", title: "一二三四五六", prompt: "", detail: "", icon: "", channelName: "", verifiedAt: null };
 var noop = () => {
 };
 function useNaturalWidths(items, measureEl, containerWidth) {

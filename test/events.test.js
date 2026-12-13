@@ -175,3 +175,23 @@ test('tombstone search, paging, purge selection', () => {
   assert.deepEqual(searchTombstones(events, { offset: 1, limit: 1 }).items.map((e) => e.id), ['a'])
   assert.deepEqual(tombstonesBefore(events, T0 + 2).sort(), ['a', 'd'])
 })
+
+test('prompt and detail: either may be null, not both; stored as given, never copied into each other', () => {
+  const base = { title: 'Review the report', channelId: 'c' }
+  assert.equal(validateEventInput({ ...base }).ok, false)
+  assert.match(/** @type {any} */ (validateEventInput({ ...base, prompt: ' ', detail: null })).message, /prompt or detail/)
+  const onlyDetail = validateEventInput({ ...base, detail: 'what it is' })
+  assert.ok(onlyDetail.ok)
+  assert.equal(onlyDetail.value.prompt, null)
+  assert.equal(onlyDetail.value.detail, 'what it is')
+  const onlyPrompt = validateEventInput({ ...base, prompt: 'do it' })
+  assert.equal(onlyPrompt.value.detail, null)
+  assert.equal(validateEventInput({ ...base, prompt: 'x', detail: 'y'.repeat(2001) }).ok, false)
+  // An update may clear one of them, but not both.
+  const ev = { id: 'e', ...onlyPrompt.value, createdAt: 0, verifiedAt: 0, firstShownAt: null, lastShownAt: null, shownDays: 0, status: 'active', statusReason: null, statusAt: null }
+  const u = updateEvent(ev, { detail: 'why' }, 5)
+  assert.ok(u.ok)
+  assert.equal(u.event.detail, 'why')
+  assert.equal(updateEvent(u.event, { prompt: null }, 6).event.prompt, null)
+  assert.equal(updateEvent(ev, { prompt: null }, 6).ok, false)
+})

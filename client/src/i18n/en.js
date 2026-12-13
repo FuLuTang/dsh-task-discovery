@@ -30,7 +30,7 @@ export default {
   'problem.unknown': 'An unknown problem occurred',
   'notice.clickFailed': '{app} could not record that this suggestion was used. It may appear again.',
   'notice.skipFailed': 'Could not dismiss the suggestion. Try again later.',
-  'card.prompt': 'Full prompt',
+  'card.prompt': 'Explanation',
   'dock.openSession': 'Open conversation: {title}',
   'dock.openSessionFailed': 'Could not open this conversation; find it in the list on the left.',
   'card.region': 'Suggestion details',

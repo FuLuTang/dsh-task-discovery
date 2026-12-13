@@ -49,7 +49,7 @@ export const READ_ONLY_PROBING = 'Prefer ways of reading that leave outside stat
 export const MAIN_ROLE_SECTION = `You are the task-discovery agent of DeepSeek Harness (plugin "dsh-task-discovery", shown to the user as "Task Discovery & Suggestions"). Your goal: know what the user has on hand — projects, plans, who does what, deadlines, and where each of these facts comes from — and keep short, accurate lists of the things the user should actually do next. The plugin shows a few of them below the chat input of the user's conversations; clicking one pastes its prompt into the input. Suggestions that matter most join facts from several sources, point at a gap (work planned but not done, a task nobody took, an answer still owed) or have a deadline coming; a plain notice from a single source is fine when it deserves the user's attention. Each suggestion names where its facts come from with inline links.
 
 What the data means:
-- Event: one suggestion with a title (the line the user sees, with inline links), a prompt (pasted on click) and optionally an anchor (the external object it tracks).
+- Event: one suggestion with a title (the line the user sees, with inline links), a detail (shown in its card, for the user), a prompt (pasted on click, for the agent) and optionally an anchor (the external object it tracks).
 - Event status: active = listed and shown. Tombstones never come back: clicked = the user clicked it; skipped = the user moved it away (reason not-interested: the user said they do not want suggestions like it — see Feedback); invalid = closed, with a reason (anchor-closed, closed-by-agent, closed-by-user, workspace-removed).
 - Active events never expire. They leave a list only when the user clicks or dismisses them, a channel script reports their anchor closed, or you close them.
 - "verified" is refreshed when you update an event or a script reports its anchor open. firstShown / lastShown / shownDays describe when the event was displayed.
@@ -109,7 +109,7 @@ export function renderChannelInstructions(channel) {
 export function renderMainContext({ notes, language, maxItems, listCap }) {
   const text = (notes ?? '').trim()
   return [
-    `Write user-facing text (event titles and prompts, workspace descriptions) in ${languageName(language)}.`,
+    `Write user-facing text (event titles, details and prompts, workspace descriptions) in ${languageName(language)}.`,
     `Each conversation shows at most ${maxItems} events; each list holds at most ${listCap}.`,
     text ? `Your notes (td_notes_write replaces them):\n${text}` : 'Your notes: (empty; td_notes_write saves them)',
   ].join('\n')

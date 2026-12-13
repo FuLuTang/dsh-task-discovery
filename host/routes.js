@@ -738,7 +738,7 @@ export function createApiHandler(deps) {
         const b = asObject(await body())
         const cfg = config.get()
         const scope = typeof b.scope === 'string' ? b.scope : GLOBAL_SCOPE
-        const input = { title: b.title, prompt: b.prompt, channelId: b.channelId ?? 'dev', icon: b.icon ?? null, anchor: b.anchor ?? null, pushGlobal: b.pushGlobal ?? false }
+        const input = { title: b.title, prompt: b.prompt, detail: b.detail, channelId: b.channelId ?? 'dev', icon: b.icon ?? null, anchor: b.anchor ?? null, pushGlobal: b.pushGlobal ?? false }
         const res = await ops.createEventOp(store, { input, scope, config: cfg, newId, actor: 'ui' })
         if (!res.ok) throw opError(res)
         return res.event

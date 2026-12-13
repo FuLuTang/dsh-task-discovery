@@ -676,3 +676,12 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目，因为点击会先把条目变成墓碑、移出列表，之后已无法从条目 id 找回它的工作区。
 - **点击 `'other'` 条目**：先 `markClicked`（和其他条目一样），再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填：prompt，换行，再接标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)`，用空格隔开；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
 - **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；提示词下面一行小字「直接点击会在<工作区名>新开对话。」，再一排小胶囊按钮：「在当前对话做」（填进当前对话，等同旧行为）和标题里每个对话链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用）。两种按钮都先 `markClicked`。列表里的淡化与全局条目相同（`data-scope='other'`）。
+
+## 20. 条目三个文字字段：title、detail、prompt（2026-12-11）
+
+- `title`：卡片和列表里的一行。长度只靠提示词：中文 8–25 字；其他语言按显示宽度算（汉字、假名、全角字符算 2，其余算 1），总宽 16–50。和中文规则等价，日文、英文、俄文用同一把尺。硬上限仍是 200 个可见字符。
+- `detail`（新，可为 null）：给人看的说明，显示在悬停卡片里：是什么事、来龙去脉、做了什么、接下来查什么。上限 2000 字符；提示词要求 1–3 句。
+- `prompt`（改为可为 null）：给 Agent 的指令，只在点击时填进输入框，卡片不显示。
+- 两者至少一个不为空（空白算空）；存储按原样，不互相写回。只在 `toItemView`（`GET /items`）里互相补位：`prompt = prompt ?? detail`，`detail = detail ?? prompt`。客户端卡片显示 `detail`，点击用 `prompt`。旧条目没有 detail，卡片照旧显示 prompt。
+- 工具：`td_event_create` / `td_event_update` 加 `detail`；`prompt` 和 `detail` 在 schema 里都不必填，但参数说明不提可以省略或回退，免得模型偷懒只写一个；数据层仍接受 null（两者都空则拒绝）。事件视图在有值时列出 `detail`，搜索也匹配 `detail`。
+- 预览布局加了一条「来自其他工作区」的样例（第三条），带自己的 detail，有可链接的对话时标题带一个对话链接，用来检查 §19 的卡片样式。
