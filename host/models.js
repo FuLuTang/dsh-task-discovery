@@ -1,5 +1,5 @@
 // Model catalog: the same list the GUI model picker shows
-// (sessionController.modelCatalog), cached briefly so availability checks can
+// (modelController.catalog on DSH 0.3, sessionController.modelCatalog before), cached briefly so availability checks can
 // stay synchronous.
 
 export const CATALOG_TTL_MS = 60_000
@@ -37,18 +37,16 @@ export function failedProviders(catalog) {
 }
 
 /**
- * @param {{getSessionController:()=>any, logger:{warn?:Function}, now?:()=>number}} deps
+ * @param {{getCatalog:()=>Promise<any>, logger:{warn?:Function}, now?:()=>number}} deps
  */
-export function createModelCatalog({ getSessionController, logger, now = Date.now }) {
+export function createModelCatalog({ getCatalog, logger, now = Date.now }) {
   /** @type {{at:number, models:{provider:string, model:string, label:string}[], failed:Set<string>}|null} */
   let cache = null
   /** @type {Promise<{provider:string, model:string, label:string}[]>|null} */
   let inflight = null
 
   async function load() {
-    const sc = getSessionController()
-    if (!sc || typeof sc.modelCatalog !== 'function') throw new Error('The model catalog is not available.')
-    const catalog = await sc.modelCatalog()
+    const catalog = await getCatalog()
     const models = flattenCatalog(catalog)
     cache = { at: now(), models, failed: failedProviders(catalog) }
     return models

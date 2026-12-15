@@ -197,6 +197,7 @@ function fakeDsh() {
     },
     setSandboxMode: () => {},
   }
+  env.fire = (name, ...args) => { for (const fn of [...(listeners[name] ?? [])]) fn(...args) }
   return { env, ctx, dshModules, services }
 }
 
@@ -1055,4 +1056,24 @@ test('sources context: registered once for every conversation, empty in the plug
   assert.match(text({ session: { id: 's_other' } }), /- T: tickets: `tk list`/)
   assert.match(text({}), /- T: tickets/)
   for (const own of ['s_main', 's_ch', 's_conv']) assert.equal(text({ session: { id: own } }), '', own)
+})
+
+test('start: services that come up after the plugin are waited for, then the runtime starts', async (t) => {
+  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL } }) })
+  await store.load()
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 's_main', mainWorkspaceId: 'w' })
+  const f = fakeDsh()
+  f.env.agent('s_main')
+  const late = f.services.sessionController
+  delete f.services.sessionController
+  const rt = createAgentRuntime({ ctx: f.ctx, store, config: createConfigService({ backend: storeConfigBackend(store) }), logger: {}, dataDir: '/tmp/td-rt-late', dshModules: f.dshModules })
+  t.after(() => rt.stop())
+  await rt.start()
+  assert.match(rt.problems().find((x) => x.code === 'preset-failed')?.message ?? '', /service sessionController/)
+  f.env.fire('internal/service', 'other')
+  assert.ok(rt.problems().some((x) => x.code === 'preset-failed'), 'still waiting while it is missing')
+  f.services.sessionController = late
+  f.env.fire('internal/service', 'sessionController')
+  await waitFor(() => !rt.problems().some((x) => x.code === 'preset-failed'))
+  assert.equal(rt.problems().some((x) => x.code === 'preset-failed'), false)
 })

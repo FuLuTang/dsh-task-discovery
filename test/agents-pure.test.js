@@ -189,7 +189,7 @@ test('model catalog: flatten, failed providers, availability', async () => {
   const catalog = { groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-flash', name: 'Flash' }] }], failures: [{ id: 'broken', name: 'B', message: 'x' }] }
   assert.deepEqual(flattenCatalog(catalog), [{ provider: 'deepseek-official', model: 'deepseek-flash', label: 'DeepSeek / Flash' }])
   assert.deepEqual([...failedProviders(catalog)], ['broken'])
-  const mc = createModelCatalog({ getSessionController: () => ({ modelCatalog: async () => catalog }), logger: {}, now: () => NOW })
+  const mc = createModelCatalog({ getCatalog: async () => catalog, logger: {}, now: () => NOW })
   assert.equal(mc.isAvailable({ provider: 'x', model: 'y' }), true, 'unknown before the first load')
   await mc.list()
   assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'deepseek-flash' }), true)

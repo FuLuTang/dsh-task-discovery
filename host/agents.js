@@ -123,7 +123,18 @@ export function createAgentRuntime(deps) {
   const svc = (name) => ctx.get(name)
 
   const presets = createPresetManager({ getPresets: () => svc('agentPresets'), logger })
-  const models = createModelCatalog({ getSessionController: () => svc('sessionController'), logger, now })
+  // DSH 0.3 serves the catalog from modelController.catalog(); 0.2.3 from sessionController.modelCatalog().
+  const models = createModelCatalog({
+    getCatalog: async () => {
+      const mc = svc('modelController')
+      if (mc) return mc.catalog()
+      const sc = svc('sessionController')
+      if (sc?.modelCatalog) return sc.modelCatalog()
+      throw new Error('The model catalog is not available.')
+    },
+    logger,
+    now,
+  })
 
   /** Lazily imported DSH modules (all present once start() passed its check). @type {Record<string, any>} */
   const dsh = {}
@@ -1966,7 +1977,19 @@ export function createAgentRuntime(deps) {
     const missing = missingDsh()
     if (missing.length) {
       startError = `DSH modules or services unavailable: ${missing.join(', ')}`
-      logger.warn?.(`[task-discovery] ${startError}; the agent runtime does not start`)
+      // A service may come up after this plugin (DSH start order): start once everything is there.
+      if (REQUIRED_MODULES.every((k) => typeof dsh[k] === 'function')) {
+        logger.info?.(`[task-discovery] ${startError}; waiting for them`)
+        const off = ctx.on('internal/service', () => {
+          if (stopped) return off()
+          if (missingDsh().length) return
+          off()
+          startError = null
+          started = false
+          void start()
+        })
+        disposers.push(off)
+      } else logger.warn?.(`[task-discovery] ${startError}; the agent runtime does not start`)
       return
     }
     await presets.sync(cfg().channelModel)
