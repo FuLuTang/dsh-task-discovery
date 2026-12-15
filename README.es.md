@@ -87,7 +87,7 @@ No tienes que configurar los canales a mano: la conversación principal busca la
 
 ## Primeros pasos
 
-Requiere DSH `>=0.2.3-alpha.3 <0.3.0`. Solo probado en Linux.
+Requiere DSH `>=0.2.3-alpha.3 <0.3.0` / `>=0.3.0-rc.2 <0.4.0`. Solo probado en Linux.
 
 1. **Instalar**: en DSH, abre el panel **Complementos**, haz clic en **Agregar complemento**, elige **Instalar un complemento de terceros**, escribe `https://github.com/FuLuTang/dsh-task-discovery` y haz clic en **Instalar**.
 2. **Elige dos modelos**: abre la página del plugin (desde el panel **Complementos**, o desde el enlace **Ajustes del complemento →** de la página de nueva conversación). En **Modelos**, elige un **Modelo para las sugerencias** (hace pocas llamadas; un modelo potente es buena opción) y un **Modelo para revisar los canales** (hace la mayoría de las llamadas; uno barato y rápido sirve).

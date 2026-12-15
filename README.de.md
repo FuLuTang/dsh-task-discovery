@@ -87,7 +87,7 @@ Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dies
 
 ## Erste Schritte
 
-Voraussetzung ist DSH `>=0.2.3-alpha.3 <0.3.0`. Getestet nur unter Linux.
+Voraussetzung ist DSH `>=0.2.3-alpha.3 <0.3.0` / `>=0.3.0-rc.2 <0.4.0`. Getestet nur unter Linux.
 
 1. **Installieren**: Öffnen Sie in DSH das Panel **Plugins**, klicken Sie auf **Plugin hinzufügen**, wählen Sie **Installieren Sie ein Drittanbieter-Plugin**, geben Sie `https://github.com/FuLuTang/dsh-task-discovery` ein und klicken Sie auf **Installieren**.
 2. **Zwei Modelle wählen**: Öffnen Sie die Plugin-Seite. Das geht über das Panel **Plugins** oder über den Link **Plugin-Einstellungen →** auf der neuen Gesprächsseite. Wählen Sie unter **Modelle** ein **Modell für Vorschläge**. Es macht nur wenige Aufrufe, ein starkes Modell passt gut. Wählen Sie außerdem ein **Modell zum Prüfen der Kanäle**. Es macht die meisten Aufrufe, deshalb reicht ein günstiges, schnelles Modell.

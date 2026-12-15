@@ -87,7 +87,7 @@ Vous n'installez pas les canaux vous-même : la conversation principale cherche 
 
 ## Pour commencer
 
-Nécessite DSH `>=0.2.3-alpha.3 <0.3.0`. Testé seulement sous Linux.
+Nécessite DSH `>=0.2.3-alpha.3 <0.3.0` / `>=0.3.0-rc.2 <0.4.0`. Testé seulement sous Linux.
 
 1. **Installer** : dans DSH, ouvrez le panneau **Plugins**, cliquez sur **Ajouter un plugin**, choisissez **Installer un plugin tiers**, saisissez `https://github.com/FuLuTang/dsh-task-discovery` et cliquez sur **Installer**.
 2. **Choisir deux modèles** : ouvrez la page du plugin (depuis le panneau **Plugins**, ou via le lien **Paramètres du plugin →** sur la page de nouvelle conversation). Sous **Modèles**, choisissez un **Modèle pour les suggestions** (peu d'appels ; un modèle puissant est un bon choix) et un **Modèle pour vérifier les canaux** (la plupart des appels ; un modèle rapide et peu coûteux suffit).

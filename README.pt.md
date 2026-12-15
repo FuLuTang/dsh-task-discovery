@@ -86,7 +86,7 @@ Você não precisa configurar os canais sozinho: a conversa principal procura fo
 
 ## Primeiros passos
 
-Requer o DSH `>=0.2.3-alpha.3 <0.3.0`. Testado somente no Linux.
+Requer o DSH `>=0.2.3-alpha.3 <0.3.0` / `>=0.3.0-rc.2 <0.4.0`. Testado somente no Linux.
 
 1. **Instalar**: no DSH, abra o painel **Plug-ins**, clique em **Adicionar plug-in**, escolha **Instale um plugin de terceiros**, digite `https://github.com/FuLuTang/dsh-task-discovery` e clique em **Instalar**.
 2. **Escolher dois modelos**: abra a página do plugin (pelo painel **Plug-ins**, ou pelo link **Configurações do plug-in →** na página de nova conversa). Em **Modelos**, escolha um **Modelo para sugestões**, que faz poucas chamadas, então um modelo forte é uma boa escolha, e um **Modelo para verificar canais**, que faz a maioria das chamadas, então um modelo barato e rápido serve.

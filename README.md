@@ -87,7 +87,7 @@ You do not set up channels yourself: the main conversation looks for sources thi
 
 ## Getting started
 
-Requires DSH `>=0.2.3-alpha.3 <0.3.0`. Only tested on Linux.
+Requires DSH `>=0.2.3-alpha.3 <0.3.0` / `>=0.3.0-rc.2 <0.4.0`. Only tested on Linux.
 
 1. **Install**: in DSH, open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin**, enter `https://github.com/FuLuTang/dsh-task-discovery` and click **Install**.
 2. **Choose two models**: open the plugin's page (from the **Plugins** panel, or the **Plugin settings →** link on the new conversation page). Under **Models**, choose a **Model for suggestions** (few calls; a strong model is a good choice) and a **Model for checking channels** (most of the calls; a cheap, fast model is fine).
