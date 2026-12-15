@@ -685,3 +685,5 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 两者至少一个不为空（空白算空）；存储按原样，不互相写回。只在 `toItemView`（`GET /items`）里互相补位：`prompt = prompt ?? detail`，`detail = detail ?? prompt`。客户端卡片显示 `detail`，点击用 `prompt`。旧条目没有 detail，卡片照旧显示 prompt。
 - 工具：`td_event_create` / `td_event_update` 加 `detail`；`prompt` 和 `detail` 在 schema 里都不必填，但参数说明不提可以省略或回退，免得模型偷懒只写一个；数据层仍接受 null（两者都空则拒绝）。事件视图在有值时列出 `detail`，搜索也匹配 `detail`。
 - 预览布局加了一条「来自其他工作区」的样例（第三条），带自己的 detail，有可链接的对话时标题带一个对话链接，用来检查 §19 的卡片样式。
+
+（§19 补充，2026-12-15）新开对话的草稿：先 `setDraft` 写入提示词，再用输入框的 `addReferences` 把标题里的对话链接插成会话引用芯片（形状同 `@` 选中对话：`source:'reference'`、`appearance:'session'`、`ref`/`clipboardText` 为 `@[label](dsh-session:…)`），不再把 mention 原文写进文本。已在 0.3.0-rc.2 的浏览器里实测：点击后在所属工作区新开对话，提示词和引用芯片都已填好。

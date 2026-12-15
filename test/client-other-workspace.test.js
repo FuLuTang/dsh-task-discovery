@@ -23,15 +23,23 @@ test('title conversation links: in order, each conversation once, web links igno
   assert.deepEqual(titleSessionLinks('no links'), [])
 })
 
-test('draft: the prompt, then on a new line at most three mentions; the prompt alone without links', () => {
+test('draft: the prompt, then on a new line at most three session reference chips; the prompt alone without links', () => {
   assert.equal(MAX_SESSION_REFERENCES, 3)
-  assert.equal(otherWorkspaceDraft('Do it', 'plain [web](https://x.y)'), 'Do it')
+  assert.deepEqual(otherWorkspaceDraft('Do it', 'plain [web](https://x.y)'), { text: 'Do it', references: [] })
   const title = '[A](dsh://session/s1) [B](dsh://session/s2) [A2](dsh://session/s1) [C](dsh://session/s3) [D](dsh://session/s4)'
-  assert.equal(otherWorkspaceDraft('Do it', title), `Do it\n${sessionMention('A', 's1')} ${sessionMention('B', 's2')} ${sessionMention('C', 's3')}`)
+  const draft = otherWorkspaceDraft('Do it', title)
+  assert.equal(draft.text, 'Do it\n')
+  // The shape an `@` pick of a session inserts (dsh-client-ui-reference).
+  assert.deepEqual(draft.references.map(r => [r.label, r.ref]), [['A', sessionMention('A', 's1')], ['B', sessionMention('B', 's2')], ['C', sessionMention('C', 's3')]])
+  assert.ok(draft.references.every(r => r.source === 'reference' && r.appearance === 'session' && r.clipboardText === r.ref))
 })
 
-test('the draft goes in front of what the new conversation already holds (openWithDraft)', () => {
-  const text = otherWorkspaceDraft('Do it', '[A](dsh://session/s1)')
-  assert.equal(draftWith(text, ''), text)
-  assert.equal(draftWith(text, 'typed'), `${text}typed`)
+test('openWithDraft: the text in front of what the conversation holds, then the references as chips', async () => {
+  const { openWithDraft } = await import('../client/src/admin/main-draft.js')
+  const draft = otherWorkspaceDraft('Do it', '[A](dsh://session/s1)')
+  assert.equal(draftWith(draft.text, 'typed'), `${draft.text}typed`)
+  const calls = []
+  const input = { state: { getSnapshot: () => ({ draft: '' }) }, setDraft: t => calls.push(['text', t]), addReferences: r => { calls.push(['refs', r.map(x => x.label)]); return true }, focus: () => {} }
+  assert.equal(await openWithDraft({ sessionId: 'n', ...draft, openSession: async () => true, inputFor: () => input }), true)
+  assert.deepEqual(calls, [['text', 'Do it\n'], ['refs', ['A']]])
 })

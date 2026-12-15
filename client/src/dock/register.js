@@ -19,8 +19,8 @@ export function registerDock(ctx, shared) {
     else console.warn(`[dsh-task-discovery] ${text}`)
   }
   /** Open a conversation with text left in its composer; tell `from` when that fails. */
-  const draftIn = async (from, target, text) => {
-    if (!(await openWithDraft({ sessionId: target, text, openSession, inputFor: conversationInput }))) notify(from, t('dock.openSessionFailed'))
+  const draftIn = async (from, target, text, references) => {
+    if (!(await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput }))) notify(from, t('dock.openSessionFailed'))
   }
 
   // One stable actions object: the inject factory may run per binding, and identity
@@ -38,7 +38,7 @@ export function registerDock(ctx, shared) {
     /** Open an existing conversation with a draft (CONTRACT §19). */
     openWithDraft: (from, target, text) => draftIn(from, target, text),
     /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
-    openNewInWorkspace: async (from, workspaceId, text) => {
+    openNewInWorkspace: async (from, workspaceId, { text, references }) => {
       let created
       try {
         created = await apiRequest('POST', `workspaces/${encodeURIComponent(workspaceId)}/sessions`)
@@ -46,7 +46,7 @@ export function registerDock(ctx, shared) {
         notify(from, t('dock.newSessionFailed'))
         return
       }
-      await draftIn(from, created.sessionId, text)
+      await draftIn(from, created.sessionId, text, references)
     },
     setPreview: value => previewSource.set(value),
     sampleSessionId: current => sampleSessionId(current),

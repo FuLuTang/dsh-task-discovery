@@ -5109,9 +5109,15 @@ function sessionMention(label, sessionId) {
   return `@[${label.replace(/[\\\]]/g, (match) => `\\${match}`)}](${sessionReferenceUri(sessionId)})`;
 }
 function otherWorkspaceDraft(prompt, title) {
-  const mentions = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => sessionMention(link.text, link.sessionId));
-  return mentions.length ? `${prompt}
-${mentions.join(" ")}` : prompt;
+  const references = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => {
+    const mention = sessionMention(link.text, link.sessionId);
+    return { source: "reference", ref: mention, label: link.text, appearance: (
+      /** @type {const} */
+      "session"
+    ), clipboardText: mention };
+  });
+  return { text: references.length ? `${prompt}
+` : prompt, references };
 }
 
 // client/src/dock/ItemDetails.jsx
@@ -6218,7 +6224,7 @@ function draftWith(sentence, existing) {
   if (rest.startsWith(sentence.trim())) return existing;
   return `${sentence}${rest}`;
 }
-async function openWithDraft({ sessionId, text, openSession, inputFor, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 20 }) {
+async function openWithDraft({ sessionId, text, references = [], openSession, inputFor, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 20 }) {
   if (!sessionId || !await openSession(sessionId)) return false;
   for (let i = 0; i < tries; i += 1) {
     const input = inputFor(sessionId);
@@ -6229,6 +6235,7 @@ async function openWithDraft({ sessionId, text, openSession, inputFor, wait = (m
       } catch {
       }
       input.setDraft(draftWith(text, existing));
+      if (references.length) input.addReferences(references);
       try {
         input.focus?.();
       } catch {
@@ -6248,8 +6255,8 @@ function registerDock(ctx, shared2) {
     if (input && typeof input.notify === "function") input.notify("error", text);
     else console.warn(`[dsh-task-discovery] ${text}`);
   };
-  const draftIn = async (from, target, text) => {
-    if (!await openWithDraft({ sessionId: target, text, openSession, inputFor: conversationInput })) notify(from, t("dock.openSessionFailed"));
+  const draftIn = async (from, target, text, references) => {
+    if (!await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) notify(from, t("dock.openSessionFailed"));
   };
   const actions = Object.freeze({
     markClicked: (id2, sessionId) => {
@@ -6270,7 +6277,7 @@ function registerDock(ctx, shared2) {
     /** Open an existing conversation with a draft (CONTRACT §19). */
     openWithDraft: (from, target, text) => draftIn(from, target, text),
     /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
-    openNewInWorkspace: async (from, workspaceId, text) => {
+    openNewInWorkspace: async (from, workspaceId, { text, references }) => {
       let created;
       try {
         created = await apiRequest("POST", `workspaces/${encodeURIComponent(workspaceId)}/sessions`);
@@ -6278,7 +6285,7 @@ function registerDock(ctx, shared2) {
         notify(from, t("dock.newSessionFailed"));
         return;
       }
-      await draftIn(from, created.sessionId, text);
+      await draftIn(from, created.sessionId, text, references);
     },
     setPreview: (value) => previewSource.set(value),
     sampleSessionId: (current) => sampleSessionId(current)

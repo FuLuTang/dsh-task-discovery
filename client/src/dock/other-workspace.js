@@ -44,12 +44,17 @@ export function sessionMention(label, sessionId) {
 }
 
 /**
- * Draft for the new conversation: the prompt, then on a new line a mention of each conversation
- * linked in the title (at most MAX_SESSION_REFERENCES). Without such links, the prompt alone.
+ * Draft for the new conversation: the prompt, then on a new line a reference chip for each
+ * conversation linked in the title (at most MAX_SESSION_REFERENCES), in the shape the composer's
+ * `addReferences` takes (the same as an `@` pick of a session). Without such links, the prompt alone.
  * @param {string} prompt
  * @param {unknown} title
+ * @returns {{text:string, references:{source:string, ref:string, label:string, appearance:'session', clipboardText:string}[]}}
  */
 export function otherWorkspaceDraft(prompt, title) {
-  const mentions = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map(link => sessionMention(link.text, link.sessionId))
-  return mentions.length ? `${prompt}\n${mentions.join(' ')}` : prompt
+  const references = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => {
+    const mention = sessionMention(link.text, link.sessionId)
+    return { source: 'reference', ref: mention, label: link.text, appearance: /** @type {const} */ ('session'), clipboardText: mention }
+  })
+  return { text: references.length ? `${prompt}\n` : prompt, references }
 }

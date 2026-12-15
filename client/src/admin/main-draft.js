@@ -17,11 +17,12 @@ export function draftWith(sentence, existing) {
 /**
  * Open a conversation and fill its composer. The composer of a conversation that was not on screen
  * appears a few frames after the switch, so it is looked up again for a short while.
- * @param {{sessionId:string, text:string, openSession:(id:string)=>Promise<boolean>,
+ * References (session chips, as an `@` pick inserts them) go after the text.
+ * @param {{sessionId:string, text:string, references?:object[], openSession:(id:string)=>Promise<boolean>,
  *   inputFor:(id:string)=>any, wait?:(ms:number)=>Promise<void>, tries?:number}} opts
  * @returns {Promise<boolean>} true when the draft was written.
  */
-export async function openWithDraft({ sessionId, text, openSession, inputFor, wait = ms => new Promise(r => setTimeout(r, ms)), tries = 20 }) {
+export async function openWithDraft({ sessionId, text, references = [], openSession, inputFor, wait = ms => new Promise(r => setTimeout(r, ms)), tries = 20 }) {
   if (!sessionId || !(await openSession(sessionId))) return false
   for (let i = 0; i < tries; i += 1) {
     const input = inputFor(sessionId)
@@ -29,6 +30,7 @@ export async function openWithDraft({ sessionId, text, openSession, inputFor, wa
       let existing = ''
       try { existing = input.state?.getSnapshot?.()?.draft ?? '' } catch {}
       input.setDraft(draftWith(text, existing))
+      if (references.length) input.addReferences(references)
       try { input.focus?.() } catch {}
       return true
     }
