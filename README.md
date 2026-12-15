@@ -299,7 +299,7 @@ Left behind: the data folder above (delete it by hand if you like), and the plug
 The plugin is installed from GitHub; it is not published on npm. From the command line, name the profile you run DSH with (usually `web` for the web app, `desktop` for the desktop app). Pinning the release tag is recommended:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.0
 ```
 
 Afterwards check in the **Plugins** panel that it is enabled; if the running DSH does not pick it up, restart DSH once. For uninstalling, see [Pausing and uninstalling](#pausing-and-uninstalling).
