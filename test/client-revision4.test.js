@@ -111,12 +111,12 @@ test('delete confirmation lists three consequences and the outcome is reported h
   for (const k of ['ch.disabledTag', 'ch.manual', 'ch.manualHint', 'ch.session.archived', 'ch.session.missing', 'ch.session.none', 'banner.frozen.title']) assert.ok(en[k] && zh[k], k)
 })
 
-test('width rule of the new-conversation list (CSS, 0.3): as wide as the composer card, rows left-aligned', async () => {
+test('width rule of the new-conversation list (CSS): longest entry wide, centred, capped by the composer', async () => {
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
   const rule = sel => css.match(new RegExp(`${sel.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? ''
-  assert.match(rule('.tdx-stack'), /width:\s*100%/)
-  assert.match(rule('.tdx-stack-item'), /min-height:\s*34px/)
-  assert.match(css, /\.tdx-stack-item \.tdx-dismiss \{[^}]*position: absolute/, '× takes no room at rest')
+  assert.match(rule('.tdx-stack-frame'), /justify-content:\s*center/)
+  assert.match(rule('.tdx-stack'), /width:\s*fit-content/)
+  assert.match(rule('.tdx-stack'), /max-width:\s*100%/)
   assert.match(rule('.tdx-dock'), /max-width:\s*var\(--dsh-composer-card-max-width/)
   assert.match(css, /prefers-reduced-motion[\s\S]*tdx-stack-slot/)
 })
@@ -317,7 +317,7 @@ test('hover card beside the pointer: right of it, below the hovered row; flips a
   const anchor = { left: 100, top: 600, right: 500, bottom: 640 }
   const viaAnchor = placeFloatingCard({ point: null, anchor, card, viewport })
   assert.deepEqual({ ...viaAnchor, maxHeight: 0 }, { ...placeCard({ anchor, card, viewport }), maxHeight: 0 })
-  assert.equal(viaAnchor.maxHeight, CARD_MAX_HEIGHT, 'but never taller than the card cap')
+  assert.equal(viaAnchor.maxHeight, 232, 'but never taller than the card cap')
 })
 
 import { bridgeTriangle, inSafeTriangle, nearEdge } from '../client/src/ui/position.js'
@@ -411,8 +411,7 @@ import { PREVIEW_VISIBLE, initialRotation, rotateAfterDismiss, rotationItems, sa
 test('preview pool covers the edge cases; the conversation-link sample needs a session to point at', () => {
   const tt = (k, p) => (en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => p?.[n] ?? `{${n}}`)
   const pool = samplePool(tt, 0, { sessionLinkId: 'session-abc' })
-  assert.equal(parseInlineLinks(pool[0].title).filter(s => s.type === 'link').length, 1, 'one web link (round 2: at most one per title)')
-  assert.ok(pool[0].actionLabel && pool[0].detail !== pool[0].prompt, 'sample 1: its own action and a detail')
+  assert.ok(hasLinks(pool[0].title) && parseInlineLinks(pool[0].title).filter(s => s.type === 'link').length >= 2, 'several web links')
   assert.ok(/\p{Extended_Pictographic}/u.test(pool[0].icon), 'emoji icon')
   assert.ok(pool.some(i => i.icon === 'git-pull-request'), 'Lucide icon')
   assert.ok(pool.some(i => i.icon === ''), 'no icon → default')
@@ -479,10 +478,7 @@ test('item scope: shown on the card, global ones look lighter', async () => {
   assert.match(css, /\.tdx-stack-item\[data-scope='global'\]:hover/)
   assert.match(css, /\.tdx-stack-item\[data-scope='other'\]:hover/)
   const pool = samplePool(k => k, 0, {})
-  assert.equal(pool.filter(i => i.scope === 'workspace' && i.kind !== 'discovery').length, 1, 'one workspace reminder sample to compare')
-  const found = pool.find(i => i.kind === 'discovery')
-  assert.ok(found && found.shortTitle && found.actionLabel && found.detail !== found.prompt, 'a discovery sample with short title, action and detail')
-  assert.ok(pool.slice(0, 3).includes(found), 'shown among the first three (for screenshots)')
+  assert.equal(pool.filter(i => i.scope === 'workspace').length, 1, 'one workspace sample to compare')
 })
 
 import { fixListWidth, rowTransitions } from '../client/src/dock/stack-motion.js'
@@ -499,13 +495,11 @@ test('vertical list width: fixed at the first non-empty render, then unchanged f
   assert.equal(fixListWidth(null, { measured: 300, hasItems: true }), 300, 'a remount measures again')
 })
 
-test('vertical list width: follows the composer, no transition, no width written by script', async () => {
+test('vertical list width: only a narrower window shrinks it (CSS cap), no transition left', async () => {
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
   const rule = css.match(/\.tdx-stack \{([^}]*)\}/)?.[1] ?? ''
-  assert.match(rule, /width:\s*100%/)
+  assert.match(rule, /max-width:\s*100%/)
   assert.doesNotMatch(rule, /transition|interpolate-size/)
-  const list = await readFile(new URL('../client/src/dock/StackList.jsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(list, /fixListWidth|style=\{fixedWidth/)
 })
 
 test('a live update with the same items keeps every row (and its open card) in place', () => {
@@ -600,14 +594,15 @@ test('detail card height is capped wherever it opens (the inline max-height used
   assert.match(css, new RegExp(`\\.tdx-card \\{[^}]*max-height: ${CARD_MAX_HEIGHT}px;`), 'stylesheet and constant agree')
 })
 
-test('prompt fade: only while there is more below; scrolled to the end it goes; no scrollbar in the card', async () => {
+test('prompt fade: only while there is more below; scrolled to the end it goes; quiet scrollbar without arrows', async () => {
   assert.equal(moreBelow({ scrollHeight: 300, clientHeight: 120, scrollTop: 0 }), true)
   assert.equal(moreBelow({ scrollHeight: 300, clientHeight: 120, scrollTop: 180 }), false)
   assert.equal(moreBelow({ scrollHeight: 120, clientHeight: 120, scrollTop: 0 }), false)
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
   assert.match(css, /\.tdx-card-prompt\[data-more='true'\] \{[^}]*mask-image/)
-  assert.match(css, /\.tdx-card-prompt \{[^}]*scrollbar-width: none;/)
-  assert.match(css, /\.tdx-card-prompt::-webkit-scrollbar \{ display: none;/)
+  assert.match(css, /\.tdx-card-prompt::-webkit-scrollbar-button \{ display: none;/)
+  assert.match(css, /\.tdx-card-prompt::-webkit-scrollbar-track,[^{]*\{ background: transparent; \}/)
+  assert.match(css, /@supports not selector\(::-webkit-scrollbar\) \{\s*\.tdx-card-prompt \{\s*scrollbar-width: thin;/)
   const admin = await readFile(new URL('../client/src/styles/admin.css', import.meta.url), 'utf8')
   assert.match(admin, /:is\(\.tda-page, \.tda-dialog\) ::-webkit-scrollbar-button \{ display: none;/)
   const details = await readFile(new URL('../client/src/dock/ItemDetails.jsx', import.meta.url), 'utf8')

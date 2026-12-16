@@ -67,6 +67,7 @@
     "test": "node --test"
   },
   "devDependencies": {
+    "@iconify-json/twemoji": "^1.2.5",
     "esbuild": "^0.25.0",
     "lucide-static": "^0.468.0",
     "simple-icons": "^16.39.0"

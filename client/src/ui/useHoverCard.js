@@ -37,10 +37,10 @@ function focusAfter(anchor, skip) {
 }
 
 /**
- * @param {{hoverCapable: boolean, disabled?: boolean, onLongPress?: () => void, openDelayMs?: number}} options
+ * @param {{hoverCapable: boolean, disabled?: boolean, onLongPress?: () => void}} options
  *   onLongPress fires with the card when a touch long press opens it.
  */
-export function useHoverCard({ hoverCapable, disabled = false, onLongPress, openDelayMs = CARD_OPEN_DELAY_MS }) {
+export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
   const [open, setOpen] = useState(false)
   // Where the mouse was when a hover opened the card (viewport coordinates); null when focus or a
   // long press opened it. Fixed at opening: the card does not follow the pointer afterwards.
@@ -88,8 +88,8 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress, open
       openTimer.current = null
       setOpenPoint(byPointer && mousePoint.current ? { ...mousePoint.current } : null)
       setOpen(true)
-    }, openDelayMs)
-  }, [openDelayMs])
+    }, CARD_OPEN_DELAY_MS)
+  }, [])
   // Where the mouse really is. Layout changes under a still mouse (a live update re-rendering the
   // list, a width lock, the card being placed) can make the browser report a leave without any
   // movement; a close is confirmed against this point first (pointerStillOver).
@@ -160,13 +160,6 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress, open
   }, [])
 
   useEffect(() => { if (disabled) close() }, [disabled, close])
-
-  // Leaving the window (switching apps or tabs) closes it: no card left behind (0.3 review).
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return undefined
-    window.addEventListener('blur', close)
-    return () => window.removeEventListener('blur', close)
-  }, [open, close])
 
   // Any press outside the anchor and the card dismisses an open card.
   useEffect(() => {

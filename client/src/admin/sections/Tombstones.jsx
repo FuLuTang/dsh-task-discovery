@@ -1,6 +1,5 @@
 // Tombstone search (paged) and purge-before-date.
 
-import { linksAsText } from '../log-text.js'
 import { useId, useState } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
@@ -81,7 +80,7 @@ export function Tombstones() {
               {data.items.map(ev => (
                 <li key={ev.id} className="tda-item">
                   <div className="tda-item-main">
-                    <span className="tda-item-title-text">{linksAsText(ev.title)}</span>
+                    <span className="tda-item-title-text">{ev.title}</span>
                     <span className="tda-item-meta">
                       {/* Skipped (×, "skip for now") and Not interested (detail card) share status 'skipped'. */}
                       <Tag tone={STATUS_TONE[ev.status] ?? 'neutral'}>{t(tombLabel(ev))}</Tag>

@@ -11,12 +11,10 @@ import { useEffect, useId, useRef, useState } from 'react'
  * @param {(value:any) => Promise<unknown>|void} props.onCommit
  * @param {boolean} [props.multiline]
  * @param {number} [props.rows]
- * @param {boolean} [props.autoGrow] - multiline: height follows the text (CSS field-sizing;
- *   browsers without it keep `rows`).
  */
 export function TextField({
   value, parse, onCommit, multiline = false, rows = 3, disabled, placeholder, label, labelledBy, describedBy,
-  className, inputMode, monospace = false, width, autoGrow = false,
+  className, inputMode, monospace = false, width,
 }) {
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState(null)
@@ -55,7 +53,7 @@ export function TextField({
   }
 
   const common = {
-    className: ['tda-input', monospace && 'tda-mono', autoGrow && multiline && 'tda-autogrow', className].filter(Boolean).join(' '),
+    className: ['tda-input', monospace && 'tda-mono', className].filter(Boolean).join(' '),
     value: shown,
     disabled,
     placeholder,

@@ -52,13 +52,6 @@ export function AdminPage(props) {
   return (
     <AdminContext.Provider value={env}>
       <div className="tda-page" data-setup={setup ? 'true' : undefined} data-first-use={firstUse ? 'true' : undefined}>
-        {/* Preview layout on: its own full-width bar, outside the status card (0.3 review). */}
-        {preview ? (
-          <div className="tda-preview-bar" role="note">
-            <span>{t('preview.bannerNote')}</span>
-            <button type="button" className="tda-link" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
-          </div>
-        ) : null}
         <Banner status={status} onRevealChannels={() => setRevealChannels(n => n + 1)} />
         {/* Wait for the first status answer: which sections start open depends on it. */}
         {status.data || status.status === 'error' ? (
@@ -84,8 +77,10 @@ export function AdminPage(props) {
   )
 }
 
-/** Icon credit (Simple Icons, CC0: a courtesy, not a requirement; see THIRD_PARTY_NOTICES.md). */
+/** Icon credits (Twemoji is CC BY 4.0: attribution required; see THIRD_PARTY_NOTICES.md). */
 const CREDIT_LINKS = {
+  twemoji: ['Twemoji', 'https://github.com/jdecked/twemoji'],
+  license: ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
   simpleicons: ['Simple Icons', 'https://simpleicons.org'],
 }
 

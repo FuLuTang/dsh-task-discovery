@@ -12,8 +12,7 @@ export const PREVIEW_VISIBLE = 3
  * Covers: two inline web links + emoji icon, a long (truncated) title with a long prompt
  * (card fade / scroll), Lucide icons, no icon (fallback), a one-line prompt, and a
  * dsh://session conversation link to `sessionLinkId` (left out when there is none to point at),
- * an item pushed from another workspace (CONTRACT §19) whose card explains it with a detail, and
- * a discovery (kind, shortTitle, actionLabel, detail).
+ * and an item pushed from another workspace (CONTRACT §19) whose card explains it with a detail.
  * Like GET /items, detail falls back to the prompt.
  * @param {(key:string, params?:object) => string} t
  * @param {number} now
@@ -35,24 +34,16 @@ export function samplePool(t, now, { sessionLinkId = null } = {}) {
   })
   // One workspace sample (the first), the rest global, to compare the two looks.
   const pool = [
-    item(1, '📬', { scope: 'workspace', detail: t('preview.item1.detail'), actionLabel: t('preview.item1.action') }),
+    item(1, '📬', { scope: 'workspace' }),
     item(2, 'git-pull-request'),
     item(3, 'calendar'),
     item(5, ''), // no icon: the default icon
     item(6, 'mail'),
   ]
   if (sessionLinkId) pool.splice(3, 0, item(4, 'message-square', { title: t('preview.item4.title', { id: sessionLinkId }) }))
-  // Pushed from another workspace, with a detail of its own.
-  // A discovery (0.3): found by an investigation, with a short title for the single row, its own
-  // action button and a detail in three short paragraphs.
-  pool.splice(1, 0, item(8, 'search', {
-    scope: 'workspace',
-    kind: 'discovery',
-    shortTitle: t('preview.item8.short'),
-    actionLabel: t('preview.item8.action'),
-    detail: t('preview.item8.detail'),
-  }))
-  pool.splice(2, 0, item(7, 'clock', { scope: 'other', home: { id: 'preview', name: t('preview.item7.home') }, detail: t('preview.item7.detail') }))
+  // Pushed from another workspace, with a detail of its own; its title links a conversation when there is one.
+  const link = sessionLinkId ? ` [${t('preview.item7.link')}](dsh://session/${sessionLinkId})` : ''
+  pool.splice(2, 0, item(7, 'clock', { scope: 'other', home: { id: 'preview', name: t('preview.item7.home') }, title: `${t('preview.item7.title')}${link}`, detail: t('preview.item7.detail') }))
   return pool
 }
 

@@ -7,7 +7,6 @@ import { formatDateTime, knownText } from '../format.js'
 import { useResource } from '../hooks.js'
 import { Button, Tag } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
-import { logSummaryText } from '../log-text.js'
 
 const PAGE_SIZE = 20
 
@@ -37,12 +36,12 @@ function LogBody() {
             {data.items.map((entry, index) => (
               <li key={`${entry.at}-${index}`} className="tda-item">
                 <div className="tda-item-main">
-                  <span className="tda-item-title-text">{logSummaryText(entry, t)}</span>
+                  <span className="tda-item-title-text">{entry.summary || '—'}</span>
                   <span className="tda-item-meta">
                     <span>{formatDateTime(entry.at, localeId)}</span>
                     <Tag>{label('actor', entry.actor)}</Tag>
                     {entry.actor === 'main-agent' && entry.turnSource ? <span>{label('turn', entry.turnSource)}</span> : null}
-                    <span>{label('target', entry.target)} · {label('log.action', entry.action)}</span>
+                    <span>{label('target', entry.target)} · {entry.action}</span>
                   </span>
                 </div>
               </li>

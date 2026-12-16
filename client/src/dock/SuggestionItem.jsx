@@ -10,16 +10,15 @@
 // Pointer-driven expansion of chips is decided by RowStrip; this component reports keyboard
 // focus through onExpand and touch long presses through onLongPress.
 
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import { CloseGlyph, Icon } from '../ui/Icon.jsx'
-import { FloatingCard, composerBounds } from '../ui/FloatingCard.jsx'
-import { STACK_OPEN_DELAY_MS } from '../constants.js'
+import { FloatingCard } from '../ui/FloatingCard.jsx'
 import { useHoverCard } from '../ui/useHoverCard.js'
 import { ItemDetails } from './ItemDetails.jsx'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { plainTitle } from './inline-links.js'
 import { RichTitle } from './RichTitle.jsx'
-import { chipTitle, itemKind, tipFor } from './tips.js'
+import { tipFor } from './tips.js'
 import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
 
 export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef) {
@@ -33,7 +32,6 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   const [byTouch, setByTouch] = useState(false)
   const card = useHoverCard({
     hoverCapable,
-    openDelayMs: variant === 'stack' ? STACK_OPEN_DELAY_MS : undefined,
     disabled: measuring || leaving,
     onLongPress: () => { setByTouch(true); onLongPress?.(index) },
   })
@@ -49,9 +47,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     setTipTarget(active && el && event.currentTarget.contains(el) ? el : null)
   }
   useEffect(() => {
-    // Only × keeps the card shut; over an inline link the card stays (0.3 review): the link's
-    // own tip shows only while no card is open.
-    card.suppress(!!tipTarget && tipTarget.dataset?.tip === 'skip')
+    card.suppress(!!tipTarget)
     if (!tipTarget) { setTipShown(null); return undefined }
     const timer = setTimeout(() => setTipShown(tipTarget), TIP_DELAY_MS)
     return () => clearTimeout(timer)
@@ -93,28 +89,6 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     card.close()
   }, [card, item, index, onUse])
 
-  // The card repeats the title only when the row does not show it whole: a chip showing its short
-  // title, or a title cut by the ellipsis (measured when the card opens).
-  const short = variant === 'chip' ? chipTitle(item) : null
-  const [titleCut, setTitleCut] = useState(false)
-  useLayoutEffect(() => {
-    if (!card.open) return
-    const el = card.anchorRef.current?.querySelector?.('.tdx-item-title')
-    setTitleCut(!!el && el.scrollWidth > el.clientWidth + 1)
-  }, [card.open, card.anchorRef])
-  // Placement (0.3 review, round 2), always inside the composer card's left / right edges:
-  //  - vertical list: right under the hovered row, 4px away;
-  //  - single row: above the whole dock (so above the preview bar too), 8px away.
-  const placeOptions = useMemo(() => () => {
-    const el = card.anchorRef.current
-    const bounds = composerBounds(el)
-    if (variant === 'stack') return { prefer: 'below', gap: 4, bounds }
-    const own = el?.getBoundingClientRect?.()
-    const dockTop = el?.closest?.('.tdx-dock')?.getBoundingClientRect?.().top
-    const anchor = own && Number.isFinite(dockTop) ? { left: own.left, right: own.right, top: Math.min(dockTop, own.top), bottom: own.bottom } : undefined
-    return { anchor, prefer: 'above', gap: 8, bounds }
-  }, [card.anchorRef, variant])
-
   const expand = onExpand && !measuring
   const anchorProps = measuring ? {} : card.anchorProps
   const className = variant === 'chip' ? 'tdx-item tdx-chip' : 'tdx-item tdx-stack-item'
@@ -127,7 +101,6 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
       style={width === undefined ? undefined : { width }}
       data-chip-index={variant === 'chip' && !measuring ? index : undefined}
       data-scope={item.scope ?? undefined}
-      data-kind={itemKind(item)}
       data-phase={phase}
       {...anchorProps}
       onPointerOver={(event) => { if (event.pointerType !== 'touch') pickTip(event) }}
@@ -161,9 +134,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
         />
         <span className="tdx-item-face">
           <Icon name={item.icon} fallback={item.channelIcon} size={variant === 'chip' ? 16 : 20} className="tdx-item-icon" />
-          {short
-            ? <span className="tdx-item-title" aria-hidden="true">{short}</span>
-            : <RichTitle title={item.title} t={t} tabIndex={measuring || leaving ? -1 : undefined} openSession={openSession} onSessionFail={onSessionFail} />}
+          <RichTitle title={item.title} t={t} tabIndex={measuring || leaving ? -1 : undefined} openSession={openSession} onSessionFail={onSessionFail} />
         </span>
       </div>
       <button
@@ -185,10 +156,10 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           cardProps={card.cardProps}
           onClose={card.close}
           className="tdx-card"
-          placeOptions={placeOptions}
+          point={variant === 'stack' ? card.openPoint : null}
         >
           <ErrorBoundary label="detail card" resetKey={item.id}>
-            <ItemDetails item={item} showTitle={!!short || titleCut} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} onUseIn={handleUseIn} Portal={Portal} byTouch={byTouch} />
+            <ItemDetails item={item} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} onUseIn={handleUseIn} Portal={Portal} byTouch={byTouch} />
           </ErrorBoundary>
         </FloatingCard>
       ) : null}

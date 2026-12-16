@@ -1,8 +1,6 @@
 // Active suggestions per list (global + each workspace): reorder, move to another list,
 // close. Below: tombstone search and purge.
 
-import { useState } from 'react'
-import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, tc } from '../format.js'
@@ -10,8 +8,7 @@ import { useNow, useResource, useSaveState } from '../hooks.js'
 import { moveAcross, moveWithin, queueScopes } from '../queue-ops.js'
 import { Button, Select } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
-import { linksAsText } from '../log-text.js'
-import { Icon, TrashGlyph } from '../../ui/Icon.jsx'
+import { Icon } from '../../ui/Icon.jsx'
 import { Tombstones } from './Tombstones.jsx'
 
 export function Queue({ defaultOpen }) {
@@ -31,7 +28,6 @@ function QueueLists() {
   const config = useResource(adminApi.config, { rev })
   const channels = useResource(adminApi.channels, { rev })
   const [save, run] = useSaveState()
-  const [showEmpty, setShowEmpty] = useState(false)
 
   const listCap = Number.isFinite(config.data?.listCap) ? config.data.listCap : 6
   const channelIcons = new Map((channels.data?.channels ?? []).map(c => [c.id, c.icon]))
@@ -67,7 +63,7 @@ function QueueLists() {
         return (
           <div className="tda-queue">
             {save.phase === 'error' ? <p className="tda-inline-error tda-small" role="alert">{t('common.actionFailed', { message: err(save.error) })}</p> : null}
-            {scopes.filter(scope => scope.scope === 'global' || scope.events.length > 0 || showEmpty).map(scope => (
+            {scopes.map(scope => (
               <QueueList
                 key={scope.scope}
                 scope={scope}
@@ -80,16 +76,6 @@ function QueueLists() {
                 reload={queue.reload}
               />
             ))}
-            {/* Workspaces with nothing queued fold into one line (0.3 review, round 2). */}
-            {(() => {
-              const empty = scopes.filter(scope => scope.scope !== 'global' && scope.events.length === 0).length
-              return empty > 0 ? (
-                <button type="button" className="tda-disclosure tda-queue-empty" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>
-                  <ChevronGlyph className="tda-section-chevron" size={12} />
-                  {showEmpty ? t('q.emptyRestHide') : t('q.emptyRest', { count: empty })}
-                </button>
-              ) : null
-            })()}
           </div>
         )
       }}
@@ -139,23 +125,20 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                 <div className="tda-item-line">
                   <span className="tda-item-icon"><Icon name={event.icon} fallback={channelIcons.get(event.channelId)} size={16} /></span>
                   <div className="tda-item-main">
-                    <span className="tda-item-title-text">{linksAsText(event.title)}</span>
+                    <span className="tda-item-title-text">{event.title}</span>
                     <span className="tda-item-meta">
                       <span>{t('q.created', { time: formatRelative(event.createdAt, now, localeId) })}</span>
                       <span>{t('q.verified', { time: formatRelative(event.verifiedAt, now, localeId) })}</span>
                       <span>{event.shownDays > 0 ? tc(t, 'q.shownDays', event.shownDays) : t('q.neverShown')}</span>
                     </span>
                   </div>
-                  {/* Fixed-width controls in a fixed order (↑ ↓ move remove), so every row's
-                      buttons line up in columns (round 3). */}
-                  <div className="tda-btn-row tda-queue-actions">
-                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => reorder(index, index - 1)} aria-label={t('q.up', { title: linksAsText(event.title) })}>↑</Button>
-                    <Button size="sm" variant="ghost" disabled={index === ids.length - 1} onClick={() => reorder(index, index + 1)} aria-label={t('q.down', { title: linksAsText(event.title) })}>↓</Button>
+                  <div className="tda-btn-row">
+                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => reorder(index, index - 1)} aria-label={t('q.up', { title: event.title })}>↑</Button>
+                    <Button size="sm" variant="ghost" disabled={index === ids.length - 1} onClick={() => reorder(index, index + 1)} aria-label={t('q.down', { title: event.title })}>↓</Button>
                     {targets.length > 0 ? (
                       <Select
-                        className="tda-queue-move"
                         value=""
-                        label={t('q.moveLabel', { title: linksAsText(event.title) })}
+                        label={t('q.moveLabel', { title: event.title })}
                         options={[
                           { value: '', label: t('q.moveTo') },
                           ...targets.map(s => ({
@@ -166,17 +149,8 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                         ]}
                         onChange={(value) => { if (value) move(event, value) }}
                       />
-                    ) : <span className="tda-queue-move" aria-hidden="true" />}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="tda-queue-remove"
-                      onClick={() => close(event)}
-                      title={t('q.close')}
-                      aria-label={`${t('q.close')}${t('common.listSep')}${linksAsText(event.title)}`}
-                    >
-                      <TrashGlyph size={15} />
-                    </Button>
+                    ) : null}
+                    <Button size="sm" variant="ghost" onClick={() => close(event)}>{t('q.close')}</Button>
                   </div>
                 </div>
               </li>

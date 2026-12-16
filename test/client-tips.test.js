@@ -39,7 +39,7 @@ test('conversation titles come from the client session list; unknown or untitled
   assert.equal(sessionTitle(undefined, 'a'), null)
 })
 
-test('no browser title tooltips on links; links, × carry data-tip; × keeps the card shut, a link does not (0.3)', async () => {
+test('no browser title tooltips on links; links, × carry data-tip; the card stays shut while a tip shows', async () => {
   const rich = await src('client/src/dock/RichTitle.jsx')
   assert.doesNotMatch(rich, /\btitle=\{/)
   assert.match(rich, /data-tip="session"/)
@@ -47,7 +47,7 @@ test('no browser title tooltips on links; links, × carry data-tip; × keeps the
   assert.match(rich, /aria-label=\{t\('dock\.openLink'/, 'screen readers keep the label')
   const item = await src('client/src/dock/SuggestionItem.jsx')
   assert.match(item, /data-tip="skip"/)
-  assert.match(item, /card\.suppress\(!!tipTarget && tipTarget\.dataset\?\.tip === 'skip'\)/)
+  assert.match(item, /card\.suppress\(!!tipTarget\)/)
   assert.match(item, /\{tip && !card\.open \? <ItemTip/)
   const hover = await src('client/src/ui/useHoverCard.js')
   assert.match(hover, /if \(suppressed\.current \|\| openTimer\.current !== null\) return/)
@@ -55,7 +55,7 @@ test('no browser title tooltips on links; links, × carry data-tip; × keeps the
   assert.match(css, /\.tdx-card\.tdx-tip \{[^}]*pointer-events: none;/, 'same surface as the card, never takes the pointer')
 })
 
-test('"Not interested": a quiet thumbs-down at the card foot, no outline at rest, red + tip on hover / focus; Host told the reason', async () => {
+test('"Not interested": a quiet thumbs-down at the card foot (28×28), red + tip on hover / focus; Host told the reason', async () => {
   const details = await src('client/src/dock/ItemDetails.jsx')
   assert.ok(details.indexOf('tdx-card-scope') < details.indexOf('tdx-card-source'), 'scope first, bottom left')
   assert.match(details, /className="tdx-not-interested"[\s\S]*onClick=\{onNotInterested\}/)
@@ -66,18 +66,17 @@ test('"Not interested": a quiet thumbs-down at the card foot, no outline at rest
   const css = await src('client/src/styles/dock.css')
   const rule = css.match(/\.tdx-not-interested \{[^}]*\}/)[0]
   assert.match(rule, /height: 24px;/)
-  assert.match(rule, /border: 1px solid transparent;/, 'no outline at rest (0.3)')
+  assert.match(rule, /padding: 0 9px;/)
+  assert.match(rule, /border: 1px solid var\(--tdx-ni-line\);/)
   assert.match(rule, /border-radius: 999px;/)
-  assert.match(rule, /background: transparent;/)
-  assert.match(rule, /color: var\(--dsw-alias-label-secondary\);/)
+  assert.match(rule, /background: var\(--tdx-ni-fill\);/)
+  assert.match(rule, /color: var\(--tdx-ni-red\);/)
   assert.match(rule, /--tdx-ni-fill: rgb\(0 0 0 \/ 0\.05\);/, 'light theme: a dark-based fill that shows on the pale card')
   const dark = css.match(/\[data-ds-dark-theme\] \.tdx-not-interested \{[^}]*\}/)[0]
   assert.match(dark, /--tdx-ni-fill: rgb\(255 255 255 \/ 0\.08\);/, 'dark theme: 8% white (option A)')
   assert.match(dark, /--tdx-ni-red: #f2766e;/)
-  const hover = css.match(/\.tdx-not-interested:hover,\s*\.tdx-not-interested:focus-visible,[^{]*\{[^}]*\}/)[0]
+  const hover = css.match(/\.tdx-not-interested:hover,\s*\.tdx-not-interested:focus-visible \{[^}]*\}/)[0]
   assert.match(hover, /background: var\(--tdx-ni-fill-hover\);/)
-  assert.match(hover, /color: var\(--tdx-ni-red\);/)
-  assert.match(hover, /border-color: var\(--tdx-ni-line\);/)
   for (const fill of [rule.match(/--tdx-ni-fill(-hover)?: [^;]*/g), dark.match(/--tdx-ni-fill(-hover)?: [^;]*/g)].flat()) assert.doesNotMatch(fill, /224 96 90|242 118 110|#/, `no red in the fill: ${fill}`)
   assert.match(css, /\.tdx-not-interested:hover svg,\s*\.tdx-not-interested:focus-visible svg \{ fill: currentColor; \}/, 'hover: the hand turns solid red')
   assert.match(css, /\.tdx-not-interested::before \{ content: ''; position: absolute; inset: -3px -2px; \}/)
@@ -115,7 +114,7 @@ test('tombstones tell "skipped for now" from "not interested" (both status skipp
   assert.match(tomb, /\{t\(tombLabel\(ev\)\)\}/)
 })
 
-test('card foot: one line, kind · scope · source · short date, button centred; long sources give way', async () => {
+test('card foot: one line, [scope] source · short date, button centred; long sources give way', async () => {
   const { formatShortDate } = await import('../client/src/i18n/index.js')
   const now = Date.parse('2026-12-05T12:00:00Z')
   assert.equal(formatShortDate(Date.parse('2026-12-05T08:00:00Z'), 'zh', now), '12月5日')
@@ -128,9 +127,6 @@ test('card foot: one line, kind · scope · source · short date, button centred
   assert.match(css, /\.tdx-card-foot \{[^}]*align-items: center;/)
   assert.doesNotMatch(css.match(/\.tdx-card-foot \{[^}]*\}/)[0], /wrap/, 'never two rows')
   assert.match(css, /\.tdx-card-meta \{[^}]*overflow: hidden;[^}]*white-space: nowrap;/)
-  assert.match(css, /\.tdx-card-meta > \.tdx-card-source \{ flex: 0 1 auto;[^}]*text-overflow: ellipsis;/)
-  assert.match(css, /\.tdx-card-meta > span \{ flex: none; \}/)
-  assert.doesNotMatch(css, /\.tdx-card-scope \{/, 'no scope pill: plain text in the meta line')
-  const details = await src('client/src/dock/ItemDetails.jsx')
-  assert.ok(details.indexOf('tdx-card-kind') < details.indexOf('tdx-card-scope'), 'kind first')
+  assert.match(css, /\.tdx-card-source \{ flex: 0 1 auto;[^}]*text-overflow: ellipsis;/)
+  assert.match(css, /\.tdx-card-date \{ flex: none; \}/)
 })

@@ -46,7 +46,6 @@ var STREAM_RETRY_MAX_MS = 5 * 6e4;
 var STREAM_FAILURES_BEFORE_POLL = 2;
 var CARD_OPEN_DELAY_MS = 400;
 var CARD_CLOSE_GRACE_MS = 150;
-var STACK_OPEN_DELAY_MS = 180;
 var LONG_PRESS_MS = 500;
 var LONG_PRESS_SLOP_PX = 10;
 var MARK_RETRY_DELAYS_MS = [1e3, 4e3];
@@ -486,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "e332f48835ea", "es": "cef480bbf8d6", "fr": "2361a06e12bd", "ja": "fc104470f887", "pt": "1e82fda6e172", "ru": "c2eb66d49aab" };
+var REMOTE_I18N = { "de": "d403f1036e2a", "es": "119ac4c0b751", "fr": "dcdf03a81b40", "ja": "7ffeb9818748", "pt": "7088ab87390e", "ru": "13c3b0f20956" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -580,7 +579,7 @@ var admin_en_default = {
   "banner.running": "checking now",
   "banner.openMain": "Open main conversation",
   "banner.runNow": "Run a check now",
-  "banner.runHint": "Checks every channel now; not counted toward the daily limit",
+  "banner.runHint": "Checks every channel now; new content uses model calls, outside the daily limit.",
   "banner.runStarted": "Check started",
   "banner.openUnsupported": "This view cannot open the conversation",
   "settings.title": "Settings",
@@ -648,6 +647,7 @@ var admin_en_default = {
   "ws.col.name": "Workspace",
   "ws.col.type": "Type",
   "ws.col.desc": "Description",
+  "ws.col.classified": "Status",
   "ws.type.dedicated": "Dedicated",
   "ws.type.general": "General",
   "ws.type.excluded": "Excluded",
@@ -656,6 +656,7 @@ var admin_en_default = {
   "ws.descPlaceholder": "What this workspace is for (decides where suggestions go)",
   "ws.internal": "Plugin’s own",
   "ws.internalHint": "The plugin’s own workspace, always excluded.",
+  "ws.classified.yes": "Classified",
   "ws.classified.no": "Unclassified, treated as general",
   "ws.empty": "No workspaces yet.",
   "ch.title": "Channels",
@@ -830,7 +831,7 @@ var admin_en_default = {
   "preview.desc": "Shows sample suggestions to check the layout (sidebar badges too); only in this browser.",
   "preview.badge": "Sample",
   "preview.note": "Layout preview: these are samples. × brings in the next one; clicking one only fills the composer",
-  "preview.item1.title": "Reply to Alice: confirm the [checklist](https://example.com/checklist) before Friday’s release",
+  "preview.item1.title": "Reply to Alice: confirm the [checklist](https://example.com/checklist) before [Friday’s release](https://example.com/release)",
   "preview.item1.prompt": "(Sample) Draft a reply to Alice confirming the checklist before Friday’s release.",
   "preview.item1.channel": "Mail",
   "preview.item2.title": "Review the three pull requests waiting for you in dsh-task-discovery and find out why CI is failing",
@@ -926,10 +927,11 @@ var admin_en_default = {
   "preview.item6.prompt": "(Sample) Reply to Bob and confirm next week's trip schedule.",
   "preview.item6.channel": "Mail",
   "preview.item7.title": "Django project due Friday, two endpoints missing",
-  "preview.item7.detail": "Moodle shows the demo-shop assignment due Friday. Against the local repo, the login and order endpoints are not written yet; the last commit was three days ago. Next I will check the group chat for whoever took them.",
-  "preview.item7.prompt": "(Sample) Check which endpoints demo-shop still lacks and plan them against the deadline.",
+  "preview.item7.link": "discussion",
+  "preview.item7.detail": "Moodle shows the projetwebdjango assignment due Friday. Against the local repo, the login and order endpoints are not written yet; the last commit was three days ago. Next I will check the group chat for whoever took them.",
+  "preview.item7.prompt": "(Sample) Check which endpoints projetwebdjango still lacks and plan them against the deadline.",
   "preview.item7.channel": "Moodle",
-  "preview.item7.home": "demo-shop",
+  "preview.item7.home": "projetwebdjango",
   "badges.label": "Sidebar badges",
   "badges.desc": "Shows each workspace’s own suggestion count in the left sidebar (not global ones); only in this browser.",
   "common.more": "Details",
@@ -983,43 +985,12 @@ var admin_en_default = {
   "cli.err.host": "Could not add the rule: {message}",
   "cli.exists": "The same rule is already there.",
   "target.cli": "Command allowlist",
-  "admin.credits": "Brand icons: {simpleicons}",
+  "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}",
   "status.skippedForNow": "Skipped",
   "status.notInterested": "Not interested",
   "remoteIcons.label": "Load missing brand icons online",
   "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.",
-  "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): ",
-  "ws.showAll": "Show all {count}",
-  "ws.showFewer": "Show fewer",
-  "ws.unclassified": "Unclassified",
-  "log.sum.wsType": "Type set to {type}",
-  "log.sum.wsFound": "New workspace found",
-  "log.sum.wsGone": "Workspace removed from DSH",
-  "log.sum.notes": "Notes updated, {count} characters",
-  "log.sum.notesSection": "Notes section “{section}” updated",
-  "log.sum.changed": "Changed {keys}",
-  "log.sum.unchanged": "Nothing changed",
-  "log.sum.reorder": "Order changed, {count} items",
-  "log.sum.mainCreated": "Main conversation created",
-  "log.sum.builtinChannel": "Built-in conversation channel added",
-  "log.action.create": "created",
-  "log.action.update": "updated",
-  "log.action.delete": "deleted",
-  "log.action.close": "closed",
-  "log.action.reorder": "reordered",
-  "log.action.purge": "purged",
-  "preview.item8.title": "The RCW deadline moved to Friday and nobody has taken the write-up yet. Claim it in the group chat",
-  "preview.item8.short": "RCW write-up unclaimed",
-  "preview.item8.action": "Draft a claim message",
-  "preview.item8.detail": "Last week you only pushed the code part to demo-team.\n\nThe teacher’s email moved the deadline to Friday 23:59; in the group chat nobody has answered about the write-up.\n\nThe button drafts a group message that claims the write-up and lists the rest of the split; sending it is up to you.",
-  "preview.item8.prompt": "(Sample) Draft a message for the RCW group chat: claim the write-up part and list the rest of the split.",
-  "preview.item8.channel": "School mail",
-  "field.investigationsPerDay.label": "Investigations per day",
-  "field.investigationsPerDay.desc": "How many leads the strong model may dig into each day, at most; counts toward the daily limit. 0 turns investigations off.",
-  "preview.item1.detail": "Alice wrote on Monday asking who confirms the checklist before Friday’s release.\n\nTesting and rollback are still unchecked; she hopes for an answer by Thursday.",
-  "preview.item1.action": "Draft a reply",
-  "q.emptyRest": "{count} other workspaces have no suggestions",
-  "q.emptyRestHide": "Hide workspaces without suggestions"
+  "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): "
 };
 
 // client/src/i18n/en.js
@@ -1054,9 +1025,11 @@ var en_default = {
   "dock.openSessionArchived": "This conversation is archived; find it under Archived on the left and unarchive it.",
   "card.scope.workspace": "Workspace",
   "card.scope.global": "Global",
-  "card.scope.other": "From {name}",
+  "card.scope.other": "From · {name}",
   "card.otherWorkspace": "another workspace",
+  "card.other.note": "A click opens a new conversation in {name}.",
   "card.other.here": "Do it here",
+  "card.other.open": "Open {title}",
   "dock.newSessionFailed": "Could not open a new conversation in this suggestion's workspace.",
   "channel.builtin.conversation": "Conversations",
   "tip.link": "Go to {site}",
@@ -1069,10 +1042,7 @@ var en_default = {
   "card.checked": "checked {date}",
   "hint.bar.lead": "Set up the plugin to enable {app}",
   "hint.bar.mainMissing": "The main conversation of {app} is unavailable",
-  "hint.button": "Set up",
-  "card.kind.discovery": "Discovery",
-  "card.other.goTo": "Handle in {name}",
-  "card.other.doIn": "{action} · in {name}"
+  "hint.button": "Set up"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1119,7 +1089,7 @@ var admin_zh_default = {
   "banner.running": "正在检查",
   "banner.openMain": "打开主对话",
   "banner.runNow": "立即跑一轮",
-  "banner.runHint": "立即查全部渠道，不计入每日上限",
+  "banner.runHint": "马上检查所有渠道；有新内容会调用模型，不受每日上限。",
   "banner.runStarted": "已开始一轮检查",
   "banner.openUnsupported": "当前界面无法跳转到会话",
   "settings.title": "设置",
@@ -1187,6 +1157,7 @@ var admin_zh_default = {
   "ws.col.name": "工作区",
   "ws.col.type": "类型",
   "ws.col.desc": "描述",
+  "ws.col.classified": "状态",
   "ws.type.dedicated": "专用",
   "ws.type.general": "万能",
   "ws.type.excluded": "排除",
@@ -1195,6 +1166,7 @@ var admin_zh_default = {
   "ws.descPlaceholder": "这个工作区做什么（插件据此决定推荐放哪）",
   "ws.internal": "插件自用",
   "ws.internalHint": "插件自己用的工作区，固定排除。",
+  "ws.classified.yes": "已分类",
   "ws.classified.no": "未分类，按万能处理",
   "ws.empty": "还没有工作区。",
   "ch.title": "渠道",
@@ -1369,7 +1341,7 @@ var admin_zh_default = {
   "preview.desc": "用示例推荐看排版（含侧栏角标）；只在这个浏览器生效。",
   "preview.badge": "示例",
   "preview.note": "正在预览排版，下面是示例：点 × 会换上下一条，点示例只填入输入框",
-  "preview.item1.title": "回复 Alice：确认周五发布前的[检查清单](https://example.com/checklist)",
+  "preview.item1.title": "回复 Alice：确认[周五发布](https://example.com/release)前的[检查清单](https://example.com/checklist)",
   "preview.item1.prompt": "（示例）帮我起草给 Alice 的回复，确认周五发布前的检查清单。",
   "preview.item1.channel": "邮件",
   "preview.item2.title": "处理 dsh-task-discovery 仓库里三个等你审查的拉取请求，并查清 CI 失败的原因",
@@ -1465,10 +1437,11 @@ var admin_zh_default = {
   "preview.item6.prompt": "（示例）帮我回复 Bob，确认下周出差的日程。",
   "preview.item6.channel": "邮件",
   "preview.item7.title": "Django 项目周五交，后端还缺两个接口",
-  "preview.item7.detail": "Moodle 显示 demo-shop 作业周五截止。我对照了本地仓库：登录和订单接口还没写，最近一次提交在三天前。接下来打算看小组群里有没有人认领这两个接口。",
-  "preview.item7.prompt": "（示例）检查 demo-shop 还缺哪些接口，按截止时间排个计划。",
+  "preview.item7.link": "讨论",
+  "preview.item7.detail": "Moodle 显示 projetwebdjango 作业周五截止。我对照了本地仓库：登录和订单接口还没写，最近一次提交在三天前。接下来打算看小组群里有没有人认领这两个接口。",
+  "preview.item7.prompt": "（示例）检查 projetwebdjango 还缺哪些接口，按截止时间排个计划。",
   "preview.item7.channel": "Moodle",
-  "preview.item7.home": "demo-shop",
+  "preview.item7.home": "projetwebdjango",
   "badges.label": "侧栏角标",
   "badges.desc": "在左侧工作区行显示它自己的推荐数（不含全局）；只在这个浏览器生效。",
   "common.more": "说明",
@@ -1522,43 +1495,12 @@ var admin_zh_default = {
   "cli.err.host": "添加失败：{message}",
   "cli.exists": "已经有一条一样的规则了。",
   "target.cli": "命令白名单",
-  "admin.credits": "品牌图标：{simpleicons}",
+  "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}",
   "status.skippedForNow": "跳过",
   "status.notInterested": "不感兴趣",
   "remoteIcons.label": "从网上加载缺失的品牌图标",
   "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。",
-  "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）：",
-  "ws.showAll": "显示全部 {count} 个",
-  "ws.showFewer": "收起",
-  "ws.unclassified": "未分类",
-  "log.sum.wsType": "类型改为「{type}」",
-  "log.sum.wsFound": "发现新工作区",
-  "log.sum.wsGone": "工作区已从 DSH 移除",
-  "log.sum.notes": "笔记已更新，共 {count} 字",
-  "log.sum.notesSection": "笔记「{section}」已更新",
-  "log.sum.changed": "修改了 {keys}",
-  "log.sum.unchanged": "没有改动",
-  "log.sum.reorder": "调整了顺序，共 {count} 条",
-  "log.sum.mainCreated": "已创建主对话",
-  "log.sum.builtinChannel": "添加了内置的对话渠道",
-  "log.action.create": "新建",
-  "log.action.update": "修改",
-  "log.action.delete": "删除",
-  "log.action.close": "关闭",
-  "log.action.reorder": "排序",
-  "log.action.purge": "清理",
-  "preview.item8.title": "RCW 项目截止改到周五，报告部分还没人认领。先在小组群里认领",
-  "preview.item8.short": "RCW 报告没人认领",
-  "preview.item8.action": "起草认领消息",
-  "preview.item8.detail": "你上周在 demo-team 只提交了代码部分。\n\n老师的邮件把截止改到周五 23:59；小组群里关于报告至今没人回应。\n\n点按钮会起草一条群消息，认领报告并列出剩下的分工，发不发由你定。",
-  "preview.item8.prompt": "（示例）起草一条发到 RCW 小组群的消息：认领报告部分，并列出剩下的分工。",
-  "preview.item8.channel": "学校邮件",
-  "field.investigationsPerDay.label": "每日调查次数",
-  "field.investigationsPerDay.desc": "每天最多让强模型深查几条线索，计入每日用量上限。0 为不调查。",
-  "preview.item1.detail": "Alice 周一来信，问周五发布前的检查清单谁来确认。\n\n清单里还差测试和回滚两项没勾，她希望周四前收到答复。",
-  "preview.item1.action": "起草回复",
-  "q.emptyRest": "其余 {count} 个工作区暂无推荐",
-  "q.emptyRestHide": "收起没有推荐的工作区"
+  "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）："
 };
 
 // client/src/i18n/zh.js
@@ -1593,9 +1535,11 @@ var zh_default = {
   "dock.openSessionArchived": "这个对话已归档，可以在左侧的已归档里找到并取消归档。",
   "card.scope.workspace": "当前工作区",
   "card.scope.global": "全局",
-  "card.scope.other": "来自 {name}",
+  "card.scope.other": "来自 · {name}",
   "card.otherWorkspace": "另一个工作区",
-  "card.other.here": "当前对话做",
+  "card.other.note": "直接点击会在{name}新开对话。",
+  "card.other.here": "在当前对话做",
+  "card.other.open": "打开 {title}",
   "dock.newSessionFailed": "没能在这条推荐所在的工作区新开对话。",
   "channel.builtin.conversation": "对话",
   "tip.link": "跳转至 {site}",
@@ -1608,10 +1552,7 @@ var zh_default = {
   "card.checked": "{date} 核实",
   "hint.bar.lead": "要启用{app}，请先完成插件配置",
   "hint.bar.mainMissing": "{app}的主对话不可用",
-  "hint.button": "去配置",
-  "card.kind.discovery": "发现",
-  "card.other.goTo": "在 {name} 处理",
-  "card.other.doIn": "{action} · 在 {name}"
+  "hint.button": "去配置"
 };
 
 // client/src/i18n/index.js
@@ -1777,9 +1718,8 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   align-items: baseline;
   gap: 2px;
   color: inherit;
-  text-decoration: underline dotted;
-  text-decoration-color: var(--tdx-link-line);
-  text-decoration-thickness: 1px;
+  text-decoration: underline dashed;
+  text-decoration-color: var(--dsw-alias-label-secondary);
   text-underline-offset: 3px;
   pointer-events: auto;
   cursor: pointer;
@@ -1820,42 +1760,13 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: nowrap;
 }
 
-.tdx-inline-link svg { flex: none; align-self: center; margin-inline-start: 2px; color: var(--tdx-link-mark); }
-.tdx-inline-link:hover { text-decoration-color: var(--tdx-link-line-hover); }
+.tdx-inline-link svg { flex: none; align-self: center; color: var(--dsw-alias-label-secondary); }
+.tdx-inline-link:hover { text-decoration-color: currentColor; }
 .tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
 
 .tdx-item-icon {
   flex: none;
-  color: color-mix(in srgb, var(--dsw-alias-label-primary) 62%, transparent);
-}
-
-/* Discoveries (kind 'discovery', 0.3): told apart by a low-saturation cool blue icon and the
-   "Discovery" word in the card's meta line, no badge. The two literal blues are the only colours
-   the dock adds to the theme tokens (test/client-theme-tokens.test.js lists them). */
-.tdx-dock, .tdx-card {
-  --tdx-cool: #4a68c9;
-  /* Inline links: dotted underline, its hover, and the ↗ mark (light values; dark below). */
-  --tdx-link-line: rgb(0 0 0 / 0.3);
-  --tdx-link-line-hover: rgb(0 0 0 / 0.65);
-  --tdx-link-mark: rgb(0 0 0 / 0.45);
-}
-[data-ds-dark-theme] .tdx-dock,
-[data-ds-dark-theme] .tdx-card {
-  --tdx-cool: #7c9cff;
-  --tdx-link-line: color-mix(in srgb, var(--dsw-alias-label-primary) 36%, transparent);
-  --tdx-link-line-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 72%, transparent);
-  --tdx-link-mark: color-mix(in srgb, currentColor 55%, transparent);
-}
-.tdx-item[data-kind='discovery'] .tdx-item-icon { color: var(--tdx-cool); }
-
-/* Brand logos sit in a tile the size of a line icon, so every icon occupies the same box. */
-.tdx-icon-tile {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 25%;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tdx-item-title {
@@ -1902,6 +1813,20 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   opacity: 1;
 }
 
+/* Emoji icons share the SVG icons' square box so rows align on one centre line. */
+.tdx-emoji {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  vertical-align: middle;
+}
+
 /* ---------- new-conversation page: vertical list (REVISION-4, ChatGPT-like) ---------- */
 
 /* The group is as wide as its longest entry, centred, never wider than the composer card. */
@@ -1913,21 +1838,21 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-stack {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  /* As wide as the composer card, rows left-aligned with it (0.3 review). */
-  width: 100%;
-  margin-bottom: 4px;
+  /* fit-content until the first entries show; then a fixed px width (StackList), capped here so
+     only a narrower window can shrink it. */
+  width: fit-content;
+  max-width: 100%;
 }
 
 .tdx-stack-item {
-  gap: 0;
-  min-height: 34px;
-  padding: 0;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 4px 0 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
   font-size: 14px;
-  line-height: 20px;
+  line-height: 22px;
 }
 
 .tdx-stack-item:hover,
@@ -1938,21 +1863,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 
 .tdx-stack-item .tdx-item-face {
   gap: 10px;
-  padding: 7px 12px;
-}
-
-/* × takes no room at rest: it floats over the row's end, and the title makes room for it only
-   while the row is hovered or focused (the row itself never changes size). */
-.tdx-stack-item .tdx-dismiss {
-  position: absolute;
-  top: 50%;
-  inset-inline-end: 6px;
-  transform: translateY(-50%);
-}
-.tdx-stack-item:hover .tdx-item-face,
-.tdx-stack-item:focus-within .tdx-item-face,
-.tdx-dock[data-input='touch'] .tdx-stack-item .tdx-item-face {
-  padding-inline-end: 34px;
+  padding: 9px 4px 9px 12px;
 }
 
 /* Keyboard focus inside a row (fill button or an inline link) lets a long title wrap, so a link
@@ -1963,6 +1874,8 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   overflow-wrap: anywhere;
 }
 
+/* Room for × is always kept, so the group width does not change on hover. */
+.tdx-stack-item .tdx-dismiss { margin-inline-start: 4px; }
 
 /* Removal / arrival: a leaving row fades and collapses (rows below slide up); a new row grows
    from zero height over the same 180ms with the same easing while fading in, so a removal and
@@ -2082,7 +1995,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   border-radius: 16px;
 }
 
-.tdx-dock[data-input='touch'] .tdx-chip .tdx-item-body + .tdx-item-action {
+.tdx-dock[data-input='touch'] .tdx-item-body + .tdx-item-action {
   margin-inline-start: 6px;
 }
 
@@ -2092,8 +2005,8 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   border-radius: 17px;
 }
 
-.tdx-dock[data-input='touch'] .tdx-stack-item .tdx-dismiss {
-  inset-inline-end: 2px;
+.tdx-dock[data-input='touch'] .tdx-stack-item {
+  padding-inline-end: 2px;
 }
 
 /* Off-screen copies at natural width; RowStrip reads their sizes. */
@@ -2237,54 +2150,36 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 
 /* ---------- detail card (portaled to document.body) ---------- */
 
-/* 0.3 look (Neon review): a dark surface a step above the page (light theme: a step below
-   white), a hairline border, a deep black-based shadow; text in three levels (title, body,
-   meta). The title shows only when the row does not show it whole; the explanation fades out at
-   the bottom when it is longer than the card (no scrollbar); buttons; one meta line. */
+/* REVISION-4: icon + title (links clickable) on top, the full prompt below in a fixed-height
+   area whose overflow fades at the bottom (it scrolls), then source and date. Fixed height. */
 .tdx-card {
   z-index: 1000;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 372px;
+  gap: 8px;
+  width: 360px;
   max-width: calc(100vw - 16px);
-  max-height: 400px;
-  padding: 14px 16px 12px;
+  max-height: 232px;
+  padding: 12px 14px;
   overflow: hidden;
-  border: 1px solid var(--tdx-card-line);
-  border-radius: 13px;
-  background: var(--tdx-card-bg);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 16px;
+  background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-label-primary);
-  /* Black-based shadow: never a light halo in the dark theme. */
-  box-shadow: 0 10px 28px 0 rgb(0 0 0 / 0.1), 0 2px 6px 0 rgb(0 0 0 / 0.04);
+  /* Black-based host shadow: never a light halo in the dark theme. */
+  box-shadow: 0 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px 0 rgb(0 0 0 / 0.08);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 20px;
   text-align: start;
   animation: tdx-card-in 120ms ease-out;
-}
-/* Card surface and text levels: light values (round 3), dark values from the theme tokens. */
-.tdx-card {
-  --tdx-card-bg: #ffffff;
-  --tdx-card-line: rgb(0 0 0 / 0.08);
-  --tdx-card-body: #262930;
-  --tdx-card-meta: #6b7280;
-  --tdx-card-rule: rgb(0 0 0 / 0.06);
-}
-[data-ds-dark-theme] .tdx-card {
-  --tdx-card-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 95%, var(--dsw-alias-label-primary));
-  --tdx-card-line: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
-  --tdx-card-body: color-mix(in srgb, var(--dsw-alias-label-primary) 84%, transparent);
-  --tdx-card-meta: var(--dsw-alias-label-secondary);
-  --tdx-card-rule: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
-  box-shadow: 0 12px 32px 0 rgb(0 0 0 / 0.55);
 }
 
 .tdx-card-inner {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 0;
 }
 
@@ -2292,7 +2187,10 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   display: flex;
   flex: none;
   align-items: flex-start;
+  gap: 10px;
 }
+
+.tdx-card-icon { flex: none; margin-top: 1px; color: var(--dsw-alias-label-secondary); }
 
 .tdx-card-title {
   display: -webkit-box;
@@ -2300,7 +2198,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   font-weight: 500;
-  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -2308,17 +2205,12 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 
 .tdx-card-prompt {
   position: relative;
-  /* Up to 220px: a 2–3 paragraph explanation shows whole; only a longer one fades (round 2). */
-  flex: 0 1 auto;
-  max-height: 220px;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  color: var(--tdx-card-body);
-  /* Scrollable by wheel / keyboard, but no scrollbar: the bottom fade says there is more. */
-  scrollbar-width: none;
+  color: var(--dsw-alias-label-secondary);
 }
-.tdx-card-prompt::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* A prompt taller than the card fades out at the bottom while there is more below; scrolled to
    the end, the fade goes (ItemDetails sets data-more). */
@@ -2335,8 +2227,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.tdx-card-prompt-text p { margin: 0; }
-.tdx-card-prompt-text p + p { margin-top: 6px; }
 
 .tdx-card-foot {
   display: flex;
@@ -2344,11 +2234,9 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  padding-top: 8px;
-  border-top: 1px solid var(--tdx-card-rule);
 }
 
-/* kind · scope · source · date on one line: the source gives way (ellipsis), the rest never wraps. */
+/* source · date on one line: the source gives way (ellipsis), the date never wraps. */
 .tdx-card-meta {
   display: flex;
   flex: 1 1 auto;
@@ -2356,94 +2244,77 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  color: var(--tdx-card-meta);
-  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
   line-height: 18px;
 }
-.tdx-card-meta > span { flex: none; }
-.tdx-card-meta > span + span::before { content: '·'; padding: 0 6px; }
-.tdx-card-meta > .tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
-.tdx-card-kind { color: var(--tdx-cool); font-weight: 500; }
 
-/* Buttons: one row (round 2 values). Primary: a light translucent capsule, not solid white;
-   a discovery's primary is tinted with the discovery blue; secondary is quieter still. Literal
-   colours live in --tdx-btn-* variables, one set per theme. Long labels are cut. */
-.tdx-card {
-  --tdx-btn-bg: rgb(15 23 42 / 0.08);
-  --tdx-btn-bg-hover: rgb(15 23 42 / 0.13);
-  --tdx-btn-line: rgb(15 23 42 / 0.16);
-  --tdx-btn-ink: #111827;
-  --tdx-btn-cool-bg: rgb(59 91 219 / 0.09);
-  --tdx-btn-cool-bg-hover: rgb(59 91 219 / 0.15);
-  --tdx-btn-cool-line: rgb(59 91 219 / 0.24);
-  --tdx-btn-cool-ink: #364fc7;
-  --tdx-btn2-bg: transparent;
-  --tdx-btn2-bg-hover: rgb(0 0 0 / 0.04);
-  --tdx-btn2-line: rgb(0 0 0 / 0.12);
-  --tdx-btn2-ink: #525866;
+.tdx-card-scope {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
 }
-[data-ds-dark-theme] .tdx-card {
-  --tdx-btn-bg: rgb(255 255 255 / 0.12);
-  --tdx-btn-bg-hover: rgb(255 255 255 / 0.18);
-  --tdx-btn-line: rgb(255 255 255 / 0.16);
-  --tdx-btn-ink: #f0f1f5;
-  --tdx-btn-cool-bg: rgb(124 156 255 / 0.16);
-  --tdx-btn-cool-bg-hover: rgb(124 156 255 / 0.24);
-  --tdx-btn-cool-line: rgb(124 156 255 / 0.32);
-  --tdx-btn-cool-ink: #b9ccff;
-  --tdx-btn2-bg: rgb(255 255 255 / 0.04);
-  --tdx-btn2-bg-hover: rgb(255 255 255 / 0.09);
-  --tdx-btn2-line: rgb(255 255 255 / 0.09);
-  --tdx-btn2-ink: #a8adb8;
-}
-.tdx-card-actions {
+
+/* Narrow cards: only the source gives way (ellipsis); the short date stays whole. */
+.tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.tdx-card-date { flex: none; }
+.tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
+.tdx-card-scope { flex: none; }
+
+/* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
+   small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
+.tdx-card-other {
   display: flex;
   flex: none;
-  gap: 8px;
-  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.tdx-card-other-note {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.tdx-card-other-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .tdx-card-btn {
   position: relative;
   display: inline-block;
-  flex: 0 1 auto;
-  min-width: 0;
-  height: 28px;
-  padding: 0 11px;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px;
   overflow: hidden;
-  border: 1px solid var(--tdx-btn2-line);
-  border-radius: 7px;
-  background: var(--tdx-btn2-bg);
-  color: var(--tdx-btn2-ink);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
-  line-height: 26px;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
 .tdx-card-btn:hover,
-.tdx-card-btn:focus-visible { background: var(--tdx-btn2-bg-hover); }
-.tdx-card-btn[data-primary='true'] {
-  border-color: var(--tdx-btn-line);
-  background: var(--tdx-btn-bg);
-  color: var(--tdx-btn-ink);
-  font-weight: 500;
+.tdx-card-btn:focus-visible {
+  border-color: var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
-.tdx-card-btn[data-primary='true']:hover,
-.tdx-card-btn[data-primary='true']:focus-visible { background: var(--tdx-btn-bg-hover); }
-.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true'] {
-  border-color: var(--tdx-btn-cool-line);
-  background: var(--tdx-btn-cool-bg);
-  color: var(--tdx-btn-cool-ink);
-}
-.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true']:hover,
-.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true']:focus-visible { background: var(--tdx-btn-cool-bg-hover); }
 .tdx-card-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
-/* "Not interested": the user's soft red (2026-12-06), now quiet at rest (0.3 review): no outline,
-   no fill, the meta colour; hover / keyboard focus bring the red outline, fill and a solid thumb.
-   Fixed colours, not public tokens: the user picked them. ::before widens the hit area to 28px. */
+/* "Not interested": the user's choice (2026-12-06, option A). A small capsule with a faint neutral
+   fill (no red in it) and a soft red outline and icon; hover / keyboard focus fill the thumb itself
+   in red, the fill stays neutral. Light theme: a dark-based fill and a stronger outline, so the
+   capsule still reads on the pale card. Fixed colours, not public tokens: the user picked them.
+   Same height and padding as before; ::before widens the hit area to 28px. */
 .tdx-not-interested {
   --tdx-ni-red: #e0605a;
   --tdx-ni-line: rgb(224 96 90 / 0.7);
@@ -2457,18 +2328,17 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   gap: 5px;
   height: 24px;
   margin-inline-start: auto;
-  padding: 0 7px;
-  border: 1px solid transparent;
+  padding: 0 9px;
+  border: 1px solid var(--tdx-ni-line);
   border-radius: 999px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  background: var(--tdx-ni-fill);
+  color: var(--tdx-ni-red);
   font: inherit;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 [data-ds-dark-theme] .tdx-not-interested {
   --tdx-ni-red: #f2766e;
@@ -2478,11 +2348,9 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 }
 .tdx-not-interested::before { content: ''; position: absolute; inset: -3px -2px; }
 .tdx-not-interested:hover,
-.tdx-not-interested:focus-visible,
-.tdx-not-interested[data-hint='true'] {
-  border-color: var(--tdx-ni-line);
+.tdx-not-interested:focus-visible {
+  border-color: var(--tdx-ni-red);
   background: var(--tdx-ni-fill-hover);
-  color: var(--tdx-ni-red);
 }
 /* The hand itself turns solid red (the stroke stays, so the outline keeps its shape). */
 .tdx-not-interested:hover svg,
@@ -2537,42 +2405,25 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 /* ---------- preview layout ---------- */
 
 .tdx-preview-badge {
-  --tdx-pv-bg: rgb(217 119 6 / 0.09);
-  --tdx-pv-ink: #7c4a03;
-  --tdx-pv-tag-bg: rgb(217 119 6 / 0.18);
-  --tdx-pv-tag-ink: #92400e;
-}
-[data-ds-dark-theme] .tdx-preview-badge {
-  --tdx-pv-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  --tdx-pv-ink: var(--dsw-alias-label-secondary);
-  --tdx-pv-tag-bg: transparent;
-  --tdx-pv-tag-ink: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
-}
-
-.tdx-preview-badge {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
-  padding: 4px 6px 4px 10px;
-  border-radius: 8px;
-  /* Soft amber, no hard edge (0.3 review; light values round 3). */
-  background: var(--tdx-pv-bg);
-  color: var(--tdx-pv-ink);
+  color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .tdx-preview-tag {
   padding: 0 6px;
-  border-radius: 6px;
-  background: var(--tdx-pv-tag-bg);
-  color: var(--tdx-pv-tag-ink);
+  border: 1px dashed var(--dsw-alias-state-warn-primary);
+  border-radius: 8px;
+  /* Amber text alone is ~2:1 on the light theme: mix it towards the text colour. */
+  color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
   font-weight: 500;
 }
 
-.tdx-preview-close { margin-inline-start: auto; font-size: 12px; color: var(--tdx-pv-ink); }
-[data-ds-dark-theme] .tdx-preview-close { color: var(--dsw-alias-brand-primary); }
+.tdx-preview-close { margin-inline-start: auto; font-size: 12px; }
 
 .tdx-dock[data-preview='true'] .tdx-item,
 .tdx-dock[data-preview='true'] .tdx-more {
@@ -2609,6 +2460,35 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
    (Icon.jsx sets no inline colour for those). */
 svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
 
+/* Line icons that stay line icons (no Twemoji for them, e.g. git-merge, or still loading) take a
+   colour by family so they sit well next to colour icons. Public tokens only. */
+svg[data-icon-cat='code'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-error-primary)); }
+svg[data-icon-cat='time'],
+svg[data-icon-cat='warn'] { color: var(--dsw-alias-state-warn-primary); }
+svg[data-icon-cat='chat'] { color: var(--dsw-alias-brand-primary); }
+svg[data-icon-cat='mail'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-state-success-primary)); }
+svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
+
+/* Quiet scrollbars wherever the plugin scrolls (card prompt; admin.css reuses this block):
+   thin, a low-alpha text-colour thumb, no track, no arrow buttons. Chromium and Safari use the
+   ::-webkit-scrollbar styling (setting the standard properties would make Chromium ignore it and
+   draw its own scrollbar, arrows included, on Windows); others get the standard properties. */
+.tdx-card-prompt::-webkit-scrollbar { width: 6px; height: 6px; }
+.tdx-card-prompt::-webkit-scrollbar-track,
+.tdx-card-prompt::-webkit-scrollbar-corner { background: transparent; }
+.tdx-card-prompt::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.tdx-card-prompt::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
+}
+.tdx-card-prompt:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  .tdx-card-prompt {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
+  }
+}
+
 /* Brands the plugin does not ship (ui/remote-brands.js): a tile with the first letter until the
    theSVG logo has loaded over it; then only the logo shows. Tile colours are public tokens. */
 .tdx-brand-tile {
@@ -2635,10 +2515,6 @@ svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
 .tdx-brand-tile[data-loaded='true'] { background: transparent; }
 .tdx-brand-tile[data-loaded='true'] > img { opacity: 1; }
 .tdx-brand-tile[data-loaded='true'] > .tdx-brand-letter { visibility: hidden; }
-
-/* Narrow main column: "+N" after the first two chips (RowStrip). */
-.tdx-plus { flex: none; justify-content: center; min-width: 38px; padding: 0 10px; font-variant-numeric: tabular-nums; }
-.tdx-dock[data-input='touch'] .tdx-plus { height: 34px; border-radius: 17px; }
 `;
 
 // client/src/styles/admin.css
@@ -3667,7 +3543,7 @@ textarea.tda-input {
 .tda-cli-form .tda-inline-gap { margin-top: 8px; }
 .tda-cli-detail { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
 
-/* Icon credit at the foot of the page (Simple Icons). */
+/* Icon credits at the foot of the page (Twemoji requires attribution). */
 .tda-credits { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
 .tda-credits a { color: inherit; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
 
@@ -3690,135 +3566,6 @@ textarea.tda-input {
     scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
   }
 }
-
-/* ---------- 0.3 review ---------- */
-
-/* Preview layout on: its own full-width bar above the status card, soft amber, no hard edge;
-   "Close preview" on the right. */
-.tda-preview-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--tdx-pv-bg);
-  color: var(--tdx-pv-ink);
-  font-size: 13px;
-  line-height: 20px;
-  --tdx-pv-bg: rgb(217 119 6 / 0.09);
-  --tdx-pv-ink: #7c4a03;
-}
-.tda-preview-bar .tda-link { color: var(--tdx-pv-ink); }
-[data-ds-dark-theme] .tda-preview-bar {
-  --tdx-pv-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  --tdx-pv-ink: var(--dsw-alias-label-primary);
-}
-[data-ds-dark-theme] .tda-preview-bar .tda-link { color: var(--dsw-alias-brand-primary); }
-
-/* Running normally: a small green dot instead of a check icon. */
-.tda-banner-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin: 6px 4px 0;
-  border-radius: 50%;
-  background: var(--dsw-alias-state-success-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 20%, transparent);
-}
-
-/* Folded explanations: a small ⓘ toggle on the label's line. */
-.tda-row-label-line { display: inline-flex; align-items: center; gap: 6px; }
-.tda-info-toggle {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-.tda-info-toggle:hover,
-.tda-info-toggle[aria-expanded='true'] { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); }
-.tda-info-toggle:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
-
-/* Segmented control: the chosen level stands out clearly. */
-.tda-segment[aria-checked='true'] {
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, var(--dsw-alias-bg-layer-1));
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l2);
-}
-
-/* Channel cards: delete is a faint trash icon; icons sit in a 24px tile. */
-.tda-ch-card-delete.tda-btn {
-  margin-inline-start: auto;
-  width: 28px;
-  padding: 0;
-  color: var(--dsw-alias-label-secondary);
-  opacity: 0.7;
-}
-.tda-ch-card-delete.tda-btn:hover,
-.tda-ch-card-delete.tda-btn:focus-visible { color: var(--dsw-alias-state-error-primary); opacity: 1; }
-.tda-ch-card-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
-}
-
-/* Workspaces: "Show all" under the first rows; descriptions grow with their text. */
-.tda-ws-more { display: flex; justify-content: center; margin-top: 6px; }
-.tda-autogrow { field-sizing: content; min-height: 2.6em; max-height: 12em; resize: none; }
-
-/* Round 2 (Neon review 2). */
-
-/* Status card: "Open main conversation" quiet, "Run a round now" the main one; the cost note
-   belongs to the latter, right-aligned under it. */
-.tda-banner-actions { flex-direction: column; align-items: flex-end; gap: 4px; }
-.tda-banner-buttons { display: flex; align-items: center; gap: 12px; }
-.tda-banner-runhint { flex-basis: auto; max-width: 320px; text-align: end; }
-.tda-banner .tda-btn-primary {
-  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
-  color: var(--dsw-alias-label-primary);
-  font-weight: 500;
-}
-.tda-banner .tda-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent); }
-.tda-banner .tda-btn-ghost { color: var(--dsw-alias-label-secondary); }
-
-/* Workspaces table: fixed columns (name 28%, type 11%, description 61%). */
-.tda-ws-table { table-layout: fixed; width: 100%; }
-.tda-ws-table .tda-input { width: 100%; }
-
-/* Recommendation lists: empty workspaces folded into one line. */
-.tda-queue-empty { align-self: flex-start; }
-
-/* Channel card switch: 30×17, 13px knob; on = a light translucent track and a pale knob. */
-.tda-ch-card .tda-switch { width: 30px; height: 17px; }
-.tda-ch-card .tda-switch-thumb { width: 13px; height: 13px; }
-.tda-ch-card .tda-switch[aria-checked='true'] { background: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, transparent); }
-.tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { transform: translateX(13px); }
-[data-ds-dark-theme] .tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 92%, var(--dsw-alias-bg-base)); }
-
-/* Round 3: recommendation list rows — text takes the room, controls keep fixed columns. */
-.tda-queue-list .tda-item-line { display: flex; align-items: center; gap: 12px; }
-.tda-queue-list .tda-item-main { flex: 1 1 auto; min-width: 0; }
-.tda-queue-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
-.tda-queue-actions > .tda-btn { width: 28px; padding: 0; justify-content: center; }
-.tda-queue-move { display: inline-flex; flex: none; width: 128px; }
-.tda-queue-move select { width: 100%; }
-.tda-queue-remove.tda-btn { color: var(--dsw-alias-label-secondary); opacity: 0.7; }
-.tda-queue-remove.tda-btn:hover:not(:disabled),
-.tda-queue-remove.tda-btn:focus-visible { color: var(--dsw-alias-state-error-primary); opacity: 1; }
 `;
 
 // client/src/styles/inject.js
@@ -3884,7 +3631,7 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
     ...extra
   });
   const pool = [
-    item(1, "📬", { scope: "workspace", detail: t("preview.item1.detail"), actionLabel: t("preview.item1.action") }),
+    item(1, "📬", { scope: "workspace" }),
     item(2, "git-pull-request"),
     item(3, "calendar"),
     item(5, ""),
@@ -3892,14 +3639,8 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
     item(6, "mail")
   ];
   if (sessionLinkId2) pool.splice(3, 0, item(4, "message-square", { title: t("preview.item4.title", { id: sessionLinkId2 }) }));
-  pool.splice(1, 0, item(8, "search", {
-    scope: "workspace",
-    kind: "discovery",
-    shortTitle: t("preview.item8.short"),
-    actionLabel: t("preview.item8.action"),
-    detail: t("preview.item8.detail")
-  }));
-  pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, detail: t("preview.item7.detail") }));
+  const link = sessionLinkId2 ? ` [${t("preview.item7.link")}](dsh://session/${sessionLinkId2})` : "";
+  pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, title: `${t("preview.item7.title")}${link}`, detail: t("preview.item7.detail") }));
   return pool;
 }
 function initialRotation(poolSize, visible = PREVIEW_VISIBLE) {
@@ -4171,9 +3912,66 @@ var ICONS = { "alarm-clock": [["circle", { "cx": "12", "cy": "13", "r": "8" }], 
 var ICON_NAMES = Object.freeze(Object.keys(ICONS));
 
 // client/src/ui/icon-assets.generated.js
-var ICON_ASSETS_VERSION = "si16.39.0-89314bf4";
+var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5-23ecf40d";
+
+// client/src/ui/icon-name.js
+var has = (key) => Object.prototype.hasOwnProperty.call(ICONS, key);
+function isEmoji(value) {
+  if (typeof value !== "string") return false;
+  const text = value.trim();
+  if (text === "" || text.length > 32) return false;
+  if (/^(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)$/u.test(text)) return true;
+  if (!/\p{Extended_Pictographic}/u.test(text)) return false;
+  return /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200D|\uFE0F|\uFE0E|[\u{E0020}-\u{E007F}])+$/u.test(text) && segmentCount(text) === 1;
+}
+function segmentCount(text) {
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    let n = 0;
+    for (const _ of new Intl.Segmenter(void 0, { granularity: "grapheme" }).segment(text)) n += 1;
+    return n;
+  }
+  return 1;
+}
+function lucideName(name2) {
+  if (typeof name2 !== "string") return null;
+  const key = name2.trim().toLowerCase();
+  return key !== "" && has(key) ? key : null;
+}
 
 // client/src/ui/icon-store.js
+var BRAND_RE = /^brand:([a-z0-9][a-z0-9-]{0,63})$/;
+var BRAND_NAMES = /* @__PURE__ */ new Set(["github", "gitlab", "rss"]);
+var CATEGORY = {
+  code: "git-pull-request git-merge git-branch git-commit-horizontal code terminal square-terminal server database package github bug wrench settings rocket",
+  time: "calendar calendar-clock alarm-clock clock history bell",
+  chat: "message-square message-circle messages-square users user bot send",
+  mail: "mail mail-open inbox newspaper rss",
+  doc: "file file-text folder book-open bookmark clipboard-list notebook-pen pencil list-checks list-todo square-check",
+  warn: "triangle-alert flag zap"
+};
+var categoryOf = null;
+function iconCategory(name2) {
+  categoryOf ??= new Map(Object.entries(CATEGORY).flatMap(([cat, names]) => names.split(" ").map((n) => [n, cat])));
+  return categoryOf.get(name2);
+}
+function emojiKey(text) {
+  return [...text].map((ch) => ch.codePointAt(0).toString(16)).filter((h) => h !== "fe0f" && !/^1f3f[b-f]$/.test(h)).join("-");
+}
+var lineIcon = (list) => ({ kind: "lucide", name: list.map(lucideName).find(Boolean) ?? DEFAULT_ICON });
+function pickIcon(...candidates) {
+  const pick = (base, kind, key) => ({ base, remote: { kind, key } });
+  for (let i = 0; i < candidates.length; i += 1) {
+    const value = typeof candidates[i] === "string" ? candidates[i].trim() : candidates[i];
+    const rest = candidates.slice(i + 1);
+    const lower = String(value).toLowerCase();
+    const brand = BRAND_RE.exec(lower) ?? (BRAND_NAMES.has(lower) ? [lower, lower] : null);
+    if (brand) return pick(lineIcon([brand[1], ...rest]), "brand", brand[1]);
+    if (isEmoji(value)) return pick(lineIcon(rest), "icon", emojiKey(value));
+    const name2 = lucideName(value);
+    if (name2) return pick({ kind: "lucide", name: name2 }, "icon", name2);
+  }
+  return pick({ kind: "lucide", name: DEFAULT_ICON }, "icon", DEFAULT_ICON);
+}
 function brandInk(hex) {
   const n = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0;
   const l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
@@ -4225,7 +4023,7 @@ function createIconStore({ load, storage = null, version = ICON_ASSETS_VERSION }
 var shared = null;
 function iconStore() {
   shared ??= createIconStore({
-    load: (_kind, key) => apiRequest("GET", `brand-icon/${encodeURIComponent(key)}`).catch((error) => {
+    load: (kind, key) => apiRequest("GET", `${kind === "brand" ? "brand-icon" : "icon"}/${encodeURIComponent(key)}`).catch((error) => {
       if (error?.status === 404) return null;
       throw error;
     }),
@@ -4233,106 +4031,6 @@ function iconStore() {
   });
   return shared;
 }
-
-// client/src/ui/icon-name.js
-var has = (key) => Object.prototype.hasOwnProperty.call(ICONS, key);
-function isEmoji(value) {
-  if (typeof value !== "string") return false;
-  const text = value.trim();
-  if (text === "" || text.length > 32) return false;
-  if (/^(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)$/u.test(text)) return true;
-  if (!/\p{Extended_Pictographic}/u.test(text)) return false;
-  return /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200D|\uFE0F|\uFE0E|[\u{E0020}-\u{E007F}])+$/u.test(text) && segmentCount(text) === 1;
-}
-function segmentCount(text) {
-  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
-    let n = 0;
-    for (const _ of new Intl.Segmenter(void 0, { granularity: "grapheme" }).segment(text)) n += 1;
-    return n;
-  }
-  return 1;
-}
-function lucideName(name2) {
-  if (typeof name2 !== "string") return null;
-  const key = name2.trim().toLowerCase();
-  return key !== "" && has(key) ? key : null;
-}
-var EMOJI_LINE = {
-  mail: "📧 ✉ 📨 📩 📬 📭 📮 📪 📫",
-  inbox: "📥",
-  send: "📤",
-  "message-square": "💬 🗨 🗯",
-  bell: "🔔 📢 📣",
-  github: "🐙 🐱",
-  "git-pull-request": "🔀",
-  "git-branch": "🌿",
-  code: "💻 🧑‍💻 👨‍💻 👩‍💻",
-  terminal: "⌨ 🖥",
-  bug: "🐛 🐞 🪲",
-  package: "📦",
-  tag: "🏷 🔖",
-  rocket: "🚀",
-  wrench: "🔧 🛠 🔨 ⚙",
-  bot: "🤖",
-  calendar: "📅 📆 🗓",
-  "alarm-clock": "⏰",
-  clock: "🕐 🕑 🕒 🕓 🕔 🕕 🕖 🕗 🕘 🕙 🕚 🕛 ⌚ ⏱ ⏲ ⌛ ⏳",
-  folder: "📁 📂 🗂",
-  "file-text": "📄 📃 📑 📋 🧾",
-  "book-open": "📖 📚 📕 📗 📘 📙 📓 📔 🎓 🏫",
-  "notebook-pen": "📝 ✍ 🖊 🖋 ✏",
-  newspaper: "📰 🗞",
-  bookmark: "📌 📍",
-  globe: "🌐 🌍 🌎 🌏",
-  link: "🔗",
-  search: "🔍 🔎",
-  cloud: "☁",
-  database: "🗄 💾 💿",
-  download: "⬇",
-  "refresh-cw": "🔄 🔁",
-  smartphone: "📱 📲",
-  "square-check": "✅ ☑ ✔",
-  star: "⭐ 🌟",
-  flag: "🚩 🏁",
-  "circle-help": "❓ ❔",
-  lightbulb: "💡",
-  sparkles: "✨ 🎉 🎊",
-  "triangle-alert": "⚠ ❗ ❕ 🚨 ‼",
-  zap: "⚡ 🔥",
-  "chart-line": "📈",
-  "chart-bar": "📊",
-  users: "👥 👪",
-  user: "👤 🙋 🧑",
-  briefcase: "💼"
-};
-var emojiLine = null;
-function lineForEmoji(text) {
-  emojiLine ??= new Map(Object.entries(EMOJI_LINE).flatMap(([name3, list]) => list.split(" ").map((e) => [e.replace(/\uFE0F/g, ""), name3])));
-  const key = String(text).trim().replace(/\uFE0F/g, "").replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
-  const name2 = emojiLine.get(key);
-  return name2 && has(name2) ? name2 : null;
-}
-function monoIcon(...candidates) {
-  for (let i = 0; i < candidates.length; i += 1) {
-    const value = typeof candidates[i] === "string" ? candidates[i].trim() : candidates[i];
-    if (typeof value !== "string" || value === "") continue;
-    const lower = value.toLowerCase();
-    const brand = /^brand:([a-z0-9][a-z0-9-]{0,63})$/.exec(lower)?.[1] ?? (BRAND_SLUGS.has(lower) ? lower : null);
-    if (brand) {
-      const rest = candidates.slice(i + 1).map((c) => isEmoji(c) ? lineForEmoji(c) : lucideName(c)).find(Boolean);
-      return { kind: "brand", key: brand, line: lucideName(brand) ?? rest ?? DEFAULT_ICON };
-    }
-    if (isEmoji(value)) {
-      const name3 = lineForEmoji(value);
-      if (name3) return { kind: "lucide", name: name3 };
-      continue;
-    }
-    const name2 = lucideName(value);
-    if (name2) return { kind: "lucide", name: name2 };
-  }
-  return { kind: "lucide", name: DEFAULT_ICON };
-}
-var BRAND_SLUGS = /* @__PURE__ */ new Set(["github", "gitlab", "rss"]);
 
 // client/src/ui/remote-brands.js
 var THESVG_BASE = "https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/";
@@ -4406,25 +4104,25 @@ function remoteIconsFlag() {
 // client/src/ui/Icon.jsx
 var import_jsx_runtime = require("react/jsx-runtime");
 var Icon = (0, import_react3.memo)(function Icon2({ name: name2, fallback, size = 16, className, plain = false }) {
-  const picked = monoIcon(name2, fallback);
-  const brand = !plain && picked.kind === "brand" ? picked.key : null;
+  const picked = pickIcon(name2, fallback);
+  const base = picked.base;
+  const remote = plain ? null : picked.remote;
   const store = iconStore();
-  const missingBrand = brand !== null && Object.hasOwn(REMOTE_BRANDS, brand);
-  const ask = brand !== null && !missingBrand;
-  const color = (0, import_react3.useSyncExternalStore)(store.subscribe, () => ask ? store.get("brand", brand) : null, () => null);
+  const missingBrand = remote?.kind === "brand" && Object.hasOwn(REMOTE_BRANDS, remote.key);
+  const kind = missingBrand ? void 0 : remote?.kind;
+  const key = remote?.key;
+  const color = (0, import_react3.useSyncExternalStore)(store.subscribe, () => kind ? store.get(kind, key) : null, () => null);
   (0, import_react3.useEffect)(() => {
-    if (ask && color === void 0) void store.request("brand", brand);
-  }, [store, ask, brand, color]);
-  if (brand !== null && (missingBrand || color === null)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteBrand, { name: brand, size, className });
-  const svg = { width: size, height: size, "aria-hidden": "true", focusable: "false" };
-  if (brand !== null && color) {
+    if (kind && color === void 0) void store.request(kind, key);
+  }, [store, kind, key, color]);
+  if (remote?.kind === "brand" && (missingBrand || color === null)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteBrand, { name: key, size, className });
+  const svg = { className, width: size, height: size, "aria-hidden": "true", focusable: "false" };
+  if (color && kind === "brand") {
     const ink = brandInk(color.hex);
-    const inner = Math.round(size * 0.72);
-    const cls = className ? `tdx-icon-tile ${className}` : "tdx-icon-tile";
-    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: cls, "aria-hidden": "true", style: { width: size, height: size }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { width: inner, height: inner, "aria-hidden": "true", focusable: "false", viewBox: "0 0 24 24", "data-brand": brand, style: ink ? void 0 : { color: `#${color.hex}` }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { fill: "currentColor", d: color.path }) }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: "0 0 24 24", "data-brand": key, style: ink ? void 0 : { color: `#${color.hex}` }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { fill: "currentColor", d: color.path }) });
   }
-  const line = picked.kind === "brand" ? picked.line : picked.name;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, className, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[line].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
+  if (color) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, viewBox: color.viewBox || "0 0 36 36", "data-color-icon": "", dangerouslySetInnerHTML: { __html: color.body } });
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { ...svg, "data-icon-cat": plain ? void 0 : iconCategory(base.name), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", children: ICONS[base.name].map(([tag, attrs], index) => (0, import_react3.createElement)(tag, { key: index, ...attrs })) });
 });
 function RemoteBrand({ name: name2, size, className }) {
   const allowed = (0, import_react3.useSyncExternalStore)(remoteIconsFlag().subscribe, remoteIconsFlag().getSnapshot, () => false);
@@ -4471,22 +4169,6 @@ function ExternalGlyph({ size = 12 }) {
 }
 function ChevronGlyph({ size = 10, className }) {
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", { className, width: size, height: size, viewBox: "0 0 10 10", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M2.5 4 5 6.5 7.5 4", stroke: "currentColor", strokeWidth: "1.4", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }) });
-}
-function TrashGlyph({ size = 14 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3 6h18" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M10 11v6" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M14 11v6" })
-  ] });
-}
-function InfoGlyph({ size = 14 }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", { cx: "12", cy: "12", r: "10" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 16v-4" }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 8h.01" })
-  ] });
 }
 
 // client/src/dock/main-hint.js
@@ -4718,26 +4400,18 @@ var import_react10 = require("react");
 var import_react5 = require("react");
 
 // client/src/ui/position.js
-function placeCard({ anchor, card, viewport, gap = 8, margin = 8, prefer = "above", bounds = null }) {
+function placeCard({ anchor, card, viewport, gap = 8, margin = 8 }) {
   const roomAbove = anchor.top - gap - margin;
   const roomBelow = viewport.height - anchor.bottom - gap - margin;
-  const first = prefer === "below" ? "below" : "above";
-  const second = first === "above" ? "below" : "above";
-  const room = { above: roomAbove, below: roomBelow };
   let placement;
-  if (card.height <= room[first]) placement = first;
-  else if (card.height <= room[second]) placement = second;
-  else placement = room[first] >= room[second] ? first : second;
+  if (card.height <= roomAbove) placement = "above";
+  else if (card.height <= roomBelow) placement = "below";
+  else placement = roomAbove >= roomBelow ? "above" : "below";
   const maxHeight = Math.max(0, placement === "above" ? roomAbove : roomBelow);
   const height = Math.min(card.height, maxHeight);
   const top = placement === "above" ? anchor.top - gap - height : anchor.bottom + gap;
-  let lo = margin;
-  let hi = viewport.width - margin - card.width;
-  if (bounds && bounds.right - bounds.left >= card.width) {
-    lo = Math.max(lo, bounds.left);
-    hi = Math.min(hi, bounds.right - card.width);
-  }
-  const left = Math.max(lo, Math.min(anchor.left, hi));
+  const maxLeft = viewport.width - margin - card.width;
+  const left = Math.max(margin, Math.min(anchor.left, maxLeft));
   return { left: Math.round(left), top: Math.round(top), maxHeight: Math.floor(maxHeight), placement };
 }
 function placeCardAtPointer({ point, anchor, card, viewport, offset = 12, gap = 4, margin = 8, floor = null }) {
@@ -4785,12 +4459,12 @@ function nearEdge(cardRect, anchorRect) {
   const y = below ? cardRect.top : cardRect.bottom;
   return [{ x: cardRect.left, y }, { x: cardRect.right, y }];
 }
-function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT, prefer = "above", gap = 8, bounds = null }) {
+function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT }) {
   const capped = { width: card.width, height: Math.min(card.height, cap) };
-  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport, prefer, gap, bounds });
+  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport });
   return { ...pos, maxHeight: Math.min(pos.maxHeight, cap) };
 }
-var CARD_MAX_HEIGHT = 400;
+var CARD_MAX_HEIGHT = 232;
 function pointerStillOver(point, anchor, card, doc = typeof document === "undefined" ? null : document) {
   if (!point || !doc || typeof doc.elementFromPoint !== "function") return false;
   const hit = doc.elementFromPoint(point.x, point.y);
@@ -4808,33 +4482,23 @@ function composerTop(anchor) {
   if (card) return card.getBoundingClientRect().top;
   return dock ? dock.getBoundingClientRect().bottom : null;
 }
-function composerBounds(el) {
-  const dock = el?.closest?.(".tdx-dock");
-  const card = el?.closest?.("[data-composer-seat]")?.querySelector?.("[data-composer-card]");
-  const box = (card ?? dock)?.getBoundingClientRect?.();
-  return box ? { left: box.left, right: box.right } : null;
-}
-function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null, placeOptions = null }) {
+function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null }) {
   const [style, setStyle] = (0, import_react5.useState)(HIDDEN);
   const place = (0, import_react5.useCallback)(() => {
     const anchor = anchorRef.current;
     const card = cardRef.current;
     if (!anchor || !card) return;
-    const options = placeOptions?.() ?? {};
-    const rect = options.anchor ?? anchor.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     const root = document.documentElement;
     const pos = placeFloatingCard({
       point,
-      prefer: options.prefer,
-      gap: options.gap,
-      bounds: options.bounds ?? null,
       floor: point ? composerTop(anchor) : null,
       anchor: rect,
       card: { width: card.offsetWidth, height: card.scrollHeight },
       viewport: { width: root.clientWidth, height: root.clientHeight }
     });
     setStyle((prev) => prev.left === pos.left && prev.top === pos.top && prev.maxHeight === pos.maxHeight ? prev : { position: "fixed", left: pos.left, top: pos.top, maxHeight: pos.maxHeight });
-  }, [anchorRef, cardRef, placeOptions, point?.x, point?.y]);
+  }, [anchorRef, cardRef, point?.x, point?.y]);
   useIsoLayoutEffect(() => {
     place();
     window.addEventListener("resize", place);
@@ -4952,7 +4616,7 @@ function focusAfter(anchor, skip) {
   const next = index >= 0 ? all[index + 1] : null;
   next?.focus();
 }
-function useHoverCard({ hoverCapable, disabled = false, onLongPress, openDelayMs = CARD_OPEN_DELAY_MS }) {
+function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
   const [open, setOpen] = (0, import_react6.useState)(false);
   const [openPoint, setOpenPoint] = (0, import_react6.useState)(null);
   const mousePoint = (0, import_react6.useRef)(null);
@@ -4996,8 +4660,8 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress, openDelayMs
       openTimer.current = null;
       setOpenPoint(byPointer && mousePoint.current ? { ...mousePoint.current } : null);
       setOpen(true);
-    }, openDelayMs);
-  }, [openDelayMs]);
+    }, CARD_OPEN_DELAY_MS);
+  }, []);
   const lastMouse = (0, import_react6.useRef)(null);
   (0, import_react6.useEffect)(() => {
     if (!open || typeof document === "undefined") return void 0;
@@ -5059,11 +4723,6 @@ function useHoverCard({ hoverCapable, disabled = false, onLongPress, openDelayMs
   (0, import_react6.useEffect)(() => {
     if (disabled) close();
   }, [disabled, close]);
-  (0, import_react6.useEffect)(() => {
-    if (!open || typeof window === "undefined") return void 0;
-    window.addEventListener("blur", close);
-    return () => window.removeEventListener("blur", close);
-  }, [open, close]);
   (0, import_react6.useEffect)(() => {
     if (!open) return void 0;
     const onDown = (event) => {
@@ -5248,21 +4907,6 @@ function notInterestedHintDue(storage) {
   } catch {
   }
   return true;
-}
-function itemKind(item) {
-  return item?.kind === "discovery" ? "discovery" : "reminder";
-}
-function chipTitle(item) {
-  const text = typeof item?.shortTitle === "string" ? item.shortTitle.trim() : "";
-  return text || null;
-}
-function actionLabel(item) {
-  const text = typeof item?.actionLabel === "string" ? item.actionLabel.trim() : "";
-  return text || null;
-}
-function detailParagraphs(detail) {
-  if (typeof detail !== "string") return [];
-  return detail.split(/\n[ \t]*\n+/).map((p) => p.trim()).filter(Boolean);
 }
 
 // client/src/dock/RichTitle.jsx
@@ -5451,9 +5095,41 @@ function itemChannelName(name2, t) {
   return name2.trim() === DEFAULT_CONVERSATION_NAME ? t(CONVERSATION_NAME_KEY) : name2;
 }
 
+// client/src/dock/other-workspace.js
+var MAX_SESSION_REFERENCES = 3;
+function titleSessionLinks(title) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const segment of parseInlineLinks(title)) {
+    if (segment.type !== "session" || seen.has(segment.sessionId)) continue;
+    seen.add(segment.sessionId);
+    out.push({ text: segment.text, sessionId: segment.sessionId });
+  }
+  return out;
+}
+function sessionReferenceUri(sessionId) {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(JSON.stringify(sessionId))) binary += String.fromCharCode(byte);
+  return `dsh-session:${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+function sessionMention(label, sessionId) {
+  return `@[${label.replace(/[\\\]]/g, (match) => `\\${match}`)}](${sessionReferenceUri(sessionId)})`;
+}
+function otherWorkspaceDraft(prompt, title) {
+  const references = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => {
+    const mention = sessionMention(link.text, link.sessionId);
+    return { source: "reference", ref: mention, label: link.text, appearance: (
+      /** @type {const} */
+      "session"
+    ), clipboardText: mention };
+  });
+  return { text: references.length ? `${prompt}
+` : prompt, references };
+}
+
 // client/src/dock/ItemDetails.jsx
 var import_jsx_runtime6 = require("react/jsx-runtime");
-function ItemDetails({ item, showTitle = true, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
+function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId);
   const homeName = item.scope === "other" ? item.home.name ?? t("card.otherWorkspace") : null;
   const promptRef = (0, import_react9.useRef)(null);
@@ -5489,11 +5165,11 @@ function ItemDetails({ item, showTitle = true, t, localeId, openSession, onSessi
     if (el.firstElementChild) observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, [item.detail]);
-  const action = actionLabel(item);
-  const kind = itemKind(item);
-  const primary = item.scope === "other" ? action ? t("card.other.doIn", { action, name: homeName }) : t("card.other.goTo", { name: homeName }) : action;
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-inner", role: "region", "aria-label": t("card.region"), "data-kind": kind, children: [
-    showTitle ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-head", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(RichTitle, { title: item.title, t, className: "tdx-card-title", hideText: false, openSession, onSessionFail }) }) : null,
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-inner", role: "region", "aria-label": t("card.region"), children: [
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(Icon, { name: item.icon, fallback: item.channelIcon, size: 20, className: "tdx-card-icon" }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(RichTitle, { title: item.title, t, className: "tdx-card-title", hideText: false, openSession, onSessionFail })
+    ] }),
     /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
       "div",
       {
@@ -5504,17 +5180,19 @@ function ItemDetails({ item, showTitle = true, t, localeId, openSession, onSessi
         onScroll: (event) => setMore(moreBelow(event.currentTarget)),
         tabIndex: overflow ? 0 : void 0,
         "aria-label": t("card.prompt"),
-        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: detailParagraphs(item.detail).map((text, index) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("p", { children: text }, index)) })
+        children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
-    primary ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-actions", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", "data-primary": "true", onClick: () => onUseIn(void 0), children: primary }),
-      item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }) : null
+    item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }),
+        titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId))
+      ] })
     ] }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-foot", children: [
+      item.scope ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`, { name: homeName }) }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "tdx-card-meta", children: [
-        kind === "discovery" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-kind", children: t("card.kind.discovery") }) : null,
-        item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": "other", children: t("card.scope.other", { name: homeName }) }) : null,
         item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-source", children: itemChannelName(item.channelName, t) }) : null,
         date ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-date", children: t("card.checked", { date }) }) : null
       ] }),
@@ -5577,7 +5255,6 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
   const [byTouch, setByTouch] = (0, import_react10.useState)(false);
   const card = useHoverCard({
     hoverCapable,
-    openDelayMs: variant === "stack" ? STACK_OPEN_DELAY_MS : void 0,
     disabled: measuring || leaving,
     onLongPress: () => {
       setByTouch(true);
@@ -5596,7 +5273,7 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
     setTipTarget(active && el && event.currentTarget.contains(el) ? el : null);
   };
   (0, import_react10.useEffect)(() => {
-    card.suppress(!!tipTarget && tipTarget.dataset?.tip === "skip");
+    card.suppress(!!tipTarget);
     if (!tipTarget) {
       setTipShown(null);
       return void 0;
@@ -5634,22 +5311,6 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
     if (onUse(item, index, { pointerType: null, target }) === false) return;
     card.close();
   }, [card, item, index, onUse]);
-  const short = variant === "chip" ? chipTitle(item) : null;
-  const [titleCut, setTitleCut] = (0, import_react10.useState)(false);
-  (0, import_react10.useLayoutEffect)(() => {
-    if (!card.open) return;
-    const el = card.anchorRef.current?.querySelector?.(".tdx-item-title");
-    setTitleCut(!!el && el.scrollWidth > el.clientWidth + 1);
-  }, [card.open, card.anchorRef]);
-  const placeOptions = (0, import_react10.useMemo)(() => () => {
-    const el = card.anchorRef.current;
-    const bounds = composerBounds(el);
-    if (variant === "stack") return { prefer: "below", gap: 4, bounds };
-    const own = el?.getBoundingClientRect?.();
-    const dockTop = el?.closest?.(".tdx-dock")?.getBoundingClientRect?.().top;
-    const anchor = own && Number.isFinite(dockTop) ? { left: own.left, right: own.right, top: Math.min(dockTop, own.top), bottom: own.bottom } : void 0;
-    return { anchor, prefer: "above", gap: 8, bounds };
-  }, [card.anchorRef, variant]);
   const expand = onExpand && !measuring;
   const anchorProps = measuring ? {} : card.anchorProps;
   const className = variant === "chip" ? "tdx-item tdx-chip" : "tdx-item tdx-stack-item";
@@ -5662,7 +5323,6 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
       style: width === void 0 ? void 0 : { width },
       "data-chip-index": variant === "chip" && !measuring ? index : void 0,
       "data-scope": item.scope ?? void 0,
-      "data-kind": itemKind(item),
       "data-phase": phase,
       ...anchorProps,
       onPointerOver: (event) => {
@@ -5706,7 +5366,7 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
           ),
           /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("span", { className: "tdx-item-face", children: [
             /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(Icon, { name: item.icon, fallback: item.channelIcon, size: variant === "chip" ? 16 : 20, className: "tdx-item-icon" }),
-            short ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "tdx-item-title", "aria-hidden": "true", children: short }) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(RichTitle, { title: item.title, t, tabIndex: measuring || leaving ? -1 : void 0, openSession, onSessionFail })
+            /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(RichTitle, { title: item.title, t, tabIndex: measuring || leaving ? -1 : void 0, openSession, onSessionFail })
           ] })
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
@@ -5733,8 +5393,8 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
             cardProps: card.cardProps,
             onClose: card.close,
             className: "tdx-card",
-            placeOptions,
-            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemDetails, { item, showTitle: !!short || titleCut, t, localeId, openSession, onSessionFail, onNotInterested: handleNotInterested, onUseIn: handleUseIn, Portal, byTouch }) })
+            point: variant === "stack" ? card.openPoint : null,
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ErrorBoundary, { label: "detail card", resetKey: item.id, children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemDetails, { item, t, localeId, openSession, onSessionFail, onNotInterested: handleNotInterested, onUseIn: handleUseIn, Portal, byTouch }) })
           }
         ) : null,
         tip && !card.open ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(ItemTip, { target: tipShown, tip, Portal }) : null
@@ -5843,6 +5503,11 @@ function nextSettleIn(slots, now) {
   }
   return next;
 }
+function fixListWidth(current, { measured, hasItems }) {
+  if (current !== null && current !== void 0) return current;
+  if (!hasItems || !Number.isFinite(measured) || measured <= 0) return null;
+  return Math.ceil(measured);
+}
 function rowTransitions(prevIds, nextIds) {
   if (!prevIds) return { leaving: [], entering: [], staying: nextIds.slice() };
   const before = new Set(prevIds);
@@ -5874,13 +5539,24 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
     const timer = setTimeout(() => setSlots((prev) => settleSlots(prev, Date.now())), wait + 10);
     return () => clearTimeout(timer);
   }, [slots]);
+  const listRef = (0, import_react12.useRef)(null);
+  const [fixedWidth, setFixedWidth] = (0, import_react12.useState)(null);
+  (0, import_react12.useLayoutEffect)(() => {
+    if (fixedWidth !== null) return;
+    const el = listRef.current;
+    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0;
+    const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 });
+    if (next !== fixedWidth) setFixedWidth(next);
+  }, [items, fixedWidth]);
   return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "tdx-stack-frame", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
     "div",
     {
+      ref: listRef,
       id: id2,
       className,
       role: "list",
       "aria-label": env.t("dock.region"),
+      style: fixedWidth === null ? void 0 : { width: fixedWidth },
       children: slots.map((slot) => {
         const realIndex = items.findIndex((item) => item.id === slot.item.id);
         const leaving = slot.phase === "leave";
@@ -5925,9 +5601,6 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
 // client/src/dock/RowStrip.jsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var GAP_PX = 6;
-var NARROW_ROW_PX = 740;
-var NARROW_MAX = 2;
-var PLUS_PX = 44;
 var MIN_PROBE = { id: "__probe__", title: "一二三四五六", prompt: "", detail: "", icon: "", channelName: "", verifiedAt: null };
 var noop = () => {
 };
@@ -5964,12 +5637,8 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   }, [measure]);
   return widths;
 }
-function RowStrip({ items: allItems, env }) {
+function RowStrip({ items, env }) {
   const [rootRef, width] = useElementWidth();
-  const narrow = width > 0 && width < NARROW_ROW_PX && allItems.length > NARROW_MAX;
-  const items = (0, import_react13.useMemo)(() => narrow ? allItems.slice(0, NARROW_MAX) : allItems, [narrow, allItems]);
-  const hidden = narrow ? allItems.slice(NARROW_MAX) : [];
-  const rowWidth = narrow ? Math.max(0, width - PLUS_PX - GAP_PX) : width;
   const rootEl = (0, import_react13.useRef)(null);
   const setRoot = (0, import_react13.useCallback)((el) => {
     rootEl.current = el;
@@ -5981,10 +5650,10 @@ function RowStrip({ items: allItems, env }) {
   const listId = (0, import_react13.useId)();
   const roving = useRovingRemoval(items, env.focusComposer);
   const natural = useNaturalWidths(items, measureRef, width);
-  const plan = natural && rowWidth > 0 ? planRow({ available: rowWidth, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins }) : null;
+  const plan = natural && width > 0 ? planRow({ available: width, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins }) : null;
   const [expanded, setExpanded] = (0, import_react13.useState)(null);
   const expandedIndex = expanded ? items.findIndex((item) => item.id === expanded.id) : -1;
-  const layoutInput = natural && rowWidth > 0 ? { naturals: natural.naturals, minWidth: natural.mins, available: rowWidth, gap: GAP_PX, actionWidths: natural.actions } : null;
+  const layoutInput = natural && width > 0 ? { naturals: natural.naturals, minWidth: natural.mins, available: width, gap: GAP_PX, actionWidths: natural.actions } : null;
   const expandedWidths = layoutInput && expandedIndex >= 0 ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x }) : null;
   const widths = plan && !plan.fits && !plan.collapsed ? expandedWidths ?? plan.widths : null;
   const chipLayout = (0, import_react13.useRef)(null);
@@ -6046,7 +5715,7 @@ function RowStrip({ items: allItems, env }) {
   const [lockedOffset, setLockedOffset] = (0, import_react13.useState)(null);
   const align = rowAlignment(plan);
   const contentWidth = plan?.fits ? plan.widths.reduce((a, b) => a + b, 0) + GAP_PX * Math.max(0, items.length - 1) : 0;
-  const lockPad = align === "center" ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: rowWidth }) : null;
+  const lockPad = align === "center" ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null;
   const idsKey = items.map((item) => item.id).join("\n");
   const prevIds = (0, import_react13.useRef)(null);
   (0, import_react13.useEffect)(() => {
@@ -6113,9 +5782,10 @@ function RowStrip({ items: allItems, env }) {
     if (recheck.current && expansionRecheck(recheck.current.point, lastPoint.current) === "skip") recheck.current = null;
     if (event.pointerType === "touch" || !env.hoverCapable || !widths) return;
     const target = pointerTarget(event.target);
-    const step = hoverStep(hoverRef.current, { index: target.index, onAction: true, shownIndex });
+    const step = hoverStep(hoverRef.current, { index: target.index, onAction: target.part !== "body", shownIndex });
     if (step.changedEntry) deadZone.current = null;
     hoverRef.current = step.state;
+    if (step.decision === "expand") tryExpand(target.index, lastX.current, event.target);
   };
   const leaveWatch = (0, import_react13.useRef)(null);
   const stopLeaveWatch = () => {
@@ -6279,22 +5949,6 @@ function RowStrip({ items: allItems, env }) {
               phase: enteringIds.has(item.id) ? "enter" : void 0
             }
           ) }, item.id)),
-          hidden.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-            "button",
-            {
-              ref: moreRef,
-              type: "button",
-              className: "tdx-more tdx-plus",
-              "aria-expanded": listOpen,
-              "aria-controls": listOpen ? listId : void 0,
-              "aria-label": listOpen ? env.t("dock.more.collapse") : env.t(pluralKey("dock.more", hidden.length, env.t), { count: hidden.length }),
-              onClick: () => setListOpen((open) => !open),
-              children: [
-                "+",
-                hidden.length
-              ]
-            }
-          ) : null,
           leavingChips.map((entry) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             "div",
             {
@@ -6324,12 +5978,6 @@ function RowStrip({ items: allItems, env }) {
         ]
       }
     );
-    if (hidden.length > 0 && listOpen) {
-      body = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(import_jsx_runtime9.Fragment, { children: [
-        body,
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(StackList, { id: listId, items: hidden, env, className: "tdx-stack tdx-stack-popout" })
-      ] });
-    }
   }
   return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: setRoot, className: "tdx-strip", children: [
     body,
@@ -6403,38 +6051,6 @@ function presenceSettle(phase) {
 }
 function presenceInitial(visible, reducedMotion2) {
   return presenceStep("gone", visible, reducedMotion2);
-}
-
-// client/src/dock/other-workspace.js
-var MAX_SESSION_REFERENCES = 3;
-function titleSessionLinks(title) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const segment of parseInlineLinks(title)) {
-    if (segment.type !== "session" || seen.has(segment.sessionId)) continue;
-    seen.add(segment.sessionId);
-    out.push({ text: segment.text, sessionId: segment.sessionId });
-  }
-  return out;
-}
-function sessionReferenceUri(sessionId) {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(JSON.stringify(sessionId))) binary += String.fromCharCode(byte);
-  return `dsh-session:${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-}
-function sessionMention(label, sessionId) {
-  return `@[${label.replace(/[\\\]]/g, (match) => `\\${match}`)}](${sessionReferenceUri(sessionId)})`;
-}
-function otherWorkspaceDraft(prompt, title) {
-  const references = titleSessionLinks(title).slice(0, MAX_SESSION_REFERENCES).map((link) => {
-    const mention = sessionMention(link.text, link.sessionId);
-    return { source: "reference", ref: mention, label: link.text, appearance: (
-      /** @type {const} */
-      "session"
-    ), clipboardText: mention };
-  });
-  return { text: references.length ? `${prompt}
-` : prompt, references };
 }
 
 // client/src/dock/Dock.jsx
@@ -6749,7 +6365,7 @@ function SaveState({ state, t, errorText: errorText2 }) {
 }
 
 // client/src/admin/AdminPage.jsx
-var import_react32 = require("react");
+var import_react30 = require("react");
 
 // client/src/admin/api.js
 var id = (value) => encodeURIComponent(value);
@@ -7050,7 +6666,7 @@ function bannerKind(data) {
   if (data.budgetExhausted) return "budget";
   return "ok";
 }
-var ICONS2 = { setup: "settings", error: "triangle-alert", frozen: "triangle-alert", budget: "clock" };
+var ICONS2 = { setup: "settings", error: "triangle-alert", frozen: "triangle-alert", budget: "clock", ok: "square-check" };
 function PowerGlyph() {
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("svg", { className: "tda-banner-icon", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", focusable: "false", children: [
     /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M12 3v9" }),
@@ -7058,7 +6674,7 @@ function PowerGlyph() {
   ] });
 }
 function Banner({ status, onRevealChannels }) {
-  const { t, localeId, err, actions, rev } = useAdmin();
+  const { t, localeId, err, actions, rev, preview } = useAdmin();
   const runHintId = (0, import_react19.useId)();
   const usage = useResource(adminApi.usage, { rev });
   const channels = useResource(adminApi.channels, { rev });
@@ -7127,7 +6743,7 @@ function Banner({ status, onRevealChannels }) {
     setTimeout(status.reload, 1500);
   });
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner", "data-kind": kind, role: "region", "aria-label": t("banner.label"), children: [
-    kind === "disabled" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(PowerGlyph, {}) : kind === "ok" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-banner-dot", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon, { name: ICONS2[kind], size: 18, className: "tda-banner-icon" }),
+    kind === "disabled" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(PowerGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon, { name: ICONS2[kind], size: 18, className: "tda-banner-icon" }),
     /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner-text", children: [
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("strong", { className: "tda-banner-title", children: t(`banner.${kind}.title`) }),
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-banner-body", children: body }),
@@ -7136,26 +6752,28 @@ function Banner({ status, onRevealChannels }) {
         /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon, { name: "circle-help", size: 13 }),
         problems
       ] }) : null,
+      preview ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-banner-notice tda-inline-gap", children: [
+        t("preview.bannerNote"),
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link", onClick: () => actions.setPreview(false), children: t("preview.close") })
+      ] }) : null,
       today || failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-banner-facts", children: [
         today ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { "data-full": today.full ? "true" : void 0, children: t("banner.today", { calls: today.calls, limit: today.limit }) }) : null,
         failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link tda-banner-failing", onClick: onRevealChannels, children: tc(t, "banner.failing", failing) }) : null
       ] }) : null
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner-actions", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner-buttons", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", variant: "ghost", onClick: openMain, disabled: openState.phase === "saving" || !mainOk, title: mainOk ? void 0 : t("main.openDisabled"), children: t("banner.openMain") }),
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
-          Button,
-          {
-            size: "sm",
-            variant: "primary",
-            onClick: runNow,
-            disabled: runState.phase === "saving" || data.roundRunning || kind === "setup" || kind === "frozen" || kind === "disabled",
-            "aria-describedby": runHintId,
-            children: t("banner.runNow")
-          }
-        )
-      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", onClick: openMain, disabled: openState.phase === "saving" || !mainOk, title: mainOk ? void 0 : t("main.openDisabled"), children: t("banner.openMain") }),
+      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+        Button,
+        {
+          size: "sm",
+          variant: "primary",
+          onClick: runNow,
+          disabled: runState.phase === "saving" || data.roundRunning || kind === "setup" || kind === "frozen" || kind === "disabled",
+          "aria-describedby": runHintId,
+          children: t("banner.runNow")
+        }
+      ),
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": feedback.phase, children: feedback.text }),
       /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: runHintId, className: "tda-banner-runhint", children: t("banner.runHint") })
     ] })
@@ -7179,18 +6797,11 @@ var PRESETS = Object.freeze({
   balanced: Object.freeze({ scriptIntervalMin: 60, quietWakeHours: 6, conversationWakeHours: 6, feedbackWakeHours: 6, discoveryIntervalDays: 3, budgetDaily: 300 }),
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 })
 });
-var INTENSITY_EXTRA_KEYS = Object.freeze(["investigationsPerDay"]);
-var EXTRA_PRESETS = Object.freeze({
-  frugal: Object.freeze({ investigationsPerDay: 1 }),
-  balanced: Object.freeze({ investigationsPerDay: 1 }),
-  active: Object.freeze({ investigationsPerDay: 2 })
-});
-var PRESET_FIELDS = Object.freeze([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS]);
 var INTENSITIES = Object.freeze(["frugal", "balanced", "active", "custom"]);
 function presetChanges(config, name2) {
-  const preset = PRESETS[name2] ? { ...PRESETS[name2], ...EXTRA_PRESETS[name2] } : null;
+  const preset = PRESETS[name2];
   if (!preset) return [];
-  return PRESET_FIELDS.filter((key) => config?.[key] !== preset[key]).map((key) => ({ key, from: config?.[key], to: preset[key] }));
+  return INTENSITY_KEYS.filter((key) => config?.[key] !== preset[key]).map((key) => ({ key, from: config?.[key], to: preset[key] }));
 }
 
 // client/src/admin/validate.js
@@ -7201,7 +6812,6 @@ var NUMBER_UNITS = Object.freeze({
   feedbackWakeHours: "unit.hour",
   discoveryIntervalDays: "unit.day",
   budgetDaily: "unit.call",
-  investigationsPerDay: "unit.count",
   maxItems: "unit.item",
   listCap: "unit.item",
   scriptConcurrency: "unit.count",
@@ -7357,16 +6967,11 @@ function Section({ title, description, count, defaultOpen = true, open: forcedOp
 function FieldRow({ label, description, details, detailsLabel, render, aside, stacked = false }) {
   const labelId = (0, import_react20.useId)();
   const descId = (0, import_react20.useId)();
-  const detailsId = (0, import_react20.useId)();
-  const [open, setOpen] = (0, import_react20.useState)(false);
   return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row", "data-stacked": stacked ? "true" : void 0, children: [
     /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row-text", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-row-label-line", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: labelId, className: "tda-row-label", children: label }),
-        details ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-info-toggle", "aria-expanded": open, "aria-controls": detailsId, "aria-label": detailsLabel ?? "More", title: detailsLabel, onClick: () => setOpen((v) => !v), children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(InfoGlyph, { size: 14 }) }) : null
-      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: labelId, className: "tda-row-label", children: label }),
       description ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: descId, className: "tda-row-desc", children: description }) : null,
-      details && open ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: detailsId, className: "tda-row-details", children: details }) : null
+      details ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(MoreText, { label: detailsLabel, children: details }) : null
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row-control", children: [
       render({ labelId, descId: description ? descId : void 0 }),
@@ -7387,6 +6992,14 @@ function AsyncBlock({ resource, isEmpty, empty, t, errorText: errorText2, childr
   if (isEmpty && isEmpty(resource.data)) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "tda-state", children: empty });
   return children(resource.data);
 }
+function MoreText({ label = "More", children }) {
+  const [open, setOpen] = (0, import_react20.useState)(false);
+  const id2 = (0, import_react20.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-more-text", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-link tda-more-toggle", "aria-expanded": open, "aria-controls": id2, onClick: () => setOpen((v) => !v), children: label }),
+    open ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: id2, className: "tda-row-details", children }) : null
+  ] });
+}
 
 // client/src/admin/controls/TextField.jsx
 var import_react21 = require("react");
@@ -7405,8 +7018,7 @@ function TextField({
   className,
   inputMode,
   monospace = false,
-  width,
-  autoGrow = false
+  width
 }) {
   const [draft, setDraft] = (0, import_react21.useState)(null);
   const [error, setError] = (0, import_react21.useState)(null);
@@ -7439,7 +7051,7 @@ function TextField({
     }
   };
   const common = {
-    className: ["tda-input", monospace && "tda-mono", autoGrow && multiline && "tda-autogrow", className].filter(Boolean).join(" "),
+    className: ["tda-input", monospace && "tda-mono", className].filter(Boolean).join(" "),
     value: shown,
     disabled,
     placeholder,
@@ -7857,7 +7469,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
     ] }) : null,
     valuesOpen ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { id: valuesId, className: "tda-preset-values", children: [
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-muted tda-small", children: current === "custom" ? t("settings.intensity.customNote") : t("settings.intensity.presetNote", { name: t(`intensity.${current}`) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows tda-rows-nested", children: PRESET_FIELDS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)) })
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows tda-rows-nested", children: INTENSITY_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)) })
     ] }) : null
   ] });
 }
@@ -8537,8 +8149,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
               onClick: remove,
               disabled: removing.phase === "saving",
               "aria-label": t("ch.deleteLabel", { name: card.title }),
-              title: t("common.delete"),
-              children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TrashGlyph, { size: 15 })
+              children: t("common.delete")
             }
           ) : null
         ] })
@@ -8983,9 +8594,6 @@ function Chart({ days }) {
   ] });
 }
 
-// client/src/admin/sections/Queue.jsx
-var import_react29 = require("react");
-
 // client/src/admin/queue-ops.js
 function moveWithin(ids, from, to) {
   if (from < 0 || from >= ids.length) return ids;
@@ -9013,47 +8621,6 @@ function queueScopes(queue, workspaces) {
     if (!known.has(id2) && events.length > 0) scopes.push({ scope: id2, title: id2, events });
   }
   return scopes;
-}
-
-// client/src/admin/log-text.js
-var MD_LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
-var UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-function linksAsText(text) {
-  return typeof text === "string" ? text.replace(MD_LINK, (_, label) => label.trim()) : "";
-}
-function dropIds(text) {
-  return text.replace(/\bsession-[A-Za-z0-9_-]{6,}\b/g, "").replace(UUID, "").replace(/^\s*[:：,，]\s*/, "").replace(/\s{2,}/g, " ").trim();
-}
-function logSummaryText(entry, t) {
-  const raw = linksAsText(String(entry?.summary ?? "")).trim();
-  const target = entry?.target;
-  let m;
-  if (target === "workspace") {
-    if (m = /^type=(\w+)$/.exec(raw)) return t("log.sum.wsType", { type: knownOr(t, `ws.type.${m[1]}`, m[1]) });
-    if (raw === "workspace discovered") return t("log.sum.wsFound");
-    if (raw === "workspace removed from DSH") return t("log.sum.wsGone");
-  }
-  if (target === "notes") {
-    if (m = /^section "(.*)" \w+, \d+ chars$/.exec(raw)) return t("log.sum.notesSection", { section: m[1] });
-    if (m = /^(\d+) chars$/.exec(raw)) return t("log.sum.notes", { count: Number(m[1]) });
-  }
-  if ((m = /^changed (.+)$/.exec(raw)) && (target === "channel" || target === "config")) {
-    return m[1] === "nothing" ? t("log.sum.unchanged") : t("log.sum.changed", { keys: m[1] });
-  }
-  if (target === "event") {
-    if (m = /^[^:]{1,80}: (\d+) items(?:, moved .*)?$/.exec(raw)) return t("log.sum.reorder", { count: Number(m[1]) });
-    if ((entry.action === "create" || entry.action === "close") && (m = /^(?:same anchor|[A-Za-z0-9_.-]{1,64}): ([\s\S]+)$/.exec(raw))) return dropIds(m[1]) || "—";
-  }
-  if (target === "lead") {
-    if (m = /^(?:\w+ -> \w+|event \S+): ([\s\S]+)$/.exec(raw)) return dropIds(m[1]) || "—";
-  }
-  if (target === "config" && /^main conversation \S+$/.test(raw)) return t("log.sum.mainCreated");
-  if (target === "channel" && raw === "built-in conversation channel") return t("log.sum.builtinChannel");
-  return dropIds(raw) || "—";
-}
-function knownOr(t, key, fallback) {
-  const text = t(key);
-  return text && text !== key ? text : fallback;
 }
 
 // client/src/admin/sections/Tombstones.jsx
@@ -9128,7 +8695,7 @@ function Tombstones() {
         empty: q ? t("tomb.noMatch") : t("tomb.empty"),
         children: (data) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
           /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("ul", { className: "tda-list", children: data.items.map((ev) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-item-main", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-item-title-text", children: linksAsText(ev.title) }),
+            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-item-title-text", children: ev.title }),
             /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "tda-item-meta", children: [
               /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Tag, { tone: STATUS_TONE[ev.status] ?? "neutral", children: t(tombLabel(ev)) }),
               ev.statusReason && ev.status !== "skipped" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t(`reason.${ev.statusReason}`) }) : null,
@@ -9168,7 +8735,6 @@ function QueueLists() {
   const config = useResource(adminApi.config, { rev });
   const channels = useResource(adminApi.channels, { rev });
   const [save, run] = useSaveState();
-  const [showEmpty, setShowEmpty] = (0, import_react29.useState)(false);
   const listCap = Number.isFinite(config.data?.listCap) ? config.data.listCap : 6;
   const channelIcons = new Map((channels.data?.channels ?? []).map((c) => [c.id, c.icon]));
   const titleOf = (scope) => scope.scope === "global" ? t("q.global") : t("q.workspace", { name: scope.title });
@@ -9197,7 +8763,7 @@ function QueueLists() {
     const scopes = queueScopes(data, workspaces.data?.workspaces ?? []);
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-queue", children: [
       save.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(save.error) }) }) : null,
-      scopes.filter((scope) => scope.scope === "global" || scope.events.length > 0 || showEmpty).map((scope) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+      scopes.map((scope) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
         QueueList,
         {
           scope,
@@ -9210,14 +8776,7 @@ function QueueLists() {
           reload: queue.reload
         },
         scope.scope
-      )),
-      (() => {
-        const empty = scopes.filter((scope) => scope.scope !== "global" && scope.events.length === 0).length;
-        return empty > 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("button", { type: "button", className: "tda-disclosure tda-queue-empty", "aria-expanded": showEmpty, onClick: () => setShowEmpty((v) => !v), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
-          showEmpty ? t("q.emptyRestHide") : t("q.emptyRest", { count: empty })
-        ] }) : null;
-      })()
+      ))
     ] });
   } });
 }
@@ -9255,22 +8814,21 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
       return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-item-line", children: [
         /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-icon", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { name: event.icon, fallback: channelIcons.get(event.channelId), size: 16 }) }),
         /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-item-main", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-title-text", children: linksAsText(event.title) }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-title-text", children: event.title }),
           /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: "tda-item-meta", children: [
             /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t("q.created", { time: formatRelative(event.createdAt, now, localeId) }) }),
             /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t("q.verified", { time: formatRelative(event.verifiedAt, now, localeId) }) }),
             /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: event.shownDays > 0 ? tc(t, "q.shownDays", event.shownDays) : t("q.neverShown") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-btn-row tda-queue-actions", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === 0, onClick: () => reorder(index, index - 1), "aria-label": t("q.up", { title: linksAsText(event.title) }), children: "↑" }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === ids.length - 1, onClick: () => reorder(index, index + 1), "aria-label": t("q.down", { title: linksAsText(event.title) }), children: "↓" }),
+        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-btn-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === 0, onClick: () => reorder(index, index - 1), "aria-label": t("q.up", { title: event.title }), children: "↑" }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === ids.length - 1, onClick: () => reorder(index, index + 1), "aria-label": t("q.down", { title: event.title }), children: "↓" }),
           targets.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
             Select,
             {
-              className: "tda-queue-move",
               value: "",
-              label: t("q.moveLabel", { title: linksAsText(event.title) }),
+              label: t("q.moveLabel", { title: event.title }),
               options: [
                 { value: "", label: t("q.moveTo") },
                 ...targets.map((s) => ({
@@ -9283,19 +8841,8 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                 if (value) move(event, value);
               }
             }
-          ) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-queue-move", "aria-hidden": "true" }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
-            Button,
-            {
-              size: "sm",
-              variant: "ghost",
-              className: "tda-queue-remove",
-              onClick: () => close(event),
-              title: t("q.close"),
-              "aria-label": `${t("q.close")}${t("common.listSep")}${linksAsText(event.title)}`,
-              children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(TrashGlyph, { size: 15 })
-            }
-          )
+          ) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => close(event), children: t("q.close") })
         ] })
       ] }) }, event.id);
     }) })
@@ -9303,10 +8850,8 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
 }
 
 // client/src/admin/sections/Workspaces.jsx
-var import_react30 = require("react");
 var import_jsx_runtime26 = require("react/jsx-runtime");
 var TYPES = ["dedicated", "general", "excluded"];
-var WS_VISIBLE = 8;
 function Workspaces({ defaultOpen }) {
   const { t } = useAdmin();
   return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Section, { title: t("ws.title"), description: t("ws.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(WorkspaceTable, {}) });
@@ -9314,7 +8859,6 @@ function Workspaces({ defaultOpen }) {
 function WorkspaceTable() {
   const { t, err, rev } = useAdmin();
   const resource = useResource(adminApi.workspaces, { rev });
-  const [all, setAll] = (0, import_react30.useState)(false);
   return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
     AsyncBlock,
     {
@@ -9323,22 +8867,15 @@ function WorkspaceTable() {
       errorText: err,
       isEmpty: (data) => !data?.workspaces?.length,
       empty: t("ws.empty"),
-      children: (data) => /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "tda-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("table", { className: "tda-table tda-ws-table", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("colgroup", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("col", { style: { width: "28%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("col", { style: { width: "11%" } }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("col", { style: { width: "61%" } })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("tr", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.name") }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.type") }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.desc") })
-          ] }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("tbody", { children: (all ? data.workspaces : data.workspaces.slice(0, WS_VISIBLE)).map((ws) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(WorkspaceRow, { ws, resource }, ws.id)) })
+      children: (data) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "tda-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("table", { className: "tda-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.name") }),
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.type") }),
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.desc") }),
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.classified") })
         ] }) }),
-        data.workspaces.length > WS_VISIBLE ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "tda-ws-more", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Button, { size: "sm", variant: "ghost", "aria-expanded": all, onClick: () => setAll((v) => !v), children: all ? t("ws.showFewer") : t("ws.showAll", { count: data.workspaces.length }) }) }) : null
-      ] })
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("tbody", { children: data.workspaces.map((ws) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(WorkspaceRow, { ws, resource }, ws.id)) })
+      ] }) })
     }
   );
 }
@@ -9362,8 +8899,7 @@ function WorkspaceRow({ ws, resource }) {
     /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("td", { className: "tda-cell-name", children: [
       /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-strong", children: name2 }),
       ws.path ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-mono tda-muted tda-small tda-break", children: ws.path }) : null,
-      ws.internal ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "info", title: t("ws.internalHint"), children: t("ws.internal") }) : null,
-      !ws.classified && !ws.internal ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "warn", children: t("ws.classified.no") }) : null
+      ws.internal ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "info", title: t("ws.internalHint"), children: t("ws.internal") }) : null
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
       Select,
@@ -9382,7 +8918,6 @@ function WorkspaceRow({ ws, resource }) {
           value: ws.description ?? "",
           disabled: ws.internal,
           multiline: true,
-          autoGrow: true,
           rows: 2,
           placeholder: t("ws.descPlaceholder"),
           label: t("ws.descLabel", { name: name2 }),
@@ -9392,12 +8927,13 @@ function WorkspaceRow({ ws, resource }) {
         }
       ),
       /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(SaveState, { state: save, t, errorText: err })
-    ] })
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("td", { children: ws.classified ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "success", children: t("ws.classified.yes") }) : /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { children: t("ws.classified.no") }) })
   ] });
 }
 
 // client/src/admin/sections/ChangeLog.jsx
-var import_react31 = require("react");
+var import_react29 = require("react");
 var import_jsx_runtime27 = require("react/jsx-runtime");
 var PAGE_SIZE2 = 20;
 function ChangeLog({ defaultOpen }) {
@@ -9406,14 +8942,14 @@ function ChangeLog({ defaultOpen }) {
 }
 function LogBody() {
   const { t, err, rev, localeId } = useAdmin();
-  const [page, setPage] = (0, import_react31.useState)(0);
+  const [page, setPage] = (0, import_react29.useState)(0);
   const resource = useResource(() => adminApi.log({ offset: page * PAGE_SIZE2, limit: PAGE_SIZE2 }), { rev, deps: [page] });
   const total = Number.isFinite(resource.data?.total) ? resource.data.total : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE2));
   const label = (prefix, value) => knownText(t, `${prefix}.${value}`, String(value ?? ""));
   return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.items?.length, empty: t("log.empty"), children: (data) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("ul", { className: "tda-list", children: data.items.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "tda-item-main", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-item-title-text", children: logSummaryText(entry, t) }),
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-item-title-text", children: entry.summary || "—" }),
       /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "tda-item-meta", children: [
         /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: formatDateTime(entry.at, localeId) }),
         /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { children: label("actor", entry.actor) }),
@@ -9421,7 +8957,7 @@ function LogBody() {
         /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
           label("target", entry.target),
           " · ",
-          label("log.action", entry.action)
+          entry.action
         ] })
       ] })
     ] }) }, `${entry.at}-${index}`)) }),
@@ -9444,12 +8980,12 @@ function AdminPage(props) {
   const badges = typeof useBadges === "function" ? !!useBadges(selectSelf) : true;
   const Portal = typeof useDocumentPortal === "function" ? useDocumentPortal() : null;
   const [confirmElement, confirm] = useConfirm(Portal);
-  const err = (0, import_react32.useCallback)((error) => errorText(error, t), [t]);
+  const err = (0, import_react30.useCallback)((error) => errorText(error, t), [t]);
   const status = useResource(adminApi.status, { rev });
-  const [revealChannels, setRevealChannels] = (0, import_react32.useState)(0);
+  const [revealChannels, setRevealChannels] = (0, import_react30.useState)(0);
   const problems = status.data?.problems;
   const frozen = status.data?.frozen === true || status.data?.main?.state !== void 0 && status.data.main.state !== "ok";
-  const env = (0, import_react32.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
+  const env = (0, import_react30.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
   if (view === "summary") return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("admin.summary") });
   const state = status.data?.state;
   const setup = state === "unconfigured";
@@ -9457,10 +8993,6 @@ function AdminPage(props) {
   const needsSettings = setup || firstUse || state === "error";
   return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(AdminContext.Provider, { value: env, children: [
     /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "tda-page", "data-setup": setup ? "true" : void 0, "data-first-use": firstUse ? "true" : void 0, children: [
-      preview ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "tda-preview-bar", role: "note", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("preview.bannerNote") }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("button", { type: "button", className: "tda-link", onClick: () => actions.setPreview(false), children: t("preview.close") })
-      ] }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Banner, { status, onRevealChannels: () => setRevealChannels((n) => n + 1) }),
       status.data || status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
         /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Settings, { setup, firstUse, status, defaultOpen: needsSettings || status.status === "error", onConfigChanged: status.reload }),
@@ -9480,6 +9012,8 @@ function AdminPage(props) {
   ] });
 }
 var CREDIT_LINKS = {
+  twemoji: ["Twemoji", "https://github.com/jdecked/twemoji"],
+  license: ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
   simpleicons: ["Simple Icons", "https://simpleicons.org"]
 };
 function SafeAdminPage(props) {

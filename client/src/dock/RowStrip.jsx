@@ -4,16 +4,15 @@
 // title is six CJK characters; planRow() turns those widths and the container width into
 // per-chip widths, or decides to collapse into one "N suggestions" button.
 //
-// A chip shows the item's shortTitle when there is one, else its title cut with an ellipsis.
-// Expansion: show every title in full when it fits; otherwise the chip with keyboard focus (or a
-// touch long press) takes its full width while the others shrink towards icon + ~6 characters.
-// Hovering never widens a chip (0.3 review: no layout shift). Guarded against misclicks:
-//  - (until 0.3) it started as soon as the pointer was on a chip's main body;
+// Expansion (the user's rule): show every title in full when it fits; otherwise give the chip
+// under the pointer (or keyboard focus) its full width while the others shrink towards icon +
+// ~6 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
+//  - it starts as soon as the pointer is on a chip's main body (no delay since revision 3);
 //  - never from ↗ or ×, and never from mouse/touch or programmatic focus (keyboard only);
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
 import { Icon } from '../ui/Icon.jsx'
 import { pluralKey } from '../i18n/problems.js'
@@ -28,11 +27,6 @@ import { foldsTouchExpansion } from '../ui/long-press.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
-/** Below this row width the row keeps NARROW_MAX chips plus "+N" (round 3: 740). */
-export const NARROW_ROW_PX = 740
-export const NARROW_MAX = 2
-/** Width reserved for the "+N" button. */
-const PLUS_PX = 44
 /** Six ideographs: the minimum readable title (PLAN §7: icon + about six characters). */
 const MIN_PROBE = { id: '__probe__', title: '一二三四五六', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
@@ -71,14 +65,8 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   return widths
 }
 
-export function RowStrip({ items: allItems, env }) {
+export function RowStrip({ items, env }) {
   const [rootRef, width] = useElementWidth()
-  // Narrow main column (0.3 review): at most NARROW_MAX chips, then a "+N" button that shows the
-  // rest in a list below. `width` is what the chips share once the button has its room.
-  const narrow = width > 0 && width < NARROW_ROW_PX && allItems.length > NARROW_MAX
-  const items = useMemo(() => (narrow ? allItems.slice(0, NARROW_MAX) : allItems), [narrow, allItems])
-  const hidden = narrow ? allItems.slice(NARROW_MAX) : []
-  const rowWidth = narrow ? Math.max(0, width - PLUS_PX - GAP_PX) : width
   const rootEl = useRef(null)
   const setRoot = useCallback((el) => { rootEl.current = el; rootRef(el) }, [rootRef])
   const measureRef = useRef(null)
@@ -88,16 +76,16 @@ export function RowStrip({ items: allItems, env }) {
   const roving = useRovingRemoval(items, env.focusComposer)
   const natural = useNaturalWidths(items, measureRef, width)
 
-  const plan = natural && rowWidth > 0
-    ? planRow({ available: rowWidth, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins })
+  const plan = natural && width > 0
+    ? planRow({ available: width, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins })
     : null
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
   // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
   // instead of reusing stale widths.
   const [expanded, setExpanded] = useState(null)
   const expandedIndex = expanded ? items.findIndex(item => item.id === expanded.id) : -1
-  const layoutInput = natural && rowWidth > 0
-    ? { naturals: natural.naturals, minWidth: natural.mins, available: rowWidth, gap: GAP_PX, actionWidths: natural.actions }
+  const layoutInput = natural && width > 0
+    ? { naturals: natural.naturals, minWidth: natural.mins, available: width, gap: GAP_PX, actionWidths: natural.actions }
     : null
   const expandedWidths = layoutInput && expandedIndex >= 0
     ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x })
@@ -167,7 +155,7 @@ export function RowStrip({ items: allItems, env }) {
   const [lockedOffset, setLockedOffset] = useState(null)
   const align = rowAlignment(plan)
   const contentWidth = plan?.fits ? plan.widths.reduce((a, b) => a + b, 0) + GAP_PX * Math.max(0, items.length - 1) : 0
-  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: rowWidth }) : null
+  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null
   const idsKey = items.map(item => item.id).join('\n')
   const prevIds = useRef(null)
   useEffect(() => {
@@ -257,13 +245,13 @@ export function RowStrip({ items: allItems, env }) {
     lastPoint.current = { x: event.clientX, y: event.clientY }
     // Moving on after an expansion cancels the delayed re-check (see expansionRecheck).
     if (recheck.current && expansionRecheck(recheck.current.point, lastPoint.current) === 'skip') recheck.current = null
-    // 0.3 review: hovering no longer widens a chip (no layout shift under the pointer); a cut
-    // title is read in the detail card. Keyboard focus and a touch long press still expand.
     if (event.pointerType === 'touch' || !env.hoverCapable || !widths) return
     const target = pointerTarget(event.target)
-    const step = hoverStep(hoverRef.current, { index: target.index, onAction: true, shownIndex })
+    // Inline links (web and conversation) count as buttons like ↗ / ×: no expansion from them.
+    const step = hoverStep(hoverRef.current, { index: target.index, onAction: target.part !== 'body', shownIndex })
     if (step.changedEntry) deadZone.current = null
     hoverRef.current = step.state
+    if (step.decision === 'expand') tryExpand(target.index, lastX.current, event.target)
   }
   // Leaving the row while its detail card is open (the pointer heads for the card, across the
   // gap, or moves inside it) keeps the chip expanded and the card where it is; the row returns to
@@ -433,19 +421,6 @@ export function RowStrip({ items: allItems, env }) {
           />
           </ErrorBoundary>
         ))}
-        {hidden.length > 0 ? (
-          <button
-            ref={moreRef}
-            type="button"
-            className="tdx-more tdx-plus"
-            aria-expanded={listOpen}
-            aria-controls={listOpen ? listId : undefined}
-            aria-label={listOpen ? env.t('dock.more.collapse') : env.t(pluralKey('dock.more', hidden.length, env.t), { count: hidden.length })}
-            onClick={() => setListOpen(open => !open)}
-          >
-            +{hidden.length}
-          </button>
-        ) : null}
         {leavingChips.map(entry => (
           <div
             key={`leaving:${entry.item.id}`}
@@ -471,14 +446,6 @@ export function RowStrip({ items: allItems, env }) {
         ))}
       </div>
     )
-    if (hidden.length > 0 && listOpen) {
-      body = (
-        <>
-          {body}
-          <StackList id={listId} items={hidden} env={env} className="tdx-stack tdx-stack-popout" />
-        </>
-      )
-    }
   }
 
   return (

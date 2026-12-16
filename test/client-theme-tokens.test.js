@@ -31,9 +31,6 @@ test('literal colors only in black-based shadows and alpha masks', async () => {
       if (!/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|:\s*(white|black)\b|\s(white|black)\s*[;)]/i.test(line)) return
       // The user's colours for the "Not interested" button (dock.css explains): soft red, neutral fills.
       if (/^--tdx-ni-(red|line|fill|fill-hover): (#[0-9a-f]{6}|rgb\((0 0 0|224 96 90|242 118 110|255 255 255) \/ 0\.\d+\));$/.test(line.trim())) return
-      // 0.3 review: literal colours only as the value of a named --tdx-* variable (one set per
-      // theme, defined next to the rule that uses them), never inline in a property.
-      if (/^--tdx-[a-z0-9-]+: (#[0-9a-f]{6}|rgb\(\d{1,3} \d{1,3} \d{1,3} \/ 0?\.\d+\));$/.test(line.trim())) return
       const ok = /box-shadow|mask-image/.test(line) && !/rgb\((?!0 0 0)/.test(line) && !/#(?!000\b)/.test(line)
       assert.ok(ok, `${name}:${i + 1}: literal color outside a shadow/mask: ${line.trim()}`)
     })

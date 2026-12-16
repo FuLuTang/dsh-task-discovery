@@ -1,7 +1,7 @@
 // Page structure: collapsible sections, labelled rows, async states.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronGlyph, InfoGlyph } from '../../ui/Icon.jsx'
+import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { Button } from './basic.jsx'
 
 /**
@@ -58,20 +58,12 @@ export function Section({ title, description, count, defaultOpen = true, open: f
 export function FieldRow({ label, description, details, detailsLabel, render, aside, stacked = false }) {
   const labelId = useId()
   const descId = useId()
-  const detailsId = useId()
-  const [open, setOpen] = useState(false)
   return (
     <div className="tda-row" data-stacked={stacked ? 'true' : undefined}>
       <div className="tda-row-text">
-        {/* The ⓘ of folded details sits on the label's line (0.3 review, round 2). */}
-        <span className="tda-row-label-line">
-          <span id={labelId} className="tda-row-label">{label}</span>
-          {details ? (
-            <button type="button" className="tda-info-toggle" aria-expanded={open} aria-controls={detailsId} aria-label={detailsLabel ?? 'More'} title={detailsLabel} onClick={() => setOpen(v => !v)}><InfoGlyph size={14} /></button>
-          ) : null}
-        </span>
+        <span id={labelId} className="tda-row-label">{label}</span>
         {description ? <span id={descId} className="tda-row-desc">{description}</span> : null}
-        {details && open ? <span id={detailsId} className="tda-row-details">{details}</span> : null}
+        {details ? <MoreText label={detailsLabel}>{details}</MoreText> : null}
       </div>
       <div className="tda-row-control">
         {render({ labelId, descId: description ? descId : undefined })}
@@ -112,8 +104,7 @@ export function MoreText({ label = 'More', children }) {
   const id = useId()
   return (
     <span className="tda-more-text">
-      {/* ⓘ toggle (0.3 review): the label is its accessible name and tooltip. */}
-      <button type="button" className="tda-info-toggle" aria-expanded={open} aria-controls={id} aria-label={label} title={label} onClick={() => setOpen(v => !v)}><InfoGlyph size={14} /></button>
+      <button type="button" className="tda-link tda-more-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
       {open ? <span id={id} className="tda-row-details">{children}</span> : null}
     </span>
   )
