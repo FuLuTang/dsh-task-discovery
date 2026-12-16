@@ -498,5 +498,13 @@
   "hint.bar.lead": "Configurez le plugin pour activer {app}",
   "hint.bar.mainMissing": "La conversation principale de {app} n’est pas disponible",
   "hint.button": "Configurer",
-  "ch.newPrompt": "En suivant les règles, crée un nouveau canal de messages (et lance sa première vérification) : "
+  "ch.newPrompt": "En suivant les règles, crée un nouveau canal de messages (et lance sa première vérification) : ",
+  "card.kind.discovery": "Découverte",
+  "preview.item8.title": "Le rendu RCW passe à vendredi et personne n’a pris le rapport. Le réserver dans le groupe",
+  "preview.item8.action": "Rédiger le message",
+  "preview.item8.detail": "La semaine dernière, tu n’as rendu que la partie code dans demo-team.\n\nLe mail du prof repousse le rendu à vendredi 23h59 ; dans le groupe, personne n’a répondu au sujet du rapport.\n\nLe bouton rédige un message pour le groupe qui prend le rapport et répartit le reste ; c’est toi qui décides de l’envoyer.",
+  "preview.item8.prompt": "(Exemple) Rédige un message pour le groupe RCW : je prends le rapport, et voici la répartition du reste.",
+  "preview.item8.channel": "Mail de l’IUT",
+  "field.investigationsPerDay.label": "Enquêtes par jour",
+  "field.investigationsPerDay.desc": "Combien de pistes le modèle puissant peut creuser chaque jour, au plus ; compte dans la limite quotidienne. 0 désactive les enquêtes."
 }

@@ -466,4 +466,11 @@ export default {
   'remoteIcons.label': 'Load missing brand icons online',
   'remoteIcons.desc': 'Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.',
   'ch.newPrompt': 'Following the rules, create a new message channel (and run its first check): ',
+  'preview.item8.title': 'The RCW deadline moved to Friday and nobody has taken the write-up yet. Claim it in the group chat',
+  'preview.item8.action': 'Draft a claim message',
+  'preview.item8.detail': 'Last week you only pushed the code part to demo-team.\n\nThe teacher’s email moved the deadline to Friday 23:59; in the group chat nobody has answered about the write-up.\n\nThe button drafts a group message that claims the write-up and lists the rest of the split; sending it is up to you.',
+  'preview.item8.prompt': '(Sample) Draft a message for the RCW group chat: claim the write-up part and list the rest of the split.',
+  'preview.item8.channel': 'School mail',
+  'field.investigationsPerDay.label': 'Investigations per day',
+  'field.investigationsPerDay.desc': 'How many leads the strong model may dig into each day, at most; counts toward the daily limit. 0 turns investigations off.',
 }

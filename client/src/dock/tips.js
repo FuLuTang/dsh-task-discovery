@@ -40,3 +40,24 @@ export function notInterestedHintDue(storage) {
   } catch {}
   return true
 }
+
+/**
+ * Kind of a suggestion (GET /items `kind`): 'discovery' for findings an investigation verified,
+ * anything else (missing, older Hosts) is a reminder.
+ * @param {{kind?:unknown}} item
+ * @returns {'reminder'|'discovery'}
+ */
+export function itemKind(item) {
+  return item?.kind === 'discovery' ? 'discovery' : 'reminder'
+}
+
+/**
+ * The detail card's action button label: a discovery's `actionLabel` (GET /items), or null.
+ * Reminders have no such button.
+ * @param {{kind?:unknown, actionLabel?:unknown}} item
+ */
+export function discoveryAction(item) {
+  if (itemKind(item) !== 'discovery') return null
+  const text = typeof item?.actionLabel === 'string' ? item.actionLabel.trim() : ''
+  return text || null
+}

@@ -671,6 +671,18 @@
 .tdx-card-date { flex: none; }
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
+/* A discovery (0.3) says so before the source, in the same plain secondary text. */
+.tdx-card-kind { flex: none; }
+.tdx-card-kind + .tdx-card-source::before,
+.tdx-card-kind + .tdx-card-date::before { content: '·'; padding: 0 6px; }
+
+/* A discovery's action button (0.3): the same capsule as the pushed-item buttons below. */
+.tdx-card-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
 /* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
    small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */

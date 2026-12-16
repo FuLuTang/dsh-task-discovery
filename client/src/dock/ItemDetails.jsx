@@ -1,12 +1,12 @@
 // Body of the detail card (hover or long press), REVISION-4: the icon and the title as written
 // (inline links clickable) on top; the full prompt below in a fixed-height area whose overflow
-// fades out at the bottom; then source and verification date.
+// fades out at the bottom; a discovery's action button; then source and verification date.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatShortDate } from '../i18n/index.js'
 import { Icon, ThumbsDownGlyph } from '../ui/Icon.jsx'
 import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
-import { notInterestedHintDue } from './tips.js'
+import { discoveryAction, itemKind, notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
@@ -14,6 +14,8 @@ import { titleSessionLinks } from './other-workspace.js'
 
 export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId)
+  const kind = itemKind(item)
+  const action = discoveryAction(item)
   // A pushed item (CONTRACT §19) names the workspace it comes from.
   const homeName = item.scope === 'other' ? item.home.name ?? t('card.otherWorkspace') : null
   const promptRef = useRef(null)
@@ -67,6 +69,13 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       >
         <div className="tdx-card-prompt-text">{item.detail}</div>
       </div>
+      {/* A discovery with an action label (0.3): one button doing what a click on the item does
+          (the prompt goes in the composer, nothing is sent). */}
+      {action ? (
+        <div className="tdx-card-actions">
+          <button type="button" className="tdx-card-btn" onClick={() => onUseIn(undefined)}>{action}</button>
+        </div>
+      ) : null}
       {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
           the prompt in this conversation or in a conversation linked in the title instead. */}
       {item.scope === 'other' ? (
@@ -87,6 +96,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       <div className="tdx-card-foot">
         {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`, { name: homeName })}</span> : null}
         <span className="tdx-card-meta">
+          {kind === 'discovery' ? <span className="tdx-card-kind">{t('card.kind.discovery')}</span> : null}
           {item.channelName ? <span className="tdx-card-source">{itemChannelName(item.channelName, t)}</span> : null}
           {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}
         </span>

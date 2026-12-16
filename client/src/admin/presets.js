@@ -14,6 +14,18 @@ export const PRESETS = Object.freeze({
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 }),
 })
 
+/** Keys a preset also sets but that are not run timings (host INTENSITY_EXTRA_KEYS / _PRESETS). */
+export const INTENSITY_EXTRA_KEYS = Object.freeze(['investigationsPerDay'])
+
+export const EXTRA_PRESETS = Object.freeze({
+  frugal: Object.freeze({ investigationsPerDay: 1 }),
+  balanced: Object.freeze({ investigationsPerDay: 1 }),
+  active: Object.freeze({ investigationsPerDay: 2 }),
+})
+
+/** Every key a preset writes, in display order. */
+export const PRESET_FIELDS = Object.freeze([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS])
+
 export const INTENSITIES = Object.freeze(['frugal', 'balanced', 'active', 'custom'])
 
 /**
@@ -21,9 +33,9 @@ export const INTENSITIES = Object.freeze(['frugal', 'balanced', 'active', 'custo
  * @returns {{key:string, from:number, to:number}[]} only keys whose value changes, in display order
  */
 export function presetChanges(config, name) {
-  const preset = PRESETS[name]
+  const preset = PRESETS[name] ? { ...PRESETS[name], ...EXTRA_PRESETS[name] } : null
   if (!preset) return []
-  return INTENSITY_KEYS
+  return PRESET_FIELDS
     .filter(key => config?.[key] !== preset[key])
     .map(key => ({ key, from: config?.[key], to: preset[key] }))
 }

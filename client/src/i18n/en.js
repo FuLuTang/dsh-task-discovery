@@ -50,4 +50,5 @@ export default {
   'hint.bar.lead': 'Set up the plugin to enable {app}',
   'hint.bar.mainMissing': 'The main conversation of {app} is unavailable',
   'hint.button': 'Set up',
+  'card.kind.discovery': 'Discovery',
 }

@@ -498,5 +498,13 @@
   "hint.bar.lead": "Richten Sie das Plugin ein, um {app} zu aktivieren",
   "hint.bar.mainMissing": "Das Hauptgespräch von {app} ist nicht verfügbar",
   "hint.button": "Einrichten",
-  "ch.newPrompt": "Lege gemäß den Regeln einen neuen Nachrichtenkanal an (und führe die erste Prüfung aus): "
+  "ch.newPrompt": "Lege gemäß den Regeln einen neuen Nachrichtenkanal an (und führe die erste Prüfung aus): ",
+  "card.kind.discovery": "Fund",
+  "preview.item8.title": "Die RCW-Abgabe ist auf Freitag verschoben, den Bericht hat noch niemand übernommen. Im Gruppenchat übernehmen",
+  "preview.item8.action": "Nachricht entwerfen",
+  "preview.item8.detail": "Letzte Woche hast du in demo-team nur den Code-Teil eingereicht.\n\nDie Mail der Lehrkraft verschiebt die Abgabe auf Freitag 23:59; im Gruppenchat hat zum Bericht noch niemand geantwortet.\n\nDer Button entwirft eine Gruppennachricht, die den Bericht übernimmt und die restliche Aufteilung nennt; ob du sie sendest, entscheidest du.",
+  "preview.item8.prompt": "(Beispiel) Entwirf eine Nachricht für den RCW-Gruppenchat: den Bericht übernehmen und die restliche Aufteilung nennen.",
+  "preview.item8.channel": "Uni-Mail",
+  "field.investigationsPerDay.label": "Recherchen pro Tag",
+  "field.investigationsPerDay.desc": "Wie viele Hinweise das starke Modell pro Tag höchstens gründlich prüfen darf; zählt zum Tageslimit. 0 schaltet Recherchen aus."
 }

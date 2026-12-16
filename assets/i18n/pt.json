@@ -498,5 +498,13 @@
   "hint.bar.lead": "Configure o plug-in para ativar {app}",
   "hint.bar.mainMissing": "A conversa principal de {app} não está disponível",
   "hint.button": "Configurar",
-  "ch.newPrompt": "Seguindo as regras, crie um novo canal de mensagens (e faça a primeira verificação): "
+  "ch.newPrompt": "Seguindo as regras, crie um novo canal de mensagens (e faça a primeira verificação): ",
+  "card.kind.discovery": "Descoberta",
+  "preview.item8.title": "A entrega do RCW passou para sexta e ninguém pegou o relatório. Assuma no grupo",
+  "preview.item8.action": "Rascunhar a mensagem",
+  "preview.item8.detail": "Na semana passada você só enviou a parte de código ao demo-team.\n\nO e-mail do professor mudou a entrega para sexta 23:59; no grupo ninguém respondeu sobre o relatório.\n\nO botão rascunha uma mensagem para o grupo assumindo o relatório e dividindo o resto; enviar ou não é com você.",
+  "preview.item8.prompt": "(Exemplo) Rascunhe uma mensagem para o grupo do RCW: eu fico com o relatório, e esta é a divisão do resto.",
+  "preview.item8.channel": "E-mail da faculdade",
+  "field.investigationsPerDay.label": "Investigações por dia",
+  "field.investigationsPerDay.desc": "Quantas pistas o modelo forte pode investigar a fundo por dia, no máximo; conta para o limite diário. 0 desativa as investigações."
 }

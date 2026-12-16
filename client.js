@@ -485,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "d403f1036e2a", "es": "119ac4c0b751", "fr": "dcdf03a81b40", "ja": "7ffeb9818748", "pt": "7088ab87390e", "ru": "13c3b0f20956" };
+var REMOTE_I18N = { "de": "6a53a7e64c14", "es": "1a5e9bfff91e", "fr": "38ee1758b308", "ja": "2b2418b1811a", "pt": "aa305256ac2a", "ru": "4e10d496dacf" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -990,7 +990,14 @@ var admin_en_default = {
   "status.notInterested": "Not interested",
   "remoteIcons.label": "Load missing brand icons online",
   "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.",
-  "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): "
+  "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): ",
+  "preview.item8.title": "The RCW deadline moved to Friday and nobody has taken the write-up yet. Claim it in the group chat",
+  "preview.item8.action": "Draft a claim message",
+  "preview.item8.detail": "Last week you only pushed the code part to demo-team.\n\nThe teacher’s email moved the deadline to Friday 23:59; in the group chat nobody has answered about the write-up.\n\nThe button drafts a group message that claims the write-up and lists the rest of the split; sending it is up to you.",
+  "preview.item8.prompt": "(Sample) Draft a message for the RCW group chat: claim the write-up part and list the rest of the split.",
+  "preview.item8.channel": "School mail",
+  "field.investigationsPerDay.label": "Investigations per day",
+  "field.investigationsPerDay.desc": "How many leads the strong model may dig into each day, at most; counts toward the daily limit. 0 turns investigations off."
 };
 
 // client/src/i18n/en.js
@@ -1042,7 +1049,8 @@ var en_default = {
   "card.checked": "checked {date}",
   "hint.bar.lead": "Set up the plugin to enable {app}",
   "hint.bar.mainMissing": "The main conversation of {app} is unavailable",
-  "hint.button": "Set up"
+  "hint.button": "Set up",
+  "card.kind.discovery": "Discovery"
 };
 
 // client/src/i18n/admin-zh.js
@@ -1500,7 +1508,14 @@ var admin_zh_default = {
   "status.notInterested": "不感兴趣",
   "remoteIcons.label": "从网上加载缺失的品牌图标",
   "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。",
-  "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）："
+  "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）：",
+  "preview.item8.title": "RCW 项目截止改到周五，报告部分还没人认领。先在小组群里认领",
+  "preview.item8.action": "起草认领消息",
+  "preview.item8.detail": "你上周在 demo-team 只提交了代码部分。\n\n老师的邮件把截止改到周五 23:59；小组群里关于报告至今没人回应。\n\n点按钮会起草一条群消息，认领报告并列出剩下的分工，发不发由你定。",
+  "preview.item8.prompt": "（示例）起草一条发到 RCW 小组群的消息：认领报告部分，并列出剩下的分工。",
+  "preview.item8.channel": "学校邮件",
+  "field.investigationsPerDay.label": "每日调查次数",
+  "field.investigationsPerDay.desc": "每天最多让强模型深查几条线索，计入每日用量上限。0 为不调查。"
 };
 
 // client/src/i18n/zh.js
@@ -1552,7 +1567,8 @@ var zh_default = {
   "card.checked": "{date} 核实",
   "hint.bar.lead": "要启用{app}，请先完成插件配置",
   "hint.bar.mainMissing": "{app}的主对话不可用",
-  "hint.button": "去配置"
+  "hint.button": "去配置",
+  "card.kind.discovery": "发现"
 };
 
 // client/src/i18n/index.js
@@ -2265,6 +2281,18 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-card-date { flex: none; }
 .tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 .tdx-card-scope { flex: none; }
+/* A discovery (0.3) says so before the source, in the same plain secondary text. */
+.tdx-card-kind { flex: none; }
+.tdx-card-kind + .tdx-card-source::before,
+.tdx-card-kind + .tdx-card-date::before { content: '·'; padding: 0 6px; }
+
+/* A discovery's action button (0.3): the same capsule as the pushed-item buttons below. */
+.tdx-card-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
 /* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
    small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
@@ -3641,6 +3669,7 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
   if (sessionLinkId2) pool.splice(3, 0, item(4, "message-square", { title: t("preview.item4.title", { id: sessionLinkId2 }) }));
   const link = sessionLinkId2 ? ` [${t("preview.item7.link")}](dsh://session/${sessionLinkId2})` : "";
   pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, title: `${t("preview.item7.title")}${link}`, detail: t("preview.item7.detail") }));
+  pool.splice(3, 0, item(8, "search", { kind: "discovery", actionLabel: t("preview.item8.action"), detail: t("preview.item8.detail") }));
   return pool;
 }
 function initialRotation(poolSize, visible = PREVIEW_VISIBLE) {
@@ -4908,6 +4937,14 @@ function notInterestedHintDue(storage) {
   }
   return true;
 }
+function itemKind(item) {
+  return item?.kind === "discovery" ? "discovery" : "reminder";
+}
+function discoveryAction(item) {
+  if (itemKind(item) !== "discovery") return null;
+  const text = typeof item?.actionLabel === "string" ? item.actionLabel.trim() : "";
+  return text || null;
+}
 
 // client/src/dock/RichTitle.jsx
 var import_react8 = require("react");
@@ -5131,6 +5168,8 @@ function otherWorkspaceDraft(prompt, title) {
 var import_jsx_runtime6 = require("react/jsx-runtime");
 function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId);
+  const kind = itemKind(item);
+  const action = discoveryAction(item);
   const homeName = item.scope === "other" ? item.home.name ?? t("card.otherWorkspace") : null;
   const promptRef = (0, import_react9.useRef)(null);
   const [overflow, setOverflow] = (0, import_react9.useState)(false);
@@ -5183,6 +5222,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
+    action ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-actions", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) }) : null,
     item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
       /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
@@ -5193,6 +5233,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-foot", children: [
       item.scope ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`, { name: homeName }) }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "tdx-card-meta", children: [
+        kind === "discovery" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-kind", children: t("card.kind.discovery") }) : null,
         item.channelName ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-source", children: itemChannelName(item.channelName, t) }) : null,
         date ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-date", children: t("card.checked", { date }) }) : null
       ] }),
@@ -6797,11 +6838,18 @@ var PRESETS = Object.freeze({
   balanced: Object.freeze({ scriptIntervalMin: 60, quietWakeHours: 6, conversationWakeHours: 6, feedbackWakeHours: 6, discoveryIntervalDays: 3, budgetDaily: 300 }),
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 })
 });
+var INTENSITY_EXTRA_KEYS = Object.freeze(["investigationsPerDay"]);
+var EXTRA_PRESETS = Object.freeze({
+  frugal: Object.freeze({ investigationsPerDay: 1 }),
+  balanced: Object.freeze({ investigationsPerDay: 1 }),
+  active: Object.freeze({ investigationsPerDay: 2 })
+});
+var PRESET_FIELDS = Object.freeze([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS]);
 var INTENSITIES = Object.freeze(["frugal", "balanced", "active", "custom"]);
 function presetChanges(config, name2) {
-  const preset = PRESETS[name2];
+  const preset = PRESETS[name2] ? { ...PRESETS[name2], ...EXTRA_PRESETS[name2] } : null;
   if (!preset) return [];
-  return INTENSITY_KEYS.filter((key) => config?.[key] !== preset[key]).map((key) => ({ key, from: config?.[key], to: preset[key] }));
+  return PRESET_FIELDS.filter((key) => config?.[key] !== preset[key]).map((key) => ({ key, from: config?.[key], to: preset[key] }));
 }
 
 // client/src/admin/validate.js
@@ -6812,6 +6860,7 @@ var NUMBER_UNITS = Object.freeze({
   feedbackWakeHours: "unit.hour",
   discoveryIntervalDays: "unit.day",
   budgetDaily: "unit.call",
+  investigationsPerDay: "unit.count",
   maxItems: "unit.item",
   listCap: "unit.item",
   scriptConcurrency: "unit.count",
@@ -7469,7 +7518,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
     ] }) : null,
     valuesOpen ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { id: valuesId, className: "tda-preset-values", children: [
       /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-muted tda-small", children: current === "custom" ? t("settings.intensity.customNote") : t("settings.intensity.presetNote", { name: t(`intensity.${current}`) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows tda-rows-nested", children: INTENSITY_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)) })
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows tda-rows-nested", children: PRESET_FIELDS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)) })
     ] }) : null
   ] });
 }

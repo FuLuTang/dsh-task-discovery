@@ -498,5 +498,13 @@
   "hint.bar.lead": "{app}を有効にするには、プラグインを設定してください",
   "hint.bar.mainMissing": "{app}のメインの会話を利用できません",
   "hint.button": "設定する",
-  "ch.newPrompt": "ルールに従って、新しいメッセージチャンネルを作成してください（初回の確認も実行）："
+  "ch.newPrompt": "ルールに従って、新しいメッセージチャンネルを作成してください（初回の確認も実行）：",
+  "card.kind.discovery": "発見",
+  "preview.item8.title": "RCW の締め切りが金曜に変わり、レポートの担当がまだ決まっていません。グループで引き受ける",
+  "preview.item8.action": "引き受けの連絡を下書き",
+  "preview.item8.detail": "先週あなたは demo-team にコード部分だけを提出しました。\n\n先生のメールで締め切りが金曜 23:59 に変わりましたが、グループチャットではレポートについてまだ誰も返事していません。\n\nボタンを押すと、レポートを引き受けて残りの分担を挙げるグループ向けメッセージを下書きします。送るかどうかはあなたが決めます。",
+  "preview.item8.prompt": "（サンプル）RCW のグループチャット向けに、レポートを引き受けて残りの分担を挙げるメッセージを下書きして。",
+  "preview.item8.channel": "学校のメール",
+  "field.investigationsPerDay.label": "1 日の調査回数",
+  "field.investigationsPerDay.desc": "強いモデルが 1 日に深く調べる手がかりの上限数です。1 日の上限に含まれます。0 で調査しません。"
 }

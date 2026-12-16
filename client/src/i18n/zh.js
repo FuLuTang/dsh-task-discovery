@@ -50,4 +50,5 @@ export default {
   'hint.bar.lead': '要启用{app}，请先完成插件配置',
   'hint.bar.mainMissing': '{app}的主对话不可用',
   'hint.button': '去配置',
+  'card.kind.discovery': '发现',
 }
