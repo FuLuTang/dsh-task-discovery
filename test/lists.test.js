@@ -163,7 +163,7 @@ test('display rule: pushed items (pushGlobal) come after the own list and before
 
 test('toItemView icon fallback chain', () => {
   const e = ev('a', { anchor: { externalId: 'x', url: 'https://u' } })
-  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', kind: 'reminder', shortTitle: null, actionLabel: null, icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
+  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', kind: 'reminder', actionLabel: null, icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
   assert.equal(toItemView(e, undefined).channelIcon, null)
   assert.equal(toItemView({ ...e, icon: 'star' }, { name: 'Mail', icon: 'mail' }).icon, 'star')
   assert.equal(toItemView(e, undefined).icon, 'sparkles')
@@ -182,21 +182,19 @@ test('toItemView: prompt and detail fall back to each other for display and use 
   assert.equal(noDetail.detail, null)
 })
 
-test('toItemView: kind, shortTitle and actionLabel are handed over; a channel-less discovery shows an empty channel', () => {
-  const d = toItemView(ev('d', { kind: 'discovery', shortTitle: 'Short', actionLabel: 'Open the PR', channelId: null }), undefined)
-  assert.deepEqual([d.kind, d.shortTitle, d.actionLabel, d.channelName, d.channelIcon], ['discovery', 'Short', 'Open the PR', '', null])
+test('toItemView: kind and actionLabel are handed over; a channel-less discovery shows an empty channel', () => {
+  const d = toItemView(ev('d', { kind: 'discovery', actionLabel: 'Open the file', channelId: null }), undefined)
+  assert.deepEqual([d.kind, d.actionLabel, d.channelName, d.channelIcon], ['discovery', 'Open the file', '', null])
+  assert.ok(!('shortTitle' in d))
   const old = toItemView(ev('o'), null)
-  assert.deepEqual([old.kind, old.shortTitle, old.actionLabel], ['reminder', null, null], 'events from before kinds are reminders')
+  assert.deepEqual([old.kind, old.actionLabel], ['reminder', null], 'events from before kinds are reminders')
 })
 
-test('display rule: a discovery further down takes the last place when none is shown', () => {
-  const events = map(ev('r1'), ev('r2'), ev('r3'), ev('r4'), ev('f1', { kind: 'discovery' }), ev('f2', { kind: 'discovery' }))
-  const lists = { global: ['r1', 'r2', 'r3', 'r4', 'f1', 'f2'], workspaces: {} }
+test('display rule: strict list order; a discovery further down does not take a place', () => {
+  const events = map(ev('r1'), ev('r2'), ev('r3'), ev('r4'), ev('f1', { kind: 'discovery' }))
+  const lists = { global: ['r1', 'r2', 'r3', 'r4', 'f1'], workspaces: {} }
   const ids = (/** @type {any} */ o) => selectDisplayEvents({ pluginState: 'ok', lists, eventsById: events, workspaceId: null, maxItems: 3, ...o }).map((e) => e.id)
-  assert.deepEqual(ids({}), ['r1', 'r2', 'f1'])
-  assert.deepEqual(ids({ maxItems: 1 }), ['r1'], 'one place: list order only')
-  const noD = map(ev('r1'), ev('r2'), ev('r3'), ev('r4'))
-  assert.deepEqual(selectDisplayEvents({ pluginState: 'ok', lists: { global: ['r1', 'r2', 'r3', 'r4'], workspaces: {} }, eventsById: noD, workspaceId: null, maxItems: 3 }).map((e) => e.id), ['r1', 'r2', 'r3'], 'no discovery: reminders fill every place')
+  assert.deepEqual(ids({}), ['r1', 'r2', 'r3'])
   const early = map(ev('f1', { kind: 'discovery' }), ev('r1'), ev('r2'), ev('r3'))
   assert.deepEqual(selectDisplayEvents({ pluginState: 'ok', lists: { global: ['f1', 'r1', 'r2', 'r3'], workspaces: {} }, eventsById: early, workspaceId: null, maxItems: 3 }).map((e) => e.id), ['f1', 'r1', 'r2'])
 })

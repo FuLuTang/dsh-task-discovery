@@ -288,13 +288,19 @@ export function isOperational(state) {
   return state === 'ok'
 }
 
+/** Problems that do not stop script rounds: the models are not available, or the sandbox is partial or missing (scripts then fail on their own). */
+const SCRIPT_ROUND_TOLERATED = new Set(['model-unavailable', 'sandbox-unavailable', 'sandbox-partial'])
+
 /**
- * True when the zero-model work runs (script rounds, the conversation probe,
- * anchor bookkeeping): master switch on and storage readable. It does not
- * need a main conversation or models (REVISION-3 section 9).
+ * True when script rounds run (scripts, the conversation probe, anchor
+ * bookkeeping): the plugin is ok, or its only trouble is that a chosen model
+ * is not available — then the zero-model work goes on, its findings wait in
+ * the channels' queues, and the turns that need a model wait until the model
+ * is back. A missing main conversation (unconfigured) freezes everything.
  * @param {PluginState} state
  * @param {{code:string}[]} problems
  */
-export function runsScripts(state, problems) {
-  return state !== 'disabled' && !problems.some((p) => p.code === 'store-failed')
+export function runsScriptRounds(state, problems) {
+  if (state === 'ok') return true
+  return state === 'error' && problems.some((p) => p.code === 'model-unavailable') && problems.every((p) => SCRIPT_ROUND_TOLERATED.has(p.code))
 }

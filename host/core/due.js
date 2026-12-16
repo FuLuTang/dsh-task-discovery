@@ -112,32 +112,30 @@ export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompact
   return { due: true, reason: null }
 }
 
-/** Calls today's budget must still hold for the plugin to ask for an investigation (a check takes about 12-55). */
-export const INVESTIGATION_MIN_BUDGET = 60
-
 /**
- * Investigations allowed today without the user asking. The single place
- * where the quota is decided: a later frequency rule (fewer when found leads
- * keep being skipped) plugs in here.
+ * Review wakes per day: the main agent looks over what it knows of the user,
+ * what the channels reported and the leads, and finds out what is worth it.
  * @param {{investigationsPerDay:number}} config
  * @returns {number}
  */
-export function investigationQuota(config) {
+export function reviewQuota(config) {
   return Math.max(0, Math.floor(Number(config.investigationsPerDay) || 0))
 }
 
 /**
- * Days between investigation requests, from how the user treats discoveries:
- * every 3 discoveries skipped in a row (clicks reset the streak) add a day,
- * up to INVESTIGATION_MAX_INTERVAL_DAYS, so the plugin never stops checking.
+ * Days between review days, from how the user treats discoveries: every 3
+ * discoveries skipped in a row (clicks reset the streak) add a day, up to
+ * REVIEW_MAX_INTERVAL_DAYS, so the reviews never stop.
  * @param {number} skipStreak discoverySkipStreak(events)
  */
-export function investigationIntervalDays(skipStreak) {
-  return Math.min(INVESTIGATION_MAX_INTERVAL_DAYS, 1 + Math.floor(Math.max(0, skipStreak) / 3))
+export function reviewIntervalDays(skipStreak) {
+  return Math.min(REVIEW_MAX_INTERVAL_DAYS, 1 + Math.floor(Math.max(0, skipStreak) / 3))
 }
 
-/** Longest gap between investigation requests, in days. */
-export const INVESTIGATION_MAX_INTERVAL_DAYS = 4
+/** Longest gap between review days, in days. */
+export const REVIEW_MAX_INTERVAL_DAYS = 4
+/** Least time between two reviews of the same day. */
+export const REVIEW_MIN_GAP_HOURS = 6
 
 /** Whole local days from a to b. @param {number} a @param {number} b @param {import('./budget.js').TzOffset} tz */
 function localDaysBetween(a, b, tz) {
@@ -146,33 +144,28 @@ function localDaysBetween(a, b, tz) {
 }
 
 /**
- * Investigations started today, from the lead pool: leads that finished one
- * today (found / nothing, by statusAt on today's local date) plus the one
- * running. A run that failed went back to open and is not counted.
- * @param {readonly {status:string, statusAt:number}[]} leads
- * @param {number} now
- * @param {import('./budget.js').TzOffset} tz
+ * Whether to send the main agent a review wake now: quota left today (the
+ * reviews of the day kept in reviewAts), the second one of a day at least
+ * REVIEW_MIN_GAP_HOURS after the first, a first one of a day only once
+ * intervalDays have passed since the last review day, the main agent idle and
+ * the user not active in it. It does not need open leads: the review is also
+ * where questions nobody raised come up. The daily budget is the caller's
+ * usual wake check.
+ * @param {{quota:number, reviewAts:readonly number[], mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset, intervalDays?:number}} args
+ * @returns {{due:boolean, reason:'no-quota'|'quota-used'|'too-soon'|'resting'|'main-busy'|'user-active'|null}}
  */
-export function investigationsToday(leads, now, tz) {
-  const today = localDateKey(now, tz)
-  return leads.filter((l) => l.status === 'checking' || ((l.status === 'found' || l.status === 'nothing') && localDateKey(l.statusAt, tz) === today)).length
-}
-
-/**
- * Whether to send the main agent today's investigation request: once per
- * local day, with open leads, quota left, enough budget, the main agent idle
- * and the user not active in it.
- * @param {{quota:number, doneToday:number, openLeads:number, lastRequestAt:number|null, remainingBudget:number, mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset, intervalDays?:number}} args
- * @returns {{due:boolean, reason:'no-quota'|'requested-today'|'resting'|'no-leads'|'quota-used'|'budget'|'main-busy'|'user-active'|null}}
- */
-export function investigationDecision({ quota, doneToday, openLeads, lastRequestAt, remainingBudget, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz, intervalDays = 1 }) {
+export function reviewDecision({ quota, reviewAts, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz, intervalDays = 1 }) {
   if (quota <= 0) return { due: false, reason: 'no-quota' }
-  if (lastRequestAt !== null && localDateKey(lastRequestAt, tz) === localDateKey(now, tz)) return { due: false, reason: 'requested-today' }
-  if (lastRequestAt !== null && localDaysBetween(lastRequestAt, now, tz) < intervalDays) return { due: false, reason: 'resting' }
-  if (openLeads <= 0) return { due: false, reason: 'no-leads' }
-  if (doneToday >= quota) return { due: false, reason: 'quota-used' }
-  if (remainingBudget < INVESTIGATION_MIN_BUDGET) return { due: false, reason: 'budget' }
+  const today = localDateKey(now, tz)
+  const todays = reviewAts.filter((t) => localDateKey(t, tz) === today)
+  if (todays.length >= quota) return { due: false, reason: 'quota-used' }
+  const last = reviewAts.length ? Math.max(...reviewAts) : null
+  if (todays.length && last !== null && now - last < REVIEW_MIN_GAP_HOURS * HOUR) return { due: false, reason: 'too-soon' }
+  if (!todays.length && last !== null && localDaysBetween(last, now, tz) < intervalDays) return { due: false, reason: 'resting' }
   if (mainBusy) return { due: false, reason: 'main-busy' }
   if (mainLastUserMessageAt !== null && now - mainLastUserMessageAt < userActiveWindowMin * MINUTE) return { due: false, reason: 'user-active' }
   return { due: true, reason: null }
 }
+
+/** Review times kept in state (enough for any quota). */
+export const REVIEW_TIMES_KEEP = 4

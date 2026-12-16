@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FEEDBACK_NOTE, buildMainWakeContext, renderStandingContext, renderWakeNotice, renderBudgetContext, eventFacts, formatLocalTime } from '../host/core/wake.js'
+import { FEEDBACK_NOTE, buildMainWakeContext, renderStandingContext, renderWakeNotice, eventFacts, formatLocalTime } from '../host/core/wake.js'
 import { defaultState } from '../host/store.js'
 import { newWorkspaceEntry } from '../host/core/lists.js'
 import { newChannel } from '../host/core/channels.js'
@@ -80,13 +80,6 @@ test('standing context: dates only, no fast counters, quoted values escaped, wor
   const day = (a, b) => ({ ...ctx, workspaces: [{ id: 'wa', title: 'A', type: 'general', classified: true, description: '', lastUserMessageAt: a, activeCount: 0 }, { id: 'wb', title: 'B', type: 'general', classified: true, description: '', lastUserMessageAt: b, activeCount: 0 }] })
   assert.equal(renderStandingContext(day(NOW - 5000, NOW - 1000), 0), renderStandingContext(day(NOW - 1000, NOW - 5000), 0))
   assert.equal(formatLocalTime(null, 0), '-')
-})
-
-test('budget block is rounded to tens and states when it is used up', () => {
-  assert.match(renderBudgetContext({ remaining: 187, limit: 300 }), /about 180 of 300/)
-  assert.equal(renderBudgetContext({ remaining: 183, limit: 300 }), renderBudgetContext({ remaining: 189, limit: 300 }))
-  assert.match(renderBudgetContext({ remaining: 4, limit: 300 }), /fewer than 10/)
-  assert.match(renderBudgetContext({ remaining: 0, limit: 300 }), /used up/)
 })
 
 test('wake notice: feedback and involved lists, escaped', () => {

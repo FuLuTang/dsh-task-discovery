@@ -158,3 +158,36 @@ test('compaction decision: the share of the context window (compactMinPercent)',
   assert.equal(compactionDecision({ ...b, contextWindow: 0 }).windowUnknown, true)
   assert.equal(compactionDecision({ ...b, idle: false }).reason, 'busy')
 })
+
+test('reviewDecision: quota per local day, 6 hours between reviews of a day, rest days after skipped discoveries; no lead or budget condition', async () => {
+  const { reviewDecision, reviewIntervalDays, reviewQuota, REVIEW_MAX_INTERVAL_DAYS } = await import('../host/core/due.js')
+  const base = { quota: 1, reviewAts: [], mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 15, tz: 0, now: Date.UTC(2026, 11, 4, 10) }
+  const t = base.now
+  assert.deepEqual(reviewDecision(base), { due: true, reason: null }, 'due with nothing reviewed yet (no lead needed)')
+  assert.equal(reviewDecision({ ...base, quota: 0 }).reason, 'no-quota')
+  assert.equal(reviewDecision({ ...base, reviewAts: [t - HOUR] }).reason, 'quota-used')
+  assert.equal(reviewDecision({ ...base, quota: 2, reviewAts: [t - HOUR] }).reason, 'too-soon')
+  assert.equal(reviewDecision({ ...base, quota: 2, reviewAts: [t - 6 * HOUR + MINUTE] }).reason, 'too-soon')
+  assert.deepEqual(reviewDecision({ ...base, quota: 2, now: t + 6 * HOUR, reviewAts: [t] }), { due: true, reason: null })
+  assert.equal(reviewDecision({ ...base, quota: 2, now: t + 7 * HOUR, reviewAts: [t, t + 6 * HOUR] }).reason, 'quota-used')
+  // yesterday's review: due today; with a 3-day interval it rests until the third day
+  assert.equal(reviewDecision({ ...base, reviewAts: [t - DAY] }).due, true)
+  assert.equal(reviewDecision({ ...base, reviewAts: [t - DAY], intervalDays: 3 }).reason, 'resting')
+  assert.equal(reviewDecision({ ...base, reviewAts: [t - 3 * DAY], intervalDays: 3 }).due, true)
+  assert.equal(reviewDecision({ ...base, mainBusy: true }).reason, 'main-busy')
+  assert.equal(reviewDecision({ ...base, mainLastUserMessageAt: t - 5 * MINUTE }).reason, 'user-active')
+  assert.deepEqual([0, 2, 3, 6, 9, 30].map(reviewIntervalDays), [1, 1, 2, 3, 4, REVIEW_MAX_INTERVAL_DAYS])
+  assert.deepEqual([reviewQuota({ investigationsPerDay: 2 }), reviewQuota({ investigationsPerDay: 0 })], [2, 0])
+})
+
+test('runsScriptRounds: ok, or only the models unavailable (sandbox notes aside); anything else stops the rounds', async () => {
+  const { runsScriptRounds } = await import('../host/core/config-schema.js')
+  const mu = { code: 'model-unavailable' }
+  assert.equal(runsScriptRounds('ok', []), true)
+  assert.equal(runsScriptRounds('error', [mu]), true)
+  assert.equal(runsScriptRounds('error', [mu, { code: 'sandbox-partial' }]), true)
+  assert.equal(runsScriptRounds('error', [mu, { code: 'preset-failed' }]), false)
+  assert.equal(runsScriptRounds('error', [{ code: 'store-failed' }]), false)
+  assert.equal(runsScriptRounds('unconfigured', [{ code: 'main-missing' }]), false, 'frozen without a main conversation')
+  assert.equal(runsScriptRounds('disabled', []), false)
+})

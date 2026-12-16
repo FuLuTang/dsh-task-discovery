@@ -53,6 +53,7 @@ export function defaultState() {
     cliRules: [],
     cliBuiltinSeen: [],
     usage: {},
+    reviewAts: [],
     rev: 0,
   }
 }
@@ -70,6 +71,7 @@ export function normalizeState(raw) {
   if (!isPlainObject(out.lists)) out.lists = emptyLists()
   if (!Array.isArray(out.feedbackQueue)) out.feedbackQueue = []
   if (!isPlainObject(out.usage)) out.usage = {}
+  if (!Array.isArray(out.reviewAts)) out.reviewAts = []
   if (typeof out.rev !== 'number' || !Number.isFinite(out.rev)) out.rev = 0
   return out
 }
@@ -288,8 +290,7 @@ class StoreImpl {
     }
     for (const ev of data.events) this._events.set(ev.id, deepFreeze(ev))
     for (const ch of data.channels) this._channels.set(ch.id, deepFreeze(ch))
-    // A check that was running when the process stopped did not finish: the lead goes back to open.
-    this._leads = deepFreeze(data.leads.map((l) => (l.status === 'checking' ? { ...l, status: /** @type {const} */ ('open'), statusAt: this.now() } : l)))
+    this._leads = deepFreeze([...data.leads])
     this._config = deepFreeze(isPlainObject(data.config) ? data.config : {})
     const state = normalizeState(data.state)
     // A crash between writing events and state can leave active events in no list: they rejoin the global list while it has room.

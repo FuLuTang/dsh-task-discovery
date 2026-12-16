@@ -10,7 +10,7 @@
  * @property {string|null} url
  */
 
-/** @typedef {'reminder'|'discovery'} EventKind a reminder is a thing to do or follow; a discovery is something an investigation found, to look at */
+/** @typedef {'reminder'|'discovery'} EventKind a reminder is a thing to do or follow; a discovery is something checked against the material that the user would not have looked for */
 
 /**
  * @typedef {object} TdEvent
@@ -19,8 +19,7 @@
  * @property {string|null} prompt for the agent: pasted into the input on click (null: detail is pasted)
  * @property {string|null} [detail] for the person: shown in the card (null or absent: prompt is shown)
  * @property {EventKind} [kind] absent (events from before kinds): reminder
- * @property {string|null} [shortTitle] narrow-column title (Chinese about 14 characters, display width about 28)
- * @property {string|null} [actionLabel] label of the card button: verb plus concrete object (Chinese 4–9 characters, display width about 20)
+ * @property {string|null} [actionLabel] discoveries: label of the card button, a verb with a concrete object
  * @property {string|null} channelId null only for a discovery that came from no channel
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
@@ -103,6 +102,7 @@
  * @property {number} [deletedAt]        set on tombstones
  * @property {number|null} lastWakeAt
  * @property {number|null} lastActivityAt
+ * @property {number|null} [lastNewReportAt] when a report of this channel last carried something new (a report not marked with td_nothing_new)
  * @property {number} failStreak
  * @property {TdPendingItem[]} pending
  * @property {number} createdAt
@@ -159,25 +159,29 @@
  * @property {number|null} mainLastCompactedAt
  * @property {TdFeedback[]} feedbackQueue
  * @property {Record<string,TdUsageDay>} usage
+ * @property {number[]} [reviewAts] when the last review wakes ran (newest last, a few kept)
  * @property {number} rev
  */
 
-/** @typedef {'open'|'checking'|'found'|'nothing'|'dropped'} LeadStatus */
+/** @typedef {'open'|'closed'} LeadStatus */
+/** @typedef {'told'|'noted'|'nothing'|'dropped'} LeadOutcome */
 
 /**
- * A question worth checking that nobody has checked yet (the lead pool).
+ * A note that something is worth finding out but has not been found out yet,
+ * with where to look (the lead pool).
  * @typedef {object} TdLead
  * @property {string} id 'ld_' + 12 characters
- * @property {string} question what to check, one sentence (1-300 characters)
- * @property {string} why why it is worth checking (0-600)
- * @property {string} materials where the materials on both ends are, free text (0-1200)
+ * @property {string} question what to find out, one sentence (1-300 characters)
+ * @property {string} why why it may matter to the user (0-600)
+ * @property {string} where where to look, free text (0-1200)
+ * @property {string|null} notBefore local date 'YYYY-MM-DD' before which it is not worth looking again
  * @property {{kind:'channel', channelId:string}|{kind:'main'}} from who put it in the pool
  * @property {number} createdAt
  * @property {LeadStatus} status
  * @property {number} statusAt
- * @property {string|null} result the finding; required for found / nothing (at most 4000 characters, longer text is cut and marked)
- * @property {string|null} eventId the suggestion created from it (can be set later)
- * @property {number} checks how many investigations finished (found or nothing)
+ * @property {LeadOutcome|null} outcome how it was closed
+ * @property {string|null} conclusion what was found, kept on record (at most 4000 characters, longer text is cut and marked)
+ * @property {string|null} eventId the suggestion made from it (can be set later)
  */
 
 /**
@@ -214,7 +218,7 @@
  * @property {number} agentConcurrency
  * @property {number} guardCalls
  * @property {number} guardMin
- * @property {number} investigationsPerDay how many leads may be investigated per day without the user asking (0-2); follows the intensity presets (frugal 1, balanced 1, active 2)
+ * @property {number} investigationsPerDay how many review wakes the main agent gets per day (0-2); follows the intensity presets (frugal 1, balanced 1, active 2)
  * @property {'auto'|'zh'|'en'|'de'|'es'|'fr'|'ja'|'pt'|'ru'} outputLanguage
  * @property {boolean} debug
  */
@@ -239,7 +243,6 @@
  * @property {string} prompt what a click pastes: the event's prompt, else its detail
  * @property {string} detail what the card shows: the event's detail, else its prompt
  * @property {EventKind} kind
- * @property {string|null} shortTitle
  * @property {string|null} actionLabel
  * @property {string} icon
  * @property {string} channelName

@@ -180,7 +180,7 @@ test('items and status when unconfigured / disabled / store failed', async (t) =
   assert.deepEqual(r.body.problems.map((p) => p.code), ['no-main-model'])
   const st = await un.call('GET', '/status')
   assert.equal(st.body.state, 'unconfigured')
-  assert.notEqual(st.body.nextScriptRoundAt, null, 'script rounds run without models (REVISION-3 section 9)')
+  assert.equal(st.body.nextScriptRoundAt, null, 'like the scheduler: nothing runs while unconfigured')
   assert.equal(st.body.version, '9.9.9')
 
   const off = await setup(t, { config: { enabled: false } })
@@ -204,6 +204,11 @@ test('status fields and facts', async (t) => {
   assert.equal(st.body.mainSessionId, null)
   assert.deepEqual(Object.keys(st.body).sort(), ['budgetExhausted', 'frozen', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainSessionId', 'nextScriptRoundAt', 'problems', 'roundRunning', 'state', 'version'])
   assert.equal(st.body.frozen, true, 'no main conversation: frozen')
+  // models unavailable with a main conversation: scripts still run, so the next round is a real time
+  const down = await setup(t, { config: { mainModel: { provider: 'p', model: 'm' }, channelModel: { provider: 'p', model: 'm' } }, deps: { facts: () => ({ modelAvailable: () => false, mainState: 'ok' }) } })
+  const ds = await down.call('GET', '/status')
+  assert.deepEqual([ds.body.state, ds.body.problems.map((p) => p.code)], ['error', ['model-unavailable', 'model-unavailable']])
+  assert.equal(typeof ds.body.nextScriptRoundAt, 'number')
   assert.deepEqual(st.body.main, { sessionId: null, state: 'never-created' })
 })
 

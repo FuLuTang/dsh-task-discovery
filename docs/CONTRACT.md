@@ -343,7 +343,6 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
  * @property {'pending'|'quiet'|'no-script'} reason
  * @property {import('./core/types.js').TdPendingItem[]} pending
  * @property {{externalId:string,url:string|null,title:string}[]} anchors   该渠道在用的锚点
- * @property {number} remainingBudget     当日剩余调用次数
  * @property {AbortSignal} [signal]
  */
 
@@ -686,51 +685,59 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 （§19 补充，2026-12-15）新开对话的草稿：先 `setDraft` 写入提示词，再用输入框的 `addReferences` 把标题里的对话链接插成会话引用芯片（形状同 `@` 选中对话：`source:'reference'`、`appearance:'session'`、`ref`/`clipboardText` 为 `@[label](dsh-session:…)`），不再把 mention 原文写进文本。已在 0.3.0-rc.2 的浏览器里实测：点击后在所属工作区新开对话，提示词和引用芯片都已填好。
 
-## 21. 线索池（lead pool）数据层（2026-12-16）
+## 21. 线索池（lead pool）数据层（2026-12-16；0.3 定稿时改写）
 
-便宜的环节把「值得查但没查」的题目放进池子，强模型每天限额取一两条去调查。本节只定数据层（`host/core/leads.js`、`store`、`ops`）；agent 工具、调查会话和调度另有章节。
+线索是一张便条：「这件事值得弄清，但还没弄清」，加上该去哪看。渠道和主对话都能放；主对话弄清后关闭并留下结论，避免重复查。本节定数据层（`host/core/leads.js`、`store`、`ops`）。
 
-- **数据形状** `TdLead`：`id`（`ld_` + 12 位，由调用方的 `newId('ld')` 生成）、`question`（去首尾空白后 1–300 字符）、`why`（0–600）、`materials`（两端材料各在哪，自由文本，0–1200）、`from`（`{kind:'channel', channelId}` 或 `{kind:'main'}`）、`createdAt`、`status`（`open | checking | found | nothing | dropped`）、`statusAt`、`result`（`string|null`，found / nothing 时必填，超过 4000 字符的部分截掉并在末尾标注 `[… truncated: N more characters]`）、`eventId`（`string|null`，由它产生的建议条目 id，可后补）、`checks`（结束为 found 或 nothing 的次数）。字段超长一律拒绝（`invalid-input`），只有 `result` 截断。
-- **状态机**：`open → checking`（开始调查，`checks` 不变）；`checking → found | nothing`（必须带 `result`，`checks` + 1）；`checking → open`（调查没跑成，`checks` 和 `result` 不变）；`open → dropped`；`nothing → open`（重查；旧 `result` 保留，下次完成时覆盖）。`found`、`dropped` 是终态。其余迁移（含同状态）返回 `{ok:false, code:'invalid-transition', status}`；`found` / `nothing` 缺 `result` 返回 `invalid-input`；不存在返回 `not-found`。每次迁移 `statusAt` = 当时时间。
-- **容量**：`open` 与 `checking` 合计最多 30 条；满了新增被拒，返回 `{ok:false, code:'list-full', list:[{id, question}]}`（只列 `open`）。已结案的（`found`、`nothing`、`dropped`）只保留最近 200 条（按 `statusAt`），更早的在下一次写线索池时裁掉，不单独写日志。
-- **操作**（`host/ops.js`，日志 `target:'lead'`，新增为 `create`，迁移和补 eventId 为 `update`）：`addLeadOp({input, newId})`、`transitionLeadOp({id, to, result?})`、`setLeadEventOp({id, eventId})`（事件必须存在，否则 `not-found`）；读取 `store.listLeads()`（按创建顺序）、`store.getLead(id)`；事务内 `tx.leads()` / `tx.getLead(id)` / `tx.setLeads(list)`。
-- **持久化**：整个池存成 `store/leads.json`（数组），不进 `state.json`；写入顺序在 events、channels 之后、config 之前。没有此文件等同空池；文件损坏时旁存 `leads.json.corrupt-<时间>`，store 进只读（同 events）。进程重启时停在 `checking` 的线索在加载时回退成 `open`（只改内存，下一次写线索池时落盘）。
+- **数据形状** `TdLead`：`id`（`ld_` + 12 位，由调用方的 `newId('ld')` 生成）、`question`（去首尾空白后 1–300 字符）、`why`（0–600）、`where`（去哪看，自由文本，0–1200）、`notBefore`（`'YYYY-MM-DD'|null`，到那天之前不值得再看）、`from`（`{kind:'channel', channelId}` 或 `{kind:'main'}`）、`createdAt`、`status`（`open | closed`）、`statusAt`、`outcome`（`told | noted | nothing | dropped | null`）、`conclusion`（`string|null`，关闭时必填，超过 4000 字符的部分截掉并标注 `[… truncated: N more characters]`）、`eventId`（`string|null`，由它产生的建议条目 id，可后补）。字段超长或日期不存在一律拒绝（`invalid-input`），只有 `conclusion` 截断。
+- **关闭**：只有 `open → closed`，必须给 `outcome`（told = 查到了并已告诉用户；noted = 属实但不值得打扰，记进笔记；nothing = 没事；dropped = 不再值得查）和 `conclusion`。已关闭的再关返回 `{ok:false, code:'not-open'}`；不存在返回 `not-found`。
+- **容量**：`open` 最多 30 条；满了新增被拒，返回 `{ok:false, code:'list-full', list:[{id, question}]}`。已关闭的只保留最近 200 条（按 `statusAt`），更早的在下一次写线索池时裁掉，不单独写日志。
+- **操作**（`host/ops.js`，日志 `target:'lead'`，新增为 `create`，关闭为 `close`，补 eventId 为 `update`）：`addLeadOp({input, newId})`、`closeLeadOp({id, outcome, conclusion})`、`setLeadEventOp({id, eventId})`（事件必须存在，否则 `not-found`）；读取 `store.listLeads()`（按创建顺序）、`store.getLead(id)`；事务内 `tx.leads()` / `tx.getLead(id)` / `tx.setLeads(list)`。
+- **持久化**：整个池存成 `store/leads.json`（数组），不进 `state.json`；写入顺序在 events、channels 之后、config 之前。没有此文件等同空池；文件损坏或含未知状态时旁存 `leads.json.corrupt-<时间>`，store 进只读（同 events）。
 - **变更通知**：线索变化不 bump `state.rev`（SSE 因此不推）；`StoreChange.leads` 带上新增、改变和被裁掉的线索 id。
 
 ## 22. 渠道声明「无新内容」：td_nothing_new；预算用完时报告留在队列（2026-12-16）
 
 - 每个渠道对话都注册 `td_nothing_new`（无参数，算渠道自己的工具，不受 tools 白名单限制）。渠道在本回合没有主对话需要知道的新内容时调用；只要有新内容（哪怕用户不用动手）就照常写报告、不调用。没有进行中的回合时工具报错。
 - 标记存在 relay 收集器该会话当前回合的缓冲里，回合结束随缓冲删除；只有回合号一致且正常结束时 relay 才带 `nothingNew`。`quiet = guardStopped || nothingNew`，写进 relay 记录（`TdRelay.quiet`），排队后再投仍然静默：`inject`，不唤醒主对话。
+- 不是 `nothingNew`、正文非空、也不是 script-blocked 通知的 relay，在投递时记下 `channel.lastNewReportAt = relay.at`（静默写，不 bump rev），供每日回顾显示「上次报出新东西」。
 - 预算用完时，会唤醒主对话的报告不再 `inject`，而是进持久队列 `pendingRelays`；`flushPendingRelays` 在预算用完时只投 quiet 批次，其余留队（一条都投不出时返回 `held`），丢弃条数的通知随第一条会唤醒的消息一起发。预算恢复后下一次心跳 flush。
 - 调度（同日）：配置请求在首次模型调用前失败时，心跳 15 分钟内不重发（用户点击不受限）；配置请求发出时（`onSent`）就取走它带的报告，轮内新报告直达，没跑成则放回队首；被失控保护停掉的渠道回合按已投递处理（推进 `lastWakeAt`、清 pending），`failStreak` 仍加 1。
 
-## 23. 条目形状：kind、shortTitle、actionLabel；按类型的反馈统计（2026-12-16）
+## 23. 条目形状：kind、actionLabel；按类型的反馈统计（2026-12-16；0.3 定稿时改写）
 
-- `TdEvent` 新增三个可选字段，旧数据没有时分别按 `reminder`、`null`、`null`：
-  - `kind: 'reminder' | 'discovery'`。提醒是要做或要跟进的事；发现是调查查实后给人看的结果。`eventKind(e)` 统一读取。
-  - `shortTitle`（可空）：横排窄栏用的短标题，纯文本。中文约 14 字，显示宽度约 28（算法同 §20）；代码只卡 60 字符。
-  - `actionLabel`（可空）：卡片按钮上的字，动词加具体宾语，中文 4–9 字，显示宽度约 20；代码只卡 40 字符。
-  - 三者在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 或有值时列出。`GET /items` 的每个条目一律带这三个字段。
+- `TdEvent` 新增两个可选字段，旧数据没有时分别按 `reminder`、`null`：
+  - `kind: 'reminder' | 'discovery'`。提醒是要做或要跟进的事；发现是用户自己不会去看、但知道了会改变下一步做法的事，读过材料确认，不是猜的。`eventKind(e)` 统一读取。
+  - `actionLabel`（可空，只给发现型用）：卡片按钮上的字，动词加具体宾语，够短能放进按钮（说明里写：中文约 4–9 个字，其他语言约 20 个字母以内）；代码只卡 40 字符。
+  - 两者在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 或有值时列出。`GET /items` 的每个条目一律带这两个字段。0.3 开发中的 `shortTitle` 已删除。
 - `channelId` 可为 null，仅限 `kind: 'discovery'`；提醒仍要求非空字符串。null 渠道：`toItemView` 的 `channelName` 为空串、`channelIcon` 为 null；渠道删除合并、锚点对账只按 id 匹配，不受影响。
 - `td_event_create` 新参数 `leadId`：创建或同锚点更新成功后用 `setLeadEventOp` 回填线索的 `eventId`。回填失败不回滚、不抛错，结果带 `leadLink: {leadId, linked:false, error}`。
-- 写法（`td_event_create` 说明）：标题写成「观察。动作」，关键事实在前；不写日期或渠道前缀，不在末尾括号写来源，不用括号重复时间或解释缩写。detail 两三短段写给人看，不复述标题；发现型按「用户做过什么 → 对照另一端查到什么 → 为什么值得现在动」写；id、提交号、路径和给 agent 的步骤只进 prompt。中文与拉丁字母、数字之间加空格。
-- 按类型的反馈数字：`kindStats(events, now, 14)` 从事件本身统计。`shown` = `firstShownAt` 在窗口内；`clicked` / `skipped` / `notInterested` = `statusAt` 在窗口内的对应墓碑。`renderWakeNotice` 在有发现型数字非零时渲染「By kind, last 14 days」两行，否则省掉；常驻上下文不含。
-- `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。供调频使用。
+- 写法：`td_event_create` 的写法规则与 0.2.1 相同，只增加一条「发现型的标题先说查到的事实，再说建议做什么」；detail 的定义仍以参数说明为准（§20）。`pushGlobal` 说明加半句：值得在每个工作区都看到的发现也可以用它。
+- 按类型的反馈数字：`kindStats(events, now, 14)` 从事件本身统计。`shown` = `firstShownAt` 在窗口内；`clicked` / `skipped` / `notInterested` = `statusAt` 在窗口内的对应墓碑。`renderWakeNotice` 在有发现型数字非零时渲染「By kind, last 14 days」两行；每日回顾一律带这两行；常驻上下文不含。
+- `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。供回顾调频使用。
+- 显示顺序：`selectDisplayEvents` 保持 §19 的严格优先级，不为发现型预留位置。
 
-## 24. 线索工具、调查与每日调查唤醒（2026-12-16）
+## 24. 线索工具与每日回顾（2026-12-16；0.3 定稿时改写，取代一次性调查对话）
 
-- **线索工具**：主对话有 `td_lead_add`（question、why、materials；from main）、`td_lead_list`（默认 open+checking；可按状态或 all；每条给 id、question、why、materials、from、checks、result 前 300 字、eventId，并附「今日调查 x / 定额」）、`td_lead_close`（open→dropped）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
-- **`td_investigate`（只给主对话）**：参数 leadId、可选 focus；工具超时 25 分钟；同时只跑一个。非用户发起的回合要求今日调查数小于 `investigationQuota(config)` 且今日剩余预算至少 60。只接受 open 或 nothing（先回 open 重查）的线索。流程：线索 → checking；在插件工作区用主预设新建会话（标题「🔎 <问题>」），工作目录 `workspace/investigations/<leadId>-<时间>` 为唯一可写处，approval never，装状态守护；注册结果工具 `td_investigation_report`，加调查员系统段（`host/investigate.js`），deny 掉其余 `td_` / `schedule_` 工具；模型用 `mainModel`；回合计入每日预算，守护为 guardCalls×2、20 分钟。结束后归档会话。outcome found / keep → 线索 found（keep 不建条目），nothing → nothing，没交报告 → 回 open 并报错。工具结果交回 outcome、summary、草稿（title、shortTitle、detail、actionLabel、prompt）、调用数、用时；建不建条目由主对话决定（带 leadId）。
-- **崩溃遗留**：调查会话 id 在运行期间存在 `state.investigationSessionId`，归档后清空；进程启动时若仍有值就归档它（线索已在加载时回到 open）。`investigations/` 下的目录不清理。
-- **配置**：`investigationsPerDay`（0–2，默认 1）随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改会变 custom；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`），主对话只能在用户发起的回合里改。
-- **每日唤醒**：心跳的主对话任务依次 deliver → discover → investigate。`investigationDecision`：定额大于 0；今天还没发过请求（`state.lastInvestigationRequestAt`）；有 open 线索；今日数小于定额；剩余预算至少 60；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。满足时以 `source:'investigation'` 唤醒主对话（`renderInvestigationWakeMessage`）。回合跑过就记下请求时间，失败 1 小时内不重发。今日调查数 = 今天结案（found / nothing）的线索数 + 正在 checking 的数。
-- **调频接入点**：`investigationQuota(cfg)` 是今天定额的唯一来源，之后可结合 `discoverySkipStreak` 调整。
+- **不再单开调查对话**。主对话想弄清一件事时，问持有材料的渠道（`td_channel_ask`，涉及几个问几个，可同时问），自己比对下结论；材料不在任何渠道里时自己看（主对话工具集不收窄），反复要用的就建成渠道。没有任何「创建子代理」的工具。
+- **线索工具**：主对话有 `td_lead_add`（question、why、where、notBefore；from main）、`td_lead_list`（status `open`（默认）/ `closed` / `all`，可加 `query` 匹配 question、why、where、conclusion；每条给 id、status、question、why、where、notBefore、到期前的 `notYet`、from、added，关闭的带 closed 时间、outcome、conclusion 前 300 字、eventId）、`td_lead_close`（id、outcome、conclusion）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
+- **配置**：沿用 `investigationsPerDay`（0–2，默认 1；键名不改），含义为每天回顾唤醒的次数；随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改会变 custom；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`）。
+- **每日回顾**：心跳的主对话任务依次 deliver → discover → review。`reviewDecision`：定额（`reviewQuota(cfg)`）大于 0；今天的回顾次数（`state.reviewAts`，保留最近 4 个时间）小于定额；同一天第二次至少隔 `REVIEW_MIN_GAP_HOURS` = 6 小时；当天第一次需距上次回顾日满 `reviewIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))` 天（发现型每连续被跳过 3 条多隔一天，点击复位）；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。另外要过每日预算的常规检查（`wakeAllowed`），不另设门槛。**池子里没有线索时也唤醒**：没变的东西出了问题只有在回顾里才会被提出来。满足时以 `source:'review'` 唤醒主对话（`renderReviewWakeMessage`）。回合跑过（完成，或花了调用后被停）就记下时间，失败 1 小时内不重发。
+- **回顾消息**：先是目标和理由（`REVIEW_GOAL`），然后是数据：开着的线索（id、问题、放了多久、是否还没到时候）；每个渠道（名称、是否启用、`lastNewReportAt`、`lastWakeAt`、脚本上次运行时间与失败的脚本）；按类型的反馈统计。末尾是 `SUGGESTION_REMINDER`。
+- 删除的 0.3 开发中机制：`td_investigate`、`host/investigate.js`、调查对话（创建、等待、归档、`state.investigationSessionId`）、`td_investigation_report`、调查员系统提示词、`workspace/investigations/`、`INVESTIGATION_MIN_BUDGET`、线索的 `checking` 状态及「没回报就放回 open」。
 
-## 25. 提示词转向与笔记分节（2026-12-16）
+## 25. 提示词与笔记分节（2026-12-16；0.3 定稿时改写）
 
-- 主对话目标区分两类建议：提醒（缺口、期限）与发现（核对两端原始材料：要求与实现、成果与对外展示、上游变化与用户的用法、新改动与既有约束、承诺与实际状态）。「用户不用动手」不是终点：可能牵涉别的项目或材料时记成线索。唤醒末尾提醒加一句「No action needed can still be a lead」。
-- 渠道读变化的内容（提交的 diff、邮件正文、文档新文字），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步：渠道指令要的是变化的内容。
+- 主对话目标：了解用户（在忙什么、在意什么、和谁有关、材料在哪），有意识地在工作中形成并记在笔记里；建议分提醒与发现两类，发现的定义见 §23，不列固定的对照类型。「用户不用动手」不是终点：可能牵涉用户别的事时记成线索。唤醒末尾提醒保留「No action needed can still be a lead」。
+- 读内容主要交给渠道（读得便宜、原始内容不占主对话），所以主对话对一个来源的了解主要来自报告和回答；需要复核原件时主对话可以自己直接看。
+- 渠道读变化的内容（消息的正文、文档的新内容、一次改动的内容），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步，并要求渠道指令写上渠道判断「什么对用户要紧」所需要知道的关于用户的事，情况变了就更新。内置对话渠道：用户在对话里反复提到某个这台机器读不到的地方（应用、网站、账号）时在报告里说出来。渠道的「安静唤醒」消息说明脚本可能瞎了，要用脚本以外的办法核对来源。
+- **预算不告诉模型**：系统提示词、常驻上下文、渠道唤醒与提问消息、工具说明里都不出现剩余次数或「计入预算」；`task-discovery:budget` 常驻上下文已删除。预算机制本身不变：每日上限照常，到顶时 `WRAP_UP_NOTICE` 让当前回合收工；`td_channel_run_scripts` 被预算拦下时结果照常说明原因。
 - 其他对话看到的来源表（`renderSourcesContext`）总长上限 `SOURCES_CONTEXT_MAX` = 4000 字符，超出的渠道合成一行「N more sources not listed」。
-- 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。工具说明建议保留「Project materials」一节：每个活跃项目的要求、实现、对外展示、上游各在哪，以及关键日期。
-- **调频**（同日补充）：`investigationIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))`：发现型条目每连续被跳过 3 条，调查请求间隔多一天，最长 4 天（不会停）；用户点击一条发现型条目即复位为每天。`investigationDecision` 的 `intervalDays` 未到时返回 `resting`。
-- **显示位**（同日补充，`selectDisplayEvents`）：按 §19 的顺序选出前 `maxItems` 条；若其中没有发现型、而候选里更靠后有一条，它替换最后一条提醒（`maxItems` 为 1 时不替换）。没有发现型时提醒照常占满所有位置。
+- 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。不提供固定的笔记模板。
+
+## 26. 模型不可用时（2026-12-16）
+
+- `runsScriptRounds(state, problems)`（`host/core/config-schema.js`）：状态 ok，或者状态 error 且问题只有 `model-unavailable`（可附带 sandbox 提示）时为真；其余（含主对话缺失的 unconfigured、preset-failed、store-failed、disabled）为假。取代原来的 `runsScripts`。
+- 心跳：`runsScriptRounds` 为真就照常跑脚本轮（脚本、对话探测、锚点对账），发现的条目进渠道 `pending` 排队；只有 `isOperational`（ok）时才唤醒渠道、主对话和做压缩。
+- 状态从正常变成模型不可用、以及恢复时，各写一条日志：`logger` 一条，store 变更日志一条（`target:'config'`、`targetId:'models'`、`action: unavailable | available`，bump rev 让设置页刷新）。恢复后立即跑一轮，排队的条目交给渠道。
+- `GET /status` 的 `nextScriptRoundAt` 用同一个 `runsScriptRounds` 计算，与调度器一致（主对话缺失时为 null；只是模型不可用时是真实的下一轮时间）。

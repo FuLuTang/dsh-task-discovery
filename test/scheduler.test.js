@@ -123,7 +123,7 @@ const script = (id, over = {}) => ({ id, argv: ['node', `${id}.js`], mode: 'json
 
 async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunner(), conversation = fakeConversation(), state } = {}) {
   const clock = { t: T0 }
-  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config }, state }), now: () => clock.t })
+  const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, investigationsPerDay: 0, ...config }, state }), now: () => clock.t })
   await store.load()
   await ops.ensureBuiltinChannelsOp(store)
   await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
@@ -311,7 +311,7 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   assert.equal(max, 1)
   const w = h.agents.calls.wake.find((x) => x.id === a.id).input
   assert.deepEqual(w.pending.map((p) => p.externalId), ['x'])
-  assert.equal(w.remainingBudget, 300)
+  assert.ok(!('remainingBudget' in w), 'the budget is not handed to the channel')
   assert.ok(w.signal instanceof AbortSignal)
   assert.deepEqual(h.store.getChannel(a.id).pending.map((p) => p.externalId), ['late'])
   assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 6 * HOUR)
@@ -866,35 +866,88 @@ test('the check before a wake: due by the same rules when the main conversation 
   assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: false, reason: 'nothing-new' }, 'no repeat without new activity')
 })
 
-test('investigation request: once a day with open leads and quota left; not while the user is active; failure backs off', async (t) => {
-  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
-  await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 0, 'no leads: no request')
-  await ops.addLeadOp(h.store, { input: { question: 'Q', from: { kind: 'main' } } })
+test('review: also with no open lead; quota per day, the second at least 6 hours later; not while the user is active; failure backs off; data handed over', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 2 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
   h.agents.main.lastUserMessageAt = T0 - 5 * MIN
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 0, 'the user is active')
   h.agents.main.lastUserMessageAt = null
   h.agents.deliverResult = () => ({ ok: false, stopped: 'error', calls: 0 })
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 1)
-  assert.deepEqual([h.agents.calls.deliver[0].source, h.agents.calls.deliver[0].investigation], ['investigation', { quota: 1, done: 0, openLeads: 1 }])
+  assert.equal(h.agents.calls.deliver.length, 1, 'an empty pool is reviewed too')
+  const first = h.agents.calls.deliver[0]
+  assert.equal(first.source, 'review')
+  assert.deepEqual(first.review.leads, [])
+  assert.ok(first.review.channels.length >= 1)
+  assert.deepEqual(Object.keys(first.review.kindStats).sort(), ['discovery', 'reminder'])
+  assert.equal(first.review.kindStatsDays, 14)
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 1, 'back-off after a failure')
   h.clock.t += 61 * MIN
   h.agents.deliverResult = () => ({ ok: true, calls: 3, stopped: null })
+  await ops.addLeadOp(h.store, { input: { question: 'Q', from: { kind: 'main' } } })
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 2)
-  assert.equal(h.store.getState().lastInvestigationRequestAt, h.clock.t)
+  assert.deepEqual(h.agents.calls.deliver[1].review.leads.map((l) => l.question), ['Q'])
+  assert.deepEqual(h.store.getState().reviewAts, [h.clock.t])
   h.clock.t += 2 * HOUR
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 2, 'once a day')
-  // next local day
+  assert.equal(h.agents.calls.deliver.length, 2, 'the second of the day waits 6 hours')
+  h.clock.t += 4 * HOUR + MIN
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 3, 'second review of the day (17:02)')
+  h.clock.t += 3 * HOUR
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 3, 'quota of 2 used (20:02, same day)')
+  // next local day, quota 0: none
   h.clock.t = Date.parse(`${localDateKey(h.clock.t, 0)}T00:00:00Z`) + 24 * HOUR + MIN
+  const before = h.agents.calls.deliver.length
   await h.cfg.update({ investigationsPerDay: 0 }, { actor: 'ui', turnSource: null })
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 2, 'quota 0: none')
+  assert.equal(h.agents.calls.deliver.length, before, 'quota 0: none')
   await h.cfg.update({ investigationsPerDay: 1 }, { actor: 'ui', turnSource: null })
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 3, 'a new day, a new request')
+  assert.equal(h.agents.calls.deliver.length, before + 1, 'a new day, a new review')
+  assert.ok(h.store.getState().reviewAts.length <= 4)
+})
+
+test('review: held back by the daily cap like any unattended wake', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 1, budgetDaily: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+  await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+})
+
+test('models unavailable: script rounds go on and their findings wait; no wakes; logged once each way; next round time stays honest; back again, the waiting findings are delivered', async (t) => {
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
+  const ch = await h.addChannel({ scripts: [script('s1')] })
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'm1', text: 'new mail' }] }) })
+  let available = false
+  h.agents.isModelAvailable = () => available
+  await beat(h)
+  assert.ok(h.runner.calls.length >= 1, 'the script ran')
+  assert.deepEqual(h.store.getChannel(ch.id).pending.map((p) => p.externalId), ['m1'], 'its finding waits')
+  assert.equal(h.agents.calls.wake.length, 0, 'no channel wake')
+  assert.equal(h.agents.calls.deliver.length, 0, 'no main wake')
+  assert.ok(h.logs.some((l) => /is not available/.test(String(l)) && /scripts keep running/.test(String(l))))
+  const down = h.store.listLog().items.filter((e) => e.targetId === 'models')
+  assert.deepEqual(down.map((e) => e.action), ['unavailable'])
+  assert.equal(typeof h.sched.nextScriptRoundAt(), 'number', 'the next round is real')
+  await beat(h)
+  assert.equal(h.store.listLog().items.filter((e) => e.targetId === 'models').length, 1, 'logged once')
+  available = true
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: '{"items":[]}' })
+  await beat(h)
+  await beat(h)
+  assert.deepEqual(h.store.listLog().items.filter((e) => e.targetId === 'models').map((e) => e.action), ['available', 'unavailable'])
+  assert.ok(h.agents.calls.wake.some((w) => w.id === ch.id && w.input.pending.some((p) => p.externalId === 'm1')), 'the waiting finding reaches the channel')
+})
+
+test('a missing main conversation or a failed preset still stops script rounds; the next round time says so', async (t) => {
+  const h = await setup(t)
+  h.agents.isModelAvailable = () => false
+  h.agents.problems = () => [{ code: 'preset-failed', message: 'x' }]
+  await beat(h)
+  assert.equal(h.runner.calls.length, 0)
+  assert.equal(h.sched.nextScriptRoundAt(), null)
 })

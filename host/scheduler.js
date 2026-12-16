@@ -5,11 +5,11 @@
 
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
-import { computeConfigState, isOperational } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, investigationDecision, investigationQuota, investigationsToday, investigationIntervalDays } from './core/due.js'
-import { canStartWake, remainingToday, systemTzOffset } from './core/budget.js'
+import { computeConfigState, isOperational, runsScriptRounds } from './core/config-schema.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, reviewQuota, reviewIntervalDays, REVIEW_TIMES_KEEP } from './core/due.js'
+import { canStartWake, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
-import { activeAnchors, applyAnchorStates, discoverySkipStreak } from './core/events.js'
+import { activeAnchors, applyAnchorStates, discoverySkipStreak, kindStats, KIND_STATS_DAYS } from './core/events.js'
 import { buildMainWakeContext } from './core/wake.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
@@ -179,7 +179,9 @@ export function createScheduler(deps) {
   const channelLocks = new Map()
   let deliveryRetryAt = 0
   let discoveryRetryAt = 0
-  let investigationRetryAt = 0
+  let reviewRetryAt = 0
+  /** Models unavailable at the last heartbeat (null: not looked yet); a change is logged once. @type {boolean|null} */
+  let modelsDown = null
   let kickoffRetryAt = 0
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
@@ -195,14 +197,16 @@ export function createScheduler(deps) {
     return guarded
   }
 
-  function pluginState() {
+  function pluginStatus() {
     return computeConfigState(config.get(), {
       mainState: agents.mainBinding().state,
       storeFailed: Boolean(store.failure),
       presetFailed: agents.problems().some((/** @type {any} */ p) => p.code === 'preset-failed'),
       modelAvailable: (ref) => agents.isModelAvailable(ref),
-    }).state
+    })
   }
+
+  const pluginState = () => pluginStatus().state
 
   /**
    * Revision 4: nothing runs while the plugin is not ok — in particular while
@@ -216,8 +220,6 @@ export function createScheduler(deps) {
     const s = store.getState()
     return canStartWake({ usage: s.usage, config: config.get(), now: now(), tz, manual }).allowed
   }
-
-  const remaining = () => remainingToday(store.getState().usage, config.get().budgetDaily, now(), tz)
 
   /** Channel wakes of rounds and trial wakes share agentConcurrency (manual wakes do not wait). */
   const wakeLimiter = createLimiter(() => config.get().agentConcurrency)
@@ -402,7 +404,7 @@ export function createScheduler(deps) {
       .map((e) => ({ externalId: /** @type {any} */ (e.anchor).externalId, url: /** @type {any} */ (e.anchor).url, title: e.title }))
     let res
     try {
-      res = await agents.wakeChannel(channelId, { reason: reason === 'self-check' ? 'quiet' : reason, pending, anchors, remainingBudget: remaining(), signal })
+      res = await agents.wakeChannel(channelId, { reason: reason === 'self-check' ? 'quiet' : reason, pending, anchors, signal })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
@@ -583,51 +585,52 @@ export function createScheduler(deps) {
   }
 
   /**
-   * Today's investigation request (investigationDecision): once per local
-   * day the main agent is asked to pick an open lead and run td_investigate.
-   * The request day is kept in state.lastInvestigationRequestAt; the count of
-   * investigations comes from the lead pool (investigationsToday).
+   * Review wake (reviewDecision): up to reviewQuota(config) times a day the
+   * main agent looks over the user, the channels and the leads, also when no
+   * lead is open. The times of the last reviews are kept in state.reviewAts.
    */
-  async function maybeInvestigate() {
+  async function maybeReview() {
     const t = now()
-    if (t < investigationRetryAt) return false
-    const s = /** @type {any} */ (store.getState())
+    if (t < reviewRetryAt || !wakeAllowed(false)) return false
+    const s = store.getState()
     const cfg = config.get()
-    const leads = store.listLeads()
-    const quota = investigationQuota(cfg)
-    const done = investigationsToday(leads, t, tz)
-    const openLeads = leads.filter((l) => l.status === 'open').length
+    const reviewAts = Array.isArray(s.reviewAts) ? s.reviewAts.filter((x) => typeof x === 'number') : []
     const main = mainBlocked()
-    const d = investigationDecision({
-      quota, doneToday: done, openLeads,
-      lastRequestAt: typeof s.lastInvestigationRequestAt === 'number' ? s.lastInvestigationRequestAt : null,
-      remainingBudget: remaining(),
+    const d = reviewDecision({
+      quota: reviewQuota(cfg),
+      reviewAts,
       mainBusy: main.busy,
       mainLastUserMessageAt: main.lastUserMessageAt,
       userActiveWindowMin: cfg.userActiveWindowMin,
       now: t,
       tz,
-      intervalDays: investigationIntervalDays(discoverySkipStreak(store.listEvents())),
+      intervalDays: reviewIntervalDays(discoverySkipStreak(store.listEvents())),
     })
     if (!d.due) return false
     await compactMain({ load: true })
+    const review = {
+      leads: store.listLeads().filter((l) => l.status === 'open'),
+      channels: store.listChannels().filter((c) => !c.deleted),
+      kindStats: kindStats(store.listEvents(), t),
+      kindStatsDays: KIND_STATS_DAYS,
+    }
     let res
     try {
-      res = await agents.deliverToMain({ source: 'investigation', investigation: { quota, done, openLeads }, wakeContext: wakeContextFor([]), signal: lifetime.signal })
+      res = await agents.deliverToMain({ source: 'review', review, wakeContext: wakeContextFor([]), signal: lifetime.signal })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
-    // Once a turn ran (completed, or stopped after spending calls) the request is not repeated today.
+    // Once a turn ran (completed, or stopped after spending calls) it counts as today's review.
     if (res?.ok || (res?.stopped !== 'busy' && Number(res?.calls ?? 0) > 0)) {
       const at = now()
       await store.transact((tx) => {
-        ;/** @type {any} */ (tx.state).lastInvestigationRequestAt = at
+        tx.state.reviewAts = [...(Array.isArray(tx.state.reviewAts) ? tx.state.reviewAts : []), at].slice(-REVIEW_TIMES_KEEP)
         tx.state.mainLastWakeAt = at
         tx.state.mainLastActivityAt = at
       })
     } else if (res?.stopped !== 'busy') {
-      investigationRetryAt = now() + DISCOVERY_RETRY_MS
-      log('warn', `investigation request failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
+      reviewRetryAt = now() + DISCOVERY_RETRY_MS
+      log('warn', `review wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
     }
     return true
   }
@@ -718,7 +721,7 @@ export function createScheduler(deps) {
       }
       if (await maybeDeliver()) return
       if (await maybeDiscover()) return
-      await maybeInvestigate()
+      await maybeReview()
     })()
       .catch((err) => log('error', 'main agent job failed', err))
       .finally(() => {
@@ -777,15 +780,46 @@ export function createScheduler(deps) {
   const requestedWakeReason = (ch) =>
     ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
 
+  /**
+   * Log when the chosen models become unavailable (for example a sign-in to
+   * their provider expired) and when they are back: in the logger and in the
+   * change log the settings page shows. Back again, a round runs at once so
+   * the findings queued meanwhile reach the channels.
+   * @param {{state:string, problems:{code:string, message:string}[]}} st
+   */
+  async function noteModels(st) {
+    const down = st.problems.some((p) => p.code === 'model-unavailable')
+    if (down === modelsDown || (modelsDown === null && !down)) {
+      modelsDown = down
+      return
+    }
+    modelsDown = down
+    const which = st.problems.filter((p) => p.code === 'model-unavailable').map((p) => p.message).join(' ')
+    const summary = down
+      ? `${which} Model turns are paused; scripts keep running and their findings wait.`
+      : 'The chosen models are available again; model turns resume.'
+    log(down ? 'warn' : 'info', summary)
+    try {
+      await ops.logPluginEventOp(store, { targetId: 'models', action: down ? 'unavailable' : 'available', summary })
+    } catch (err) {
+      log('warn', 'writing the model state to the change log failed', err)
+    }
+    if (!down && isOperational(/** @type {any} */ (st.state))) roundSoon()
+  }
+
   /** One heartbeat. Re-entrant calls while one runs return immediately. */
   async function tick() {
     if (stopped || ticking) return
     ticking = true
     try {
-      if (!operational()) return
+      const st = pluginStatus()
+      await noteModels(st)
+      // With only the models unavailable, script rounds go on (their findings wait); model turns wait.
+      if (!runsScriptRounds(/** @type {any} */ (st.state), st.problems)) return
       const s = store.getState()
       const cfg = config.get()
       if (!roundJob && isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: cfg.scriptIntervalMin, now: now() })) startRound({ manual: false })
+      if (!isOperational(/** @type {any} */ (st.state))) return
       startMainJob()
       startCompactJob()
       // Channel reports queued while delivery was not possible (the owed configuration request carries them instead).
@@ -929,7 +963,8 @@ export function createScheduler(deps) {
 
     nextScriptRoundAt() {
       const s = store.getState()
-      return nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: config.get().scriptIntervalMin, now: now(), operational: operational() })
+      const st = pluginStatus()
+      return nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: config.get().scriptIntervalMin, now: now(), operational: runsScriptRounds(/** @type {any} */ (st.state), st.problems) })
     },
 
     /** Exposed for tests and diagnostics. */

@@ -459,12 +459,14 @@ test('relay: td_nothing_new is registered in every channel and quiets only its o
   await waitFor(() => f.env.injects.length)
   assert.equal(f.env.steers.length, 0)
   assert.match(f.env.injects[0].msg.content[0].text, /Nothing new\./)
+  assert.equal(store.getChannel(chId).lastNewReportAt, undefined, 'a nothing-new report is not new')
   // the next turn does not inherit it
   const n2 = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
   f.env.call(child, n2, {}, 'New mail.')
   f.env.endTurn(child, n2)
   await waitFor(() => f.env.steers.length)
   assert.equal(f.env.injects.length, 1)
+  assert.equal(typeof store.getChannel(chId).lastNewReportAt, 'number', 'a report with something new is recorded for the review')
   // the user's own turn may use it too
   const n3 = f.env.startTurn(child, { id: 'u3', source: { kind: 'user', rpcId: 'gui' } })
   f.env.call(child, n3, {}, null)
@@ -1151,7 +1153,7 @@ test('start: services that come up after the plugin are waited for, then the run
 })
 
 // ---------------------------------------------------------------------------
-// leads and investigations (CONTRACT §23)
+// leads and the review wake (CONTRACT §23)
 
 test('leads: every channel conversation has td_lead_add; its leads come from that channel', async (t) => {
   const { store, f, child, chId } = await setup(t)
@@ -1159,135 +1161,39 @@ test('leads: every channel conversation has td_lead_add; its leads come from tha
   assert.ok(tool)
   assert.ok(f.env.live.get('s_conv').registered.some((x) => x.name === 'td_lead_add'))
   assert.ok(child.restricted.every((r) => !(r.allow ?? []).includes('td_lead_add')), 'its own tool, outside the whitelist')
-  const out = JSON.parse(await tool.execute({ question: 'Does the CV match the repository?', materials: 'cv.pdf vs repo x' }))
+  const out = JSON.parse(await tool.execute({ question: 'Does the new figure in the report match the shared sheet?', where: 'report.pdf; sheet "budget 2027"', notBefore: '2026-12-20' }))
   assert.equal(out.added, true)
   const lead = store.getLead(out.id)
-  assert.deepEqual(lead.from, { kind: 'channel', channelId: chId })
-  assert.equal(lead.status, 'open')
+  assert.deepEqual([lead.from, lead.status, lead.where, lead.notBefore], [{ kind: 'channel', channelId: chId }, 'open', 'report.pdf; sheet "budget 2027"', '2026-12-20'])
   await assert.rejects(tool.execute({ question: '' }), /invalid-input/)
 })
 
-/** Investigation over the fake DSH: the conversation it creates and its report tool. */
-async function startInvestigation(t, { tools } = {}) {
-  const h = await setup(t, { config: { mainModel: { provider: 'p', model: 'big' }, channelModel: { provider: 'p', model: 'cheap' } } })
-  if (tools) h.f.services.tools.getAll = () => tools
-  const add = await ops.addLeadOp(h.store, { input: { question: 'Is the Sprint 4 requirement built?', why: 'Defence soon', materials: 'PDF on Drive vs repo bridge_assist', from: { kind: 'main' } } })
-  const id = add.lead.id
-  const before = h.f.env.followups.length
-  const p = h.rt.investigate({ leadId: id, focus: 'the five requirements' })
-  await waitFor(() => h.f.env.followups.length > before)
-  const req = h.f.env.created.at(-1)
-  const agent = h.f.env.live.get(req.sid)
-  const report = agent.registered.find((x) => x.name === 'td_investigation_report')
-  return { ...h, id, p, req, agent, report, msg: h.f.env.followups.at(-1).msg }
-}
-
-test('investigation: one-off conversation on the main model with its own directory and report tool; found ends the lead as found; archived', async (t) => {
-  const { store, rt, f, id, p, req, agent, report, msg, dir } = await startInvestigation(t, { tools: [{ name: 'read' }, { name: 'bash' }, { name: 'schedule_create' }, { name: 'td_event_create' }, { name: 'td_investigation_report' }] })
-  assert.deepEqual([req.workspaceId, req.agentPreset], ['w', 'task-discovery-main'])
-  assert.equal(store.getLead(id).status, 'checking')
-  assert.equal((await rt.investigate({ leadId: id })).code, 'busy', 'one at a time')
-  assert.deepEqual(rt.investigationRunning(), { leadId: id, sessionId: req.sid })
-  const cwd = f.env.cwds.at(-1)
-  assert.equal(cwd[0], req.sid)
-  assert.ok(cwd[1].startsWith(join(dir, 'workspace', 'investigations', `${id}-`)))
-  assert.ok((await stat(cwd[1])).isDirectory())
-  assert.deepEqual(agent.model.current(), { provider: 'p', model: 'big' })
-  assert.equal(f.env.approval.get(req.sid), 'never')
-  assert.ok(agent.guards.length, 'state guard installed')
-  assert.ok(report, 'report tool registered')
-  assert.deepEqual(agent.restricted.at(-1), { deny: ['schedule_create', 'td_event_create'] })
-  assert.ok(f.env.titles.some(([sid, title]) => sid === req.sid && title.startsWith('🔎 Is the Sprint 4')))
-  const text = msg.content[0].text
-  assert.match(text, /Question: Is the Sprint 4 requirement built\?/)
-  assert.match(text, /Focus of this check: the five requirements/)
-  assert.match(text, /in English/)
-  const n = f.env.startTurn(agent, msg)
-  f.env.call(agent, n)
-  await assert.rejects(report.execute({ outcome: 'found', summary: 'S' }), /title is required/)
-  await report.execute({ outcome: 'found', summary: 'Two of five built; evidence …', title: 'Sprint 4 只做了两项。补齐剩下三项', shortTitle: '补齐 Sprint 4', detail: '你…', actionLabel: '列出缺项', prompt: 'Check repo …' })
-  f.env.call(agent, n)
-  f.env.endTurn(agent, n)
-  const r = await p
-  assert.equal(r.ok, true)
-  assert.equal(r.view.outcome, 'found')
-  assert.equal(r.view.leadStatus, 'found')
-  assert.equal(r.view.draft.shortTitle, '补齐 Sprint 4')
-  assert.equal(r.view.calls, 2)
-  assert.match(r.view.next, new RegExp(`leadId ${id}`))
-  const lead = store.getLead(id)
-  assert.equal(lead.status, 'found')
-  assert.equal(lead.checks, 1)
-  assert.match(lead.result, /^\[found\] Two of five built/)
-  assert.ok(f.env.archived.includes(req.sid))
-  await tick()
-  assert.equal(calls(store), 2, 'metered against the daily budget')
-  assert.equal(rt.investigationRunning(), null)
+test('no investigation machinery: no runtime entry, no td_investigate, no budget context in the main conversation', async (t) => {
+  const { rt, main } = await setup(t)
+  assert.equal(rt.investigate, undefined)
+  assert.equal(rt.investigationRunning, undefined)
+  assert.ok(!main.registered?.some?.((x) => x.name === 'td_investigate'))
+  const contexts = (main.contexts ?? []).map((c) => c.name)
+  assert.ok(contexts.includes('task-discovery:notes'), 'the main conversation is armed')
+  assert.ok(!contexts.includes('task-discovery:budget'), 'the remaining budget is not shown')
 })
 
-test('investigation: keep ends as found without a draft; nothing as nothing and can be checked again', async (t) => {
-  const { store, rt, f, id, p, agent, report, msg } = await startInvestigation(t)
-  const n = f.env.startTurn(agent, msg)
-  await report.execute({ outcome: 'nothing', summary: 'Both sides agree.' })
-  f.env.endTurn(agent, n)
-  const r = await p
-  assert.deepEqual([r.view.outcome, r.view.leadStatus, r.view.draft], ['nothing', 'nothing', undefined])
-  assert.equal(store.getLead(id).status, 'nothing')
-  // checked again: nothing -> open -> checking; the earlier result goes along
-  const p2 = rt.investigate({ leadId: id })
-  await waitFor(() => f.env.created.length === 2)
-  const a2 = f.env.live.get(f.env.created.at(-1).sid)
-  const m2 = f.env.followups.at(-1).msg
-  assert.match(m2.content[0].text, /An earlier check concluded[^]*Both sides agree/)
-  const n2 = f.env.startTurn(a2, m2)
-  await a2.registered.find((x) => x.name === 'td_investigation_report').execute({ outcome: 'keep', summary: 'A small mismatch, already handled.' })
-  f.env.endTurn(a2, n2)
-  const r2 = await p2
-  assert.deepEqual([r2.view.outcome, r2.view.leadStatus], ['keep', 'found'])
-  assert.equal(store.getLead(id).checks, 2)
-  assert.equal((await rt.investigate({ leadId: id })).code, 'invalid-transition', 'found is final')
-})
-
-test('investigation: a turn that ends without a report, or a stop, puts the lead back to open', async (t) => {
-  const { store, f, id, p, agent, msg, req } = await startInvestigation(t)
-  const n = f.env.startTurn(agent, msg)
-  f.env.call(agent, n)
-  f.env.endTurn(agent, n, 'aborted')
-  const r = await p
-  assert.equal(r.ok, false)
-  assert.equal(r.code, 'no-report')
-  assert.match(r.message, /open again/)
-  const lead = store.getLead(id)
-  assert.deepEqual([lead.status, lead.checks], ['open', 0])
-  assert.ok(f.env.archived.includes(req.sid))
-})
-
-test('investigation: the runaway guard is wider than a channel\'s and stops it after the time limit', async (t) => {
-  const { rt, f, p, agent, msg, clock, store, id, req } = await startInvestigation(t, {})
-  const n = f.env.startTurn(agent, msg)
-  // guardCalls 100: 150 calls are still within the investigator's limit (twice that)
-  for (let i = 0; i < 150; i++) f.env.call(agent, n)
-  assert.equal(f.env.cancels.filter((s) => s === req.sid).length, 0)
-  clock.offset = 19 * 60_000
-  rt.tickForTest()
-  assert.equal(f.env.cancels.filter((s) => s === req.sid).length, 0)
-  clock.offset = 21 * 60_000
-  rt.tickForTest()
-  assert.equal(f.env.cancels.filter((s) => s === req.sid).length, 1, 'stopped at 20 minutes')
-  f.env.endTurn(agent, n, 'aborted')
-  const r = await p
-  assert.equal(r.code, 'no-report')
-  assert.equal(store.getLead(id).status, 'open')
-})
-
-test('the investigation request is its own main wake message', async (t) => {
+test('the review is its own main wake message, with leads, channels and feedback numbers', async (t) => {
   const { store, rt, f, main } = await setup(t)
-  const p = rt.deliverToMain({ source: 'investigation', investigation: { quota: 2, done: 1, openLeads: 4 }, wakeContext: ctxOf(store) })
+  const review = {
+    leads: [{ id: 'ld_1', question: 'Is the date still right?', notBefore: null, createdAt: Date.now() - 86_400_000 }],
+    channels: store.listChannels(),
+    kindStats: { reminder: { shown: 1, clicked: 0, skipped: 0, notInterested: 0 }, discovery: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 } },
+    kindStatsDays: 14,
+  }
+  const p = rt.deliverToMain({ source: 'review', review, wakeContext: ctxOf(store) })
   await waitFor(() => f.env.followups.length)
   const text = f.env.followups[0].msg.content[0].text
-  assert.match(text, /Plugin wake \(investigation\)/)
-  assert.match(text, /Leads waiting: 4\. Investigations today: 1 of 2\./)
-  assert.match(text, /td_investigate/)
+  assert.match(text, /Plugin wake \(review\)/)
+  assert.match(text, /ld_1 question="Is the date still right\?" added 1d ago/)
+  assert.match(text, /Channels \(/)
+  assert.match(text, /- reminder: shown 1/)
+  assert.doesNotMatch(text, /td_investigate|budget/i)
   const n = f.env.startTurn(main, f.env.followups[0].msg)
   f.env.endTurn(main, n)
   assert.equal((await p).ok, true)

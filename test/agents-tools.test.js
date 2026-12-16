@@ -447,7 +447,8 @@ test('pushGlobal: set by td_event_create / td_event_update, shown by td_list_get
     assert.equal(d.type, 'boolean')
     assert.match(d.description, /every other workspace \(except excluded ones\)/)
     assert.match(d.description, /new conversation in this item's workspace/)
-    assert.match(d.description, /do not overuse it/)
+    assert.match(d.description, /Do not overuse it/)
+    assert.match(d.description, /a discovery worth seeing in every workspace can use it too/)
   }
 })
 
@@ -460,24 +461,29 @@ test('pushGlobal on an anchored create: kept when omitted, changed when given', 
   assert.equal(store.getEvent(a.id).pushGlobal, false)
 })
 
-test('discovery fields: kind, shortTitle, actionLabel through create and update; no channel needed; shown in the event view', async () => {
+test('discovery fields: kind and actionLabel through create and update; no channel needed; shown in the event view; no short title', async () => {
   const { store, tool, specs } = await setup()
-  const r = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Found it', detail: 'd', kind: 'discovery', shortTitle: 'Found', actionLabel: 'Open the report' }))
+  const r = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Found it', detail: 'd', kind: 'discovery', actionLabel: 'Open the report' }))
   assert.equal(r.created, true)
-  assert.deepEqual([r.event.kind, r.event.shortTitle, r.event.actionLabel, r.event.channel], ['discovery', 'Found', 'Open the report', null])
+  assert.deepEqual([r.event.kind, r.event.actionLabel, r.event.channel], ['discovery', 'Open the report', null])
   assert.equal(store.getEvent(r.event.id).channelId, null)
-  const up = JSON.parse(await tool('td_event_update')({ id: r.event.id, shortTitle: 'Found 2', actionLabel: 'Read it' }))
-  assert.deepEqual([up.event.shortTitle, up.event.actionLabel], ['Found 2', 'Read it'])
+  const up = JSON.parse(await tool('td_event_update')({ id: r.event.id, actionLabel: 'Read it' }))
+  assert.equal(up.event.actionLabel, 'Read it')
   const rem = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Plain', prompt: 'p', channelId: 'conversation' })).event
-  assert.ok(!('kind' in rem) && !('shortTitle' in rem) && !('actionLabel' in rem), 'a plain reminder shows none of them')
+  assert.ok(!('kind' in rem) && !('actionLabel' in rem), 'a plain reminder shows none of them')
   await assert.rejects(tool('td_event_create')({ scope: 'w1', title: 'No channel', prompt: 'p' }), /channelId must be a non-empty string/)
   for (const name of ['td_event_create', 'td_event_update']) {
     const p = specs.find((s) => s.name === name).parameters
     assert.deepEqual(p.kind.enum, ['reminder', 'discovery'])
-    assert.match(p.shortTitle.description, /about 14 characters/)
-    assert.match(p.actionLabel.description, /4–9 characters/)
+    assert.ok(!('shortTitle' in p))
+    assert.match(p.actionLabel.description, /in Chinese about 4–9 characters, in other languages about 20 letters at most/)
   }
-  assert.ok(!specs.find((s) => s.name === 'td_event_create').parameters.channelId.required)
+  const create = specs.find((s) => s.name === 'td_event_create')
+  assert.ok(!create.parameters.channelId.required)
+  // the writing rules are 0.2.1's plus the discovery title; the 0.3 extras are gone
+  assert.match(create.description, /A discovery's title first says the fact that was found, then what to do about it\./)
+  assert.doesNotMatch(create.description, /<observation>|two or three short paragraphs|space between Chinese and Latin/)
+  assert.equal(create.parameters.detail.description, '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。')
 })
 
 test('td_event_create leadId: the lead gets the new event id; a missing lead is reported beside the event', async () => {
@@ -495,60 +501,59 @@ test('td_event_create leadId: the lead gets the new event id; a missing lead is 
 })
 
 // ---------------------------------------------------------------------------
-// leads and td_investigate (CONTRACT §23)
+// leads (CONTRACT §23)
 
-async function leadSetup({ user = false, usage = 0, investigate = null, config = {} } = {}) {
+async function leadSetup({ user = false, config = {} } = {}) {
   const { leadTools } = await import('../host/tools-main.js')
   const clock = { t: NOW }
   const store = createStore({ backend: createMemoryBackend({ config }), now: () => clock.t })
   await store.load()
-  if (usage) await ops.recordUsageOp(store, { delta: { calls: usage }, tz: 0 })
   const cfg = createConfigService({ backend: storeConfigBackend(store) })
-  const asked = []
-  const specs = leadTools({ store, config: cfg, now: () => clock.t, tz: 0, turnSource: () => (user ? 'user' : 'report'), isUserTurn: () => user, investigate: investigate ?? (async (a) => { asked.push(a); return { ok: true, view: { lead: a.leadId, outcome: 'nothing' } } }) })
+  const specs = leadTools({ store, config: cfg, now: () => clock.t, tz: 0, turnSource: () => (user ? 'user' : 'report'), isUserTurn: () => user })
   const tool = (name) => async (args) => specs.find((x) => x.name === name).execute(args, {})
-  return { store, tool, asked, clock, specs }
+  return { store, tool, clock, specs }
 }
 
-test('leads: add, list (active by default, result preview), close; a full pool lists the open ones', async () => {
-  const { store, tool } = await leadSetup()
-  const a = JSON.parse(await tool('td_lead_add')({ question: 'Q1', why: 'W', materials: 'A vs B' }))
+test('leads: add with where and notBefore, list open by default (notYet), close with outcome and conclusion, closed ones searchable; full pool', async () => {
+  const { store, tool, specs } = await leadSetup()
+  assert.deepEqual(specs.map((x) => x.name), ['td_lead_add', 'td_lead_list', 'td_lead_close'])
+  const a = JSON.parse(await tool('td_lead_add')({ question: 'Q1', why: 'W', where: 'shared folder /plans' }))
   assert.equal(a.added, true)
   assert.deepEqual(store.getLead(a.id).from, { kind: 'main' })
-  const b = JSON.parse(await tool('td_lead_add')({ question: 'Q2' }))
-  await ops.transitionLeadOp(store, { id: b.id, to: 'checking' })
-  await ops.transitionLeadOp(store, { id: b.id, to: 'nothing', result: 'x'.repeat(1000) })
+  const later = new Date(NOW + 3 * 86_400_000).toISOString().slice(0, 10)
+  const b = JSON.parse(await tool('td_lead_add')({ question: 'Q2', notBefore: later }))
+  await assert.rejects(tool('td_lead_add')({ question: 'Q3', notBefore: 'next week' }), /notBefore must be a date/)
   let list = JSON.parse(await tool('td_lead_list')({}))
-  assert.deepEqual(list.leads.map((l) => l.id), [a.id])
-  assert.deepEqual([list.leads[0].why, list.leads[0].materials, list.leads[0].from], ['W', 'A vs B', 'main'])
-  assert.equal(list.investigationsToday, '1 of 1')
-  list = JSON.parse(await tool('td_lead_list')({ status: 'nothing' }))
-  assert.ok(list.leads[0].result.length < 400, 'result shown as a preview')
-  assert.deepEqual(JSON.parse(await tool('td_lead_close')({ ids: [a.id, b.id, 'ld_x'] })), { [a.id]: 'dropped', [b.id]: 'not open (nothing)', ld_x: 'not-found' })
-  assert.equal(store.getLead(a.id).status, 'dropped')
-  for (let i = 0; i < 30; i++) await tool('td_lead_add')({ question: `q${i}` })
+  assert.deepEqual(list.leads.map((l) => l.id), [a.id, b.id])
+  assert.deepEqual([list.leads[0].why, list.leads[0].where, list.leads[0].from, list.leads[0].notYet], ['W', 'shared folder /plans', 'main', undefined])
+  assert.deepEqual([list.leads[1].notBefore, list.leads[1].notYet], [later, true])
+  const closed = JSON.parse(await tool('td_lead_close')({ id: a.id, outcome: 'noted', conclusion: `the plan moved to March; ${'x'.repeat(1000)}` }))
+  assert.deepEqual([closed.closed, closed.lead.outcome], [true, 'noted'])
+  await assert.rejects(tool('td_lead_close')({ id: a.id, outcome: 'nothing', conclusion: 'c' }), /already closed/)
+  await assert.rejects(tool('td_lead_close')({ id: 'ld_x', outcome: 'nothing', conclusion: 'c' }), /not found/)
+  await assert.rejects(tool('td_lead_close')({ id: b.id, outcome: 'found', conclusion: 'c' }), /outcome must be one of told, noted, nothing, dropped/)
+  await assert.rejects(tool('td_lead_close')({ id: b.id, outcome: 'nothing' }), /conclusion is required/)
+  list = JSON.parse(await tool('td_lead_list')({ status: 'closed', query: 'march' }))
+  assert.deepEqual(list.leads.map((l) => [l.id, l.outcome]), [[a.id, 'noted']])
+  assert.ok(list.leads[0].conclusion.length < 400, 'conclusion shown as a preview')
+  assert.deepEqual(JSON.parse(await tool('td_lead_list')({ status: 'closed', query: 'nothing like it' })).leads, [])
+  for (let i = 0; i < 29; i++) await tool('td_lead_add')({ question: `q${i}` })
   const full = JSON.parse(await tool('td_lead_add')({ question: 'one more' }))
   assert.equal(full.added, false)
   assert.equal(full.openLeads.length, 30)
   assert.match(full.next, /td_lead_close/)
+  // a lead's text has no fixed comparison types and no budget
+  for (const x of specs) assert.doesNotMatch(JSON.stringify(x), /CV|portfolio|upstream|both sides|budget|investigat/i, x.name)
 })
 
-test('td_investigate: quota and budget floor apply only when the user did not ask; failures are errors', async () => {
-  const auto = await leadSetup()
-  const id = JSON.parse(await auto.tool('td_lead_add')({ question: 'Q' })).id
-  assert.deepEqual(JSON.parse(await auto.tool('td_investigate')({ leadId: id, focus: 'f' })), { lead: id, outcome: 'nothing' })
-  assert.deepEqual(auto.asked.map((x) => [x.leadId, x.focus]), [[id, 'f']])
-  // one finished today: the default quota of 1 is used up
-  await ops.transitionLeadOp(auto.store, { id, to: 'checking' })
-  await ops.transitionLeadOp(auto.store, { id, to: 'nothing', result: 'r' })
-  await assert.rejects(auto.tool('td_investigate')({ leadId: id }), /used up \(1 of 1\)/)
-  const user = await leadSetup({ user: true, usage: 290 })
-  const uid = JSON.parse(await user.tool('td_lead_add')({ question: 'Q' })).id
-  await ops.transitionLeadOp(user.store, { id: uid, to: 'checking' })
-  await ops.transitionLeadOp(user.store, { id: uid, to: 'nothing', result: 'r' })
-  assert.ok(await user.tool('td_investigate')({ leadId: uid }), 'the user asking is not limited')
-  const poor = await leadSetup({ usage: 250 })
-  await assert.rejects(poor.tool('td_investigate')({ leadId: 'ld_x' }), /Too little of today's budget/)
-  const failing = await leadSetup({ investigate: async () => ({ ok: false, code: 'busy', message: 'another investigation is running' }) })
-  await assert.rejects(failing.tool('td_investigate')({ leadId: 'ld_x' }), /another investigation is running/)
+test('no tool description talks about the budget or investigations; td_notes_write has no project-materials template', async () => {
+  const { specs } = await setup()
+  for (const x of specs) assert.doesNotMatch(String(x.description).replace(/investigationsPerDay/g, ''), /today's budget|Costs model calls|investigat/i, x.name)
+  assert.ok(!specs.some((x) => x.name === 'td_investigate'))
+  const notes = specs.find((x) => x.name === 'td_notes_write')
+  assert.doesNotMatch(notes.description, /Project materials|CV|upstream/)
+  assert.match(notes.description, /"## Name" headings/)
+  const upsert = specs.find((x) => x.name === 'td_channel_upsert')
+  assert.match(upsert.description, /what the channel needs to know about the user to judge what matters to them in this source; update them when that changes/)
+  assert.match(specs.find((x) => x.name === 'td_channel_ask').description, /Several channels can be asked at the same time/)
 })

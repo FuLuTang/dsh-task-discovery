@@ -2,7 +2,7 @@
 // index.js under API_PREFIX via ctx.webServer.register. Every handler error
 // becomes a JSON error response; nothing propagates to the web server.
 
-import { computeConfigState, runsScripts } from './core/config-schema.js'
+import { computeConfigState, runsScriptRounds } from './core/config-schema.js'
 import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
@@ -449,7 +449,7 @@ export function createApiHandler(deps) {
           main: mainOf(s),
           frozen: mainOf(s).state !== 'ok',
           lastScriptRoundAt: s.lastScriptRoundAt,
-          nextScriptRoundAt: nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: st.cfg.scriptIntervalMin, now: t, operational: runsScripts(st.state, st.problems) }),
+          nextScriptRoundAt: nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: st.cfg.scriptIntervalMin, now: t, operational: runsScriptRounds(st.state, st.problems) }),
           lastDiscoveryAt: s.lastDiscoveryAt,
           roundRunning: st.roundRunning,
           version,

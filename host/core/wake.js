@@ -296,13 +296,3 @@ export function renderStandingContext(ctx, tz, { channelExtras = {}, maxWorkspac
   }
   return lines.join('\n')
 }
-
-/**
- * Budget context block: rounded down to tens so it changes rarely.
- * @param {{remaining:number, limit:number}} b
- */
-export function renderBudgetContext(b) {
-  if (b.remaining <= 0) return `Task-discovery budget: today's ${b.limit} model calls are used up; channel conversations are not woken until tomorrow.`
-  const approx = Math.max(10, Math.floor(b.remaining / 10) * 10)
-  return `Task-discovery budget today: about ${b.remaining < 10 ? 'fewer than 10' : approx} of ${b.limit} model calls remain (turns nobody watches and channel conversations).`
-}

@@ -2,7 +2,7 @@
 // tools: each runs one transaction combining pure core logic with logging.
 
 import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
-import { createLead, transitionLead, setLeadEventId, pruneLeads } from './core/leads.js'
+import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
@@ -17,7 +17,6 @@ export const FEEDBACK_QUEUE_MAX = 100
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
-/** @typedef {import('./core/types.js').LeadStatus} LeadStatus */
 /** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} Actor */
 
 /**
@@ -401,19 +400,19 @@ export function addLeadOp(store, { input, newId = makeId, actor = 'system', turn
 }
 
 /**
- * Move a lead along its state machine (`result` is required for found / nothing).
- * Done leads beyond the keep limit are cut in the same write.
+ * Close an open lead with its outcome and conclusion. Closed leads beyond
+ * the keep limit are cut in the same write.
  * @param {Store} store
- * @param {{id:string, to:LeadStatus, result?:string} & Actor} args
+ * @param {{id:string, outcome:unknown, conclusion:unknown} & Actor} args
  */
-export function transitionLeadOp(store, { id, to, result, actor = 'system', turnSource = null }) {
+export function closeLeadOp(store, { id, outcome, conclusion, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const lead = tx.getLead(id)
     if (!lead) return /** @type {const} */ ({ ok: false, code: 'not-found' })
-    const res = transitionLead({ lead, to, result, now: tx.now })
+    const res = closeLead({ lead, outcome, conclusion, now: tx.now })
     if (!res.ok) return res
     tx.setLeads(pruneLeads(tx.leads().map((l) => (l.id === id ? res.lead : l))))
-    tx.log({ actor, turnSource, target: 'lead', targetId: id, action: 'update', summary: `${lead.status} -> ${to}: ${lead.question}` })
+    tx.log({ actor, turnSource, target: 'lead', targetId: id, action: 'close', summary: `${res.lead.outcome}: ${lead.question}` })
     return /** @type {const} */ ({ ok: true, lead: res.lead })
   })
 }
@@ -440,7 +439,7 @@ export function setLeadEventOp(store, { id, eventId, actor = 'system', turnSourc
  * Record a channel's conversation and/or activity timestamps. Silent: no
  * rev bump (bookkeeping, not display).
  * @param {Store} store
- * @param {{id:string, patch:Partial<Pick<TdChannel,'sessionId'|'sessionTitle'|'lastActivityAt'>>}} args
+ * @param {{id:string, patch:Partial<Pick<TdChannel,'sessionId'|'sessionTitle'|'lastActivityAt'|'lastNewReportAt'>>}} args
  */
 export function patchChannelRuntimeOp(store, { id, patch }) {
   return store.transact((tx) => {
@@ -449,6 +448,19 @@ export function patchChannelRuntimeOp(store, { id, patch }) {
     tx.putChannel({ ...ch, ...patch })
     return true
   }, { silent: true })
+}
+
+/**
+ * Write a plugin event into the change log (e.g. the chosen models became
+ * unavailable, or available again), so the settings page shows it.
+ * @param {Store} store
+ * @param {{targetId:string, action:string, summary:string}} args
+ */
+export function logPluginEventOp(store, { targetId, action, summary }) {
+  return store.transact((tx) => {
+    tx.log({ actor: 'system', target: 'config', targetId, action, summary })
+    tx.bumpRev()
+  })
 }
 
 /**

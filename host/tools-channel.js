@@ -178,11 +178,11 @@ export function nothingNewTool({ mark }) {
 }
 
 /** What a lead is and what goes in it (td_lead_add, main and channel conversations). */
-export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a question worth answering by comparing the original material on two sides that nobody has compared yet (a requirement and what was built, a result and how a CV or report presents it, an upstream change and how the user\'s project uses it, something promised and its actual state). A strong model takes a few leads a day and checks both sides itself. Name where both sides are in materials (paths, ids, links); say "unknown" for a side you could not find. When the pool is full the call is refused with the open leads listed.'
+export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a note that something is worth finding out but has not been found out yet, and where to look. The main agent goes over the pool once a day, finds out what is worth it now (by asking the channels that hold the material, or by looking itself) and closes each lead with a conclusion, which stays on record so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
 
 /**
  * td_lead_add. `add` writes the lead with its origin (the caller binds it).
- * @param {{add:(input:{question:unknown, why:unknown, materials:unknown})=>Promise<any>, whenFull:string}} deps
+ * @param {{add:(input:{question:unknown, why:unknown, where:unknown, notBefore:unknown})=>Promise<any>, whenFull:string}} deps
  *   whenFull: what to do when the pool is full (the main agent closes leads; a channel mentions it in its report)
  * @returns {ToolSpec}
  */
@@ -191,12 +191,13 @@ export function leadAddTool({ add, whenFull }) {
     name: 'td_lead_add',
     description: LEAD_ADD_DESCRIPTION,
     parameters: {
-      question: { type: 'string', required: true, description: 'What to check, one sentence (at most 300 characters).' },
+      question: { type: 'string', required: true, description: 'What to find out, one sentence (at most 300 characters).' },
       why: { type: 'string', description: 'Why it may matter to the user (at most 600 characters).' },
-      materials: { type: 'string', description: 'Where the material on each side is: paths, repositories and commits, mail ids, document names, links (at most 1200 characters).' },
+      where: { type: 'string', description: 'Where to look: the sources, and the paths, ids, links or names that find the material in them (at most 1200 characters).' },
+      notBefore: { type: 'string', description: 'Optional date YYYY-MM-DD before which looking again is not worth it, such as the day something is due to happen; until then the daily review shows the lead as not yet due.' },
     },
     async execute(a) {
-      const res = await add({ question: a.question, why: a.why ?? '', materials: a.materials ?? '' })
+      const res = await add({ question: a.question, why: a.why ?? '', where: a.where ?? '', notBefore: a.notBefore ?? null })
       if (res.ok) return JSON.stringify({ added: true, id: res.lead.id })
       if (res.code === 'list-full') return JSON.stringify({ added: false, reason: 'the lead pool is full', openLeads: fitList(res.list, { maxChars: 12_000 }).items, next: whenFull })
       throw new Error(`${res.code}${res.message ? ` — ${res.message}` : ''}`)

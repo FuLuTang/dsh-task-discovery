@@ -12,7 +12,7 @@ import { createConfigService, storeConfigBackend } from './host/config.js'
 import { createApiHandler, API_PREFIX } from './host/routes.js'
 import { iconAssets } from './host/icon-assets.js'
 import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, syncWorkspacesOp, writeNotesOp, clearQueuesOp } from './host/ops.js'
-import { systemTzOffset, dailyStatus } from './host/core/budget.js'
+import { systemTzOffset } from './host/core/budget.js'
 import { createAgentRuntime } from './host/agents.js'
 import { createScriptRunner } from './host/probe.js'
 import { createConversationSource } from './host/conversation.js'
@@ -402,8 +402,6 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
     if (!agents.ownSessionIds().includes(id)) throw Object.assign(new Error(`session ${id} is not one of the plugin's sessions`), { status: 403 })
     return id
   }
-  const cfg = config.get()
-  const remaining = dailyStatus(store.getState().usage, cfg.budgetDaily, now, systemTzOffset).remaining
   switch (action) {
     case 'create-main':
       return hooks.createMain()
@@ -487,7 +485,7 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
       const titles = new Map(store.listEvents().map((e) => [e.anchor?.externalId, e.title]))
       const anchors = activeAnchors(store.listEvents(), id).map((a) => ({ ...a, title: titles.get(a.externalId) ?? '' }))
       const pending = Array.isArray(b.pending) ? b.pending : []
-      return agents.wakeChannel(id, { reason: b.reason ?? (pending.length ? 'pending' : 'no-script'), pending, anchors, remainingBudget: remaining })
+      return agents.wakeChannel(id, { reason: b.reason ?? (pending.length ? 'pending' : 'no-script'), pending, anchors })
     }
     case 'compact':
       return agents.compact(String(b.target ?? 'main'))

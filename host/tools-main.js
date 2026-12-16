@@ -10,9 +10,8 @@ import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
 import { brandSlugs } from './icon-assets.js'
 import { compact, fitList, leadAddTool, sessionReadTools } from './tools-channel.js'
-import { INVESTIGATION_MIN_BUDGET, investigationQuota, investigationsToday } from './core/due.js'
-import { dailyStatus } from './core/budget.js'
-import { INVESTIGATION_MAX_MIN } from './investigate.js'
+import { localDateKey } from './core/budget.js'
+import { LEAD_OUTCOMES, leadNotYet } from './core/leads.js'
 import { clip } from './prompts.js'
 import { isPlainObject } from './core/util.js'
 import { NOTES_MAX } from './core/notes.js'
@@ -44,7 +43,6 @@ import { checkScript } from './core/script-check.js'
  * @property {()=>{name:string, description:string}[]|null} listTools tools a channel can be given (null when unknown)
  * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} listWorkspaces
  * @property {()=>any} conversation
- * @property {(args:{leadId:string, focus?:string|null, signal?:AbortSignal})=>Promise<any>} [investigate] run one investigation (agents.js)
  */
 
 /** Config keys that only a user-started turn may change (the user's commitments). */
@@ -103,12 +101,11 @@ export function unknownToolNames(whitelist, available) {
 export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 'onenote', 'teams', 'onedrive', 'excel', 'word', 'powerpoint', 'sharepoint', 'microsoft-todo', 'microsoft', 'skype', 'slack', 'line', 'asana', 'todoist', 'evernote', 'wecom', 'dingtalk', 'feishu', 'lark'])
 
 /** pushGlobal parameter help (CONTRACT §19). */
-const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; do not overuse it. Default false.'
+const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
 
-/** kind / shortTitle / actionLabel parameter help (lengths are display widths: Chinese, Japanese and fullwidth characters count 2, others 1). */
-const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something an investigation found and confirmed, offered to look at; it may have no channel.'
-const SHORT_TITLE_HELP = 'Optional shorter title for narrow columns, same language as the title and complete on its own. Chinese about 14 characters (display width about 28). Plain text, no links. Omit when the title is already short.'
-const ACTION_LABEL_HELP = 'Optional text on the card button: a verb plus the concrete object. Chinese 4–9 characters (display width about 20). Omit for the default button.'
+/** kind / actionLabel parameter help. */
+const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
+const ACTION_LABEL_HELP = 'Discoveries only, optional: the text on the card\'s button, a verb with its concrete object, short enough to fit a button (in Chinese about 4–9 characters, in other languages about 20 letters at most). Omit for the default button.'
 
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
@@ -128,7 +125,6 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   /** @type {Record<string, unknown>} */
   const v = { id: e.id, title: e.title, channel: e.channelId }
   if (e.kind === 'discovery') v.kind = 'discovery'
-  if (e.shortTitle) v.shortTitle = e.shortTitle
   if (e.actionLabel) v.actionLabel = e.actionLabel
   if (e.icon) v.icon = e.icon
   if (e.pushGlobal) v.pushGlobal = true
@@ -242,8 +238,7 @@ Writing a suggestion:
 - Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
 - The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
 - 标题、detail、prompt 各管一件事：标题让人一眼认出是什么事；detail 写给人看，说清来龙去脉；prompt 写给 Agent，点击后才填进输入框。
-- A title reads as what is so, then what to do: "<observation>. <action>", the key fact first. No date or channel prefix ("Mail of Dec 15:"), no source in brackets at the end, no brackets repeating a time or spelling out an abbreviation.
-- The detail is two or three short paragraphs for a person and does not repeat the title. A reminder: what happened (who, when, the key words) and why it matters now. A discovery: what the user did, what checking it against the other side showed, why it is worth acting on now. Ids, commit hashes, paths and steps for the agent go into the prompt, not the detail. In Chinese, put a space between Chinese and Latin words or numbers.
+- A discovery's title first says the fact that was found, then what to do about it.
 - A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
@@ -252,7 +247,6 @@ Writing a suggestion:
         detail: { type: 'string', description: '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。' },
         channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
-        shortTitle: { type: 'string', description: SHORT_TITLE_HELP },
         actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
         leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
@@ -262,7 +256,7 @@ Writing a suggestion:
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.shortTitle !== undefined ? { shortTitle: a.shortTitle } : {}), ...(a.actionLabel !== undefined ? { actionLabel: a.actionLabel } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
+        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.actionLabel !== undefined ? { actionLabel: a.actionLabel } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
@@ -287,7 +281,6 @@ Writing a suggestion:
         prompt: { type: 'string', description: '新的给 Agent 的指令。' },
         detail: { type: 'string', description: '新的给人看的说明。' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
-        shortTitle: { type: 'string', description: SHORT_TITLE_HELP },
         actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
@@ -296,7 +289,7 @@ Writing a suggestion:
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'detail', 'kind', 'shortTitle', 'actionLabel', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'detail', 'kind', 'actionLabel', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
@@ -417,7 +410,8 @@ Writing a suggestion:
 Setting up a channel:
 - One source per channel, usually one account or store; a new project is not a new channel.
 - Give it the tools its content needs (PDF or Office documents, images, archives, web pages, JSON or HTML), or shell with a converter on this machine; the file-reading tool reads text only.
-- Instructions ask for the content of changes (what a commit changed, what a mail asks, what a document now says), not only whether the user must act; a channel that reports only status gives you nothing to check.
+- Instructions ask for the content of changes (what a message says, what a document now says, what a change contains), not only that something changed or whether the user must act; a channel that reports only status gives you nothing to compare.
+- Instructions also say what the channel needs to know about the user to judge what matters to them in this source; update them when that changes.
 - Scripts notice when an item changes, not only that it exists: at least modification time, size, version or revision id, better what was added; no full copies needed.
 - Fill howToUse: every other conversation on this machine sees it, so a task there that needs this source knows where to look instead of searching elsewhere.
 - After changing scripts, instructions or tools, try it: td_channel_run_scripts with wake, then read the report.`,
@@ -426,7 +420,7 @@ Setting up a channel:
         name: { type: 'string', description: 'Display name; required when creating.' },
         icon: { type: 'string', description: `Icon for the channel and its events. ${iconHelp()}` },
         instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
-        howToUse: { type: 'string', description: 'One line (at most 300 characters) for every other conversation: what the source holds and how to reach it — the command, tool or path, with what it needs (for example "courses, assignments and deadlines: `moodle courses`, `moodle assignments <course>`"). Shown with the channel name in their context while the channel is enabled.' },
+        howToUse: { type: 'string', description: 'One line (at most 300 characters) for every other conversation: what the source holds and how to reach it — the command, tool or path, with what it needs (for example "work mail, unread and recent: `mailtool list --unread`, `mailtool read <id>`"). Shown with the channel name in their context while the channel is enabled.' },
         scripts: {
           type: 'array',
           description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell. A script is a node or Python program (argv[0] "node" means the host Node; "python3" or "python") or a single allowed command; other interpreters (bash, sh, ruby, perl…) are refused, because the runtime protection fully covers only Node and Python. Working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
@@ -518,7 +512,7 @@ Setting up a channel:
     },
     {
       name: 'td_channel_ask',
-      description: "Ask a channel a question and wait for its answer (it can look things up with its own tools); the answer is this tool's result and is not relayed again. A disabled channel cannot be asked. Costs model calls from today's budget.",
+      description: "Ask a channel a question and wait for its answer (it can look things up with its own tools); the answer is this tool's result and is not relayed again. Several channels can be asked at the same time. A disabled channel cannot be asked.",
       timeoutMs: 45 * 60_000,
       parameters: {
         id: { type: 'string', required: true, description: 'Channel id.' },
@@ -550,7 +544,7 @@ Setting up a channel:
       name: 'td_cli_allow',
       description: "Add a rule to the command allowlist: a regular expression over a whole command part (one command between ; && || |). Add one once you have checked that every command it matches leaves outside state unchanged (read/unread flags, notifications, remote data, the user's files); some reads change state on the server, as fetching a list can clear its unread count. Keep the pattern narrow and give the reason; while a command's effect is unclear, tell the channel and suggest another way to read. The user sees every rule in the admin page and can remove it.",
       parameters: {
-        pattern: { type: 'string', required: true, description: 'Regular expression (JavaScript syntax) matched against the whole command part, e.g. "bili feed notifications( --[a-z-]+)*".' },
+        pattern: { type: 'string', required: true, description: 'Regular expression (JavaScript syntax) matched against the whole command part, e.g. "mailtool list( --[a-z-]+)*".' },
         reason: { type: 'string', required: true, description: 'Why every command it matches changes no outside state.' },
       },
       async execute(a) {
@@ -586,7 +580,7 @@ Setting up a channel:
     },
     {
       name: 'td_channel_run_scripts',
-      description: "Run a channel's scripts now and return each script's result and output. Findings are queued for the channel conversation as in a normal round. With wake, the channel conversation is then woken at once to handle them (a channel without scripts checks its source); this call does not wait for that turn, whose result reaches you as a channel report inserted into your current turn at its next step, so there is no need to wait for it (no sleep). The daily budget and the limit on channels running at once apply; the result says whether the channel was woken or why not. A channel not woken because too many are running keeps its findings and is woken at the next script round.",
+      description: "Run a channel's scripts now and return each script's result and output. Findings are queued for the channel conversation as in a normal round. With wake, the channel conversation is then woken at once to handle them (a channel without scripts checks its source); this call does not wait for that turn, whose result reaches you as a channel report inserted into your current turn at its next step, so there is no need to wait for it (no sleep). The limit on channels running at once applies; the result says whether the channel was woken or why not. A channel not woken because too many are running keeps its findings and is woken at the next script round.",
       parameters: {
         id: { type: 'string', required: true, description: 'Channel id.' },
         wake: { type: 'boolean', description: 'Wake the channel conversation right after the scripts ran. Default false.' },
@@ -658,8 +652,7 @@ Setting up a channel:
     },
     {
       name: 'td_notes_write',
-      description: `Write your notes (at most 20000 characters in all; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified. Notes are Markdown split into sections by "## Name" headings. With section, only that section's body is replaced (a new name adds it at the end; empty text removes it) and the others stay as they are; without section, text replaces the whole notes and what you leave out is gone.
-One section worth keeping is "Project materials": for each active project, where its requirements, its implementation, how it is shown to others (CV, portfolio, report) and its upstream live, and its key dates. When one side changes, it tells you which other side to check, and it gives td_lead_add and td_investigate the places to look.`,
+      description: `Write your notes (at most 20000 characters in all; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified. Notes are Markdown split into sections by "## Name" headings. With section, only that section's body is replaced (a new name adds it at the end; empty text removes it) and the others stay as they are; without section, text replaces the whole notes and what you leave out is gone.`,
       parameters: {
         section: { type: 'string', description: 'Section name (the heading without "## "); omit to replace the whole notes.' },
         text: { type: 'string', required: true, description: 'With section: the section body, without its heading. Without section: the complete notes.' },
@@ -678,7 +671,7 @@ One section worth keeping is "Project materials": for each active project, where
     },
     {
       name: 'td_config',
-      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay and debug are the user\'s limits: they can be changed only in a turn the user started.',
+      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay (how many review wakes you get a day) and debug are the user\'s limits: they can be changed only in a turn the user started.',
       parameters: {
         patch: {
           type: 'object',
@@ -705,96 +698,77 @@ One section worth keeping is "Project materials": for each active project, where
   return tools
 }
 
-/** Characters of a lead's last result shown by td_lead_list. */
-export const LEAD_RESULT_PREVIEW = 300
+/** Characters of a closed lead's conclusion shown by td_lead_list. */
+export const LEAD_CONCLUSION_PREVIEW = 300
 
 /**
- * Lead view for td_lead_list.
+ * Lead view for td_lead_list and the review wake.
  * @param {import('./core/types.js').TdLead} l
  * @param {import('./core/budget.js').TzOffset} tz
+ * @param {number} now
  */
-export function leadView(l, tz) {
+export function leadView(l, tz, now) {
   return {
     id: l.id,
     status: l.status,
     question: l.question,
     ...(l.why ? { why: l.why } : {}),
-    ...(l.materials ? { materials: l.materials } : {}),
+    ...(l.where ? { where: l.where } : {}),
+    ...(l.notBefore ? { notBefore: l.notBefore } : {}),
+    ...(leadNotYet(l, localDateKey(now, tz)) ? { notYet: true } : {}),
     from: l.from.kind === 'channel' ? l.from.channelId : 'main',
-    created: formatLocalTime(l.createdAt, tz),
-    statusAt: formatLocalTime(l.statusAt, tz),
-    checks: l.checks,
-    ...(l.result ? { result: clip(l.result, LEAD_RESULT_PREVIEW) } : {}),
+    added: formatLocalTime(l.createdAt, tz),
+    ...(l.status === 'closed' ? { closed: formatLocalTime(l.statusAt, tz), outcome: l.outcome } : {}),
+    ...(l.conclusion ? { conclusion: clip(l.conclusion, LEAD_CONCLUSION_PREVIEW) } : {}),
     ...(l.eventId ? { eventId: l.eventId } : {}),
   }
 }
 
 /**
- * td_lead_add, td_lead_list, td_lead_close, td_investigate.
+ * td_lead_add, td_lead_list, td_lead_close.
  * @param {MainToolDeps} deps
  * @returns {ToolSpec[]}
  */
 export function leadTools(deps) {
-  const { store, config, now, tz } = deps
+  const { store, now, tz } = deps
   const actor = () => ({ actor: /** @type {const} */ ('main-agent'), turnSource: deps.turnSource() })
   return [
     leadAddTool({
       add: (input) => ops.addLeadOp(store, { input: { ...input, from: { kind: 'main' } }, ...actor(), ...(deps.newId ? { newId: deps.newId } : {}) }),
-      whenFull: 'Close leads that are no longer worth checking (td_lead_close), then add this one again if it is worth more than them.',
+      whenFull: 'Close leads that are no longer worth finding out (td_lead_close), then add this one again if it is worth more than them.',
     }),
     {
       name: 'td_lead_list',
-      description: 'List leads in the pool, oldest first: question, why, materials, who added it, how many checks finished, the start of the last result.',
+      description: 'List leads, oldest first: question, why, where to look, who added it, its not-before date (notYet while that date is ahead); closed ones with their outcome and the start of their conclusion. Closed leads show what was already found out.',
       parameters: {
-        status: { type: 'string', enum: ['active', 'open', 'checking', 'found', 'nothing', 'dropped', 'all'], description: 'active (default) = open and checking.' },
+        status: { type: 'string', enum: ['open', 'closed', 'all'], description: 'Default open.' },
+        query: { type: 'string', description: 'Text matched against question, why, where and conclusion; empty matches everything.' },
       },
       execute(a) {
-        const status = a?.status ?? 'active'
-        const leads = store.listLeads().filter((l) => status === 'all' || (status === 'active' ? l.status === 'open' || l.status === 'checking' : l.status === status))
-        const fit = fitList(leads.map((l) => leadView(l, tz)), { hint: 'ask for one status at a time' })
-        const q = investigationQuota(config.get())
-        return JSON.stringify({ leads: fit.items, ...(fit.omitted ? { omitted: fit.omitted, more: fit.more } : {}), investigationsToday: `${investigationsToday(store.listLeads(), now(), tz)} of ${q}` })
+        const status = a?.status ?? 'open'
+        const q = typeof a?.query === 'string' ? a.query.trim().toLowerCase() : ''
+        const t = now()
+        const leads = store.listLeads()
+          .filter((l) => status === 'all' || l.status === status)
+          .filter((l) => !q || [l.question, l.why, l.where, l.conclusion ?? ''].some((x) => String(x).toLowerCase().includes(q)))
+        const fit = fitList(leads.map((l) => leadView(l, tz, t)), { hint: 'narrow it with query or status' })
+        return JSON.stringify({ leads: fit.items, ...(fit.omitted ? { omitted: fit.omitted, more: fit.more } : {}) })
       },
     },
     {
       name: 'td_lead_close',
-      description: 'Drop open leads that are not worth checking (any more). They stay in the pool as dropped.',
+      description: 'Close an open lead with how it ended and what was found. The conclusion stays on record (td_lead_list with status closed), so the same question is not looked into twice.',
       parameters: {
-        ids: { type: 'array', required: true, items: { type: 'string' }, description: 'Lead ids.' },
+        id: { type: 'string', required: true, description: 'Lead id.' },
+        outcome: { type: 'string', required: true, enum: [...LEAD_OUTCOMES], description: 'told: found out, and the user was told (a suggestion; give it leadId); noted: true, but not worth interrupting the user (kept in your notes); nothing: nothing to it; dropped: no longer worth finding out.' },
+        conclusion: { type: 'string', required: true, description: 'What was found and what it rests on, or why it was dropped (at most 4000 characters).' },
       },
       async execute(a) {
-        const ids = Array.isArray(a.ids) ? a.ids.slice(0, 100) : []
-        /** @type {Record<string, string>} */
-        const out = {}
-        for (const id of ids) {
-          const res = await ops.transitionLeadOp(store, { id: String(id), to: 'dropped', ...actor() })
-          out[id] = res.ok ? 'dropped' : res.code === 'invalid-transition' ? `not open (${res.status})` : String(res.code)
-        }
-        return compact(out)
-      },
-    },
-    {
-      name: 'td_investigate',
-      description: `Investigate one lead now: a separate conversation on the main model reads the original material on both sides and reports back; this call waits for it (up to ${INVESTIGATION_MAX_MIN} minutes) and its calls count against today's budget. One runs at a time. The result has the outcome — found (worth showing the user; a draft suggestion is included), keep (verified, not worth interrupting; stored only), nothing (the sides agree) — the investigator's summary with its evidence, and the draft. The lead ends as found (found and keep) or nothing; an investigation that does not report puts it back to open. You decide what to do with a found one: check the draft against the list and create the suggestion with td_event_create, or not.`,
-      timeoutMs: (INVESTIGATION_MAX_MIN + 5) * 60_000,
-      parameters: {
-        leadId: { type: 'string', required: true, description: 'Lead id (open, or nothing to check again).' },
-        focus: { type: 'string', description: 'One sentence on what to look at in particular.' },
-      },
-      async execute(a, exec) {
-        if (!deps.investigate) throw new Error('Investigations are not available right now.')
-        // Without the user asking, the daily quota and budget floor apply.
-        if (!deps.isUserTurn()) {
-          const cfg = config.get()
-          const quota = investigationQuota(cfg)
-          const done = investigationsToday(store.listLeads(), now(), tz)
-          if (done >= quota) throw new Error(`Today's investigations are used up (${done} of ${quota}); the user can still ask for one.`)
-          const left = dailyStatus(store.getState().usage, cfg.budgetDaily, now(), tz).remaining
-          if (left < INVESTIGATION_MIN_BUDGET) throw new Error(`Too little of today's budget is left for an investigation (${left} calls, at least ${INVESTIGATION_MIN_BUDGET} needed).`)
-        }
-        const res = await deps.investigate({ leadId: String(a.leadId ?? ''), focus: typeof a.focus === 'string' ? a.focus : null, signal: exec?.signal })
-        if (!res.ok) throw new Error(res.message ?? res.code ?? 'the investigation failed')
-        return compact(res.view)
+        const res = await ops.closeLeadOp(store, { id: String(a.id ?? ''), outcome: a.outcome, conclusion: a.conclusion, ...actor() })
+        if (res.ok) return compact({ closed: true, lead: leadView(res.lead, tz, now()) })
+        if (res.code === 'not-found') throw new Error(`lead ${a.id} not found`)
+        if (res.code === 'not-open') throw new Error(`lead ${a.id} is already closed`)
+        throw new Error(`${res.code}${res.message ? ` — ${res.message}` : ''}`)
       },
     },
   ]
@@ -808,5 +782,5 @@ export const MAIN_TOOL_NAMES = Object.freeze([
   'td_workspace_list', 'td_workspace_set',
   'td_notes_write', 'td_config',
   'td_sessions_changed', 'td_session_tail',
-  'td_lead_add', 'td_lead_list', 'td_lead_close', 'td_investigate',
+  'td_lead_add', 'td_lead_list', 'td_lead_close',
 ])

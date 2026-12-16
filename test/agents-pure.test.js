@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   resolveOutputLanguage, renderMainWakeMessage, renderChannelWakeMessage, renderChannelInstructions,
-  MAIN_ROLE_SECTION, READ_ONLY_PROBING, CHANNEL_ROLE_SECTION, renderChannelAskMessage, renderRelayMessage, relaySummary, DISCOVERY_REACH, kickoffRequest, discoveryRequest, clip, PENDING_ITEMS_MAX, renderMainContext,
+  MAIN_ROLE_SECTION, READ_ONLY_PROBING, CHANNEL_ROLE_SECTION, CONVERSATION_CHANNEL_INSTRUCTIONS, SUGGESTION_REMINDER, REVIEW_GOAL, renderReviewWakeMessage, renderChannelAskMessage, renderRelayMessage, relaySummary, DISCOVERY_REACH, kickoffRequest, discoveryRequest, clip, PENDING_ITEMS_MAX, renderMainContext,
 } from '../host/prompts.js'
 import {
   usageDelta, newTurnMeter, meterAssistantMessage, meterTick, wakeResult, busyResult, channelToolFilter, turnSourceOf,
@@ -38,7 +38,7 @@ test('plugin wake message: feedback only (state lives in the standing context); 
   })
   const text = renderMainWakeMessage({ source: 'feedback', wakeContext, firstDiscovery: false, tz: 0 })
   assert.match(text, /User feedback \(1\)/)
-  assert.doesNotMatch(text, /model calls remain/, 'the budget is a standing context block')
+  assert.doesNotMatch(text, /model calls|budget/i, 'the budget is not shown to the model')
   assert.doesNotMatch(text, /Global list/, 'lists are in the standing context')
   assert.doesNotMatch(text, /Discovery request/)
   const disc = renderMainWakeMessage({ source: 'discovery', wakeContext, firstDiscovery: true, tz: 0 })
@@ -52,13 +52,17 @@ test('plugin wake message: feedback only (state lives in the standing context); 
 
 test('channel wake message lists pending items, clips long text and lists anchors', () => {
   const pending = Array.from({ length: PENDING_ITEMS_MAX + 2 }, (_, i) => ({ scriptId: 's1', at: NOW, externalId: `x${i}`, url: null, time: null, text: i === 0 ? 'a'.repeat(5000) : `item ${i}` }))
-  const text = renderChannelWakeMessage({ reason: 'pending', pending, anchors: [{ externalId: 'x9', url: 'https://e.x/9', title: 'T9' }], remainingBudget: 7, now: NOW, tz: 0 })
+  const text = renderChannelWakeMessage({ reason: 'pending', pending, anchors: [{ externalId: 'x9', url: 'https://e.x/9', title: 'T9' }], now: NOW, tz: 0 })
   assert.equal(text.match(/<item /g).length, PENDING_ITEMS_MAX, 'one wake shows at most PENDING_ITEMS_MAX items')
   assert.match(text, /more chars/)
   assert.match(text, /x9 https:\/\/e\.x\/9 "T9"/)
-  assert.match(renderChannelWakeMessage({ reason: 'quiet', pending: [], anchors: [], remainingBudget: 1, now: NOW, tz: 0 }), /found nothing new/)
-  assert.match(renderChannelWakeMessage({ reason: 'no-script', pending: [], anchors: [], remainingBudget: 1, now: NOW, tz: 0 }), /no scripts/)
-  assert.match(renderChannelAskMessage({ question: 'Q?', remainingBudget: 3 }), /Q\?$/)
+  const quiet = renderChannelWakeMessage({ reason: 'quiet', pending: [], anchors: [], now: NOW, tz: 0 })
+  assert.match(quiet, /found nothing new/)
+  assert.match(quiet, /Scripts can go blind and keep reporting nothing new/)
+  assert.match(quiet, /in some way other than the scripts/)
+  for (const t of [text, quiet, renderChannelAskMessage({ question: 'Q?' })]) assert.doesNotMatch(t, /model calls|budget/i, 'no budget in channel messages')
+  assert.match(renderChannelWakeMessage({ reason: 'no-script', pending: [], anchors: [], now: NOW, tz: 0 }), /no scripts/)
+  assert.match(renderChannelAskMessage({ question: 'Q?' }), /Q\?$/)
   assert.equal(clip('abc', 5), 'abc')
 })
 
@@ -268,14 +272,16 @@ test('discovery and channel role ask for read-only probing of user accounts', as
 
 test('revision 5 prompts: channels are sources of information, the main agent connects them, keeps sourced notes, may set reminders', () => {
   assert.match(MAIN_ROLE_SECTION, /Channel: one source of information about the user's work and life — mail, notifications, code repositories, documents, notes, memories, task boards, chat histories/)
-  assert.match(MAIN_ROLE_SECTION, /projects, plans, who does what, deadlines, and where each of these facts comes from/)
+  assert.match(MAIN_ROLE_SECTION, /know the user and what they have on hand — what they are busy with and what they care about, projects, plans, who does what, deadlines/)
   assert.match(MAIN_ROLE_SECTION, /Reminders point at a gap/)
   assert.match(MAIN_ROLE_SECTION, /join facts from several sources/)
-  assert.match(MAIN_ROLE_SECTION, /Discoveries tell the user something they would not have looked for/)
-  assert.match(MAIN_ROLE_SECTION, /not the end when the change may bear on another/)
+  assert.match(MAIN_ROLE_SECTION, /Discoveries tell the user something they would not look at themselves but that would change what they do next/)
+  assert.match(MAIN_ROLE_SECTION, /confirmed by reading the material, not guessed/)
+  assert.match(MAIN_ROLE_SECTION, /not the end when the change may bear on something else/)
   assert.match(CHANNEL_ROLE_SECTION, /read what changed/)
   assert.match(MAIN_ROLE_SECTION, /names where its facts come from with inline links/)
-  assert.match(MAIN_ROLE_SECTION, /td_channel_ask has a channel read, look up or verify something/)
+  assert.match(MAIN_ROLE_SECTION, /ask the channels that hold the material \(td_channel_ask; when it spans several, ask each, at the same time if you like\) and compare their answers yourself/)
+  assert.match(MAIN_ROLE_SECTION, /Material that no channel holds you can look at yourself; when you keep needing the same material, make it a channel/)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)
   assert.match(MAIN_ROLE_SECTION, /archived main conversation never fires/)
   assert.match(MAIN_ROLE_SECTION, /Do not create scheduled tasks for any other conversation/)
@@ -304,13 +310,15 @@ test('equipping and trying a channel: tools for its content, text-only file read
 })
 
 test('channel reports carry the content itself, not only conclusions or dates; length follows the content', () => {
-  assert.match(CHANNEL_ROLE_SECTION, /The main agent cannot see this source; your reports are everything it knows of it/)
+  assert.match(CHANNEL_ROLE_SECTION, /The main agent mostly does not read this source itself; your reports are most of what it knows of it/)
   assert.match(CHANNEL_ROLE_SECTION, /a report carries the content itself, not only your conclusions: who said what, the exact requests and conditions, numbers, decisions, open questions, the key passages/)
   assert.match(CHANNEL_ROLE_SECTION, /Dates and deadlines are one kind of such content among others/)
   assert.match(CHANNEL_ROLE_SECTION, /people and how they relate to the user, what others are waiting for the user to do, changes to plans or requirements, contradictions and gaps, and progress all count/)
   assert.match(CHANNEL_ROLE_SECTION, /Its length follows the content: much new content makes a long report; when nothing is new that the main agent needs to know, call td_nothing_new and end with one sentence\. If anything is new, even something that needs no action from the user, write the report as usual and do not call it\./)
   assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
-  assert.match(MAIN_ROLE_SECTION, /You never see a source yourself: channel reports and answers are what you know of it, and they carry the content/)
+  assert.match(MAIN_ROLE_SECTION, /Reading the content is mostly left to the channels, because they read it cheaply and the raw content stays out of your conversation/)
+  assert.match(MAIN_ROLE_SECTION, /When you need to check the original, you can look at it yourself\./)
+  assert.doesNotMatch(MAIN_ROLE_SECTION, /You never see a source yourself|channels' job/)
 })
 
 test('feedback facts: skipped = moved away this time; not-interested = does not want suggestions like it', () => {
@@ -339,4 +347,44 @@ test('the main context asks for user-facing text in the resolved language', asyn
   const { renderMainContext } = await import('../host/prompts.js')
   assert.match(renderMainContext({ notes: '', language: 'fr', maxItems: 3, listCap: 6 }), /in French\./)
   assert.match(renderMainContext({ notes: '', language: 'ja', maxItems: 3, listCap: 6 }), /in Japanese\./)
+})
+
+test('0.3 rework: no budget, no fixed comparison types, no person-specific scenes, the user\'s four lines intact', () => {
+  const all = [MAIN_ROLE_SECTION, CHANNEL_ROLE_SECTION, CONVERSATION_CHANNEL_INSTRUCTIONS, SUGGESTION_REMINDER, REVIEW_GOAL, kickoffRequest({ mode: 'init', channels: [] }), kickoffRequest({ mode: 'existing', channels: [] })]
+  for (const t of all) {
+    assert.doesNotMatch(t, /model calls|budget/i)
+    assert.doesNotMatch(t, /\bCV\b|portfolio|upstream|pull request|merged|\bcommit\b|IMPORTANT|MUST/)
+    assert.doesNotMatch(t, /td_investigate|investigat/i)
+  }
+  assert.ok(MAIN_ROLE_SECTION.includes('当用户发现渠道过少时，可以主动询问他想要连接什么。如果用户有疑问的话，可以说因为无法把一般带界面的软件直接加入到信息获取渠道，得需要装“你用起来更顺手的命令行版的软件，或是给dsh装插件。”\n默认推荐的话，可以根据用户的语言或身份（如果猜不出来，不需要问。读一下系统信息，常用目录ls -l然后猜大概就行），向他推荐可能需要的渠道。\n常用的推荐有，dsh-email,dsh-google-drive,yt-dlp或dsh-ytdlp(youtube的),wacli(whatsapp的),discord_cli,  bilibili cli, GitHub.cli\n主旨就是。需要根据用户需求去网上搜索相关的接入工具。其中优先级是：用户的上手难易度（比如登录方式，最好是用户点点/扫码就能使用的，其次才是需要其他技术手段操作的方式），然后工具类型方面是dsh插件>约等于cli>mcp>≈其他。所以搜到工具还需要去仓库内确认其使用方式。'))
+  assert.match(CONVERSATION_CHANNEL_INSTRUCTIONS, /keeps mentioning in conversations a place this machine cannot read \(an app, a website, an account\), say so in your report/)
+  assert.match(MAIN_ROLE_SECTION, /what they are busy with, what they care about, who they deal with, where their material is/)
+})
+
+test('review wake: goal and reasons, then open leads, channel activity and feedback by kind as data', () => {
+  const day = 86_400_000
+  const ks = { reminder: { shown: 5, clicked: 2, skipped: 1, notInterested: 0 }, discovery: { shown: 1, clicked: 0, skipped: 1, notInterested: 0 } }
+  const text = renderReviewWakeMessage({
+    leads: [
+      { id: 'ld_1', question: 'Is "x" still true?', notBefore: null, createdAt: NOW - 3 * day },
+      { id: 'ld_2', question: 'Did the date move?', notBefore: '2026-12-20', createdAt: NOW - day },
+    ],
+    channels: [
+      { id: 'ch_a', name: 'Mail', enabled: true, builtin: null, lastWakeAt: NOW - 3_600_000, lastNewReportAt: NOW - 5 * day, scripts: [{ id: 's1', lastRunAt: NOW - 600_000, lastError: null }] },
+      { id: 'ch_b', name: 'Docs', enabled: false, builtin: null, lastWakeAt: null, lastNewReportAt: null, scripts: [{ id: 's2', lastRunAt: NOW - 600_000, lastError: 'exit 1' }] },
+    ],
+    kindStats: ks, kindStatsDays: 14, now: NOW, tz: 0,
+  })
+  assert.match(text, /^\[task-discovery\] Plugin wake \(review\)\./)
+  assert.ok(text.includes(REVIEW_GOAL))
+  assert.match(text, /ld_1 question="Is &quot;x&quot; still true\?" added 3d ago$/m)
+  assert.match(text, /ld_2 .* not yet \(not before 2026-12-20\)/)
+  assert.match(text, /ch_a name="Mail" enabled lastNew=5d ago lastReport=1h ago scripts: last run 10m ago, ok/)
+  assert.match(text, /ch_b name="Docs" disabled scripts: last run 10m ago, failing: s2 "exit 1"/)
+  assert.match(text, /- discovery: shown 1, clicked 0, skipped 1, not-interested 0/)
+  assert.ok(text.trimEnd().endsWith(SUGGESTION_REMINDER))
+  // an empty pool is said plainly: the review runs anyway
+  assert.match(renderReviewWakeMessage({ leads: [], channels: [], kindStats: ks, kindStatsDays: 14, now: NOW, tz: 0 }), /Open leads \(0\):\n- \(none\)/)
+  assert.match(REVIEW_GOAL, /go blind and keep reporting nothing new/)
+  assert.match(REVIEW_GOAL, /ask it to check its source a different way/)
 })

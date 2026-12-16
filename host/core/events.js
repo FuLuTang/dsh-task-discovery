@@ -20,8 +20,7 @@ export const LIMITS = Object.freeze({
   titleRaw: 2000,
   prompt: 8000,
   detail: 2000,
-  /** hard limits in characters; the target display widths (about 28 and 20) are in the tool descriptions */
-  shortTitle: 60,
+  /** hard limit in characters; the target length is in the tool description */
   actionLabel: 40,
   externalId: 500,
   url: 2000,
@@ -109,7 +108,6 @@ export const eventKind = (e) => (e.kind === 'discovery' ? 'discovery' : 'reminde
  * @property {string} prompt
  * @property {string|null} [channelId] required for a reminder; a discovery may have none
  * @property {EventKind} [kind] default 'reminder'
- * @property {string|null} [shortTitle]
  * @property {string|null} [actionLabel]
  * @property {string|null} [icon]
  * @property {{externalId:string, url?:string|null}|null} [anchor]
@@ -117,7 +115,7 @@ export const eventKind = (e) => (e.kind === 'discovery' ? 'discovery' : 'reminde
  */
 
 /**
- * @typedef {{title:string, prompt:string|null, detail:string|null, kind:EventKind, shortTitle:string|null, actionLabel:string|null, channelId:string|null, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
+ * @typedef {{title:string, prompt:string|null, detail:string|null, kind:EventKind, actionLabel:string|null, channelId:string|null, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
  */
 
 /**
@@ -140,12 +138,10 @@ export function validateEventInput(input) {
   if (detail !== null && (typeof detail !== 'string' || detail.length > LIMITS.detail)) return bad(`detail must be a string of at most ${LIMITS.detail} chars, or null`)
   if (prompt === null && detail === null) return bad('give prompt or detail (or both)')
   if (!EVENT_KINDS.includes(kind)) return bad(`kind must be one of ${EVENT_KINDS.join(', ')}`)
-  // A discovery comes from an investigation and may have no channel; a reminder always names one.
+  // A discovery may join several sources and have no channel; a reminder always names one.
   if (channelId !== null || kind === 'reminder') {
     if (!isNonEmptyString(channelId)) return bad(kind === 'reminder' ? 'channelId must be a non-empty string' : 'channelId must be null or a non-empty string')
   }
-  const shortTitle = text(/** @type {any} */ (input).shortTitle)
-  if (shortTitle !== null && (typeof shortTitle !== 'string' || shortTitle.trim().length > LIMITS.shortTitle)) return bad(`shortTitle must be a string of at most ${LIMITS.shortTitle} characters, or null`)
   const actionLabel = text(/** @type {any} */ (input).actionLabel)
   if (actionLabel !== null && (typeof actionLabel !== 'string' || actionLabel.trim().length > LIMITS.actionLabel)) return bad(`actionLabel must be a string of at most ${LIMITS.actionLabel} characters, or null`)
   if (icon !== null && !isValidIcon(icon)) return bad('icon must be null, a built-in icon name or an emoji')
@@ -159,7 +155,7 @@ export function validateEventInput(input) {
     if (url !== null && url !== '' && !isHttpUrl(url)) return bad('anchor.url must be null or an http(s) URL')
     anchorOut = { externalId, url: url || null }
   }
-  return { ok: true, value: { title: title.trim(), prompt, detail, kind, shortTitle: shortTitle === null ? null : shortTitle.trim(), actionLabel: actionLabel === null ? null : actionLabel.trim(), channelId, icon, anchor: anchorOut, pushGlobal } }
+  return { ok: true, value: { title: title.trim(), prompt, detail, kind, actionLabel: actionLabel === null ? null : actionLabel.trim(), channelId, icon, anchor: anchorOut, pushGlobal } }
 }
 
 /**
@@ -228,7 +224,6 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
       prompt: pick('prompt', existing.prompt),
       detail: pick('detail', existing.detail ?? null),
       kind: pick('kind', eventKind(existing)),
-      shortTitle: pick('shortTitle', existing.shortTitle ?? null),
       actionLabel: pick('actionLabel', existing.actionLabel ?? null),
       channelId: pick('channelId', existing.channelId),
       icon: pick('icon', existing.icon),
@@ -256,7 +251,6 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     prompt: value.prompt,
     detail: value.detail,
     kind: value.kind,
-    shortTitle: value.shortTitle,
     actionLabel: value.actionLabel,
     channelId: value.channelId,
     icon: value.icon,
@@ -279,7 +273,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
 /**
  * Update editable fields of an active event; marks it verified now.
  * @param {TdEvent} event
- * @param {unknown} patch {title?, prompt?, detail?, kind?, shortTitle?, actionLabel?, icon?, anchorUrl?, pushGlobal?}
+ * @param {unknown} patch {title?, prompt?, detail?, kind?, actionLabel?, icon?, anchorUrl?, pushGlobal?}
  * @param {number} now
  * @returns {{ok:true, event:TdEvent} | {ok:false, code:'not-active'|'invalid-input', message?:string}}
  */
@@ -287,19 +281,19 @@ export function updateEvent(event, patch, now) {
   if (event.status !== 'active') return { ok: false, code: 'not-active' }
   if (!isPlainObject(patch)) return { ok: false, code: 'invalid-input', message: 'patch must be an object' }
   /** @type {Record<string, unknown>} */
-  const merged = { title: event.title, prompt: event.prompt, detail: event.detail ?? null, kind: eventKind(event), shortTitle: event.shortTitle ?? null, actionLabel: event.actionLabel ?? null, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
+  const merged = { title: event.title, prompt: event.prompt, detail: event.detail ?? null, kind: eventKind(event), actionLabel: event.actionLabel ?? null, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
   for (const key of Object.keys(patch)) {
     if (key === 'anchorUrl') {
       if (!event.anchor) return { ok: false, code: 'invalid-input', message: 'event has no anchor' }
       merged.anchor = { externalId: event.anchor.externalId, url: patch.anchorUrl }
       continue
     }
-    if (!['title', 'prompt', 'detail', 'kind', 'shortTitle', 'actionLabel', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
+    if (!['title', 'prompt', 'detail', 'kind', 'actionLabel', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
     merged[key] = patch[key]
   }
   const v = validateEventInput(merged)
   if (!v.ok) return v
-  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, kind: v.value.kind, shortTitle: v.value.shortTitle, actionLabel: v.value.actionLabel, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
+  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, kind: v.value.kind, actionLabel: v.value.actionLabel, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
 }
 
 /** Allowed transitions out of 'active' and the reasons each accepts. */
