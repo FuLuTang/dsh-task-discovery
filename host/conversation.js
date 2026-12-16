@@ -3,7 +3,7 @@
 // section 8). DSH access is isolated in `dshSessionAdapter`; the rest works on
 // plain data and is unit-tested with a fake adapter.
 
-import { filterSessions, zeroCostSignals, conversationAnchorStates } from './core/conversation-filter.js'
+import { filterSessions, zeroCostSignals, conversationAnchorStates, stableRevision } from './core/conversation-filter.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { truncateUtf8 } from './core/util.js'
 import { isOwnerMessage } from './turns.js'
@@ -240,7 +240,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
       // First run: watermark is "now", no backfill.
       /** @type {Record<string,string|null>} */
       const seen = {}
-      for (const [id, rev] of revisions) seen[id] = rev
+      for (const [id, rev] of revisions) seen[id] = stableRevision(rev)
       await writeProgress(() => ({ initializedAt: t, seen }))
       return []
     }
@@ -274,7 +274,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
       if (Number.isFinite(last) && t - last < quietMs()) continue
       const simple = toSimpleEvents(events)
       const signals = zeroCostSignals(simple)
-      advanced[s.id] = s.revision
+      advanced[s.id] = stableRevision(s.revision)
       items.push({
         scriptId: CONVERSATION_CHANNEL_ID,
         at: t,

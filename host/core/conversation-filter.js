@@ -25,6 +25,24 @@ import { MINUTE } from './util.js'
 export const QUIET_MINUTES = 30
 
 /**
+ * DSH's JSONL persistence gives a session in a legacy (pre-current) log format
+ * the revision `dev:ino:size:mtimeNs:ctimeNs:<sha256 of the whole legacy corpus>`
+ * (dsh-session-persistence-jsonl list(): `${fileRevision}:${corpusDigest}`). The
+ * digest covers every legacy log file, so it changes for ALL legacy sessions as
+ * soon as any one of them is touched, migrated or removed, although their own
+ * logs did not change. Only the per-file stat part says whether this session
+ * changed, so the corpus digest is stripped before revisions are compared or
+ * stored (old watermarks that still carry it compare equal).
+ * @param {string|null|undefined} revision
+ * @returns {string|null}
+ */
+export function stableRevision(revision) {
+  if (revision === null || revision === undefined) return null
+  const m = /^(\d+(?::\d+){4}):[0-9a-f]{64}$/i.exec(revision)
+  return m ? m[1] : revision
+}
+
+/**
  * @typedef {'own'|'subagent'|'side'|'child'|'excluded-workspace'|'archived'|'running'|'recent'|'unchanged'} SkipReason
  */
 
@@ -57,7 +75,7 @@ export function filterSessions({ sessions, ownSessionIds, excludedWorkspaceIds, 
     else if (s.archived) reason = 'archived'
     else if (s.running) reason = 'running'
     else if (s.lastEventAt === null || now - s.lastEventAt < quietMin * MINUTE) reason = 'recent'
-    else if (Object.hasOwn(watermark, s.id) && watermark[s.id] === s.revision) reason = 'unchanged'
+    else if (Object.hasOwn(watermark, s.id) && stableRevision(watermark[s.id]) === stableRevision(s.revision)) reason = 'unchanged'
     if (reason) skipped.push({ id: s.id, reason })
     else candidates.push(s)
   }
@@ -72,7 +90,7 @@ export function filterSessions({ sessions, ownSessionIds, excludedWorkspaceIds, 
 export function initialWatermark(sessions) {
   /** @type {Record<string,string|null>} */
   const out = {}
-  for (const s of sessions) out[s.id] = s.revision
+  for (const s of sessions) out[s.id] = stableRevision(s.revision)
   return out
 }
 
@@ -83,7 +101,7 @@ export function initialWatermark(sessions) {
  */
 export function advanceWatermark(watermark, read) {
   const out = { ...watermark }
-  for (const s of read) out[s.id] = s.revision
+  for (const s of read) out[s.id] = stableRevision(s.revision)
   return out
 }
 
