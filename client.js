@@ -485,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "6a53a7e64c14", "es": "1a5e9bfff91e", "fr": "38ee1758b308", "ja": "2b2418b1811a", "pt": "aa305256ac2a", "ru": "4e10d496dacf" };
+var REMOTE_I18N = { "de": "33868e1c69f8", "es": "050414c32fd1", "fr": "397a54445eb4", "ja": "0fdabb16126f", "pt": "f74235a0c6de", "ru": "bbd91a312827" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
