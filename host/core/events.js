@@ -79,9 +79,6 @@ export function normalizeText(text) {
   return String(text ?? '').normalize('NFKC').toLowerCase().replace(/\s+/gu, '')
 }
 
-/** @param {TdEvent} ev */
-export const isTombstone = (ev) => ev.status !== 'active'
-
 /**
  * Icon: a built-in icon name or any emoji. Unknown values fall back at display
  * time, so only basic sanity is checked here.

@@ -290,7 +290,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 - 输出语言为「**跟随界面语言**」时，只有你在 DSH 里明确选过界面语言才跟随，否则用英文。之后改了语言，已经写好的标题不会跟着改。
 - 读屏软件不会读出侧栏角标（用了空的替代文本）。
 - 侧栏角标依赖 DSH 侧栏的选择器和行结构（`role="treeitem"`、`data-row-key="workspace:<id>"`、行内各部分的顺序），DSH 在那里没有扩展点，这样做是知情后的选择，默认开启。DSH 升级后角标可能不显示或位置偏移。
-- DSH 0.2.3 是 alpha 版，插件只声明支持 0.3.0 以下。
+- DSH 0.2.3 是 alpha 版，插件声明支持 0.2.3-alpha.3 起的 0.2.x 和 0.3.0-rc.2 起的 0.3.x。
 
 ## 开发者
 

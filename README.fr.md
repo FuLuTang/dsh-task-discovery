@@ -289,7 +289,7 @@ Restent en place : le dossier de données ci-dessus (supprimez-le à la main si 
 - La langue de sortie « Identique à l’interface » ne suit la langue de DSH que si une langue a été choisie explicitement dans DSH ; sinon, c'est l'anglais. Les titres déjà écrits ne changent pas si la langue est modifiée ensuite.
 - Les lecteurs d'écran n'annoncent pas les pastilles de la barre latérale (elles utilisent un texte alternatif vide).
 - Les pastilles reposent sur les sélecteurs et la structure des lignes de la barre latérale de DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, l'ordre des parties de la ligne), alors que DSH n'offre pas de point d'extension. C'est un choix délibéré, activé par défaut. Après une mise à jour de DSH, elles peuvent disparaître ou se placer mal.
-- DSH 0.2.3 est une version alpha ; le plugin ne déclare la prise en charge qu'en dessous de 0.3.0.
+- DSH 0.2.3 est une version alpha ; le plugin déclare la prise en charge de 0.2.x à partir de 0.2.3-alpha.3 et de 0.3.x à partir de 0.3.0-rc.2.
 
 ## Pour les développeurs
 
@@ -298,7 +298,7 @@ Restent en place : le dossier de données ci-dessus (supprimez-le à la main si 
 Le plugin s'installe depuis GitHub ; il n'est pas publié sur npm. En ligne de commande, indiquez le profil avec lequel vous lancez DSH (en général `web` pour l'application web, `desktop` pour l'application de bureau). Il est recommandé de fixer l'étiquette de version :
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.1
 ```
 
 Ensuite, vérifiez dans le panneau **Plugins** qu'il est activé ; si le DSH en cours d'exécution ne le détecte pas, redémarrez DSH une fois. Pour la désinstallation, voir [Mettre en pause et désinstaller](#mettre-en-pause-et-désinstaller).

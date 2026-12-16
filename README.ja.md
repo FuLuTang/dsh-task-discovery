@@ -289,7 +289,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 - 出力言語が「インターフェースと同じ」の場合は、DSH の言語を明示的に選んだときにだけそれに従い、それ以外は英語になります。すでに付いたタイトルは、後で言語を変えても変わりません。
 - スクリーンリーダーは、サイドバーのバッジを読み上げません（代替テキストが空です）。
 - バッジは、DSH のサイドバーのセレクタと行の構造（`role="treeitem"`、`data-row-key="workspace:<id>"`、行の各部分の順番）に依存しています。DSH には拡張の仕組みがないため、これは意図的な選択で、既定でオンです。DSH を更新すると、表示されなくなったり、位置がずれたりすることがあります。
-- DSH 0.2.3 はアルファ版です。プラグインは 0.3.0 未満でのみ対応を宣言しています。
+- DSH 0.2.3 はアルファ版です。プラグインは 0.2.3-alpha.3 以降の 0.2.x と 0.3.0-rc.2 以降の 0.3.x への対応を宣言しています。
 
 ## 開発者向け
 
@@ -298,7 +298,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 プラグインは GitHub からインストールします。npm には公開されていません。コマンドラインでは、DSH を起動するプロファイル名を指定します（Web アプリなら通常は `web`、デスクトップアプリなら `desktop`）。リリースのタグを固定することをおすすめします。
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.1
 ```
 
 その後、**プラグイン**パネルで有効になっているか確認してください。起動中の DSH が認識しない場合は、DSH を一度再起動してください。アンインストールについては、[一時停止とアンインストール](#一時停止とアンインストール) を参照してください。

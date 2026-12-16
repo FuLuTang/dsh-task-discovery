@@ -296,7 +296,7 @@ Writing a suggestion:
       description: 'Search events, including tombstones. Newest first; prompts are shortened to 200 characters unless `ids` is given, which returns those events with their full prompts.',
       parameters: {
         ids: { type: 'array', items: { type: 'string' }, description: 'Return exactly these events (any status) with full prompts; other filters are ignored.' },
-        query: { type: 'string', description: 'Text matched against title, prompt and anchor; empty matches everything.' },
+        query: { type: 'string', description: 'Text matched against title, detail, prompt and anchor; empty matches everything.' },
         status: { type: 'string', enum: ['active', 'tombstone', 'all'], description: 'Default all.' },
         channelId: { type: 'string', description: 'Only this channel.' },
         limit: { type: 'integer', description: '1-50; default 10.' },

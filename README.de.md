@@ -289,7 +289,7 @@ Zurück bleiben der oben genannte Datenordner, den Sie bei Bedarf von Hand lösc
 - Die Ausgabesprache **Wie die Oberfläche** folgt der Sprache von DSH nur, wenn in DSH ausdrücklich eine Sprache gewählt wurde. Sonst gilt Englisch. Bereits geschriebene Titel ändern sich nicht, wenn Sie die Sprache später umstellen.
 - Bildschirmleser melden die Seitenleisten-Abzeichen nicht, weil sie leeren Alternativtext haben.
 - Die Abzeichen hängen von Selektoren und der Zeilenstruktur der DSH-Seitenleiste ab (`role="treeitem"`, `data-row-key="workspace:<id>"`, Reihenfolge der Zeilenteile). DSH bietet dafür keinen Erweiterungspunkt. Das ist eine bewusste Entscheidung und standardmäßig eingeschaltet. Nach einem DSH-Update können sie verschwinden oder falsch sitzen.
-- DSH 0.2.3 ist eine Alpha-Version. Das Plugin gibt Unterstützung nur bis unter 0.3.0 an.
+- DSH 0.2.3 ist eine Alpha-Version. Das Plugin gibt Unterstützung für 0.2.x ab 0.2.3-alpha.3 und 0.3.x ab 0.3.0-rc.2 an.
 
 ## Für Entwickler
 
@@ -298,7 +298,7 @@ Zurück bleiben der oben genannte Datenordner, den Sie bei Bedarf von Hand lösc
 Das Plugin wird von GitHub installiert, nicht von npm. Auf der Kommandozeile nennen Sie das Profil, mit dem Sie DSH starten. Meist ist das `web` für die Web-App oder `desktop` für die Desktop-App. Es wird empfohlen, den Release-Tag anzugeben:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.1
 ```
 
 Prüfen Sie danach im Panel **Plugins**, dass das Plugin aktiviert ist. Nimmt das laufende DSH es nicht auf, starten Sie DSH einmal neu. Zum Deinstallieren siehe [Pausieren und Deinstallieren](#pausieren-und-deinstallieren).

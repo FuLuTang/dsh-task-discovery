@@ -290,7 +290,7 @@ Left behind: the data folder above (delete it by hand if you like), and the plug
 - Output language "Same as the interface" follows DSH's language only when one is chosen explicitly; otherwise English. Titles already written do not change when the language changes later.
 - Screen readers do not announce the sidebar badges (they use empty alternative text).
 - The badges rely on the selectors and row structure of DSH's sidebar (`role="treeitem"`, `data-row-key="workspace:<id>"`, the order of the row's parts), where DSH offers no extension point; this is a deliberate choice, on by default. After a DSH update they may disappear or be misplaced.
-- DSH 0.2.3 is an alpha; the plugin declares support only below 0.3.0.
+- DSH 0.2.3 is an alpha; the plugin declares support for 0.2.x from 0.2.3-alpha.3 and 0.3.x from 0.3.0-rc.2.
 
 ## For developers
 

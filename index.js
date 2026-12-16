@@ -470,7 +470,6 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
     case 'wake-now':
       return scheduler.wakeNow(String(b.channelId ?? ''))
     case 'deliver': {
-      const reports = []
       const feedback = Array.isArray(b.feedback) ? b.feedback : []
       const dsh = (await hooks.listWorkspaces?.()) ?? []
       const wakeContext = buildMainWakeContext({
@@ -478,14 +477,10 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
         eventsById: store.eventsMap(),
         channels: store.listChannels(),
         dshWorkspaces: dsh.map((w) => ({ id: w.id, title: w.title, lastUserMessageAt: null })),
-        config: cfg,
         now,
-        tz: systemTzOffset,
-        trigger: b.source === 'discovery' ? 'discovery' : 'feedback',
-        reports,
         feedback,
       })
-      return agents.deliverToMain({ source: b.source ?? 'feedback', reports, feedback, wakeContext, failingChannels: [], remainingBudget: remaining, firstDiscovery: Boolean(b.firstDiscovery) })
+      return agents.deliverToMain({ source: b.source ?? 'feedback', feedback, wakeContext, firstDiscovery: Boolean(b.firstDiscovery) })
     }
     case 'wake-channel': {
       const id = String(b.channelId ?? '')

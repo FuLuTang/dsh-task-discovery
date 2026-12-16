@@ -112,9 +112,6 @@ export function hashOutput(stdout) {
  * @property {unknown} progress new progress (equals old when unchanged)
  */
 
-/** Exit code of a script run stopped by the runtime guard (host/script-guard.js). */
-export const GUARD_BLOCKED_EXIT = 97
-
 /**
  * Turn a script run into pending items, anchor states and new progress.
  * Failures never advance progress.

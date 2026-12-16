@@ -288,7 +288,7 @@ Ficam para trás: a pasta de dados acima (apague-a à mão, se quiser) e o espa�
 - O idioma de saída **Igual à interface** só segue o do DSH quando um idioma é escolhido explicitamente no DSH. Caso contrário, é inglês. Títulos já escritos não mudam quando o idioma muda depois.
 - Leitores de tela não anunciam os selos da barra lateral (eles usam texto alternativo vazio).
 - Os selos dependem dos seletores e da estrutura de linhas da barra lateral do DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, a ordem das partes da linha), onde o DSH não oferece nenhum ponto de extensão. É uma escolha deliberada, e vêm ligados por padrão. Depois de uma atualização do DSH, podem sumir ou aparecer fora do lugar.
-- O DSH 0.2.3 é uma versão alfa. O plugin declara suporte apenas abaixo de 0.3.0.
+- O DSH 0.2.3 é uma versão alfa. O plugin declara suporte a 0.2.x a partir de 0.2.3-alpha.3 e a 0.3.x a partir de 0.3.0-rc.2.
 
 ## Para desenvolvedores
 
@@ -297,7 +297,7 @@ Ficam para trás: a pasta de dados acima (apague-a à mão, se quiser) e o espa�
 O plugin é instalado a partir do GitHub; ele não é publicado no npm. Pela linha de comando, informe o perfil com que você roda o DSH (normalmente `web` para o aplicativo web, `desktop` para o aplicativo de desktop). Recomenda-se fixar a tag da versão:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.1
 ```
 
 Depois, confira no painel **Plug-ins** se ele está ativado. Se o DSH em execução não o reconhecer, reinicie o DSH uma vez. Para desinstalar, veja [Pausar e desinstalar](#pausar-e-desinstalar).

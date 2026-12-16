@@ -12,7 +12,7 @@ index.js                    Host 入口，只做装配
 host/core/*.js              纯逻辑：不 import 任何 DSH 包、不碰文件系统和时钟（时间由参数传入）
 host/store.js               持久化（后端可换）
 host/config.js routes.js scheduler.js probe.js conversation.js agents.js
-host/presets.js prompts.js tools-main.js tools-channel.js budget.js compaction.js
+host/presets.js prompts.js tools-main.js tools-channel.js host/core/budget.js
 client/src/**               前端源码（JSX）
 client.js                   esbuild 产物，随包发布，不手改
 scripts/build-client.mjs    前端构建
@@ -611,7 +611,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **插件名与简介**：`locale/<lang>.json`（`meta.title`、`meta.description`，`meta.detail` 仍指向英文的 `docs/DETAIL.md`）。DSH 会读取 `locale/` 目录下所有 `<语言>.json`，不用另外登记。
 - **发布包**：`package.json` 的 `files` 已包含 `assets`（含 `assets/i18n`）和 `locale/*.json`。
 
-## 15. 插件主动压缩：上下文占用比例与唤醒前检查（2026-12-05）
+## 15b. 插件主动压缩：上下文占用比例与唤醒前检查（2026-12-05）
 
 - 新设置项 `compactMinPercent`：整数，范围 10–80，默认 40（%）。用整数百分比而不是 0.1–0.8 的小数，因为管理页的数值输入框只接受整数。管理页显示在「更多设置」里，紧跟「压缩起点」之后，单位为 %。
 - `compactionDecision`（host/core/due.js）新增参数 `contextWindow`、`compactMinPercent`，新原因码 `'below-ratio'`。判断顺序：not-live → busy → no-activity → recently-active → nothing-new → too-small（低于 compactMinTokens）→ 窗口已知且 `contextTokens * 100 < compactMinPercent * contextWindow` 时为 below-ratio。窗口未知（null 或 0）时只按前面的条件判断，返回 `{ due: true, reason: null, windowUnknown: true }`，调用方记一条 info 日志。
@@ -673,9 +673,9 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **主 Agent 工具**：`td_event_create`、`td_event_update` 各加参数 `pushGlobal`（布尔）。说明写：只对工作区条目有效；为 true 时这条也显示在其他所有工作区（excluded 除外）；在别的工作区点它，会在条目所在工作区新开一个对话并预填 prompt，标题里链到的对话作为引用带过去；只用于超出本工作区也重要的事（期限临近、不处理会有后果），不要滥用。带锚点的 `td_event_create` 命中已有条目时，没给 `pushGlobal` 就保留原值。`td_list_get`、`td_event_search` 的事件视图在为 true 时显示 `pushGlobal: true`，false 不显示。不加任何检查或 reminders。
 - **显示规则**（`selectDisplayEvents`，取代第 3 节的顺序）：会话所在工作区是 excluded 时什么都不显示；否则依次取 ① 本工作区列表（仅 dedicated 且已分类）② 推送条目：所有工作区列表里 `pushGlobal` 为 true 的活跃条目，工作区按 `lists.workspaces` 的顺序（同步自 DSH 工作区列表的顺序），每个列表内按列表顺序 ③ 全局列表。同一条不重复，总数到 `maxItems` 为止。②里包含本工作区自己的推送条目：本工作区是 general 或未分类时它的列表不显示，它的推送条目仍经②出现；已在①出现的不会再出现。条目所在工作区本身是 excluded 时，它的推送条目照样出现在别的工作区。
 - **`GET /items` 的 `scope`**（取代 10.x）：按条目当前所在的列表算——全局列表为 `'global'`；会话所在工作区的列表为 `'workspace'`（包括经②出现的本工作区推送条目）；其他工作区为 `'other'`，并附 `home: { id, name }`（`name` 是 DSH 工作区标题，来自 `listWorkspaces` 钩子；拿不到时只有 `id`，前端显示「另一个工作区」）。没有会话 id 时，工作区条目都是 `'other'`。
-- **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目，因为点击会先把条目变成墓碑、移出列表，之后已无法从条目 id 找回它的工作区。
-- **点击 `'other'` 条目**：先 `markClicked`（和其他条目一样），再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填：prompt，换行，再接标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)`，用空格隔开；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
-- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；提示词下面一行小字「直接点击会在<工作区名>新开对话。」，再一排小胶囊按钮：「在当前对话做」（填进当前对话，等同旧行为）和标题里每个对话链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用）。两种按钮都先 `markClicked`。列表里的淡化与全局条目相同（`data-scope='other'`）。
+- **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目：Client 在提示词落进新对话之后才上报点击，建会话时条目还在列表里，但路由本身只需要工作区 id。
+- **点击 `'other'` 条目**：先把条目在界面上隐藏，再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填；只有提示词确实落进了某个输入框，才上报点击（`markClicked`，宿主把它变成墓碑），失败则让条目重新显示：prompt 写入文本，再把标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)` 用输入框的 `addReferences` 插成会话引用芯片（不写进文本）；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。失败时不上报点击，条目恢复显示，可以再点。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
+- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；提示词下面一行小字「直接点击会在<工作区名>新开对话。」，再一排小胶囊按钮：「在当前对话做」（填进当前对话，等同旧行为）和标题里每个对话链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用）。「在当前对话做」先 `markClicked` 再填输入框；「打开 <链接文字>」按上面的规则，成功后才 `markClicked`。列表里的淡化与全局条目相同（`data-scope='other'`）。
 
 ## 20. 条目三个文字字段：title、detail、prompt（2026-12-11）
 
@@ -687,3 +687,21 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 预览布局加了一条「来自其他工作区」的样例（第三条），带自己的 detail，有可链接的对话时标题带一个对话链接，用来检查 §19 的卡片样式。
 
 （§19 补充，2026-12-15）新开对话的草稿：先 `setDraft` 写入提示词，再用输入框的 `addReferences` 把标题里的对话链接插成会话引用芯片（形状同 `@` 选中对话：`source:'reference'`、`appearance:'session'`、`ref`/`clipboardText` 为 `@[label](dsh-session:…)`），不再把 mention 原文写进文本。已在 0.3.0-rc.2 的浏览器里实测：点击后在所属工作区新开对话，提示词和引用芯片都已填好。
+
+## 21. 线索池（lead pool）数据层（2026-12-16）
+
+便宜的环节把「值得查但没查」的题目放进池子，强模型每天限额取一两条去调查。本节只定数据层（`host/core/leads.js`、`store`、`ops`）；agent 工具、调查会话和调度另有章节。
+
+- **数据形状** `TdLead`：`id`（`ld_` + 12 位，由调用方的 `newId('ld')` 生成）、`question`（去首尾空白后 1–300 字符）、`why`（0–600）、`materials`（两端材料各在哪，自由文本，0–1200）、`from`（`{kind:'channel', channelId}` 或 `{kind:'main'}`）、`createdAt`、`status`（`open | checking | found | nothing | dropped`）、`statusAt`、`result`（`string|null`，found / nothing 时必填，超过 4000 字符的部分截掉并在末尾标注 `[… truncated: N more characters]`）、`eventId`（`string|null`，由它产生的建议条目 id，可后补）、`checks`（结束为 found 或 nothing 的次数）。字段超长一律拒绝（`invalid-input`），只有 `result` 截断。
+- **状态机**：`open → checking`（开始调查，`checks` 不变）；`checking → found | nothing`（必须带 `result`，`checks` + 1）；`checking → open`（调查没跑成，`checks` 和 `result` 不变）；`open → dropped`；`nothing → open`（重查；旧 `result` 保留，下次完成时覆盖）。`found`、`dropped` 是终态。其余迁移（含同状态）返回 `{ok:false, code:'invalid-transition', status}`；`found` / `nothing` 缺 `result` 返回 `invalid-input`；不存在返回 `not-found`。每次迁移 `statusAt` = 当时时间。
+- **容量**：`open` 与 `checking` 合计最多 30 条；满了新增被拒，返回 `{ok:false, code:'list-full', list:[{id, question}]}`（只列 `open`）。已结案的（`found`、`nothing`、`dropped`）只保留最近 200 条（按 `statusAt`），更早的在下一次写线索池时裁掉，不单独写日志。
+- **操作**（`host/ops.js`，日志 `target:'lead'`，新增为 `create`，迁移和补 eventId 为 `update`）：`addLeadOp({input, newId})`、`transitionLeadOp({id, to, result?})`、`setLeadEventOp({id, eventId})`（事件必须存在，否则 `not-found`）；读取 `store.listLeads()`（按创建顺序）、`store.getLead(id)`；事务内 `tx.leads()` / `tx.getLead(id)` / `tx.setLeads(list)`。
+- **持久化**：整个池存成 `store/leads.json`（数组），不进 `state.json`；写入顺序在 events、channels 之后、config 之前。没有此文件等同空池；文件损坏时旁存 `leads.json.corrupt-<时间>`，store 进只读（同 events）。进程重启时停在 `checking` 的线索在加载时回退成 `open`（只改内存，下一次写线索池时落盘）。
+- **变更通知**：线索变化不 bump `state.rev`（SSE 因此不推）；`StoreChange.leads` 带上新增、改变和被裁掉的线索 id。
+
+## 22. 渠道声明「无新内容」：td_nothing_new；预算用完时报告留在队列（2026-12-16）
+
+- 每个渠道对话都注册 `td_nothing_new`（无参数，算渠道自己的工具，不受 tools 白名单限制）。渠道在本回合没有主对话需要知道的新内容时调用；只要有新内容（哪怕用户不用动手）就照常写报告、不调用。没有进行中的回合时工具报错。
+- 标记存在 relay 收集器该会话当前回合的缓冲里，回合结束随缓冲删除；只有回合号一致且正常结束时 relay 才带 `nothingNew`。`quiet = guardStopped || nothingNew`，写进 relay 记录（`TdRelay.quiet`），排队后再投仍然静默：`inject`，不唤醒主对话。
+- 预算用完时，会唤醒主对话的报告不再 `inject`，而是进持久队列 `pendingRelays`；`flushPendingRelays` 在预算用完时只投 quiet 批次，其余留队（一条都投不出时返回 `held`），丢弃条数的通知随第一条会唤醒的消息一起发。预算恢复后下一次心跳 flush。
+- 调度（同日）：配置请求在首次模型调用前失败时，心跳 15 分钟内不重发（用户点击不受限）；配置请求发出时（`onSent`）就取走它带的报告，轮内新报告直达，没跑成则放回队首；被失控保护停掉的渠道回合按已投递处理（推进 `lastWakeAt`、清 pending），`failStreak` 仍加 1。

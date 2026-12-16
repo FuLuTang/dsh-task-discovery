@@ -289,7 +289,7 @@ Se queda: la carpeta de datos indicada arriba (bórrala a mano si quieres) y el 
 - El idioma de salida «Igual que la interfaz» sigue el idioma de DSH solo si se elige explícitamente; si no, es inglés. Los títulos ya escritos no cambian cuando el idioma se cambia después.
 - Los lectores de pantalla no anuncian las insignias de la barra lateral (usan texto alternativo vacío).
 - Las insignias dependen de los selectores y la estructura de filas de la barra lateral de DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, el orden de las partes de la fila). DSH no ofrece ningún punto de extensión para ello. Es una decisión deliberada, activada por defecto. Tras una actualización de DSH pueden desaparecer o colocarse mal.
-- DSH 0.2.3 es una versión alfa. El plugin solo declara compatibilidad por debajo de 0.3.0.
+- DSH 0.2.3 es una versión alfa. El plugin declara compatibilidad con 0.2.x desde 0.2.3-alpha.3 y 0.3.x desde 0.3.0-rc.2.
 
 ## Para desarrolladores
 
@@ -298,7 +298,7 @@ Se queda: la carpeta de datos indicada arriba (bórrala a mano si quieres) y el 
 El plugin se instala desde GitHub; no se publica en npm. Desde la línea de comandos, indica el perfil con el que ejecutas DSH (normalmente `web` para la aplicación web, o `desktop` para la de escritorio). Se recomienda fijar la etiqueta de la versión:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.1.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.2.1
 ```
 
 Después, comprueba en el panel **Complementos** que está activado. Si el DSH en ejecución no lo detecta, reinicia DSH una vez. Para desinstalarlo, consulta [Pausar y desinstalar](#pausar-y-desinstalar).
