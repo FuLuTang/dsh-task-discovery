@@ -178,7 +178,7 @@ export function nothingNewTool({ mark }) {
 }
 
 /** What a lead is and what goes in it (td_lead_add, main and channel conversations). */
-export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a note that something is worth finding out but has not been found out yet, and where to look. The main agent goes over the pool once a day, finds out what is worth it now (by asking the channels that hold the material, or by looking itself) and closes each lead with a conclusion, which stays on record so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
+export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a note that something is worth finding out but has not been found out yet, and where to look. The main agent goes over the pool in its daily review, finds out what is worth it now (by asking the channels that hold the material, or by looking itself) and closes each lead with a conclusion, which stays on record so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
 
 /**
  * td_lead_add. `add` writes the lead with its origin (the caller binds it).
