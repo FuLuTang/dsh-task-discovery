@@ -18,6 +18,7 @@ import { guardEnv, prepareGuardDir } from './script-guard.js'
 import { refusedRunnerReason, scriptRunner } from './core/script-check.js'
 import { PENDING_ITEMS_MAX } from './prompts.js'
 import { CHANNEL_LIMITS } from './core/channels.js'
+import * as ops from './ops.js'
 
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
 /** @typedef {import('./core/types.js').TdScript} TdScript */
@@ -178,6 +179,7 @@ export function createScheduler(deps) {
   const channelLocks = new Map()
   let deliveryRetryAt = 0
   let discoveryRetryAt = 0
+  let kickoffRetryAt = 0
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
     const text = err === undefined ? msg : `${msg}: ${/** @type {any} */ (err)?.stack ?? /** @type {any} */ (err)?.message ?? err}`
@@ -408,7 +410,8 @@ export function createScheduler(deps) {
     await store.transact((tx) => {
       const c = tx.getChannel(channelId)
       if (!c) return
-      if (res?.ok) tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: 0 })
+      // A guard-stopped turn spent its calls and its text went to the main conversation as a quiet report: the batch counts as delivered.
+      if (res?.ok || res?.stopped === 'guard') tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: res.ok ? 0 : c.failStreak + 1 })
       else tx.putChannel({ ...c, failStreak: c.failStreak + 1 })
     })
     if (!res?.ok) log('warn', `channel ${channelId} wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
@@ -586,7 +589,8 @@ export function createScheduler(deps) {
    * stopped after spending calls, e.g. by the runaway guard: repeating it
    * would burn the same calls again); it stays when the message could not be
    * delivered (main busy, delivery error before any call) and is retried on
-   * the next heartbeat.
+   * the next heartbeat (after DELIVERY_RETRY_MS when it failed rather than
+   * found main busy; the user's click is not held back).
    * @param {{onSent?:()=>void}} [opts]
    * @returns {Promise<{done:boolean, result:any}>}
    */
@@ -604,6 +608,8 @@ export function createScheduler(deps) {
     const relays = [...st0.pendingRelays]
     const dropped = st0.pendingRelaysDropped
     const channels = store.listChannels().filter((c) => !c.deleted).map((c) => ({ id: c.id, name: c.name, enabled: c.enabled, enabledBy: c.enabledBy ?? null, sessionState: agents.channelSessionState(c.id) }))
+    /** @type {Promise<boolean>|null} */
+    let taking = null
     let res
     try {
       res = await agents.deliverToMain({
@@ -612,23 +618,32 @@ export function createScheduler(deps) {
         firstDiscovery: !st0.firstDiscoveryDone,
         kickoff: { mode: pending.mode, channels, relays, dropped, afterFreeze: Boolean(pending.afterFreeze) },
         ignoreDailyCap: true,
-        onSent,
+        onSent: () => {
+          // The reports are in the message: take them out of the queue now, so reports arriving during the turn go straight in.
+          taking = ops.takeRelaysOp(store, { ids: relays.map((r) => r.id), droppedTold: dropped }).then(() => true, (err) => { log('warn', 'clearing the reports sent with the configuration request failed', err); return false })
+          onSent?.()
+        },
         signal: lifetime.signal,
       })
     } catch (err) {
       res = { ok: false, stopped: 'error', calls: 0, error: String(/** @type {any} */ (err)?.message ?? err) }
     }
     const ran = Boolean(res?.ok) || (res?.stopped !== 'busy' && Number(res?.calls ?? 0) > 0)
+    // The request will be sent again and carries the reports again.
+    if (!ran && taking && await taking) {
+      await store.transact((tx) => {
+        tx.state.pendingRelays.unshift(...relays)
+        tx.state.pendingRelaysDropped += dropped
+      }, { silent: true })
+    }
     if (ran) {
+      kickoffRetryAt = 0
       const at = now()
       await store.transact((tx) => {
         const st = tx.state
         st.kickoffPending = null
         // The configuration ran (to the end, or until the guard stopped it).
         st.firstDiscoveryDone = true
-        const told = new Set(relays.map((r) => r.id))
-        st.pendingRelays = st.pendingRelays.filter((r) => !told.has(r.id))
-        st.pendingRelaysDropped = Math.max(0, st.pendingRelaysDropped - dropped)
         st.lastDiscoveryAt = at
         st.mainLastWakeAt = at
         st.mainLastActivityAt = at
@@ -636,7 +651,10 @@ export function createScheduler(deps) {
       if (!res?.ok) log('warn', `configuration turn stopped (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''}); not repeated`)
       // The channels it created (and their trial-run findings) are woken now, not at the next scheduled round.
       roundSoon()
-    } else log('info', `configuration request not delivered yet (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''}); retried on the next heartbeat`)
+    } else {
+      if (res?.stopped !== 'busy') kickoffRetryAt = now() + DELIVERY_RETRY_MS
+      log('info', `configuration request not delivered yet (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''}); retried on a later heartbeat`)
+    }
     return { done: ran, result: res }
   }
 
@@ -644,7 +662,7 @@ export function createScheduler(deps) {
     if (mainJob) return mainJob
     mainJob = (async () => {
       if (store.getState().kickoffPending) {
-        await runKickoff()
+        if (now() >= kickoffRetryAt) await runKickoff()
         return
       }
       if (await maybeDeliver()) return

@@ -316,11 +316,12 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   assert.deepEqual(h.store.getChannel(a.id).pending.map((p) => p.externalId), ['late'])
   assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 6 * HOUR)
   // failure keeps content and counts; busy changes nothing
-  h.agents.wakeChannel = async () => ({ ok: false, stopped: 'guard' })
+  h.agents.wakeChannel = async () => ({ ok: false, stopped: 'error', error: 'model down' })
   h.clock.t += HOUR
   await beat(h)
   assert.equal(h.store.getChannel(a.id).failStreak, 1)
   assert.ok(h.store.getChannel(a.id).pending.length >= 1)
+  assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 6 * HOUR, 'a failed wake does not move lastWakeAt')
   h.agents.wakeChannel = async () => ({ ok: false, stopped: 'busy' })
   h.clock.t += HOUR
   await beat(h)
@@ -334,6 +335,30 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   h.clock.t += HOUR
   await beat(h)
   assert.equal(h.store.getChannel(a.id).failStreak, 0)
+})
+
+test('channel wake stopped by the runaway guard counts as delivered and is not repeated every round; an ordinary error is retried', async (t) => {
+  const h = await setup(t)
+  const guarded = await h.addChannel({ name: 'G', scripts: [script('s')] })
+  const failing = await h.addChannel({ name: 'F', scripts: [script('s')] })
+  let n = 0
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: n++ < 2 ? [{ externalId: 'x', text: 'new' }] : [] }) })
+  h.agents.wakeResult = (id) => (id === guarded.id ? { ok: false, calls: 40, stopped: 'guard', error: 'runaway guard (calls)' } : { ok: false, calls: 0, stopped: 'error', error: 'model down' })
+  await beat(h)
+  const wakes = (id) => h.agents.calls.wake.filter((w) => w.id === id).length
+  assert.deepEqual([wakes(guarded.id), wakes(failing.id)], [1, 1])
+  let g = h.store.getChannel(guarded.id)
+  assert.deepEqual(g.pending, [], 'the batch the guard-stopped turn worked on is gone')
+  assert.equal(g.lastWakeAt, T0)
+  assert.equal(g.failStreak, 1, 'still counted as a failure')
+  let f = h.store.getChannel(failing.id)
+  assert.equal(f.pending.length, 1, 'an ordinary error keeps the batch')
+  assert.equal(f.lastWakeAt, null)
+  h.clock.t += HOUR
+  await beat(h)
+  assert.deepEqual([wakes(guarded.id), wakes(failing.id)], [1, 2], 'only the failed one is woken again')
+  g = h.store.getChannel(guarded.id)
+  assert.equal(g.lastWakeAt, T0)
 })
 
 test('daily cap blocks wakes, delivery, discovery and compaction; runNow bypasses for wakes', async (t) => {
@@ -484,18 +509,27 @@ test('kickoff: busy is retried on the next heartbeat, ignoring the daily cap and
   assert.equal(h.agents.calls.deliver[1].kickoff.mode, 'init')
 })
 
-test('kickoff: stopped by the runaway guard after spending calls is not repeated; an error before any call is', async (t) => {
+test('kickoff: stopped by the runaway guard after spending calls is not repeated; an error before any call is retried after a back-off', async (t) => {
   const h = await setup(t, { state: kickoffState() })
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
   h.agents.deliverResult = () => ({ ok: false, stopped: 'error', calls: 0, error: 'not run' })
   await h.sched.kickoff()
   assert.ok(h.store.getState().kickoffPending, 'nothing ran: kept')
+  assert.equal(h.agents.calls.deliver.length, 1)
+  h.clock.t += 5 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1, 'no new request every heartbeat while it keeps failing')
+  assert.equal(await h.sched.kickoff(), 'deferred', 'the user\'s click is not held back by the back-off')
+  assert.equal(h.agents.calls.deliver.length, 2)
+  h.clock.t += 16 * MIN
   h.agents.deliverResult = () => ({ ok: false, stopped: 'aborted', calls: 2 })
   await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 3, 'retried once the back-off is over')
   const s = h.store.getState()
   assert.equal(s.kickoffPending, null, 'the guard stopped it: not repeated')
   assert.equal(s.firstDiscoveryDone, true, 'the first configuration ran (until the guard)')
   const n = h.agents.calls.deliver.length
+  h.clock.t += 16 * MIN
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, n, 'no further attempt')
 })
@@ -626,18 +660,47 @@ test('runChannelScripts trial run and conversation probe; errors never escape', 
   assert.ok(h.logs.some((l) => /session store down|mainStatus boom/.test(l)))
 })
 
-test('kickoff carries the channel reports queued while there was no main conversation, and clears them', async (t) => {
+test('kickoff carries the channel reports queued while there was no main conversation, and takes them out of the queue as soon as it is sent', async (t) => {
   const relays = [{ id: 'r1', channelId: 'c', name: 'C', at: T0, text: 'hello', error: null, origin: 'user' }]
+  const late = { id: 'r2', channelId: 'c', name: 'C', at: T0, text: 'during the turn', error: null, origin: 'user' }
   const h = await setup(t, { state: kickoffState({ pendingRelays: relays, pendingRelaysDropped: 2 }) })
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
-  h.agents.deliverResult = () => ({ ok: true, calls: 1, stopped: null })
+  let during
+  h.agents.deliverToMain = async (input) => {
+    h.agents.calls.deliver.push(input)
+    input.onSent?.()
+    await h.settle()
+    const s = h.store.getState()
+    during = { relays: s.pendingRelays.map((r) => r.id), dropped: s.pendingRelaysDropped }
+    await ops.queueRelayOp(h.store, late) // a report that arrives while the configuration turn runs
+    return { ok: true, calls: 1, stopped: null }
+  }
   await h.sched.kickoff()
   await h.settle()
   assert.deepEqual(h.agents.calls.deliver[0].kickoff.relays, relays)
   assert.equal(h.agents.calls.deliver[0].kickoff.dropped, 2)
+  assert.deepEqual(during, { relays: [], dropped: 0 }, 'gone from the queue while the turn still runs')
   const s = h.store.getState()
-  assert.deepEqual(s.pendingRelays, [])
+  assert.deepEqual(s.pendingRelays, [late], 'the report that arrived during the turn is kept')
   assert.equal(s.pendingRelaysDropped, 0)
+  assert.equal(s.kickoffPending, null)
+})
+
+test('kickoff that fails after it was sent puts the reports back for the next request', async (t) => {
+  const relays = [{ id: 'r1', channelId: 'c', name: 'C', at: T0, text: 'hello', error: null, origin: 'user' }]
+  const h = await setup(t, { state: kickoffState({ pendingRelays: relays, pendingRelaysDropped: 2 }) })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  h.agents.deliverToMain = async (input) => {
+    h.agents.calls.deliver.push(input)
+    input.onSent?.()
+    return { ok: false, stopped: 'error', calls: 0, error: 'model down' }
+  }
+  await h.sched.kickoff()
+  await h.settle()
+  const s = h.store.getState()
+  assert.ok(s.kickoffPending)
+  assert.deepEqual(s.pendingRelays, relays)
+  assert.equal(s.pendingRelaysDropped, 2)
 })
 
 test('queued channel reports are flushed on the heartbeat when no configuration request is owed', async (t) => {
