@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { INTENSITY_KEYS, PRESETS } from '../client/src/admin/presets.js'
-import { INTENSITY_KEYS as HOST_INTENSITY_KEYS, INTENSITY_PRESETS as HOST_PRESETS } from '../host/core/config-schema.js'
+import { EXTRA_PRESETS, INTENSITY_EXTRA_KEYS, INTENSITY_KEYS, PRESETS } from '../client/src/admin/presets.js'
+import { INTENSITY_EXTRA_KEYS as HOST_EXTRA_KEYS, INTENSITY_EXTRA_PRESETS as HOST_EXTRA_PRESETS, INTENSITY_KEYS as HOST_INTENSITY_KEYS, INTENSITY_PRESETS as HOST_PRESETS } from '../host/core/config-schema.js'
 import {
   NUMBER_UNITS, dateInputToEpoch, formatArgv, modelKey, newScriptId,
   parseArgv, parseList, parseNumberField, sameModel,
@@ -17,6 +17,8 @@ test('presets match the CONTRACT table and the Host', () => {
   assert.deepEqual(Object.values(PRESETS.active), [30, 3, 2, 2, 1, 800])
   assert.deepEqual(INTENSITY_KEYS, HOST_INTENSITY_KEYS)
   assert.deepEqual(PRESETS, HOST_PRESETS)
+  assert.deepEqual(INTENSITY_EXTRA_KEYS, HOST_EXTRA_KEYS)
+  assert.deepEqual(EXTRA_PRESETS, HOST_EXTRA_PRESETS)
 })
 
 test('parseNumberField reads integers; the range is the Host\'s', () => {
@@ -26,7 +28,7 @@ test('parseNumberField reads integers; the range is the Host\'s', () => {
   assert.equal(parseNumberField('').error, 'not-number')
   assert.equal(parseNumberField('1.5').error, 'not-integer')
   assert.equal(parseNumberField('4000').ok, true)
-  for (const key of INTENSITY_KEYS) assert.ok(NUMBER_UNITS[key], key)
+  for (const key of [...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS]) assert.ok(NUMBER_UNITS[key], key)
 })
 
 test('list, tools and argv parsing', () => {
@@ -114,12 +116,14 @@ test('queue scopes skip excluded and internal workspaces but keep orphan lists',
 import { presetChanges } from '../client/src/admin/presets.js'
 
 test('presetChanges lists only the values a level would overwrite', () => {
-  const cfg = { ...PRESETS.balanced, quietWakeHours: 9, budgetDaily: 500 }
+  const cfg = { ...PRESETS.balanced, ...EXTRA_PRESETS.balanced, quietWakeHours: 9, budgetDaily: 500 }
   assert.deepEqual(presetChanges(cfg, 'balanced'), [
     { key: 'quietWakeHours', from: 9, to: 6 },
     { key: 'budgetDaily', from: 500, to: 300 },
   ])
-  assert.equal(presetChanges(cfg, 'active').length, 6)
+  // Active also raises investigations per day (1 → 2): six run values plus that one.
+  assert.equal(presetChanges(cfg, 'active').length, 7)
+  assert.deepEqual(presetChanges(cfg, 'active').at(-1), { key: 'investigationsPerDay', from: 1, to: 2 })
   assert.deepEqual(presetChanges(cfg, 'custom'), [])
 })
 

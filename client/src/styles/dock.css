@@ -124,8 +124,9 @@
   align-items: baseline;
   gap: 2px;
   color: inherit;
-  text-decoration: underline dashed;
-  text-decoration-color: var(--dsw-alias-label-secondary);
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   pointer-events: auto;
   cursor: pointer;
@@ -172,7 +173,29 @@
 
 .tdx-item-icon {
   flex: none;
-  color: var(--dsw-alias-label-secondary);
+  color: color-mix(in srgb, var(--dsw-alias-label-primary) 62%, transparent);
+}
+
+/* Discoveries (kind 'discovery', 0.3): told apart by a low-saturation cool blue icon and the
+   "Discovery" word in the card's meta line, no badge. The two literal blues are the only colours
+   the dock adds to the theme tokens (test/client-theme-tokens.test.js lists them). */
+.tdx-dock, .tdx-card {
+  --tdx-cool: #4a68c9;
+}
+[data-ds-dark-theme] .tdx-dock,
+[data-ds-dark-theme] .tdx-card {
+  --tdx-cool: #7c9cff;
+}
+.tdx-item[data-kind='discovery'] .tdx-item-icon { color: var(--tdx-cool); }
+
+/* Brand logos sit in a tile the size of a line icon, so every icon occupies the same box. */
+.tdx-icon-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 25%;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
 }
 
 .tdx-item-title {
@@ -244,21 +267,21 @@
 .tdx-stack {
   display: flex;
   flex-direction: column;
-  /* fit-content until the first entries show; then a fixed px width (StackList), capped here so
-     only a narrower window can shrink it. */
-  width: fit-content;
-  max-width: 100%;
+  gap: 2px;
+  /* As wide as the composer card, rows left-aligned with it (0.3 review). */
+  width: 100%;
+  margin-bottom: 4px;
 }
 
 .tdx-stack-item {
-  gap: 4px;
-  min-height: 40px;
-  padding: 0 4px 0 0;
+  gap: 0;
+  min-height: 34px;
+  padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: transparent;
   font-size: 14px;
-  line-height: 22px;
+  line-height: 20px;
 }
 
 .tdx-stack-item:hover,
@@ -269,7 +292,21 @@
 
 .tdx-stack-item .tdx-item-face {
   gap: 10px;
-  padding: 9px 4px 9px 12px;
+  padding: 7px 12px;
+}
+
+/* × takes no room at rest: it floats over the row's end, and the title makes room for it only
+   while the row is hovered or focused (the row itself never changes size). */
+.tdx-stack-item .tdx-dismiss {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 6px;
+  transform: translateY(-50%);
+}
+.tdx-stack-item:hover .tdx-item-face,
+.tdx-stack-item:focus-within .tdx-item-face,
+.tdx-dock[data-input='touch'] .tdx-stack-item .tdx-item-face {
+  padding-inline-end: 34px;
 }
 
 /* Keyboard focus inside a row (fill button or an inline link) lets a long title wrap, so a link
@@ -280,8 +317,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Room for × is always kept, so the group width does not change on hover. */
-.tdx-stack-item .tdx-dismiss { margin-inline-start: 4px; }
 
 /* Removal / arrival: a leaving row fades and collapses (rows below slide up); a new row grows
    from zero height over the same 180ms with the same easing while fading in, so a removal and
@@ -401,7 +436,7 @@
   border-radius: 16px;
 }
 
-.tdx-dock[data-input='touch'] .tdx-item-body + .tdx-item-action {
+.tdx-dock[data-input='touch'] .tdx-chip .tdx-item-body + .tdx-item-action {
   margin-inline-start: 6px;
 }
 
@@ -411,8 +446,8 @@
   border-radius: 17px;
 }
 
-.tdx-dock[data-input='touch'] .tdx-stack-item {
-  padding-inline-end: 2px;
+.tdx-dock[data-input='touch'] .tdx-stack-item .tdx-dismiss {
+  inset-inline-end: 2px;
 }
 
 /* Off-screen copies at natural width; RowStrip reads their sizes. */
@@ -556,36 +591,41 @@
 
 /* ---------- detail card (portaled to document.body) ---------- */
 
-/* REVISION-4: icon + title (links clickable) on top, the full prompt below in a fixed-height
-   area whose overflow fades at the bottom (it scrolls), then source and date. Fixed height. */
+/* 0.3 look (Neon review): a dark surface a step above the page (light theme: a step below
+   white), a hairline border, a deep black-based shadow; text in three levels (title, body,
+   meta). The title shows only when the row does not show it whole; the explanation fades out at
+   the bottom when it is longer than the card (no scrollbar); buttons; one meta line. */
 .tdx-card {
   z-index: 1000;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 360px;
+  gap: 10px;
+  width: 372px;
   max-width: calc(100vw - 16px);
   max-height: 232px;
-  padding: 12px 14px;
+  padding: 14px 16px 12px;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 16px;
-  background: var(--dsw-alias-bg-overlay);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 95%, var(--dsw-alias-label-primary));
   color: var(--dsw-alias-label-primary);
-  /* Black-based host shadow: never a light halo in the dark theme. */
-  box-shadow: 0 0 1px 0 rgb(0 0 0 / 0.2), 0 12px 32px 0 rgb(0 0 0 / 0.08);
+  /* Black-based shadow: never a light halo in the dark theme. */
+  box-shadow: 0 12px 32px 0 rgb(0 0 0 / 0.14), 0 0 1px 0 rgb(0 0 0 / 0.2);
   font-size: 13px;
-  line-height: 20px;
+  line-height: 1.6;
   text-align: start;
   animation: tdx-card-in 120ms ease-out;
+}
+[data-ds-dark-theme] .tdx-card {
+  box-shadow: 0 12px 32px 0 rgb(0 0 0 / 0.55);
 }
 
 .tdx-card-inner {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-height: 0;
 }
 
@@ -593,10 +633,7 @@
   display: flex;
   flex: none;
   align-items: flex-start;
-  gap: 10px;
 }
-
-.tdx-card-icon { flex: none; margin-top: 1px; color: var(--dsw-alias-label-secondary); }
 
 .tdx-card-title {
   display: -webkit-box;
@@ -604,6 +641,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   font-weight: 500;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -615,8 +653,11 @@
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  color: var(--dsw-alias-label-secondary);
+  color: color-mix(in srgb, var(--dsw-alias-label-primary) 84%, transparent);
+  /* Scrollable by wheel / keyboard, but no scrollbar: the bottom fade says there is more. */
+  scrollbar-width: none;
 }
+.tdx-card-prompt::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
 /* A prompt taller than the card fades out at the bottom while there is more below; scrolled to
    the end, the fade goes (ItemDetails sets data-more). */
@@ -642,7 +683,7 @@
   min-height: 24px;
 }
 
-/* source · date on one line: the source gives way (ellipsis), the date never wraps. */
+/* kind · scope · source · date on one line: the source gives way (ellipsis), the rest never wraps. */
 .tdx-card-meta {
   display: flex;
   flex: 1 1 auto;
@@ -651,76 +692,63 @@
   overflow: hidden;
   white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 18px;
 }
+.tdx-card-meta > span { flex: none; }
+.tdx-card-meta > span + span::before { content: '·'; padding: 0 6px; }
+.tdx-card-meta > .tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.tdx-card-kind { color: var(--tdx-cool); font-weight: 500; }
 
-.tdx-card-scope {
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-/* Narrow cards: only the source gives way (ellipsis); the short date stays whole. */
-.tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
-.tdx-card-date { flex: none; }
-.tdx-card-source + .tdx-card-date::before { content: '·'; padding: 0 6px; }
-.tdx-card-scope { flex: none; }
-
-/* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
-   small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
-.tdx-card-other {
+/* Buttons: one row. The primary one (the item's own action, or "Handle in <workspace>") is a
+   filled capsule; the secondary one ("Do it here") is quiet. Long labels are cut. */
+.tdx-card-actions {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: 6px;
-}
-.tdx-card-other-note {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
-.tdx-card-other-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
 }
 .tdx-card-btn {
   position: relative;
   display: inline-block;
-  max-width: 100%;
-  height: 24px;
-  padding: 0 9px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 999px;
+  border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
-  font-size: 12px;
-  line-height: 22px;
+  font-size: 12.5px;
+  line-height: 26px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
+.tdx-card-btn[data-primary='true'] {
+  border-color: transparent;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+  font-weight: 500;
+}
 .tdx-card-btn:hover,
 .tdx-card-btn:focus-visible {
   border-color: var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+}
+.tdx-card-btn[data-primary='true']:hover,
+.tdx-card-btn[data-primary='true']:focus-visible {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 85%, var(--dsw-alias-bg-base));
 }
 .tdx-card-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
-/* "Not interested": the user's choice (2026-12-06, option A). A small capsule with a faint neutral
-   fill (no red in it) and a soft red outline and icon; hover / keyboard focus fill the thumb itself
-   in red, the fill stays neutral. Light theme: a dark-based fill and a stronger outline, so the
-   capsule still reads on the pale card. Fixed colours, not public tokens: the user picked them.
-   Same height and padding as before; ::before widens the hit area to 28px. */
+/* "Not interested": the user's soft red (2026-12-06), now quiet at rest (0.3 review): no outline,
+   no fill, the meta colour; hover / keyboard focus bring the red outline, fill and a solid thumb.
+   Fixed colours, not public tokens: the user picked them. ::before widens the hit area to 28px. */
 .tdx-not-interested {
   --tdx-ni-red: #e0605a;
   --tdx-ni-line: rgb(224 96 90 / 0.7);
@@ -734,17 +762,18 @@
   gap: 5px;
   height: 24px;
   margin-inline-start: auto;
-  padding: 0 9px;
-  border: 1px solid var(--tdx-ni-line);
+  padding: 0 7px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--tdx-ni-fill);
-  color: var(--tdx-ni-red);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 [data-ds-dark-theme] .tdx-not-interested {
   --tdx-ni-red: #f2766e;
@@ -754,9 +783,11 @@
 }
 .tdx-not-interested::before { content: ''; position: absolute; inset: -3px -2px; }
 .tdx-not-interested:hover,
-.tdx-not-interested:focus-visible {
-  border-color: var(--tdx-ni-red);
+.tdx-not-interested:focus-visible,
+.tdx-not-interested[data-hint='true'] {
+  border-color: var(--tdx-ni-line);
   background: var(--tdx-ni-fill-hover);
+  color: var(--tdx-ni-red);
 }
 /* The hand itself turns solid red (the stroke stays, so the outline keeps its shape). */
 .tdx-not-interested:hover svg,
@@ -815,15 +846,17 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 8px;
+  /* Soft amber, no hard edge (0.3 review). */
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
 }
 
 .tdx-preview-tag {
-  padding: 0 6px;
-  border: 1px dashed var(--dsw-alias-state-warn-primary);
-  border-radius: 8px;
+  padding: 0;
   /* Amber text alone is ~2:1 on the light theme: mix it towards the text colour. */
   color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
   font-weight: 500;
@@ -865,35 +898,6 @@
 /* Brand logos in a near-black / near-white brand colour (GitHub, Notion, X…) take the text colour
    (Icon.jsx sets no inline colour for those). */
 svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
-
-/* Line icons that stay line icons (no Twemoji for them, e.g. git-merge, or still loading) take a
-   colour by family so they sit well next to colour icons. Public tokens only. */
-svg[data-icon-cat='code'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-state-error-primary)); }
-svg[data-icon-cat='time'],
-svg[data-icon-cat='warn'] { color: var(--dsw-alias-state-warn-primary); }
-svg[data-icon-cat='chat'] { color: var(--dsw-alias-brand-primary); }
-svg[data-icon-cat='mail'] { color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-state-success-primary)); }
-svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
-
-/* Quiet scrollbars wherever the plugin scrolls (card prompt; admin.css reuses this block):
-   thin, a low-alpha text-colour thumb, no track, no arrow buttons. Chromium and Safari use the
-   ::-webkit-scrollbar styling (setting the standard properties would make Chromium ignore it and
-   draw its own scrollbar, arrows included, on Windows); others get the standard properties. */
-.tdx-card-prompt::-webkit-scrollbar { width: 6px; height: 6px; }
-.tdx-card-prompt::-webkit-scrollbar-track,
-.tdx-card-prompt::-webkit-scrollbar-corner { background: transparent; }
-.tdx-card-prompt::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-.tdx-card-prompt::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent);
-}
-.tdx-card-prompt:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent); }
-@supports not selector(::-webkit-scrollbar) {
-  .tdx-card-prompt {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
-  }
-}
 
 /* Brands the plugin does not ship (ui/remote-brands.js): a tile with the first letter until the
    theSVG logo has loaded over it; then only the logo shows. Tile colours are public tokens. */

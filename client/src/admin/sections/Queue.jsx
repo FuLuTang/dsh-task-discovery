@@ -8,6 +8,7 @@ import { useNow, useResource, useSaveState } from '../hooks.js'
 import { moveAcross, moveWithin, queueScopes } from '../queue-ops.js'
 import { Button, Select } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
+import { linksAsText } from '../log-text.js'
 import { Icon } from '../../ui/Icon.jsx'
 import { Tombstones } from './Tombstones.jsx'
 
@@ -125,7 +126,7 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                 <div className="tda-item-line">
                   <span className="tda-item-icon"><Icon name={event.icon} fallback={channelIcons.get(event.channelId)} size={16} /></span>
                   <div className="tda-item-main">
-                    <span className="tda-item-title-text">{event.title}</span>
+                    <span className="tda-item-title-text">{linksAsText(event.title)}</span>
                     <span className="tda-item-meta">
                       <span>{t('q.created', { time: formatRelative(event.createdAt, now, localeId) })}</span>
                       <span>{t('q.verified', { time: formatRelative(event.verifiedAt, now, localeId) })}</span>
@@ -133,12 +134,12 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                     </span>
                   </div>
                   <div className="tda-btn-row">
-                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => reorder(index, index - 1)} aria-label={t('q.up', { title: event.title })}>↑</Button>
-                    <Button size="sm" variant="ghost" disabled={index === ids.length - 1} onClick={() => reorder(index, index + 1)} aria-label={t('q.down', { title: event.title })}>↓</Button>
+                    <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => reorder(index, index - 1)} aria-label={t('q.up', { title: linksAsText(event.title) })}>↑</Button>
+                    <Button size="sm" variant="ghost" disabled={index === ids.length - 1} onClick={() => reorder(index, index + 1)} aria-label={t('q.down', { title: linksAsText(event.title) })}>↓</Button>
                     {targets.length > 0 ? (
                       <Select
                         value=""
-                        label={t('q.moveLabel', { title: event.title })}
+                        label={t('q.moveLabel', { title: linksAsText(event.title) })}
                         options={[
                           { value: '', label: t('q.moveTo') },
                           ...targets.map(s => ({

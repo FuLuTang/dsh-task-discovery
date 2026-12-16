@@ -1,18 +1,19 @@
-// Body of the detail card (hover or long press), REVISION-4: the icon and the title as written
-// (inline links clickable) on top; the full prompt below in a fixed-height area whose overflow
-// fades out at the bottom; then source and verification date.
+// Body of the detail card (hover or long press), 0.3 look: the title only when the row does not
+// show it whole (showTitle); the explanation in a fixed-height area whose overflow fades out at
+// the bottom (no scrollbar); the action buttons; one meta line (kind · scope · source · date)
+// with "Not interested" on the right.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatShortDate } from '../i18n/index.js'
-import { Icon, ThumbsDownGlyph } from '../ui/Icon.jsx'
+import { ThumbsDownGlyph } from '../ui/Icon.jsx'
 import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
 import { notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
-import { titleSessionLinks } from './other-workspace.js'
+import { actionLabel, itemKind } from './tips.js'
 
-export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
+export function ItemDetails({ item, showTitle = true, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId)
   // A pushed item (CONTRACT §19) names the workspace it comes from.
   const homeName = item.scope === 'other' ? item.home.name ?? t('card.otherWorkspace') : null
@@ -50,12 +51,21 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
   }, [item.detail])
+  const action = actionLabel(item)
+  const kind = itemKind(item)
+  // Buttons: an item with its own action label gets one primary button (same as clicking the
+  // row: the prompt goes in the composer, nothing is sent); a pushed item's primary button goes to
+  // its own workspace and a second one keeps it in this conversation.
+  const primary = item.scope === 'other'
+    ? (action ? t('card.other.doIn', { action, name: homeName }) : t('card.other.goTo', { name: homeName }))
+    : action
   return (
-    <div className="tdx-card-inner" role="region" aria-label={t('card.region')}>
-      <div className="tdx-card-head">
-        <Icon name={item.icon} fallback={item.channelIcon} size={20} className="tdx-card-icon" />
-        <RichTitle title={item.title} t={t} className="tdx-card-title" hideText={false} openSession={openSession} onSessionFail={onSessionFail} />
-      </div>
+    <div className="tdx-card-inner" role="region" aria-label={t('card.region')} data-kind={kind}>
+      {showTitle ? (
+        <div className="tdx-card-head">
+          <RichTitle title={item.title} t={t} className="tdx-card-title" hideText={false} openSession={openSession} onSessionFail={onSessionFail} />
+        </div>
+      ) : null}
       <div
         ref={promptRef}
         className="tdx-card-prompt"
@@ -67,26 +77,20 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       >
         <div className="tdx-card-prompt-text">{item.detail}</div>
       </div>
-      {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
-          the prompt in this conversation or in a conversation linked in the title instead. */}
-      {item.scope === 'other' ? (
-        <div className="tdx-card-other">
-          <div className="tdx-card-other-note">{t('card.other.note', { name: homeName })}</div>
-          <div className="tdx-card-other-actions">
-            <button type="button" className="tdx-card-btn" onClick={() => onUseIn('here')}>{t('card.other.here')}</button>
-            {titleSessionLinks(item.title).map(link => (
-              <button key={link.sessionId} type="button" className="tdx-card-btn" onClick={() => onUseIn({ sessionId: link.sessionId })}>
-                {t('card.other.open', { title: link.text })}
-              </button>
-            ))}
-          </div>
+      {primary ? (
+        <div className="tdx-card-actions">
+          <button type="button" className="tdx-card-btn" data-primary="true" onClick={() => onUseIn(undefined)}>{primary}</button>
+          {item.scope === 'other'
+            ? <button type="button" className="tdx-card-btn" onClick={() => onUseIn('here')}>{t('card.other.here')}</button>
+            : null}
         </div>
       ) : null}
-      {/* One line: [scope] source · date on the left (a long source name is cut with an ellipsis;
-          the full text stays in the DOM for screen readers), "Not interested" centred on the right. */}
+      {/* One line: kind · scope · source · date (the source gives way with an ellipsis; the full
+          text stays in the DOM for screen readers), "Not interested" on the right. */}
       <div className="tdx-card-foot">
-        {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`, { name: homeName })}</span> : null}
         <span className="tdx-card-meta">
+          {kind === 'discovery' ? <span className="tdx-card-kind">{t('card.kind.discovery')}</span> : null}
+          {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`, { name: homeName })}</span> : null}
           {item.channelName ? <span className="tdx-card-source">{itemChannelName(item.channelName, t)}</span> : null}
           {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}
         </span>

@@ -57,3 +57,96 @@ export function resolveIcon(...candidates) {
   }
   return { kind: 'lucide', name: DEFAULT_ICON }
 }
+
+/**
+ * Emoji an agent commonly picks → the line icon drawn for it (the UI no longer draws colour or
+ * system emoji: every default icon is one monochrome line style). Keys are the emoji without
+ * U+FE0F. An emoji not listed falls through to the next candidate (channel icon) or the default.
+ */
+const EMOJI_LINE = {
+  mail: '📧 ✉ 📨 📩 📬 📭 📮 📪 📫',
+  inbox: '📥',
+  send: '📤',
+  'message-square': '💬 🗨 🗯',
+  bell: '🔔 📢 📣',
+  github: '🐙 🐱',
+  'git-pull-request': '🔀',
+  'git-branch': '🌿',
+  code: '💻 🧑‍💻 👨‍💻 👩‍💻',
+  terminal: '⌨ 🖥',
+  bug: '🐛 🐞 🪲',
+  package: '📦',
+  tag: '🏷 🔖',
+  rocket: '🚀',
+  wrench: '🔧 🛠 🔨 ⚙',
+  bot: '🤖',
+  calendar: '📅 📆 🗓',
+  'alarm-clock': '⏰',
+  clock: '🕐 🕑 🕒 🕓 🕔 🕕 🕖 🕗 🕘 🕙 🕚 🕛 ⌚ ⏱ ⏲ ⌛ ⏳',
+  folder: '📁 📂 🗂',
+  'file-text': '📄 📃 📑 📋 🧾',
+  'book-open': '📖 📚 📕 📗 📘 📙 📓 📔 🎓 🏫',
+  'notebook-pen': '📝 ✍ 🖊 🖋 ✏',
+  newspaper: '📰 🗞',
+  bookmark: '📌 📍',
+  globe: '🌐 🌍 🌎 🌏',
+  link: '🔗',
+  search: '🔍 🔎',
+  cloud: '☁',
+  database: '🗄 💾 💿',
+  download: '⬇',
+  'refresh-cw': '🔄 🔁',
+  smartphone: '📱 📲',
+  'square-check': '✅ ☑ ✔',
+  star: '⭐ 🌟',
+  flag: '🚩 🏁',
+  'circle-help': '❓ ❔',
+  lightbulb: '💡',
+  sparkles: '✨ 🎉 🎊',
+  'triangle-alert': '⚠ ❗ ❕ 🚨 ‼',
+  zap: '⚡ 🔥',
+  'chart-line': '📈',
+  'chart-bar': '📊',
+  users: '👥 👪',
+  user: '👤 🙋 🧑',
+  briefcase: '💼',
+}
+let emojiLine = null
+/** Line icon name for an emoji, or null. @param {string} text */
+export function lineForEmoji(text) {
+  emojiLine ??= new Map(Object.entries(EMOJI_LINE).flatMap(([name, list]) => list.split(' ').map(e => [e.replace(/\uFE0F/g, ''), name])))
+  const key = String(text).trim().replace(/\uFE0F/g, '').replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '')
+  const name = emojiLine.get(key)
+  return name && has(name) ? name : null
+}
+
+/**
+ * What the UI draws for an icon value (event icon, then channel icon): a brand logo
+ * (brand:<slug>, or a plain name that is a brand slug) kept in a same-size tile, otherwise one
+ * monochrome line icon — a Lucide name, an emoji mapped to its line icon, or the default.
+ * An emoji without a mapping falls through to the next candidate.
+ * @param {...unknown} candidates
+ * @returns {{kind:'brand', key:string, line:string} | {kind:'lucide', name:string}}
+ */
+export function monoIcon(...candidates) {
+  for (let i = 0; i < candidates.length; i += 1) {
+    const value = typeof candidates[i] === 'string' ? candidates[i].trim() : candidates[i]
+    if (typeof value !== 'string' || value === '') continue
+    const lower = value.toLowerCase()
+    const brand = /^brand:([a-z0-9][a-z0-9-]{0,63})$/.exec(lower)?.[1] ?? (BRAND_SLUGS.has(lower) ? lower : null)
+    if (brand) {
+      const rest = candidates.slice(i + 1).map(c => (isEmoji(c) ? lineForEmoji(c) : lucideName(c))).find(Boolean)
+      return { kind: 'brand', key: brand, line: lucideName(brand) ?? rest ?? DEFAULT_ICON }
+    }
+    if (isEmoji(value)) {
+      const name = lineForEmoji(value)
+      if (name) return { kind: 'lucide', name }
+      continue
+    }
+    const name = lucideName(value)
+    if (name) return { kind: 'lucide', name }
+  }
+  return { kind: 'lucide', name: DEFAULT_ICON }
+}
+/** Plain names that are also brand slugs (same set as icon-store.js BRAND_NAMES). */
+const BRAND_SLUGS = new Set(['github', 'gitlab', 'rss'])

@@ -40,3 +40,25 @@ export function notInterestedHintDue(storage) {
   } catch {}
   return true
 }
+
+/**
+ * Kind of a suggestion (GET /items `kind`): 'discovery' for findings an investigation verified,
+ * anything else (missing, older Hosts) is a reminder.
+ * @param {{kind?:unknown}} item
+ * @returns {'reminder'|'discovery'}
+ */
+export function itemKind(item) {
+  return item?.kind === 'discovery' ? 'discovery' : 'reminder'
+}
+
+/** The short title a single-row chip shows instead of the title, or null (the title, cut). */
+export function chipTitle(item) {
+  const text = typeof item?.shortTitle === 'string' ? item.shortTitle.trim() : ''
+  return text || null
+}
+
+/** The card's own action button label (GET /items `actionLabel`), or null. */
+export function actionLabel(item) {
+  const text = typeof item?.actionLabel === 'string' ? item.actionLabel.trim() : ''
+  return text || null
+}

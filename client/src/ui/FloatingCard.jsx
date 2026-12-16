@@ -30,15 +30,17 @@ function composerTop(anchor) {
  * @param {string} props.className
  * @param {{x:number, y:number}|null} [props.point] - mouse position when a hover opened the card:
  *   the card is placed beside it (fixed for this opening). Null: above / below the anchor.
+ * @param {{current: Element|null}} [props.placeRef] - element to place against instead of the
+ *   anchor (the whole vertical list: the card floats above the group, left-aligned with it).
  */
-export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null }) {
+export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null, placeRef = null }) {
   const [style, setStyle] = useState(HIDDEN)
 
   const place = useCallback(() => {
     const anchor = anchorRef.current
     const card = cardRef.current
     if (!anchor || !card) return
-    const rect = anchor.getBoundingClientRect()
+    const rect = (placeRef?.current ?? anchor).getBoundingClientRect()
     const root = document.documentElement
     const pos = placeFloatingCard({
       point,
@@ -50,7 +52,7 @@ export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, c
     setStyle(prev => (prev.left === pos.left && prev.top === pos.top && prev.maxHeight === pos.maxHeight
       ? prev
       : { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight }))
-  }, [anchorRef, cardRef, point?.x, point?.y])
+  }, [anchorRef, cardRef, placeRef, point?.x, point?.y])
 
   useIsoLayoutEffect(() => {
     place()

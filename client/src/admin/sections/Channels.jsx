@@ -4,7 +4,7 @@
 // opens its editor in a dialog. The built-in conversation channel cannot be deleted.
 
 import { useEffect, useRef, useState } from 'react'
-import { Icon } from '../../ui/Icon.jsx'
+import { Icon, TrashGlyph } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
@@ -218,8 +218,9 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
             onClick={remove}
             disabled={removing.phase === 'saving'}
             aria-label={t('ch.deleteLabel', { name: card.title })}
+            title={t('common.delete')}
           >
-            {t('common.delete')}
+            <TrashGlyph size={15} />
           </Button>
         ) : null}
       </div>

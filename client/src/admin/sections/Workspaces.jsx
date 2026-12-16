@@ -1,14 +1,18 @@
-// Workspaces table: name, path, type (dedicated / general / excluded), description, classified.
+// Workspaces table: name, path, type (dedicated / general / excluded), description. The first
+// WS_VISIBLE rows show; the rest behind "Show all". Only an unclassified workspace is marked.
 // The plugin's own workspace is marked and read-only.
 
+import { useState } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useResource, useSaveState } from '../hooks.js'
-import { SaveState, Select, Tag } from '../controls/basic.jsx'
+import { Button, SaveState, Select, Tag } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
 import { TextField } from '../controls/TextField.jsx'
 
 const TYPES = ['dedicated', 'general', 'excluded']
+/** Rows shown before "Show all". */
+export const WS_VISIBLE = 8
 
 export function Workspaces({ defaultOpen }) {
   const { t } = useAdmin()
@@ -22,6 +26,7 @@ export function Workspaces({ defaultOpen }) {
 function WorkspaceTable() {
   const { t, err, rev } = useAdmin()
   const resource = useResource(adminApi.workspaces, { rev })
+  const [all, setAll] = useState(false)
   return (
     <AsyncBlock
       resource={resource}
@@ -31,6 +36,7 @@ function WorkspaceTable() {
       empty={t('ws.empty')}
     >
       {data => (
+        <>
         <div className="tda-table-wrap">
           <table className="tda-table">
             <thead>
@@ -38,14 +44,21 @@ function WorkspaceTable() {
                 <th scope="col">{t('ws.col.name')}</th>
                 <th scope="col">{t('ws.col.type')}</th>
                 <th scope="col">{t('ws.col.desc')}</th>
-                <th scope="col">{t('ws.col.classified')}</th>
               </tr>
             </thead>
             <tbody>
-              {data.workspaces.map(ws => <WorkspaceRow key={ws.id} ws={ws} resource={resource} />)}
+              {(all ? data.workspaces : data.workspaces.slice(0, WS_VISIBLE)).map(ws => <WorkspaceRow key={ws.id} ws={ws} resource={resource} />)}
             </tbody>
           </table>
         </div>
+        {data.workspaces.length > WS_VISIBLE ? (
+          <div className="tda-ws-more">
+            <Button size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll(v => !v)}>
+              {all ? t('ws.showFewer') : t('ws.showAll', { count: data.workspaces.length })}
+            </Button>
+          </div>
+        ) : null}
+        </>
       )}
     </AsyncBlock>
   )
@@ -73,6 +86,7 @@ function WorkspaceRow({ ws, resource }) {
         <span className="tda-strong">{name}</span>
         {ws.path ? <span className="tda-mono tda-muted tda-small tda-break">{ws.path}</span> : null}
         {ws.internal ? <Tag tone="info" title={t('ws.internalHint')}>{t('ws.internal')}</Tag> : null}
+        {!ws.classified && !ws.internal ? <Tag tone="warn">{t('ws.classified.no')}</Tag> : null}
       </td>
       <td>
         <Select
@@ -88,15 +102,13 @@ function WorkspaceRow({ ws, resource }) {
           value={ws.description ?? ''}
           disabled={ws.internal}
           multiline
+          autoGrow
           rows={2}
           placeholder={t('ws.descPlaceholder')}
           label={t('ws.descLabel', { name })}
           onCommit={description => update({ description }).then((ok) => { if (!ok) throw new Error('save failed') })}
         />
         <SaveState state={save} t={t} errorText={err} />
-      </td>
-      <td>
-        {ws.classified ? <Tag tone="success">{t('ws.classified.yes')}</Tag> : <Tag>{t('ws.classified.no')}</Tag>}
       </td>
     </tr>
   )

@@ -25,7 +25,7 @@ function bannerKind(data) {
   return 'ok'
 }
 
-const ICONS = { setup: 'settings', error: 'triangle-alert', frozen: 'triangle-alert', budget: 'clock', ok: 'square-check' }
+const ICONS = { setup: 'settings', error: 'triangle-alert', frozen: 'triangle-alert', budget: 'clock' }
 
 /** Power glyph for the "turned off" state (not in the shared Lucide subset). */
 function PowerGlyph() {
@@ -38,7 +38,7 @@ function PowerGlyph() {
 }
 
 export function Banner({ status, onRevealChannels }) {
-  const { t, localeId, err, actions, rev, preview } = useAdmin()
+  const { t, localeId, err, actions, rev } = useAdmin()
   const runHintId = useId()
   // Two glanceable facts: today's calls against the limit, and channels that keep failing.
   const usage = useResource(adminApi.usage, { rev })
@@ -131,7 +131,9 @@ export function Banner({ status, onRevealChannels }) {
 
   return (
     <div className="tda-banner" data-kind={kind} role="region" aria-label={t('banner.label')}>
-      {kind === 'disabled' ? <PowerGlyph /> : <Icon name={ICONS[kind]} size={18} className="tda-banner-icon" />}
+      {kind === 'disabled' ? <PowerGlyph /> : kind === 'ok'
+        ? <span className="tda-banner-dot" aria-hidden="true" />
+        : <Icon name={ICONS[kind]} size={18} className="tda-banner-icon" />}
       <div className="tda-banner-text">
         <strong className="tda-banner-title">{t(`banner.${kind}.title`)}</strong>
         <span className="tda-banner-body">{body}</span>
@@ -139,12 +141,6 @@ export function Banner({ status, onRevealChannels }) {
         {/* Advisory problems while running (e.g. partial sandbox enforcement): weaker than an error. */}
         {kind !== 'setup' && kind !== 'frozen' && kind !== 'error' && problems ? (
           <span className="tda-banner-notice"><Icon name="circle-help" size={13} />{problems}</span>
-        ) : null}
-        {preview ? (
-          <span className="tda-banner-notice tda-inline-gap">
-            {t('preview.bannerNote')}
-            <button type="button" className="tda-link" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
-          </span>
         ) : null}
         {today || failing > 0 ? (
           <span className="tda-banner-facts">

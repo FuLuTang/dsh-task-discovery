@@ -52,6 +52,13 @@ export function AdminPage(props) {
   return (
     <AdminContext.Provider value={env}>
       <div className="tda-page" data-setup={setup ? 'true' : undefined} data-first-use={firstUse ? 'true' : undefined}>
+        {/* Preview layout on: its own full-width bar, outside the status card (0.3 review). */}
+        {preview ? (
+          <div className="tda-preview-bar" role="note">
+            <span>{t('preview.bannerNote')}</span>
+            <button type="button" className="tda-link" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
+          </div>
+        ) : null}
         <Banner status={status} onRevealChannels={() => setRevealChannels(n => n + 1)} />
         {/* Wait for the first status answer: which sections start open depends on it. */}
         {status.data || status.status === 'error' ? (

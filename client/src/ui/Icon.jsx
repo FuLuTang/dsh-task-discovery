@@ -1,45 +1,46 @@
 import { createElement, memo, useEffect, useState, useSyncExternalStore } from 'react'
 import { ICONS } from '../icons.generated.js'
-import { brandInk, iconCategory, iconStore, pickIcon } from './icon-store.js'
+import { brandInk, iconStore } from './icon-store.js'
+import { monoIcon } from './icon-name.js'
 import { REMOTE_BRANDS, noteFailure, recentlyFailed, remoteBrand, remoteIconsFlag } from './remote-brands.js'
 
 /**
- * Icon for a stored value: a brand logo (brand:<slug>, Simple Icons, brand colour), a Twemoji
- * colour icon (emoji, or a Lucide name the Host maps to one), else a Lucide stroke icon in
- * currentColor. Colour icons load from the Host on first use; until then (or when unavailable)
- * a line icon shows, so there is never a gap. System emoji are never drawn (missing glyphs show
- * as empty boxes).
+ * Icon for a stored value, in one monochrome line style (0.3 review): a Lucide stroke icon in
+ * currentColor — the value itself, an emoji mapped to its line icon (ui/icon-name.js monoIcon),
+ * or the default. Brand logos (brand:<slug>) are kept, drawn inside a tile of the same size so
+ * every icon occupies the same box. Colour emoji (Twemoji) and system emoji are never drawn.
  * Decorative: hidden from assistive tech.
  * @param {{name?: unknown, fallback?: unknown, size?: number, className?: string, plain?: boolean}} props
  *   `fallback` is tried when `name` resolves to nothing (e.g. the channel icon). `plain`: line icon
- *   only, never a colour icon (tiny inline marks, where colour would be illegible).
+ *   only, never a brand logo (tiny inline marks).
  */
 export const Icon = memo(function Icon({ name, fallback, size = 16, className, plain = false }) {
-  const picked = pickIcon(name, fallback)
-  const base = picked.base
-  const remote = plain ? null : picked.remote
+  const picked = monoIcon(name, fallback)
+  const brand = !plain && picked.kind === 'brand' ? picked.key : null
   const store = iconStore()
   // Brands we know the plugin does not ship skip the Host and go straight to the tile / theSVG.
-  const missingBrand = remote?.kind === 'brand' && Object.hasOwn(REMOTE_BRANDS, remote.key)
-  const kind = missingBrand ? undefined : remote?.kind
-  const key = remote?.key
-  const color = useSyncExternalStore(store.subscribe, () => (kind ? store.get(kind, key) : null), () => null)
-  useEffect(() => { if (kind && color === undefined) void store.request(kind, key) }, [store, kind, key, color])
-  if (remote?.kind === 'brand' && (missingBrand || color === null)) return <RemoteBrand name={key} size={size} className={className} />
-  const svg = { className, width: size, height: size, 'aria-hidden': 'true', focusable: 'false' }
-  if (color && kind === 'brand') {
+  const missingBrand = brand !== null && Object.hasOwn(REMOTE_BRANDS, brand)
+  const ask = brand !== null && !missingBrand
+  const color = useSyncExternalStore(store.subscribe, () => (ask ? store.get('brand', brand) : null), () => null)
+  useEffect(() => { if (ask && color === undefined) void store.request('brand', brand) }, [store, ask, brand, color])
+  if (brand !== null && (missingBrand || color === null)) return <RemoteBrand name={brand} size={size} className={className} />
+  const svg = { width: size, height: size, 'aria-hidden': 'true', focusable: 'false' }
+  if (brand !== null && color) {
     const ink = brandInk(color.hex)
+    const inner = Math.round(size * 0.72)
+    const cls = className ? `tdx-icon-tile ${className}` : 'tdx-icon-tile'
     return (
-      <svg {...svg} viewBox="0 0 24 24" data-brand={key} style={ink ? undefined : { color: `#${color.hex}` }}>
-        <path fill="currentColor" d={color.path} />
-      </svg>
+      <span className={cls} aria-hidden="true" style={{ width: size, height: size }}>
+        <svg width={inner} height={inner} aria-hidden="true" focusable="false" viewBox="0 0 24 24" data-brand={brand} style={ink ? undefined : { color: `#${color.hex}` }}>
+          <path fill="currentColor" d={color.path} />
+        </svg>
+      </span>
     )
   }
-  // Twemoji markup comes from the plugin's own committed asset file (assets/color-icons.json).
-  if (color) return <svg {...svg} viewBox={color.viewBox || '0 0 36 36'} data-color-icon="" dangerouslySetInnerHTML={{ __html: color.body }} />
+  const line = picked.kind === 'brand' ? picked.line : picked.name
   return (
-    <svg {...svg} data-icon-cat={plain ? undefined : iconCategory(base.name)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      {ICONS[base.name].map(([tag, attrs], index) => createElement(tag, { key: index, ...attrs }))}
+    <svg {...svg} className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      {ICONS[line].map(([tag, attrs], index) => createElement(tag, { key: index, ...attrs }))}
     </svg>
   )
 })
@@ -108,6 +109,30 @@ export function ChevronGlyph({ size = 10, className }) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 10 10" aria-hidden="true" focusable="false">
       <path d="M2.5 4 5 6.5 7.5 4" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** Lucide trash-2 (0.468), for the channel card's delete button. */
+export function TrashGlyph({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  )
+}
+
+/** Lucide info (0.468): ⓘ toggles of folded explanations. */
+export function InfoGlyph({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
     </svg>
   )
 }

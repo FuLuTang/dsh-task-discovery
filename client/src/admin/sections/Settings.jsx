@@ -6,7 +6,7 @@ import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'reac
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
-import { INTENSITIES, INTENSITY_KEYS, presetChanges } from '../presets.js'
+import { INTENSITIES, PRESET_FIELDS, presetChanges } from '../presets.js'
 import { NUMBER_UNITS, modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
 import { knownText, tc } from '../format.js'
@@ -372,7 +372,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
             {current === 'custom' ? t('settings.intensity.customNote') : t('settings.intensity.presetNote', { name: t(`intensity.${current}`) })}
           </p>
           <div className="tda-rows tda-rows-nested">
-            {INTENSITY_KEYS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
+            {PRESET_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
           </div>
         </div>
       ) : null}

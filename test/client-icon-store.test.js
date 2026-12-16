@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { brandInk, createIconStore, emojiKey, iconCategory, pickIcon } from '../client/src/ui/icon-store.js'
 import { ICON_ASSETS_VERSION } from '../client/src/ui/icon-assets.generated.js'
+import { lineForEmoji, monoIcon } from '../client/src/ui/icon-name.js'
 import zh from '../client/src/i18n/admin-zh.js'
 import en from '../client/src/i18n/admin-en.js'
 
@@ -45,17 +46,30 @@ test('plain names that are brand slugs draw the brand logo (github, gitlab, rss)
   assert.equal(pickIcon('git-merge').remote.kind, 'icon', 'not a brand: git-merge stays itself')
 })
 
-test('line icons without a Twemoji keep their meaning and take a family colour (PR, merge, branch, commit differ)', async () => {
+test('one monochrome line style: emoji map to line icons, no family colours, brands in a same-size tile (0.3)', async () => {
+  // iconCategory stays available (the sidebar and older code may still ask), but the UI no longer colours by it.
   for (const name of ['git-pull-request', 'git-merge', 'git-branch', 'git-commit-horizontal']) assert.equal(iconCategory(name), 'code', name)
-  assert.equal(iconCategory('calendar'), 'time')
-  assert.equal(iconCategory('lightbulb'), undefined)
-  const color = await readJson('assets/color-icons.json')
-  for (const name of ['git-pull-request', 'git-merge', 'git-branch']) assert.equal(color.lucide[name], undefined, `${name} has no Twemoji`)
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
-  assert.match(css, /svg\[data-icon-cat='code'\] \{ color: color-mix/)
+  assert.doesNotMatch(css, /data-icon-cat/, 'no family colours')
+  assert.match(css, /\.tdx-icon-tile \{/)
   const icon = await readFile(new URL('../client/src/ui/Icon.jsx', import.meta.url), 'utf8')
-  assert.match(icon, /data-icon-cat=\{plain \? undefined : iconCategory\(base\.name\)\}/, 'inline marks stay grey')
+  assert.match(icon, /monoIcon\(name, fallback\)/)
+  assert.match(icon, /strokeWidth=\{1\.6\}/)
+  assert.doesNotMatch(icon, /data-color-icon|dangerouslySetInnerHTML/, 'no Twemoji markup')
   assert.doesNotMatch(icon, /tdx-emoji/, 'no system emoji branch')
+})
+
+test('monoIcon: brand → tile, emoji → its line icon (or the next candidate), Lucide name, default', () => {
+  assert.deepEqual(monoIcon('📬'), { kind: 'lucide', name: 'mail' })
+  assert.deepEqual(monoIcon('📅'), { kind: 'lucide', name: 'calendar' })
+  assert.deepEqual(monoIcon('⚠️'), { kind: 'lucide', name: 'triangle-alert' })
+  assert.deepEqual(monoIcon('🦄', 'calendar'), { kind: 'lucide', name: 'calendar' }, 'unmapped emoji falls through')
+  assert.deepEqual(monoIcon('🦄'), { kind: 'lucide', name: 'lightbulb' })
+  assert.deepEqual(monoIcon('brand:bilibili', '💬'), { kind: 'brand', key: 'bilibili', line: 'message-square' })
+  assert.deepEqual(monoIcon('github'), { kind: 'brand', key: 'github', line: 'github' })
+  assert.deepEqual(monoIcon('Git-Pull-Request'), { kind: 'lucide', name: 'git-pull-request' })
+  assert.deepEqual(monoIcon('', null, 'nope'), { kind: 'lucide', name: 'lightbulb' })
+  assert.equal(lineForEmoji('✉️'), 'mail', 'VS16 ignored')
 })
 
 test('brand colours too dark or too light switch to the text colour', () => {
@@ -150,12 +164,12 @@ test('credits: Twemoji (CC BY 4.0) and Simple Icons named on the management page
   assert.ok(pkg.files.includes('assets') && pkg.files.includes('THIRD_PARTY_NOTICES.md'))
 })
 
-test('inline link marks stay line icons (half the font size: colour would be illegible); entry icons stay colour', async () => {
+test('inline link marks stay plain line icons; entry icons may still show a brand tile', async () => {
   const rich = await readFile(new URL('../client/src/dock/RichTitle.jsx', import.meta.url), 'utf8')
   assert.match(rich, /<Icon name="message-square" size=\{10\} plain \/>/)
   assert.doesNotMatch(rich, /<Icon (?![^>]*\bplain\b)[^>]*>/, 'every Icon in titles is plain')
   const icon = await readFile(new URL('../client/src/ui/Icon.jsx', import.meta.url), 'utf8')
-  assert.match(icon, /const remote = plain \? null : picked\.remote/)
+  assert.match(icon, /const brand = !plain && picked\.kind === 'brand' \? picked\.key : null/)
   const item = await readFile(new URL('../client/src/dock/SuggestionItem.jsx', import.meta.url), 'utf8')
-  assert.doesNotMatch(item, /<Icon name=\{item\.icon\}[^>]*\bplain\b/, 'entry icons keep the colour lookup')
+  assert.doesNotMatch(item, /<Icon name=\{item\.icon\}[^>]*\bplain\b/, 'entry icons keep the brand lookup')
 })

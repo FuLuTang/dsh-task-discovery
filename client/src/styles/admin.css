@@ -1046,3 +1046,80 @@ textarea.tda-input {
     scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
   }
 }
+
+/* ---------- 0.3 review ---------- */
+
+/* Preview layout on: its own full-width bar above the status card, soft amber, no hard edge. */
+.tda-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Running normally: a small green dot instead of a check icon. */
+.tda-banner-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 6px 4px 0;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-success-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 20%, transparent);
+}
+
+/* Folded explanations: a small ⓘ toggle. */
+.tda-info-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0 -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.tda-info-toggle:hover,
+.tda-info-toggle[aria-expanded='true'] { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent); }
+.tda-info-toggle:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+
+/* Segmented control: the chosen level stands out clearly. */
+.tda-segment[aria-checked='true'] {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+/* Channel cards: delete is a faint trash icon; icons sit in a 24px tile. */
+.tda-ch-card-delete.tda-btn {
+  margin-inline-start: auto;
+  width: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0.7;
+}
+.tda-ch-card-delete.tda-btn:hover,
+.tda-ch-card-delete.tda-btn:focus-visible { color: var(--dsw-alias-state-error-primary); opacity: 1; }
+.tda-ch-card-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent);
+}
+
+/* Workspaces: "Show all" under the first rows; descriptions grow with their text. */
+.tda-ws-more { display: flex; justify-content: center; margin-top: 6px; }
+.tda-autogrow { field-sizing: content; min-height: 2.6em; max-height: 12em; resize: none; }

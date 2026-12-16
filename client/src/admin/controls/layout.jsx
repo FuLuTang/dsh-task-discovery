@@ -1,7 +1,7 @@
 // Page structure: collapsible sections, labelled rows, async states.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronGlyph } from '../../ui/Icon.jsx'
+import { ChevronGlyph, InfoGlyph } from '../../ui/Icon.jsx'
 import { Button } from './basic.jsx'
 
 /**
@@ -104,7 +104,8 @@ export function MoreText({ label = 'More', children }) {
   const id = useId()
   return (
     <span className="tda-more-text">
-      <button type="button" className="tda-link tda-more-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
+      {/* ⓘ toggle (0.3 review): the label is its accessible name and tooltip. */}
+      <button type="button" className="tda-info-toggle" aria-expanded={open} aria-controls={id} aria-label={label} title={label} onClick={() => setOpen(v => !v)}><InfoGlyph size={14} /></button>
       {open ? <span id={id} className="tda-row-details">{children}</span> : null}
     </span>
   )

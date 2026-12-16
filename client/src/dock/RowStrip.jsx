@@ -4,10 +4,11 @@
 // title is six CJK characters; planRow() turns those widths and the container width into
 // per-chip widths, or decides to collapse into one "N suggestions" button.
 //
-// Expansion (the user's rule): show every title in full when it fits; otherwise give the chip
-// under the pointer (or keyboard focus) its full width while the others shrink towards icon +
-// ~6 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
-//  - it starts as soon as the pointer is on a chip's main body (no delay since revision 3);
+// A chip shows the item's shortTitle when there is one, else its title cut with an ellipsis.
+// Expansion: show every title in full when it fits; otherwise the chip with keyboard focus (or a
+// touch long press) takes its full width while the others shrink towards icon + ~6 characters.
+// Hovering never widens a chip (0.3 review: no layout shift). Guarded against misclicks:
+//  - (until 0.3) it started as soon as the pointer was on a chip's main body;
 //  - never from ↗ or ×, and never from mouse/touch or programmatic focus (keyboard only);
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
@@ -245,13 +246,13 @@ export function RowStrip({ items, env }) {
     lastPoint.current = { x: event.clientX, y: event.clientY }
     // Moving on after an expansion cancels the delayed re-check (see expansionRecheck).
     if (recheck.current && expansionRecheck(recheck.current.point, lastPoint.current) === 'skip') recheck.current = null
+    // 0.3 review: hovering no longer widens a chip (no layout shift under the pointer); a cut
+    // title is read in the detail card. Keyboard focus and a touch long press still expand.
     if (event.pointerType === 'touch' || !env.hoverCapable || !widths) return
     const target = pointerTarget(event.target)
-    // Inline links (web and conversation) count as buttons like ↗ / ×: no expansion from them.
-    const step = hoverStep(hoverRef.current, { index: target.index, onAction: target.part !== 'body', shownIndex })
+    const step = hoverStep(hoverRef.current, { index: target.index, onAction: true, shownIndex })
     if (step.changedEntry) deadZone.current = null
     hoverRef.current = step.state
-    if (step.decision === 'expand') tryExpand(target.index, lastX.current, event.target)
   }
   // Leaving the row while its detail card is open (the pointer heads for the card, across the
   // gap, or moves inside it) keeps the chip expanded and the card where it is; the row returns to
