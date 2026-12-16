@@ -19,7 +19,7 @@ function harness({ info = () => ({ skip: false, origin: 'plugin' }), log = null 
     onRelay: (r, ctx) => out.push({ ...r, ...ctx }),
   })
   const ev = (sid, type, data) => c.onEvent({ id: sid }, { type, data })
-  return { out, ev }
+  return { out, ev, c }
 }
 
 const msg = (turn, ...blocks) => ({ turn, message: { content: blocks } })
@@ -33,7 +33,7 @@ test('one relay per turn: all visible texts in order, no thinking or tools', () 
   h.ev('s_ch', 'assistant/message', msg(3, text('Second.')))
   h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'completed' } })
   assert.equal(h.out.length, 1)
-  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', guardStopped: false })
+  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', guardStopped: false, nothingNew: false })
 })
 
 test('errors are relayed with code and message; an empty turn is relayed too; blocked and ask turns are not', () => {
@@ -58,6 +58,29 @@ test('a turn that started before this instance is read from the log; the guard s
   assert.equal(h.out[0].text, 'from log')
   assert.equal(h.out[0].guardStopped, true)
   assert.match(h.out[0].error, /aborted \(task-discovery: runaway guard\)/)
+})
+
+test('td_nothing_new marks only its own turn; an error or a guard stop is never nothing-new', () => {
+  const h = harness()
+  assert.equal(h.c.markNothingNew('s_ch'), false, 'no open turn')
+  h.ev('s_ch', 'turn/start', { turn: 1 })
+  h.ev('s_ch', 'assistant/message', msg(1, { type: 'tool_use', name: 'td_nothing_new' }))
+  assert.equal(h.c.markNothingNew('s_ch'), true)
+  h.ev('s_ch', 'assistant/message', msg(1, text('Nothing new.')))
+  h.ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  // the next turn does not inherit the mark
+  h.ev('s_ch', 'turn/start', { turn: 2 })
+  h.ev('s_ch', 'assistant/message', msg(2, text('PR #3 merged.')))
+  h.ev('s_ch', 'turn/end', { turn: 2, reason: { kind: 'completed' } })
+  // marked, then the turn fails
+  h.ev('s_ch', 'turn/start', { turn: 3 })
+  h.c.markNothingNew('s_ch')
+  h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'error', error: { code: 'rate_limit' } } })
+  // marked, then stopped by the guard: quiet for that reason only
+  h.ev('s_ch', 'turn/start', { turn: 4 })
+  h.c.markNothingNew('s_ch')
+  h.ev('s_ch', 'turn/end', { turn: 4, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } } })
+  assert.deepEqual(h.out.map((r) => [r.text, r.nothingNew, r.guardStopped]), [['Nothing new.', true, false], ['PR #3 merged.', false, false], ['', false, false], ['', false, true]])
 })
 
 test('turn end descriptions and log reading', () => {

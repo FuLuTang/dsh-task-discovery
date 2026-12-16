@@ -2,7 +2,7 @@
 // conversations in the plugin workspace. Turns follow the real log protocol:
 // turn/start, admitted user/message events, assistant/message with the turn
 // number, turn/end. Each channel turn is relayed to the main conversation
-// (steer, or inject when the budget is used up); unattended main turns are
+// (steer; inject for quiet turns; queued while the budget is used up); unattended main turns are
 // adopted in agent/pre-step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -64,10 +64,11 @@ function fakeDsh() {
         status: 'idle',
         session: { id, log: /** @type {any[]} */ (null), snapshotEvents() { if (!this.log) throw new Error('unreadable'); return this.log }, header: { id, cwd: '/tmp', createdAt: h.createdAt ?? Date.now(), ...(h.parent ? { parentSession: h.parent } : {}), ...(h.origin ? { origin: h.origin } : {}) } },
         ctx: {
-          tools: { register: () => () => {}, restrict: (r) => { agent.restricted.push(r); return () => {} }, guard: (fn) => { agent.guards.push(fn); return () => { agent.guards = agent.guards.filter((g) => g !== fn) } } },
+          tools: { register: (t) => { agent.registered.push(t); return () => {} }, restrict: (r) => { agent.restricted.push(r); return () => {} }, guard: (fn) => { agent.guards.push(fn); return () => { agent.guards = agent.guards.filter((g) => g !== fn) } } },
           systemPrompt: { section: () => () => {}, context: (c) => { agent.contexts.push(c); return () => {} } },
         },
         restricted: /** @type {any[]} */ ([]),
+        registered: /** @type {any[]} */ ([]),
         guards: /** @type {any[]} */ ([]),
         contexts: /** @type {any[]} */ ([]),
         model: {
@@ -411,15 +412,86 @@ test('relay: td_channel_ask returns the whole turn\'s text as the answer and is 
   assert.equal(f.env.steers.length, 0)
 })
 
-test('relay: injected without waking when today\'s budget is used up or the guard stopped the turn', async (t) => {
-  const { store, f, child } = await setup(t, { config: { budgetDaily: 1 } })
+test('relay: while today\'s budget is used up a report waits in the queue (not injected); quiet ones still go in; delivered when the budget is back', async (t) => {
+  const { store, rt, f, child, cfg } = await setup(t, { config: { budgetDaily: 1 } })
   await ops.recordUsageOp(store, { delta: { calls: 1 }, tz: 0 })
   const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
   f.env.call(child, n, {}, 'x')
   f.env.endTurn(child, n)
+  await waitFor(() => (store.getState().pendingRelays ?? []).length)
+  await tick()
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  assert.equal(store.getState().pendingRelays[0].text, 'x')
+  assert.equal(await rt.flushPendingRelays(), 'held')
+  // a quiet report goes in at once, the waiting one stays
+  const td = child.registered.find((x) => x.name === 'td_nothing_new')
+  const n2 = f.env.startTurn(child, { id: 'u2', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n2, {}, null)
+  await td.execute({})
+  f.env.call(child, n2, {}, 'Nothing new.')
+  f.env.endTurn(child, n2)
   await waitFor(() => f.env.injects.length)
   assert.equal(f.env.steers.length, 0)
-  assert.equal(f.env.injects[0].id, 's_main')
+  assert.deepEqual(store.getState().pendingRelays.map((r) => r.text), ['x'])
+  await cfg.update({ budgetDaily: 5 }, { actor: 'ui', turnSource: null })
+  await rt.flushPendingRelays()
+  assert.equal(f.env.steers.length, 1)
+  assert.match(steerText(f), /\nx\n/)
+  assert.deepEqual(store.getState().pendingRelays, [])
+})
+
+test('relay: td_nothing_new is registered in every channel and quiets only its own, normally ended turn', async (t) => {
+  const { store, rt, f, child, chId } = await setup(t)
+  const td = child.registered.find((x) => x.name === 'td_nothing_new')
+  assert.ok(td, 'registered in an ordinary channel')
+  assert.ok(f.env.live.get('s_conv').registered.some((x) => x.name === 'td_nothing_new'), 'and in the conversation channel')
+  // the whitelist ['read'] does not name it: it is the channel's own tool, left out of the allow list
+  assert.ok(child.restricted.every((r) => !(r.allow ?? []).includes('td_nothing_new')))
+  // a scheduled turn that declares nothing new: injected, not steered
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  f.env.call(child, n, {}, null)
+  assert.match(await td.execute({}), /Noted/)
+  f.env.call(child, n, {}, 'Nothing new.')
+  f.env.endTurn(child, n)
+  await p
+  await waitFor(() => f.env.injects.length)
+  assert.equal(f.env.steers.length, 0)
+  assert.match(f.env.injects[0].msg.content[0].text, /Nothing new\./)
+  // the next turn does not inherit it
+  const n2 = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n2, {}, 'New mail.')
+  f.env.endTurn(child, n2)
+  await waitFor(() => f.env.steers.length)
+  assert.equal(f.env.injects.length, 1)
+  // the user's own turn may use it too
+  const n3 = f.env.startTurn(child, { id: 'u3', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n3, {}, null)
+  await td.execute({})
+  f.env.endTurn(child, n3)
+  await waitFor(() => f.env.injects.length === 2)
+  // a turn that ends with an error is not quiet
+  const n4 = f.env.startTurn(child, { id: 'u4', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n4, {}, null)
+  await td.execute({})
+  f.env.endTurn(child, n4, 'error', { error: { code: 'rate_limit', message: 'slow down' } })
+  await waitFor(() => f.env.steers.length === 2)
+  assert.equal(f.env.injects.length, 2)
+  // queued (main conversation missing): kept quiet, injected from the queue
+  f.env.archived.push('s_main')
+  await rt.refreshBinding()
+  const n5 = f.env.startTurn(child, { id: 'u5', source: { kind: 'user', rpcId: 'gui' } })
+  f.env.call(child, n5, {}, null)
+  await td.execute({})
+  f.env.endTurn(child, n5)
+  await waitFor(() => (store.getState().pendingRelays ?? []).length)
+  assert.equal(store.getState().pendingRelays[0].quiet, true)
+  f.env.archived.length = 0
+  await rt.refreshBinding()
+  await waitFor(() => f.env.injects.length === 3)
+  assert.equal(f.env.steers.length, 2)
+  assert.deepEqual(store.getState().pendingRelays, [])
 })
 
 test('relay: queued while the main conversation is missing; carried on when it is back', async (t) => {

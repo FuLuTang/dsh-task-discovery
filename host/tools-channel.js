@@ -1,5 +1,6 @@
 // The two conversation-reading tools (td_sessions_changed, td_session_tail),
-// used by the built-in conversation channel and by the main agent. Tool specs
+// used by the built-in conversation channel and by the main agent, and
+// td_nothing_new, registered in every channel conversation. Tool specs
 // are plain objects {name, description, parameters, execute}; agents.js wraps
 // them with DSH defineTool. Results are compact text for the model.
 
@@ -156,4 +157,22 @@ export function sessionReadTools({ conversation, now }) {
       },
     },
   ]
+}
+
+/**
+ * td_nothing_new: the channel agent declares that this turn has nothing the
+ * main agent needs to know; its report is then delivered without waking.
+ * @param {{mark:()=>boolean}} deps marks the current turn; false when none is open
+ * @returns {ToolSpec}
+ */
+export function nothingNewTool({ mark }) {
+  return {
+    name: 'td_nothing_new',
+    description: 'Declare that this turn found nothing new the main agent needs to know; your report then reaches it without waking it. Do not call it when anything is new, even if it needs no action from the user.',
+    parameters: {},
+    execute() {
+      if (!mark()) throw new Error('No running turn to mark; write your report normally.')
+      return 'Noted. End the turn with one short sentence.'
+    },
+  }
 }

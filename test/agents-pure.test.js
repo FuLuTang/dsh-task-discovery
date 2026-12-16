@@ -304,7 +304,7 @@ test('channel reports carry the content itself, not only conclusions or dates; l
   assert.match(CHANNEL_ROLE_SECTION, /a report carries the content itself, not only your conclusions: who said what, the exact requests and conditions, numbers, decisions, open questions, the key passages/)
   assert.match(CHANNEL_ROLE_SECTION, /Dates and deadlines are one kind of such content among others/)
   assert.match(CHANNEL_ROLE_SECTION, /people and how they relate to the user, what others are waiting for the user to do, changes to plans or requirements, contradictions and gaps, and progress all count/)
-  assert.match(CHANNEL_ROLE_SECTION, /Its length follows the content: much new content makes a long report; when nothing is new, one sentence/)
+  assert.match(CHANNEL_ROLE_SECTION, /Its length follows the content: much new content makes a long report; when nothing is new that the main agent needs to know, call td_nothing_new and end with one sentence\. If anything is new, even something that needs no action from the user, write the report as usual and do not call it\./)
   assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
   assert.match(MAIN_ROLE_SECTION, /You never see a source yourself: channel reports and answers are what you know of it, and they carry the content/)
 })

@@ -34,7 +34,7 @@ import { activeRules } from './core/cli-allow.js'
 import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
-import { sessionReadTools } from './tools-channel.js'
+import { nothingNewTool, sessionReadTools } from './tools-channel.js'
 import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
 export { MAIN_PRESET_ID, CHANNEL_PRESET_ID }
@@ -1015,11 +1015,11 @@ export function createAgentRuntime(deps) {
       const channelId = ch.id
       /** @type {ChannelArm} */
       const arm = { channelId, sessionId: agent.id, agent, dispose: [], restrict: null, roots: [], ownTools: [] }
-      if (ch.builtin === 'conversation') {
-        for (const spec of sessionReadTools({ conversation, now })) {
-          arm.dispose.push(agent.ctx.tools.register(toDshTool(spec)))
-          arm.ownTools.push(spec.name)
-        }
+      const own = [nothingNewTool({ mark: () => relay.markNothingNew(agent.id) })]
+      if (ch.builtin === 'conversation') own.push(...sessionReadTools({ conversation, now }))
+      for (const spec of own) {
+        arm.dispose.push(agent.ctx.tools.register(toDshTool(spec)))
+        arm.ownTools.push(spec.name)
       }
       const offGuard = installStateGuard(agent)
       if (offGuard) arm.dispose.push(offGuard)
@@ -1608,11 +1608,13 @@ export function createAgentRuntime(deps) {
     },
   })
 
+  /** True when today's budget is used up: reports that would wake the main conversation wait in the queue. */
+  const budgetSpent = () => dailyStatus(store.getState().usage, cfg().budgetDaily, now(), tz).remaining <= 0
+
   /**
    * Put relays into the main conversation as a notice: steered (visible at
-   * the next step; wakes it when idle), or injected without waking when
-   * today's budget is used up or the channel turn was stopped by the runaway
-   * guard.
+   * the next step; wakes it when idle), or, when quiet (guard-stopped or
+   * td_nothing_new turns), injected without waking.
    * @param {any} main
    * @param {import('./core/types.js').TdRelay[]} relays
    * @param {{dropped?:number, quiet?:boolean}} [opts]
@@ -1623,10 +1625,9 @@ export function createAgentRuntime(deps) {
     const text = renderRelayMessage({ relays, dropped, tz, missingHowToUse: missing })
     const message = dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', summary: relaySummary(relays, lang) } })
     armMain(main)
-    const capped = quiet || dailyStatus(store.getState().usage, cfg().budgetDaily, now(), tz).remaining <= 0
-    if (capped) main.inject(message)
+    if (quiet) main.inject(message)
     else main.steer(message)
-    return capped ? 'injected' : 'steered'
+    return quiet ? 'injected' : 'steered'
   }
 
   /**
@@ -1634,16 +1635,18 @@ export function createAgentRuntime(deps) {
    * (not held back by the user-activity yield), otherwise into the persistent
    * queue that the next main conversation's configuration request carries.
    * @param {import('./core/types.js').TdRelay} r
-   * @param {{guardStopped:boolean}} info
+   * @param {{guardStopped:boolean, nothingNew?:boolean}} info
    */
   async function deliverRelay(r, info) {
-    // Kept with the relay: a guard-stopped turn is delivered without waking, even later from the queue.
-    const relayRec = info.guardStopped ? { ...r, quiet: true } : r
+    // Kept with the relay: a guard-stopped or td_nothing_new turn is delivered without waking, even later from the queue.
+    const quiet = info.guardStopped || Boolean(info.nothingNew)
+    const relayRec = quiet ? { ...r, quiet: true } : r
     try {
       const st = /** @type {any} */ (store.getState())
       // While the configuration request is owed but not yet running, reports wait for it; once its turn runs they go straight in.
       const kickoffOwed = Boolean(st.kickoffPending) && !kickoffTurnRunning
-      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || (st.pendingRelays ?? []).length) {
+      // A report that would wake the main conversation waits in the (persisted) queue while the budget is used up.
+      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || (st.pendingRelays ?? []).length || (!quiet && budgetSpent())) {
         await ops.queueRelayOp(store, relayRec)
         if (!stopped && mainBinding().state === 'ok' && !st.kickoffPending && cfg().enabled) void flushPendingRelays()
         return
@@ -1655,7 +1658,7 @@ export function createAgentRuntime(deps) {
       } catch (err) {
         logger.warn?.(`[task-discovery] compaction before a relay failed: ${msg(err)}`)
       }
-      sendRelays(main, [r], { quiet: info.guardStopped })
+      sendRelays(main, [r], { quiet })
     } catch (err) {
       logger.warn?.(`[task-discovery] relaying a turn of ${r.channelId} failed (${msg(err)}); queued`)
       await ops.queueRelayOp(store, relayRec).catch(() => {})
@@ -1717,13 +1720,18 @@ export function createAgentRuntime(deps) {
       const dropped = Number(st.pendingRelaysDropped ?? 0)
       if (!q.length && !dropped) return 'none'
       if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || st.kickoffPending) return 'held'
+      // While the budget is used up only quiet reports go in; the others stay queued.
+      const spent = budgetSpent()
+      const batches = relayBatches(q)
+      if (!batches.length) batches.push({ quiet: false, relays: [] })
+      const send = batches.filter((b) => b.quiet || !spent)
+      if (!send.length) return 'held'
       const main = await liveMain()
       /** @type {'none'|'steered'|'injected'} */
       let how = 'none'
-      const batches = relayBatches(q)
-      if (!batches.length) batches.push({ quiet: false, relays: [] })
-      for (const [i, b] of batches.entries()) {
-        const told = i === 0 ? dropped : 0
+      for (const [i, b] of send.entries()) {
+        // The dropped count goes with the first waking message (kept while the budget is used up).
+        const told = i === 0 && !spent ? dropped : 0
         const r = sendRelays(main, b.relays, { dropped: told, quiet: b.quiet })
         if (how !== 'steered') how = r
         await ops.takeRelaysOp(store, { ids: b.relays.map((/** @type {any} */ x) => x.id), droppedTold: told })

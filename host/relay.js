@@ -3,12 +3,14 @@
 // of its assistant messages, in order (no thinking, no tool calls), and how it
 // ended. At the turn's end one relay is produced — except for a blocked turn
 // (a disabled channel's turn stopped before any model call) and for a turn
-// started by td_channel_ask (its answer is the tool's result). Delivery is the
-// caller's part. No DSH imports; text extraction is injected.
+// started by td_channel_ask (its answer is the tool's result). A turn whose
+// agent called td_nothing_new is flagged so it can be delivered without
+// waking. Delivery is the caller's part. No DSH imports; text extraction is
+// injected.
 
 /**
  * @typedef {import('./core/types.js').TdRelay} TdRelay
- * @typedef {{turn:number, texts:string[], seenStart:boolean}} TurnBuf
+ * @typedef {{turn:number, texts:string[], seenStart:boolean, nothingNew?:boolean}} TurnBuf
  */
 
 /** Most characters of one relayed turn's text; the rest stays in the channel conversation. */
@@ -81,7 +83,7 @@ export function stoppedByGuard(reason) {
  * @param {(sid:string, turn:number)=>{skip:boolean, origin:'plugin'|'user'|'other'}} deps.turnInfo read before the turn's end is processed elsewhere
  * @param {(sid:string, turn:number)=>string[]|null} [deps.readTurnTexts] texts of a turn from the session log (turns that started before this instance)
  * @param {(content:any)=>string} deps.extractText text blocks of an assistant message
- * @param {(relay:TdRelay, ctx:{guardStopped:boolean})=>void} deps.onRelay
+ * @param {(relay:TdRelay, ctx:{guardStopped:boolean, nothingNew:boolean})=>void} deps.onRelay
  * @param {()=>number} deps.now
  * @param {()=>string} deps.newId
  */
@@ -134,20 +136,34 @@ export function createRelayCollector(deps) {
     // A disabled channel's turn stopped before any model call is not relayed;
     // one switched off midway relays what it had already written.
     if (reason?.kind === 'blocked' && !texts.length) return
+    const error = describeTurnEnd(reason)
     const relay = {
       id: deps.newId(),
       channelId: channel.id,
       name: channel.name,
       at: deps.now(),
       text: clipRelayText(texts.join('\n\n')),
-      error: describeTurnEnd(reason),
+      error,
       origin: info.origin,
     }
-    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason) })
+    // td_nothing_new holds only for a turn that ended normally.
+    const nothingNew = Boolean(buf?.nothingNew && buf.turn === data.turn && !error)
+    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason), nothingNew })
   }
 
   return {
     onEvent,
+    /**
+     * td_nothing_new: mark the session's running turn (its tool call is
+     * already logged, so the turn is known). False when no turn is open.
+     * @param {string} sid
+     */
+    markNothingNew(sid) {
+      const buf = turns.get(sid)
+      if (!buf) return false
+      buf.nothingNew = true
+      return true
+    },
     /** Forget a session (disposed). @param {string} sid */
     forget: (sid) => turns.delete(sid),
   }
