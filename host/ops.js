@@ -2,6 +2,7 @@
 // tools: each runs one transaction combining pure core logic with logging.
 
 import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
+import { createLead, transitionLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
@@ -15,6 +16,7 @@ export const FEEDBACK_QUEUE_MAX = 100
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
+/** @typedef {import('./core/types.js').LeadStatus} LeadStatus */
 /** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} Actor */
 
 /**
@@ -342,9 +344,9 @@ export function writeNotesOp(store, { text, actor = 'system', turnSource = null 
 }
 
 /**
- * Drop queued reports and/or feedback (debug / maintenance).
+ * Drop queued feedback and/or relays (debug / maintenance).
  * @param {Store} store
- * @param {{reports?:boolean, feedback?:boolean}} args
+ * @param {{feedback?:boolean, relays?:boolean}} args
  */
 export function clearQueuesOp(store, { feedback = false, relays = false }) {
   return store.transact((tx) => {
@@ -357,6 +359,59 @@ export function clearQueuesOp(store, { feedback = false, relays = false }) {
     }
     return out
   }, { silent: true })
+}
+
+/**
+ * Put a new lead in the pool (status open). A full pool is rejected with the
+ * open leads.
+ * @param {Store} store
+ * @param {{input:unknown, newId?:(p:string)=>string} & Actor} args
+ */
+export function addLeadOp(store, { input, newId = makeId, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const leads = tx.leads()
+    const res = createLead({ input, leads, now: tx.now, id: newId('ld') })
+    if (!res.ok) return res
+    tx.setLeads([...leads, res.lead])
+    tx.log({ actor, turnSource, target: 'lead', targetId: res.lead.id, action: 'create', summary: res.lead.question })
+    return /** @type {const} */ ({ ok: true, lead: res.lead })
+  })
+}
+
+/**
+ * Move a lead along its state machine (`result` is required for found / nothing).
+ * Done leads beyond the keep limit are cut in the same write.
+ * @param {Store} store
+ * @param {{id:string, to:LeadStatus, result?:string} & Actor} args
+ */
+export function transitionLeadOp(store, { id, to, result, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const lead = tx.getLead(id)
+    if (!lead) return /** @type {const} */ ({ ok: false, code: 'not-found' })
+    const res = transitionLead({ lead, to, result, now: tx.now })
+    if (!res.ok) return res
+    tx.setLeads(pruneLeads(tx.leads().map((l) => (l.id === id ? res.lead : l))))
+    tx.log({ actor, turnSource, target: 'lead', targetId: id, action: 'update', summary: `${lead.status} -> ${to}: ${lead.question}` })
+    return /** @type {const} */ ({ ok: true, lead: res.lead })
+  })
+}
+
+/**
+ * Record the suggestion made from a lead (the event must exist).
+ * @param {Store} store
+ * @param {{id:string, eventId:string} & Actor} args
+ */
+export function setLeadEventOp(store, { id, eventId, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const lead = tx.getLead(id)
+    if (!lead) return /** @type {const} */ ({ ok: false, code: 'not-found' })
+    const res = setLeadEventId(lead, eventId)
+    if (!res.ok) return res
+    if (!tx.getEvent(eventId)) return /** @type {const} */ ({ ok: false, code: 'not-found', message: `event ${eventId} not found` })
+    tx.setLeads(tx.leads().map((l) => (l.id === id ? res.lead : l)))
+    tx.log({ actor, turnSource, target: 'lead', targetId: id, action: 'update', summary: `event ${eventId}: ${lead.question}` })
+    return /** @type {const} */ ({ ok: true, lead: res.lead })
+  })
 }
 
 /**

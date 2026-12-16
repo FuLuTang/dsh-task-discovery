@@ -114,7 +114,7 @@
  * @property {string} text the turn's visible text, in order ('' when none)
  * @property {string|null} error how the turn ended when it did not complete normally
  * @property {'plugin'|'user'|'other'} origin who started the turn
- * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard)
+ * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard, or the channel agent called td_nothing_new)
  * @property {'script-blocked'} [kind] a notice from the plugin, not a channel turn: a script was stopped by the command allowlist
  */
 
@@ -157,12 +157,30 @@
  * @property {number} rev
  */
 
+/** @typedef {'open'|'checking'|'found'|'nothing'|'dropped'} LeadStatus */
+
+/**
+ * A question worth checking that nobody has checked yet (the lead pool).
+ * @typedef {object} TdLead
+ * @property {string} id 'ld_' + 12 characters
+ * @property {string} question what to check, one sentence (1-300 characters)
+ * @property {string} why why it is worth checking (0-600)
+ * @property {string} materials where the materials on both ends are, free text (0-1200)
+ * @property {{kind:'channel', channelId:string}|{kind:'main'}} from who put it in the pool
+ * @property {number} createdAt
+ * @property {LeadStatus} status
+ * @property {number} statusAt
+ * @property {string|null} result the finding; required for found / nothing (at most 4000 characters, longer text is cut and marked)
+ * @property {string|null} eventId the suggestion created from it (can be set later)
+ * @property {number} checks how many investigations finished (found or nothing)
+ */
+
 /**
  * @typedef {object} TdLogEntry
  * @property {number} at
  * @property {'ui'|'main-agent'|'system'} actor
  * @property {'user'|'report'|'feedback'|'discovery'|'schedule'|null} turnSource
- * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'} target
+ * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'|'lead'} target
  * @property {string} targetId
  * @property {string} action
  * @property {string} summary
