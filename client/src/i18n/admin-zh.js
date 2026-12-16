@@ -457,7 +457,7 @@ export default {
   'cli.err.host': '添加失败：{message}',
   'cli.exists': '已经有一条一样的规则了。',
   'target.cli': '命令白名单',
-  'admin.credits': '图标：{twemoji}（{license}）· {simpleicons}',
+  'admin.credits': '品牌图标：{simpleicons}',
   'status.skippedForNow': '跳过',
   'status.notInterested': '不感兴趣',
   'remoteIcons.label': '从网上加载缺失的品牌图标',

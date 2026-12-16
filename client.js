@@ -486,7 +486,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "534161870a41", "es": "5c14f7ce8d1e", "fr": "9074c659ec50", "ja": "bee44d137461", "pt": "19afce9ef40f", "ru": "f2ad39844480" };
+var REMOTE_I18N = { "de": "f689b7b538ed", "es": "b3a3b577ebed", "fr": "73d9c30bdfd3", "ja": "d4d506e87fb0", "pt": "7176c88af48c", "ru": "431c5a127bc0" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -983,7 +983,7 @@ var admin_en_default = {
   "cli.err.host": "Could not add the rule: {message}",
   "cli.exists": "The same rule is already there.",
   "target.cli": "Command allowlist",
-  "admin.credits": "Icons: {twemoji} ({license}) · {simpleicons}",
+  "admin.credits": "Brand icons: {simpleicons}",
   "status.skippedForNow": "Skipped",
   "status.notInterested": "Not interested",
   "remoteIcons.label": "Load missing brand icons online",
@@ -1522,7 +1522,7 @@ var admin_zh_default = {
   "cli.err.host": "添加失败：{message}",
   "cli.exists": "已经有一条一样的规则了。",
   "target.cli": "命令白名单",
-  "admin.credits": "图标：{twemoji}（{license}）· {simpleicons}",
+  "admin.credits": "品牌图标：{simpleicons}",
   "status.skippedForNow": "跳过",
   "status.notInterested": "不感兴趣",
   "remoteIcons.label": "从网上加载缺失的品牌图标",
@@ -1893,20 +1893,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-dock[data-input='hover'] .tdx-item:hover .tdx-dismiss,
 .tdx-dock[data-input='hover'] .tdx-item:focus-within .tdx-dismiss {
   opacity: 1;
-}
-
-/* Emoji icons share the SVG icons' square box so rows align on one centre line. */
-.tdx-emoji {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
-  font-style: normal;
-  font-weight: 400;
-  line-height: 1;
-  vertical-align: middle;
 }
 
 /* ---------- new-conversation page: vertical list (REVISION-4, ChatGPT-like) ---------- */
@@ -3646,7 +3632,7 @@ textarea.tda-input {
 .tda-cli-form .tda-inline-gap { margin-top: 8px; }
 .tda-cli-detail { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; overflow-wrap: anywhere; }
 
-/* Icon credits at the foot of the page (Twemoji requires attribution). */
+/* Icon credit at the foot of the page (Simple Icons). */
 .tda-credits { margin: 16px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 16px; }
 .tda-credits a { color: inherit; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
 
@@ -4131,7 +4117,68 @@ var ICONS = { "alarm-clock": [["circle", { "cx": "12", "cy": "13", "r": "8" }], 
 var ICON_NAMES = Object.freeze(Object.keys(ICONS));
 
 // client/src/ui/icon-assets.generated.js
-var ICON_ASSETS_VERSION = "si16.39.0-tw1.2.5-23ecf40d";
+var ICON_ASSETS_VERSION = "si16.39.0-89314bf4";
+
+// client/src/ui/icon-store.js
+function brandInk(hex) {
+  const n = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0;
+  const l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+  return l < 0.2 || l > 0.9;
+}
+function createIconStore({ load, storage = null, version = ICON_ASSETS_VERSION }) {
+  const cache = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  const slot = (id2) => `td-icon:${version}:${id2}`;
+  const read = (id2) => {
+    if (!cache.has(id2)) {
+      try {
+        const raw = storage?.getItem(slot(id2));
+        if (raw != null) cache.set(id2, raw === "0" ? null : JSON.parse(raw));
+      } catch {
+      }
+    }
+    return cache.get(id2);
+  };
+  const done = (id2, value, keep) => {
+    cache.set(id2, value);
+    try {
+      if (keep) storage?.setItem(slot(id2), value ? JSON.stringify(value) : "0");
+    } catch {
+    }
+    for (const fn of listeners) fn();
+    return value;
+  };
+  return {
+    // The icon, null when there is none, undefined while unknown or loading.
+    get(kind, key) {
+      const v = read(`${kind}:${key}`);
+      return v instanceof Promise ? void 0 : v;
+    },
+    request(kind, key) {
+      const id2 = `${kind}:${key}`;
+      const v = read(id2);
+      if (v !== void 0) return Promise.resolve(v);
+      const job = load(kind, key).then((icon) => done(id2, icon && typeof icon === "object" ? icon : null, true), () => done(id2, null, false));
+      cache.set(id2, job);
+      return job;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
+}
+var shared = null;
+function iconStore() {
+  shared ??= createIconStore({
+    load: (_kind, key) => apiRequest("GET", `brand-icon/${encodeURIComponent(key)}`).catch((error) => {
+      if (error?.status === 404) return null;
+      throw error;
+    }),
+    storage: typeof localStorage === "undefined" ? null : localStorage
+  });
+  return shared;
+}
 
 // client/src/ui/icon-name.js
 var has = (key) => Object.prototype.hasOwnProperty.call(ICONS, key);
@@ -4232,67 +4279,6 @@ function monoIcon(...candidates) {
   return { kind: "lucide", name: DEFAULT_ICON };
 }
 var BRAND_SLUGS = /* @__PURE__ */ new Set(["github", "gitlab", "rss"]);
-
-// client/src/ui/icon-store.js
-function brandInk(hex) {
-  const n = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0;
-  const l = (0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
-  return l < 0.2 || l > 0.9;
-}
-function createIconStore({ load, storage = null, version = ICON_ASSETS_VERSION }) {
-  const cache = /* @__PURE__ */ new Map();
-  const listeners = /* @__PURE__ */ new Set();
-  const slot = (id2) => `td-icon:${version}:${id2}`;
-  const read = (id2) => {
-    if (!cache.has(id2)) {
-      try {
-        const raw = storage?.getItem(slot(id2));
-        if (raw != null) cache.set(id2, raw === "0" ? null : JSON.parse(raw));
-      } catch {
-      }
-    }
-    return cache.get(id2);
-  };
-  const done = (id2, value, keep) => {
-    cache.set(id2, value);
-    try {
-      if (keep) storage?.setItem(slot(id2), value ? JSON.stringify(value) : "0");
-    } catch {
-    }
-    for (const fn of listeners) fn();
-    return value;
-  };
-  return {
-    // The icon, null when there is none, undefined while unknown or loading.
-    get(kind, key) {
-      const v = read(`${kind}:${key}`);
-      return v instanceof Promise ? void 0 : v;
-    },
-    request(kind, key) {
-      const id2 = `${kind}:${key}`;
-      const v = read(id2);
-      if (v !== void 0) return Promise.resolve(v);
-      const job = load(kind, key).then((icon) => done(id2, icon && typeof icon === "object" ? icon : null, true), () => done(id2, null, false));
-      cache.set(id2, job);
-      return job;
-    },
-    subscribe(fn) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    }
-  };
-}
-var shared = null;
-function iconStore() {
-  shared ??= createIconStore({
-    load: (kind, key) => apiRequest("GET", `${kind === "brand" ? "brand-icon" : "icon"}/${encodeURIComponent(key)}`).catch((error) => {
-      if (error?.status === 404) return null;
-      throw error;
-    }),
-    storage: typeof localStorage === "undefined" ? null : localStorage
-  });
-  return shared;
-}
 
 // client/src/ui/remote-brands.js
 var THESVG_BASE = "https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/";
@@ -9428,8 +9414,6 @@ function AdminPage(props) {
   ] });
 }
 var CREDIT_LINKS = {
-  twemoji: ["Twemoji", "https://github.com/jdecked/twemoji"],
-  license: ["CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"],
   simpleicons: ["Simple Icons", "https://simpleicons.org"]
 };
 function SafeAdminPage(props) {

@@ -457,7 +457,7 @@ export default {
   'cli.err.host': 'Could not add the rule: {message}',
   'cli.exists': 'The same rule is already there.',
   'target.cli': 'Command allowlist',
-  'admin.credits': 'Icons: {twemoji} ({license}) · {simpleicons}',
+  'admin.credits': 'Brand icons: {simpleicons}',
   'status.skippedForNow': 'Skipped',
   'status.notInterested': 'Not interested',
   'remoteIcons.label': 'Load missing brand icons online',

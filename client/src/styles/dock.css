@@ -242,20 +242,6 @@
   opacity: 1;
 }
 
-/* Emoji icons share the SVG icons' square box so rows align on one centre line. */
-.tdx-emoji {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif;
-  font-style: normal;
-  font-weight: 400;
-  line-height: 1;
-  vertical-align: middle;
-}
-
 /* ---------- new-conversation page: vertical list (REVISION-4, ChatGPT-like) ---------- */
 
 /* The group is as wide as its longest entry, centred, never wider than the composer card. */

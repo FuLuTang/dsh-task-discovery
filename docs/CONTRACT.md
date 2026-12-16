@@ -544,8 +544,8 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ### `icon` 的写法与前端的解析顺序
 
 1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。和品牌同名的普通名称 `github`、`gitlab`、`rss` 也按品牌处理。
-2. 单个 emoji：画成 Twemoji 彩色图标。`color-icons.json` 收录全部 Twemoji（肤色变体除外，前端去掉肤色修饰后按默认肤色请求）。前端从不画系统 emoji（系统字体缺字时会显示空方框）：彩色图标取到之前或没有这个 emoji 时，显示下一个候选（渠道图标）的线条图标，否则默认线条图标。
-3. Lucide 名称（只认内置名称，不猜别名；认不出的退到渠道图标，再退到默认图标）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标，并按类别上色（如 `git-pull-request`、`git-merge`、`git-branch` 用代码类的颜色，彼此形状仍不同）。
+2. 单个 emoji：映射成对应的 Lucide 线条图标（`client/src/ui/icon-name.js`）；没有映射的退到下一个候选（渠道图标），再退到默认线条图标。前端不画系统 emoji，也不画彩色 emoji（0.3 起删除了 Twemoji 素材）。
+3. Lucide 名称（只认内置名称，不猜别名；认不出的退到渠道图标，再退到默认图标）直接画线条图标，所有线条图标同一颜色（发现型条目为冷蓝）。
 4. 以上都不是：默认图标 `lightbulb`（映射为 💡）。
 
 先显示线条图标，彩色图标取到后再替换；取不到时保持线条图标。
@@ -553,13 +553,11 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ### 数据文件（`scripts/gen-icon-assets.mjs` 生成，提交进仓库，可重复运行）
 
 - `assets/brand-icons.json`：`{ version, source, license: "CC0-1.0", viewBox: "0 0 24 24", icons: { <slug>: { title, hex, path } } }`。`hex` 为 6 位大写十六进制（无 `#`），`path` 为单个 SVG path 的 `d`。共 46 个。
-- `assets/color-icons.json`：`{ version, source, license: "CC-BY-4.0", viewBox: "0 0 36 36", icons: { <key>: { name, body } }, lucide: { <lucideName>: <key> } }`。`key` 是 emoji 的码位：小写十六进制、用 `-` 连接、去掉 `fe0f`（如 📅 → `1f4c5`，⚠️ → `26a0`）。`body` 是 `<svg>` 内部的标记（只含 path/circle 等图形元素，无脚本、无外链）。共 1943 个（全部 Twemoji，不含肤色变体；约 3.4 MB，gzip 后约 1.1 MB），`lucide` 映射 55 个。
 - 两个文件的 `version` 相同（如 `si16.39.0-tw1.2.5-23ecf40d`，末尾是所收图标清单的哈希，清单一变缓存就失效），也写进 `client/src/ui/icon-assets.generated.js` 的 `ICON_ASSETS_VERSION`，前端用它作 localStorage 缓存键的一部分。
 
 ### HTTP（只读，都要登录 Cookie，和其他接口一样）
 
 - `GET /task-discovery/api/brand-icon/:slug` → `{ slug, title, hex, path }`。`slug` 不在 `brand-icons.json` 里 → 404 `not-found`。
-- `GET /task-discovery/api/icon/:key` → `{ key, viewBox, body }`。`key` 依次按以下方式查：`icons[key]`；`lucide[key]` 映射到的 `icons[...]`（这时返回的 `key` 仍是请求的 key）。都没有 → 404 `not-found`。只接受 `^[a-z0-9-]{1,64}$`，其他 → 404。
 - 两条路由的成功响应头：`Content-Type: application/json; charset=utf-8`、`Cache-Control: public, max-age=604800, immutable`、`ETag: "<version>-<key>"`，带 `If-None-Match` 且一致时回 304。需要路由表允许单条路由覆盖统一的 `no-store`（其他路由不变）。404 仍是 `no-store`。
 - 数据文件在插件启动时读一次进内存；读不到时两条路由都回 404（前端一直用线条图标），不影响插件其他部分。
 
@@ -569,7 +567,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### 许可
 
-Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行署名。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。
+Simple Icons 为 CC0 1.0，见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行品牌图标致谢。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。
 
 - 主对话创建时自动置顶：`doCreateMain`（首次「创建主对话并开始」和重新创建）在改名之后调用 `workspaceRegistry.pinSession(sid)` 一次，和删除渠道时调用 archiveSession 用的是同一个服务（DSH 的 workspace-controller 的 pinSession 也是调这个）。失败或服务不可用时只记一条 warn，不影响创建流程。之后用户取消置顶，插件不会改回去，启动时也不检查。渠道对话不置顶。
 - 渠道回传的篇幅：提示词要求回传带上内容本身（谁说了什么、要求、条件、数字、原文摘录、链接和 ID），篇幅随内容而定，不为节省 token 压短。沿用已有的上限，不另加新上限：单次回传 RELAY_TEXT_MAX = 16,000 字符（relay.js，超出部分截断，并注明全文在渠道对话里）；td_channel_ask 的回答 TOOL_RESULT_MAX = 24,000 字符；主对话的一条回传消息合并上限 RELAY_BATCH_CHARS = 32,000。这几个上限同时写进了渠道提示词，让渠道知道多长会被截断。理由：16k 字符约合 4–5k token，足够放下几封邮件或一份文档的关键段落；再长通常就是原文照搬，应该交给 td_channel_ask 按需追问。

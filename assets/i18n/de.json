@@ -444,7 +444,7 @@
   "cli.err.host": "Die Regel konnte nicht hinzugefügt werden: {message}",
   "cli.exists": "Dieselbe Regel gibt es bereits.",
   "target.cli": "Befehlsliste",
-  "admin.credits": "Symbole: {twemoji} ({license}) · {simpleicons}",
+  "admin.credits": "Markensymbole: {simpleicons}",
   "status.skippedForNow": "Übersprungen",
   "status.notInterested": "Kein Interesse",
   "app.name": "Aufgabensuche & Vorschläge",

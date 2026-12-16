@@ -444,7 +444,7 @@
   "cli.err.host": "Impossible d’ajouter la règle : {message}",
   "cli.exists": "Cette même règle existe déjà.",
   "target.cli": "Liste des commandes autorisées",
-  "admin.credits": "Icônes : {twemoji} ({license}) · {simpleicons}",
+  "admin.credits": "Icônes de marques : {simpleicons}",
   "status.skippedForNow": "Reportée",
   "status.notInterested": "Pas intéressé",
   "app.name": "Découverte de tâches & suggestions",

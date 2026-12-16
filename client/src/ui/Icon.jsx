@@ -8,7 +8,7 @@ import { REMOTE_BRANDS, noteFailure, recentlyFailed, remoteBrand, remoteIconsFla
  * Icon for a stored value, in one monochrome line style (0.3 review): a Lucide stroke icon in
  * currentColor — the value itself, an emoji mapped to its line icon (ui/icon-name.js monoIcon),
  * or the default. Brand logos (brand:<slug>) are kept, drawn inside a tile of the same size so
- * every icon occupies the same box. Colour emoji (Twemoji) and system emoji are never drawn.
+ * every icon occupies the same box. Colour emoji and system emoji are never drawn.
  * Decorative: hidden from assistive tech.
  * @param {{name?: unknown, fallback?: unknown, size?: number, className?: string, plain?: boolean}} props
  *   `fallback` is tried when `name` resolves to nothing (e.g. the channel icon). `plain`: line icon

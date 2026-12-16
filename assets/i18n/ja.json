@@ -462,7 +462,7 @@
   "cli.err.host": "ルールを追加できませんでした：{message}",
   "cli.exists": "同じルールがすでにあります。",
   "target.cli": "コマンドの許可リスト",
-  "admin.credits": "アイコン：{twemoji}（{license}）· {simpleicons}",
+  "admin.credits": "ブランドアイコン：{simpleicons}",
   "status.skippedForNow": "今回はスキップ",
   "status.notInterested": "興味なし",
   "notice.clickFailed": "{app}はこのおすすめを使ったことを記録できませんでした。また表示されることがあります。",

@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-// Generate the colour icon assets served by the Host (CONTRACT "彩色图标与品牌图标"):
+// Generate the brand icon asset served by the Host (CONTRACT "彩色图标与品牌图标"):
 //   assets/brand-icons.json  brand logos from Simple Icons (CC0 1.0), by slug
-//   assets/color-icons.json  Twemoji (CC BY 4.0) for every emoji (default skin tone), by code point key,
-//                            plus the Lucide name → emoji key map
 //   client/src/ui/icon-assets.generated.js  the asset version (the Client's cache key)
-// Sources are dev dependencies: simple-icons, @iconify-json/twemoji (Iconify's packaging of the
-// maintained Twemoji, github.com/jdecked/twemoji; SVGs optimised, artwork unchanged).
-// Re-runnable: output depends only on the lists below and the installed package versions.
+// Source: the simple-icons dev dependency. Every other icon is a Lucide line icon (scripts/gen-icons.mjs).
+// Re-runnable: output depends only on the list below and the installed package version.
 //
 // Usage: node scripts/gen-icon-assets.mjs
 
@@ -30,32 +27,9 @@ export const BRAND_SLUGS = [
   'mastodon', 'bluesky', 'feedly',
 ]
 
-/** Lucide name → emoji (names without a fitting emoji keep the line icon). */
-const LUCIDE = {
-  'alarm-clock': '⏰', bell: '🔔', 'book-open': '📖', bookmark: '🔖', bot: '🤖', briefcase: '💼',
-  bug: '🐛', calendar: '📅', 'calendar-clock': '🗓', 'chart-bar': '📊', 'chart-line': '📈',
-  'circle-help': '❓', 'clipboard-list': '📋', clock: '🕐', cloud: '☁', database: '🗄',
-  download: '📥', 'external-link': '🔗', file: '📄', 'file-text': '📄', flag: '🚩', folder: '📁',
-  globe: '🌐', history: '🕰', inbox: '📥', lightbulb: '💡', link: '🔗', 'list-checks': '✅',
-  'list-todo': '📝', mail: '📧', 'mail-open': '📨', 'message-circle': '💬', 'message-square': '💬',
-  'messages-square': '💬', newspaper: '📰', 'notebook-pen': '📝', package: '📦', pencil: '✏',
-  'refresh-cw': '🔄', rocket: '🚀', search: '🔍', send: '📤', server: '🖥', settings: '⚙',
-  smartphone: '📱', sparkles: '✨', 'square-check': '✅', star: '⭐', tag: '🏷', 'trending-up': '📈',
-  'triangle-alert': '⚠', user: '👤', users: '👥', wrench: '🔧', zap: '⚡',
-}
-
-/** Emoji → key: lower-case hex code points joined by '-', without U+FE0F (Twemoji file naming). */
-export function emojiKey(text) {
-  return [...text].map(ch => ch.codePointAt(0)).filter(cp => cp !== 0xfe0f).map(cp => cp.toString(16)).join('-')
-}
-
-/** Skin-tone variants are left out (the Client drops the modifier and asks for the default tone). */
-const SKIN_TONE = /(^|-)1f3f[b-f](-|$)/
-
 function main() {
   const siVersion = readJson('simple-icons/package.json').version
-  const twVersion = readJson('@iconify-json/twemoji/package.json').version
-  let version = `si${siVersion}-tw${twVersion}`
+  let version = `si${siVersion}`
 
   // ---- brands ----
   const siData = readJson('simple-icons/data/simple-icons.json')
@@ -72,43 +46,19 @@ function main() {
     brands[slug] = { title: meta.title, hex: meta.hex.toUpperCase(), path }
   }
 
-  // ---- Twemoji ----
-  const tw = readJson('@iconify-json/twemoji/icons.json')
-  const chars = readJson('@iconify-json/twemoji/chars.json')
-  const bodyOf = (name) => {
-    let n = name
-    let icon = tw.icons[n]
-    while (!icon && tw.aliases?.[n]) { n = tw.aliases[n].parent; icon = tw.icons[n] }
-    return icon?.body ?? null
-  }
-  // Every Twemoji except skin-tone variants (~1900 icons): an emoji the system font lacks would
-  // otherwise show as an empty box, and the Client never draws system emoji.
-  const color = {}
-  for (const [key, name] of Object.entries(chars)) {
-    const k = key.split('-').filter(h => h !== 'fe0f').join('-')
-    if (SKIN_TONE.test(k) || color[k]) continue
-    const body = bodyOf(name)
-    if (body) color[k] = { name, body }
-  }
-  const missing = Object.values(LUCIDE).filter(ch => !color[emojiKey(ch)])
-  if (missing.length) throw new Error(`Twemoji has no ${missing.join(' ')}`)
   // The selection is part of the version: the Client caches "no such icon" under it.
-  version += `-${createHash('sha256').update(JSON.stringify([BRAND_SLUGS, Object.keys(color).sort(), LUCIDE])).digest('hex').slice(0, 8)}`
-  const lucide = Object.fromEntries(Object.entries(LUCIDE).map(([n, ch]) => [n, emojiKey(ch)]))
+  version += `-${createHash('sha256').update(JSON.stringify(BRAND_SLUGS)).digest('hex').slice(0, 8)}`
 
   mkdirSync(join(root, 'assets'), { recursive: true })
   const sorted = obj => Object.fromEntries(Object.keys(obj).sort().map(k => [k, obj[k]]))
   writeFileSync(join(root, 'assets/brand-icons.json'), `${JSON.stringify({
     version, source: `simple-icons ${siVersion}`, license: 'CC0-1.0', viewBox: '0 0 24 24', icons: sorted(brands),
   })}\n`)
-  writeFileSync(join(root, 'assets/color-icons.json'), `${JSON.stringify({
-    version, source: `Twemoji via @iconify-json/twemoji ${twVersion}`, license: 'CC-BY-4.0', viewBox: `0 0 ${tw.width ?? 36} ${tw.height ?? 36}`, icons: sorted(color), lucide: sorted(lucide),
-  })}\n`)
   writeFileSync(join(root, 'client/src/ui/icon-assets.generated.js'), `// Generated by scripts/gen-icon-assets.mjs — do not edit.
 // Asset version: part of the Client's icon cache key (CONTRACT "彩色图标与品牌图标").
 export const ICON_ASSETS_VERSION = ${JSON.stringify(version)}
 `)
-  console.log(`brands ${Object.keys(brands).length}, emoji ${Object.keys(color).length}, lucide map ${Object.keys(lucide).length}, version ${version}`)
+  console.log(`brands ${Object.keys(brands).length}, version ${version}`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main()

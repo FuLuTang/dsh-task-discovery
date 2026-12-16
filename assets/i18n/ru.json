@@ -444,7 +444,7 @@
   "cli.err.host": "Не удалось добавить правило: {message}",
   "cli.exists": "Такое правило уже есть.",
   "target.cli": "Список разрешённых команд",
-  "admin.credits": "Значки: {twemoji} ({license}) · {simpleicons}",
+  "admin.credits": "Логотипы брендов: {simpleicons}",
   "status.skippedForNow": "Пропущено",
   "status.notInterested": "Не интересно",
   "app.name": "Поиск задач и подсказки",

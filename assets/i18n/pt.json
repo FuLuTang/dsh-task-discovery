@@ -444,7 +444,7 @@
   "cli.err.host": "Não foi possível adicionar a regra: {message}",
   "cli.exists": "Essa mesma regra já existe.",
   "target.cli": "Lista de comandos permitidos",
-  "admin.credits": "Ícones: {twemoji} ({license}) · {simpleicons}",
+  "admin.credits": "Ícones de marcas: {simpleicons}",
   "status.skippedForNow": "Adiada",
   "status.notInterested": "Sem interesse",
   "app.name": "Descoberta de tarefas e sugestões",

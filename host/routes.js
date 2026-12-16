@@ -7,7 +7,7 @@ import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } 
 import { searchTombstones } from './core/events.js'
 import { toChannelView } from './core/channels.js'
 import { activeRules } from './core/cli-allow.js'
-import { findBrandIcon, findColorIcon, iconAssets } from './icon-assets.js'
+import { findBrandIcon, iconAssets } from './icon-assets.js'
 import { i18nAsset } from './i18n-assets.js'
 import { dailyStatus, systemTzOffset, usageReport } from './core/budget.js'
 import { nextScriptRoundAt } from './core/due.js'
@@ -79,7 +79,7 @@ export class HttpError extends Error {
  * @property {number} [keepAliveMs]
  * @property {number} [maxSseClients]
  * @property {string} [prefix]
- * @property {()=>import('./icon-assets.js').IconAssets} [icons] colour icon data (default: assets/ read once)
+ * @property {()=>import('./icon-assets.js').IconAssets} [icons] brand icon data (default: assets/ read once)
  */
 
 /** @param {ServerResponse} res @param {number} status @param {unknown} body */
@@ -530,16 +530,6 @@ export function createApiHandler(deps) {
         const found = findBrandIcon(icons(), safeDecode(params[0]))
         if (!found) throw new HttpError(404, 'not-found', 'No such brand icon')
         return { etag: `"${found.version}-${found.icon.slug}"`, value: found.icon }
-      },
-    },
-    {
-      method: 'GET',
-      path: /^\/icon\/([^/]+)$/,
-      cache: true,
-      handle({ params }) {
-        const found = findColorIcon(icons(), safeDecode(params[0]))
-        if (!found) throw new HttpError(404, 'not-found', 'No such icon')
-        return { etag: `"${found.version}-${found.icon.key}"`, value: found.icon }
       },
     },
     {

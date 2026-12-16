@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { REMOTE_BRANDS, RETRY_AFTER_MS, THESVG_BASE, noteFailure, recentlyFailed, remoteBrand, tileLetter, tileTone } from '../client/src/ui/remote-brands.js'
-import { pickIcon } from '../client/src/ui/icon-store.js'
+import { monoIcon } from '../client/src/ui/icon-name.js'
 
 const root = new URL('../', import.meta.url)
 const src = p => readFile(new URL(p, root), 'utf8')
@@ -17,7 +17,7 @@ test('only brands the plugin does not ship go to theSVG; the bundled ones never 
   assert.equal(remoteBrand('wecom').url, null, 'theSVG has no WeCom: tile only')
   assert.equal(remoteBrand('some-new-app').url, `${THESVG_BASE}some-new-app/default.svg`, 'unknown names tried as slugs')
   assert.equal(remoteBrand('Bad Name').url, null)
-  assert.deepEqual(pickIcon('brand:outlook-calendar').remote, { kind: 'brand', key: 'outlook-calendar' }, 'hyphenated names accepted')
+  assert.equal(monoIcon('brand:outlook-calendar').key, 'outlook-calendar', 'hyphenated names accepted')
 })
 
 test('tile: first letter (CJK as is, Latin upper-cased) and a stable colour', () => {
