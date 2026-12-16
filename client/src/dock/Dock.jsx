@@ -86,21 +86,22 @@ export function Dock(props) {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false
     }
-    // Order matters (PLAN §7): tell the Host first, then fill and focus the composer.
-    // The dock only renders over an empty draft, so setDraft never replaces user text.
-    actions.markClicked(item.id, sessionId)
     // Where the prompt goes (CONTRACT §19): the detail card of a pushed item may name this
     // conversation (`here`) or a conversation linked in the title; a plain click on a pushed item
     // opens a new conversation in its own workspace.
     const target = info?.target ?? (item.scope === 'other' ? 'home' : 'here')
-    if (target === 'home') {
-      void actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title))
-      return undefined
-    }
     if (target !== 'here') {
-      void actions.openWithDraft(sessionId, target.sessionId, item.prompt)
+      // Another conversation can fail to open: the entry counts as clicked only once the prompt is
+      // in a composer; it is hidden meanwhile and comes back when that fails.
+      const work = target === 'home'
+        ? () => actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title))
+        : () => actions.openWithDraft(sessionId, target.sessionId, item.prompt)
+      void actions.clickAfter(item.id, sessionId, work)
       return undefined
     }
+    // Order matters (PLAN §7): tell the Host first, then fill and focus the composer.
+    // The dock only renders over an empty draft, so setDraft never replaces user text.
+    actions.markClicked(item.id, sessionId)
     inputActions.setDraft(item.prompt)
     requestAnimationFrame(() => actions.focusInput(sessionId))
   }, [actions, inputActions, sessionId])

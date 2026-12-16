@@ -38,7 +38,6 @@ test('product name lives in one key per language and is filled everywhere', () =
     for (const [key, value] of Object.entries(dict)) assert.ok(!value.includes('{app}'), `${lang} ${key} still has {app}`)
   }
   assert.equal(withAppName({ 'app.name': 'N', a: '用{app}，{app}' }).a, '用N，N')
-  assert.ok(DICTIONARIES.zh['hint.lead'].includes('任务发现&推荐'))
 })
 
 test('wording: Chinese UI says 推荐 (never 建议) and never spells the old name', () => {
@@ -563,7 +562,7 @@ test('plain wording: no internal jargon in user-facing Chinese copy', () => {
   assert.ok(zh['settings.after.create'].includes('渠道 = 插件盯着的一个信息来源'))
   assert.ok(en['ch.desc'].startsWith('A channel is one place the plugin watches'))
   for (const [key, value] of Object.entries(zh)) {
-    if (key === 'card.source' || key === 'reason.anchor-closed' || key.startsWith('preview.item')) continue
+    if (key === 'reason.anchor-closed' || key.startsWith('preview.item')) continue
     assert.ok(!/来源对话|检查来源/.test(value), `${key}: use 渠道: ${value}`)
   }
 })

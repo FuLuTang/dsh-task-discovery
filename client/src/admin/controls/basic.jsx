@@ -69,8 +69,3 @@ export function SaveState({ state, t, errorText }) {
     </span>
   )
 }
-
-/** Visually hidden text for assistive tech. */
-export function Hidden({ children, id }) {
-  return <span id={id} className="tda-sr-only">{children}</span>
-}

@@ -511,8 +511,8 @@ export function createApiHandler(deps) {
     },
     {
       // A suggestion pushed from another workspace is done there (CONTRACT §19): a new ordinary
-      // conversation in that workspace. Keyed by workspace, since the click has already taken the
-      // event out of its list.
+      // conversation in that workspace. Keyed by workspace. The Client reports the click only after
+      // the prompt landed in the new conversation, so a failed creation leaves the item in place.
       method: 'POST',
       path: /^\/workspaces\/([^/]+)\/sessions$/,
       async handle({ params }) {

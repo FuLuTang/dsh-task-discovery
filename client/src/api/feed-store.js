@@ -200,18 +200,39 @@ export function createFeedStore(options = {}) {
     }
   }
 
+  const markClicked = async (id, sessionId) => {
+    setHidden(id, true, true)
+    const ok = await mark('click', id, sessionId)
+    if (!ok) options.onMarkFailed?.('click', sessionId)
+    else void refreshWatched(false)
+  }
+
   return {
     sourceFor,
     revSource,
     /** Re-read every watched session now (e.g. after the management page changed what they show). */
     refreshAll: () => refreshWatched(false),
 
-    /** Optimistically hide, then tell the Host. A failed click stays hidden: the prompt is already in use. */
-    async markClicked(id, sessionId) {
+    /** Optimistically hide, then tell the Host. A failed report stays hidden: the prompt is already in use. */
+    markClicked,
+
+    /**
+     * Click whose prompt may not land (a conversation to create or open): hide the entry at once so it
+     * cannot be clicked twice, run `work`, and only when it reports success tell the Host (which turns
+     * the click into a tombstone). Failure (false or a throw) shows the entry again, nothing reported.
+     * @param {() => Promise<boolean>} work - resolves true when the prompt is in a composer.
+     * @returns {Promise<boolean>}
+     */
+    async clickAfter(id, sessionId, work) {
       setHidden(id, true, true)
-      const ok = await mark('click', id, sessionId)
-      if (!ok) options.onMarkFailed?.('click', sessionId)
-      else void refreshWatched(false)
+      let landed = false
+      try { landed = (await work()) === true } catch { /* treated as a failure */ }
+      if (!landed) {
+        setHidden(id, false, true)
+        return false
+      }
+      await markClicked(id, sessionId)
+      return true
     },
 
     /**

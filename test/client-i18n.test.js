@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import en from '../client/src/i18n/en.js'
 import zh from '../client/src/i18n/zh.js'
 import { PROBLEM_CODES, describeProblems, pluralKey, problemKey } from '../client/src/i18n/problems.js'
-import { formatDate } from '../client/src/i18n/index.js'
 
 // {app} (the product name, filled in at registration) may appear in one language only.
 const placeholders = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).filter(name => name !== 'app').sort().join()
@@ -42,13 +41,6 @@ test('plural keys exist in both dictionaries', () => {
     assert.ok(en[key] && zh[key], key)
   }
 })
-
-test('formatDate handles missing values and locales', () => {
-  assert.equal(formatDate(null, 'zh'), '')
-  assert.match(formatDate(Date.UTC(2026, 11, 4), 'zh'), /2026/)
-  assert.match(formatDate(Date.UTC(2026, 11, 4), 'en'), /2026/)
-})
-
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 

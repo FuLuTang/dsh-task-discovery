@@ -6,9 +6,6 @@ export const PACKAGE_NAME = 'dsh-task-discovery'
 /** Locale namespace for this plugin's dictionaries. */
 export const LOCALE_NS = 'dshTaskDiscovery'
 
-/** Prefix for CSS classes and data attributes, so nothing collides with host styles. */
-export const CSS_PREFIX = 'tdx'
-
 /** API root relative to document.baseURI (CONTRACT §4). */
 export const API_ROOT = 'task-discovery/api/'
 

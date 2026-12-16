@@ -205,8 +205,6 @@ export default {
   'q.moveLabel': 'Move “{title}” to another list',
   'q.targetFull': '{name} (full)',
   'q.close': 'Remove this suggestion',
-  'q.closeConfirm.title': 'Remove this suggestion?',
-  'q.closeConfirm.body': '“{title}” moves to Handled suggestions and is no longer shown.',
 
   'tomb.title': 'Handled suggestions',
   'tomb.desc': 'Clicked, skipped or closed suggestions; the plugin uses them to avoid repeats.',

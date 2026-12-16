@@ -205,8 +205,6 @@ export default {
   'q.moveLabel': '把「{title}」移到其他列表',
   'q.targetFull': '{name}（已满）',
   'q.close': '移除这条推荐',
-  'q.closeConfirm.title': '移除这条推荐？',
-  'q.closeConfirm.body': '「{title}」会移到已处理的推荐，不再显示。',
 
   'tomb.title': '已处理的推荐',
   'tomb.desc': '点过、跳过或已结束的推荐，插件靠它们避免重复推荐。',

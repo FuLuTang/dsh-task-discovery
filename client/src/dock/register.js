@@ -18,9 +18,11 @@ export function registerDock(ctx, shared) {
     if (input && typeof input.notify === 'function') input.notify('error', text)
     else console.warn(`[dsh-task-discovery] ${text}`)
   }
-  /** Open a conversation with text left in its composer; tell `from` when that fails. */
+  /** Open a conversation with text left in its composer; tell `from` when that fails. Resolves true when the text landed. */
   const draftIn = async (from, target, text, references) => {
-    if (!(await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput }))) notify(from, t('dock.openSessionFailed'))
+    if (await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) return true
+    notify(from, t('dock.openSessionFailed'))
+    return false
   }
 
   // One stable actions object: the inject factory may run per binding, and identity
@@ -28,6 +30,8 @@ export function registerDock(ctx, shared) {
   const actions = Object.freeze({
     markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
     markSkipped: (id, sessionId, reason) => { void store.markSkipped(id, sessionId, reason) },
+    /** Mark clicked only when `work` (resolves true) got the prompt into a composer. */
+    clickAfter: (id, sessionId, work) => store.clickAfter(id, sessionId, work),
     sessionTitle: id => sessionTitle(id),
     focusInput: (sessionId) => { conversationInput(sessionId)?.focus() },
     openConfig,
@@ -35,18 +39,18 @@ export function registerDock(ctx, shared) {
     notifyOpenFailed: (sessionId, reason) => {
       notify(sessionId, t(reason === 'archived' ? 'dock.openSessionArchived' : 'dock.openSessionFailed'))
     },
-    /** Open an existing conversation with a draft (CONTRACT §19). */
+    /** Open an existing conversation with a draft (CONTRACT §19). Resolves true when the draft landed. */
     openWithDraft: (from, target, text) => draftIn(from, target, text),
-    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
+    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). Resolves true when the draft landed. */
     openNewInWorkspace: async (from, workspaceId, { text, references }) => {
       let created
       try {
         created = await apiRequest('POST', `workspaces/${encodeURIComponent(workspaceId)}/sessions`)
       } catch {
         notify(from, t('dock.newSessionFailed'))
-        return
+        return false
       }
-      await draftIn(from, created.sessionId, text, references)
+      return draftIn(from, created.sessionId, text, references)
     },
     setPreview: value => previewSource.set(value),
     sampleSessionId: current => sampleSessionId(current),

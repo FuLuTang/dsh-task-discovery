@@ -12,13 +12,7 @@ export default {
   'dock.more.one': '{count} suggestion',
   'dock.more.other': '{count} suggestions',
   'dock.more.collapse': 'Hide suggestions',
-  'card.source': 'From {channel}',
-  'card.verified': 'Verified as of {date}',
-  // The no-break space keeps one space before the link inside the flex line.
-  'hint.lead': 'To enable {app}, go to\u00a0',
-  'hint.link': 'Plugin settings →',
   'hint.error': '{app} error: {reason}',
-  'hint.errorLink': 'Go to plugin settings →',
   'hint.separator': '; ',
   'problem.no-main-model': 'No model is selected for suggestions',
   'problem.no-channel-model': 'No model is selected for checking channels',

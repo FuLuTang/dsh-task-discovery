@@ -424,17 +424,39 @@ function createFeedStore(options = {}) {
       }
     }
   };
+  const markClicked = async (id2, sessionId) => {
+    setHidden(id2, true, true);
+    const ok = await mark("click", id2, sessionId);
+    if (!ok) options.onMarkFailed?.("click", sessionId);
+    else void refreshWatched(false);
+  };
   return {
     sourceFor,
     revSource,
     /** Re-read every watched session now (e.g. after the management page changed what they show). */
     refreshAll: () => refreshWatched(false),
-    /** Optimistically hide, then tell the Host. A failed click stays hidden: the prompt is already in use. */
-    async markClicked(id2, sessionId) {
+    /** Optimistically hide, then tell the Host. A failed report stays hidden: the prompt is already in use. */
+    markClicked,
+    /**
+     * Click whose prompt may not land (a conversation to create or open): hide the entry at once so it
+     * cannot be clicked twice, run `work`, and only when it reports success tell the Host (which turns
+     * the click into a tombstone). Failure (false or a throw) shows the entry again, nothing reported.
+     * @param {() => Promise<boolean>} work - resolves true when the prompt is in a composer.
+     * @returns {Promise<boolean>}
+     */
+    async clickAfter(id2, sessionId, work) {
       setHidden(id2, true, true);
-      const ok = await mark("click", id2, sessionId);
-      if (!ok) options.onMarkFailed?.("click", sessionId);
-      else void refreshWatched(false);
+      let landed = false;
+      try {
+        landed = await work() === true;
+      } catch {
+      }
+      if (!landed) {
+        setHidden(id2, false, true);
+        return false;
+      }
+      await markClicked(id2, sessionId);
+      return true;
     },
     /**
      * Optimistically hide; restore the entry if the Host never accepts the skip.
@@ -463,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "e1922db71a3f", "es": "37341552717f", "fr": "fe47dd7c71b4", "ja": "9fc25f96bf6f", "pt": "7a66d3fdcfe3", "ru": "ab1034702b45" };
+var REMOTE_I18N = { "de": "d403f1036e2a", "es": "119ac4c0b751", "fr": "dcdf03a81b40", "ja": "7ffeb9818748", "pt": "7088ab87390e", "ru": "13c3b0f20956" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -711,8 +733,6 @@ var admin_en_default = {
   "q.moveLabel": "Move “{title}” to another list",
   "q.targetFull": "{name} (full)",
   "q.close": "Remove this suggestion",
-  "q.closeConfirm.title": "Remove this suggestion?",
-  "q.closeConfirm.body": "“{title}” moves to Handled suggestions and is no longer shown.",
   "tomb.title": "Handled suggestions",
   "tomb.desc": "Clicked, skipped or closed suggestions; the plugin uses them to avoid repeats.",
   "tomb.search": "Search titles and prompts",
@@ -985,13 +1005,7 @@ var en_default = {
   "dock.more.one": "{count} suggestion",
   "dock.more.other": "{count} suggestions",
   "dock.more.collapse": "Hide suggestions",
-  "card.source": "From {channel}",
-  "card.verified": "Verified as of {date}",
-  // The no-break space keeps one space before the link inside the flex line.
-  "hint.lead": "To enable {app}, go to ",
-  "hint.link": "Plugin settings →",
   "hint.error": "{app} error: {reason}",
-  "hint.errorLink": "Go to plugin settings →",
   "hint.separator": "; ",
   "problem.no-main-model": "No model is selected for suggestions",
   "problem.no-channel-model": "No model is selected for checking channels",
@@ -1229,8 +1243,6 @@ var admin_zh_default = {
   "q.moveLabel": "把「{title}」移到其他列表",
   "q.targetFull": "{name}（已满）",
   "q.close": "移除这条推荐",
-  "q.closeConfirm.title": "移除这条推荐？",
-  "q.closeConfirm.body": "「{title}」会移到已处理的推荐，不再显示。",
   "tomb.title": "已处理的推荐",
   "tomb.desc": "点过、跳过或已结束的推荐，插件靠它们避免重复推荐。",
   "tomb.search": "搜索标题或提示词",
@@ -1503,12 +1515,7 @@ var zh_default = {
   "dock.more.one": "{count} 条推荐",
   "dock.more.other": "{count} 条推荐",
   "dock.more.collapse": "收起推荐",
-  "card.source": "来源：{channel}",
-  "card.verified": "截至 {date} 核实",
-  "hint.lead": "要启用{app}，请先前往",
-  "hint.link": "插件配置 →",
   "hint.error": "{app}出错：{reason}",
-  "hint.errorLink": "前往插件配置 →",
   "hint.separator": "；",
   "problem.no-main-model": "还没有选择整理推荐用的模型",
   "problem.no-channel-model": "还没有选择检查渠道用的模型",
@@ -6100,16 +6107,13 @@ function Dock(props) {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false;
     }
-    actions.markClicked(item.id, sessionId);
     const target = info?.target ?? (item.scope === "other" ? "home" : "here");
-    if (target === "home") {
-      void actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title));
-      return void 0;
-    }
     if (target !== "here") {
-      void actions.openWithDraft(sessionId, target.sessionId, item.prompt);
+      const work = target === "home" ? () => actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title)) : () => actions.openWithDraft(sessionId, target.sessionId, item.prompt);
+      void actions.clickAfter(item.id, sessionId, work);
       return void 0;
     }
+    actions.markClicked(item.id, sessionId);
     inputActions.setDraft(item.prompt);
     requestAnimationFrame(() => actions.focusInput(sessionId));
   }, [actions, inputActions, sessionId]);
@@ -6256,7 +6260,9 @@ function registerDock(ctx, shared2) {
     else console.warn(`[dsh-task-discovery] ${text}`);
   };
   const draftIn = async (from, target, text, references) => {
-    if (!await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) notify(from, t("dock.openSessionFailed"));
+    if (await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) return true;
+    notify(from, t("dock.openSessionFailed"));
+    return false;
   };
   const actions = Object.freeze({
     markClicked: (id2, sessionId) => {
@@ -6265,6 +6271,8 @@ function registerDock(ctx, shared2) {
     markSkipped: (id2, sessionId, reason) => {
       void store.markSkipped(id2, sessionId, reason);
     },
+    /** Mark clicked only when `work` (resolves true) got the prompt into a composer. */
+    clickAfter: (id2, sessionId, work) => store.clickAfter(id2, sessionId, work),
     sessionTitle: (id2) => sessionTitle2(id2),
     focusInput: (sessionId) => {
       conversationInput(sessionId)?.focus();
@@ -6274,18 +6282,18 @@ function registerDock(ctx, shared2) {
     notifyOpenFailed: (sessionId, reason) => {
       notify(sessionId, t(reason === "archived" ? "dock.openSessionArchived" : "dock.openSessionFailed"));
     },
-    /** Open an existing conversation with a draft (CONTRACT §19). */
+    /** Open an existing conversation with a draft (CONTRACT §19). Resolves true when the draft landed. */
     openWithDraft: (from, target, text) => draftIn(from, target, text),
-    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). */
+    /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). Resolves true when the draft landed. */
     openNewInWorkspace: async (from, workspaceId, { text, references }) => {
       let created;
       try {
         created = await apiRequest("POST", `workspaces/${encodeURIComponent(workspaceId)}/sessions`);
       } catch {
         notify(from, t("dock.newSessionFailed"));
-        return;
+        return false;
       }
-      await draftIn(from, created.sessionId, text, references);
+      return draftIn(from, created.sessionId, text, references);
     },
     setPreview: (value) => previewSource.set(value),
     sampleSessionId: (current) => sampleSessionId(current)
