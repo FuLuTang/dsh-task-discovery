@@ -735,3 +735,4 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 其他对话看到的来源表（`renderSourcesContext`）总长上限 `SOURCES_CONTEXT_MAX` = 4000 字符，超出的渠道合成一行「N more sources not listed」。
 - 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。工具说明建议保留「Project materials」一节：每个活跃项目的要求、实现、对外展示、上游各在哪，以及关键日期。
 - **调频**（同日补充）：`investigationIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))`：发现型条目每连续被跳过 3 条，调查请求间隔多一天，最长 4 天（不会停）；用户点击一条发现型条目即复位为每天。`investigationDecision` 的 `intervalDays` 未到时返回 `resting`。
+- **显示位**（同日补充，`selectDisplayEvents`）：按 §19 的顺序选出前 `maxItems` 条；若其中没有发现型、而候选里更靠后有一条，它替换最后一条提醒（`maxItems` 为 1 时不替换）。没有发现型时提醒照常占满所有位置。

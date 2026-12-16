@@ -306,7 +306,6 @@ export function selectDisplayEvents({ pluginState, storeFailed = false, workspac
   const seen = new Set()
   const take = (/** @type {string[]} */ ids) => {
     for (const id of ids) {
-      if (out.length >= maxItems) return
       if (seen.has(id)) continue
       const ev = eventsById.get(id)
       if (!ev || ev.status !== 'active') continue
@@ -318,7 +317,13 @@ export function selectDisplayEvents({ pluginState, storeFailed = false, workspac
   if (ws && ws.type === 'dedicated' && ws.classified) take(ws.eventIds)
   for (const list of Object.values(lists.workspaces)) take(list.eventIds.filter((id) => eventsById.get(id)?.pushGlobal === true))
   take(lists.global)
-  return out
+  const shown = out.slice(0, Math.max(0, maxItems))
+  // One place is kept for a discovery when there is one: it replaces the last reminder.
+  if (shown.length >= 2 && !shown.some((e) => e.kind === 'discovery')) {
+    const d = out.find((e) => e.kind === 'discovery')
+    if (d) shown[shown.length - 1] = d
+  }
+  return shown
 }
 
 /**

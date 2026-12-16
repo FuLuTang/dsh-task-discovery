@@ -188,3 +188,15 @@ test('toItemView: kind, shortTitle and actionLabel are handed over; a channel-le
   const old = toItemView(ev('o'), null)
   assert.deepEqual([old.kind, old.shortTitle, old.actionLabel], ['reminder', null, null], 'events from before kinds are reminders')
 })
+
+test('display rule: a discovery further down takes the last place when none is shown', () => {
+  const events = map(ev('r1'), ev('r2'), ev('r3'), ev('r4'), ev('f1', { kind: 'discovery' }), ev('f2', { kind: 'discovery' }))
+  const lists = { global: ['r1', 'r2', 'r3', 'r4', 'f1', 'f2'], workspaces: {} }
+  const ids = (/** @type {any} */ o) => selectDisplayEvents({ pluginState: 'ok', lists, eventsById: events, workspaceId: null, maxItems: 3, ...o }).map((e) => e.id)
+  assert.deepEqual(ids({}), ['r1', 'r2', 'f1'])
+  assert.deepEqual(ids({ maxItems: 1 }), ['r1'], 'one place: list order only')
+  const noD = map(ev('r1'), ev('r2'), ev('r3'), ev('r4'))
+  assert.deepEqual(selectDisplayEvents({ pluginState: 'ok', lists: { global: ['r1', 'r2', 'r3', 'r4'], workspaces: {} }, eventsById: noD, workspaceId: null, maxItems: 3 }).map((e) => e.id), ['r1', 'r2', 'r3'], 'no discovery: reminders fill every place')
+  const early = map(ev('f1', { kind: 'discovery' }), ev('r1'), ev('r2'), ev('r3'))
+  assert.deepEqual(selectDisplayEvents({ pluginState: 'ok', lists: { global: ['f1', 'r1', 'r2', 'r3'], workspaces: {} }, eventsById: early, workspaceId: null, maxItems: 3 }).map((e) => e.id), ['f1', 'r1', 'r2'])
+})
