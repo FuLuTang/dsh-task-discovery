@@ -309,7 +309,7 @@
   "preview.desc": "サンプルのおすすめを表示してレイアウトを確認します（サイドバーのバッジも含みます）。このブラウザでのみ有効です。",
   "preview.badge": "サンプル",
   "preview.note": "レイアウトのプレビューです。これらはサンプルです。×で次の項目が表示され、クリックすると入力欄に入るだけです",
-  "preview.item1.title": "Aliceへの返信：[チェックリスト](https://example.com/checklist)を[金曜日のリリース](https://example.com/release)の前に確認する",
+  "preview.item1.title": "Alice に返信：金曜リリース前の[チェックリスト](https://example.com/checklist)を確認",
   "preview.item1.prompt": "（サンプル）金曜日のリリース前にチェックリストを確認するという、Aliceへの返信の下書きを作成してください。",
   "preview.item1.channel": "メール",
   "preview.item2.title": "dsh-task-discovery で私のレビュー待ちの3件のプルリクエストを確認し、CIが失敗している理由を調べる",
@@ -405,7 +405,6 @@
   "preview.item6.prompt": "（サンプル）Bobに返信し、来週の旅行の日程を確認してください。",
   "preview.item6.channel": "メール",
   "preview.item7.title": "Django 課題は金曜締切、API が 2 つ未実装",
-  "preview.item7.link": "会話",
   "preview.item7.detail": "Moodle では projetwebdjango の課題は金曜締切。ローカルのリポジトリを見ると、ログインと注文の API がまだなく、最後のコミットは 3 日前。次にグループチャットで担当者を確認する予定。",
   "preview.item7.prompt": "（サンプル）projetwebdjango に足りない API を洗い出し、締切までの計画を立てて。",
   "preview.item7.channel": "Moodle",
@@ -524,5 +523,9 @@
   "preview.item8.prompt": "（サンプル）RCW のグループチャット向けに、レポートを引き受けて残りの分担を挙げるメッセージを下書きして。",
   "preview.item8.channel": "学校のメール",
   "field.investigationsPerDay.label": "1 日の調査回数",
-  "field.investigationsPerDay.desc": "強いモデルが 1 日に深く調べる手がかりの上限数です。1 日の上限に含まれます。0 で調査しません。"
+  "field.investigationsPerDay.desc": "強いモデルが 1 日に深く調べる手がかりの上限数です。1 日の上限に含まれます。0 で調査しません。",
+  "preview.item1.detail": "Alice が月曜に、金曜リリース前のチェックリストを誰が確認するか尋ねています。\n\nテストとロールバックがまだ未チェックで、木曜までに返事がほしいそうです。",
+  "preview.item1.action": "返信を下書き",
+  "q.emptyRest": "ほかの {count} 個のワークスペースには提案がありません",
+  "q.emptyRestHide": "提案のないワークスペースを隠す"
 }

@@ -317,7 +317,7 @@ test('hover card beside the pointer: right of it, below the hovered row; flips a
   const anchor = { left: 100, top: 600, right: 500, bottom: 640 }
   const viaAnchor = placeFloatingCard({ point: null, anchor, card, viewport })
   assert.deepEqual({ ...viaAnchor, maxHeight: 0 }, { ...placeCard({ anchor, card, viewport }), maxHeight: 0 })
-  assert.equal(viaAnchor.maxHeight, 232, 'but never taller than the card cap')
+  assert.equal(viaAnchor.maxHeight, CARD_MAX_HEIGHT, 'but never taller than the card cap')
 })
 
 import { bridgeTriangle, inSafeTriangle, nearEdge } from '../client/src/ui/position.js'
@@ -411,7 +411,8 @@ import { PREVIEW_VISIBLE, initialRotation, rotateAfterDismiss, rotationItems, sa
 test('preview pool covers the edge cases; the conversation-link sample needs a session to point at', () => {
   const tt = (k, p) => (en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => p?.[n] ?? `{${n}}`)
   const pool = samplePool(tt, 0, { sessionLinkId: 'session-abc' })
-  assert.ok(hasLinks(pool[0].title) && parseInlineLinks(pool[0].title).filter(s => s.type === 'link').length >= 2, 'several web links')
+  assert.equal(parseInlineLinks(pool[0].title).filter(s => s.type === 'link').length, 1, 'one web link (round 2: at most one per title)')
+  assert.ok(pool[0].actionLabel && pool[0].detail !== pool[0].prompt, 'sample 1: its own action and a detail')
   assert.ok(/\p{Extended_Pictographic}/u.test(pool[0].icon), 'emoji icon')
   assert.ok(pool.some(i => i.icon === 'git-pull-request'), 'Lucide icon')
   assert.ok(pool.some(i => i.icon === ''), 'no icon → default')

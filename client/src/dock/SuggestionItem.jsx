@@ -12,7 +12,8 @@
 
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CloseGlyph, Icon } from '../ui/Icon.jsx'
-import { FloatingCard } from '../ui/FloatingCard.jsx'
+import { FloatingCard, composerBounds } from '../ui/FloatingCard.jsx'
+import { STACK_OPEN_DELAY_MS } from '../constants.js'
 import { useHoverCard } from '../ui/useHoverCard.js'
 import { ItemDetails } from './ItemDetails.jsx'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
@@ -32,6 +33,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   const [byTouch, setByTouch] = useState(false)
   const card = useHoverCard({
     hoverCapable,
+    openDelayMs: variant === 'stack' ? STACK_OPEN_DELAY_MS : undefined,
     disabled: measuring || leaving,
     onLongPress: () => { setByTouch(true); onLongPress?.(index) },
   })
@@ -100,8 +102,18 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     const el = card.anchorRef.current?.querySelector?.('.tdx-item-title')
     setTitleCut(!!el && el.scrollWidth > el.clientWidth + 1)
   }, [card.open, card.anchorRef])
-  // Vertical list: the card floats above the whole group, left-aligned with it.
-  const groupRef = useMemo(() => ({ get current() { return card.anchorRef.current?.closest?.('.tdx-stack') ?? null } }), [card.anchorRef])
+  // Placement (0.3 review, round 2), always inside the composer card's left / right edges:
+  //  - vertical list: right under the hovered row, 4px away;
+  //  - single row: above the whole dock (so above the preview bar too), 8px away.
+  const placeOptions = useMemo(() => () => {
+    const el = card.anchorRef.current
+    const bounds = composerBounds(el)
+    if (variant === 'stack') return { prefer: 'below', gap: 4, bounds }
+    const own = el?.getBoundingClientRect?.()
+    const dockTop = el?.closest?.('.tdx-dock')?.getBoundingClientRect?.().top
+    const anchor = own && Number.isFinite(dockTop) ? { left: own.left, right: own.right, top: Math.min(dockTop, own.top), bottom: own.bottom } : undefined
+    return { anchor, prefer: 'above', gap: 8, bounds }
+  }, [card.anchorRef, variant])
 
   const expand = onExpand && !measuring
   const anchorProps = measuring ? {} : card.anchorProps
@@ -173,7 +185,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           cardProps={card.cardProps}
           onClose={card.close}
           className="tdx-card"
-          placeRef={variant === 'stack' ? groupRef : null}
+          placeOptions={placeOptions}
         >
           <ErrorBoundary label="detail card" resetKey={item.id}>
             <ItemDetails item={item} showTitle={!!short || titleCut} t={t} localeId={localeId} openSession={openSession} onSessionFail={onSessionFail} onNotInterested={handleNotInterested} onUseIn={handleUseIn} Portal={Portal} byTouch={byTouch} />

@@ -291,7 +291,7 @@
   "preview.desc": "Muestra sugerencias de ejemplo para revisar el diseño (también las insignias de la barra lateral); solo en este navegador.",
   "preview.badge": "Ejemplo",
   "preview.note": "Vista previa del diseño: son ejemplos. × muestra el siguiente; al pulsar uno solo se rellena el cuadro de redacción",
-  "preview.item1.title": "Responder a Alice: confirma la [lista de comprobación](https://example.com/checklist) antes de la [publicación del viernes](https://example.com/release)",
+  "preview.item1.title": "Responder a Alice: confirmar la [lista de control](https://example.com/checklist) antes del lanzamiento del viernes",
   "preview.item1.prompt": "(Ejemplo) Redacta una respuesta a Alice confirmando la lista de comprobación antes de la publicación del viernes.",
   "preview.item1.channel": "Correo",
   "preview.item2.title": "Revisa las tres pull requests que esperan tu revisión en dsh-task-discovery y averigua por qué falla CI",
@@ -387,7 +387,6 @@
   "preview.item6.prompt": "(Ejemplo) Responde a Bob y confirma el itinerario del viaje de la semana que viene.",
   "preview.item6.channel": "Correo",
   "preview.item7.title": "Proyecto Django para el viernes, faltan dos endpoints",
-  "preview.item7.link": "conversación",
   "preview.item7.detail": "Moodle indica que la entrega projetwebdjango vence el viernes. En el repositorio local faltan los endpoints de login y de pedidos; el último commit es de hace tres días. Luego miraré en el chat del grupo quién los tiene.",
   "preview.item7.prompt": "(Ejemplo) Revisa qué endpoints le faltan a projetwebdjango y planifícalos según la fecha límite.",
   "preview.item7.channel": "Moodle",
@@ -524,5 +523,9 @@
   "preview.item8.prompt": "(Ejemplo) Redacta un mensaje para el chat del grupo de RCW: quedarme con el informe y repartir lo que queda.",
   "preview.item8.channel": "Correo de la universidad",
   "field.investigationsPerDay.label": "Investigaciones al día",
-  "field.investigationsPerDay.desc": "Cuántas pistas puede investigar a fondo el modelo potente cada día, como máximo; cuenta para el límite diario. 0 las desactiva."
+  "field.investigationsPerDay.desc": "Cuántas pistas puede investigar a fondo el modelo potente cada día, como máximo; cuenta para el límite diario. 0 las desactiva.",
+  "preview.item1.detail": "Alice escribió el lunes preguntando quién confirma la lista de control antes del lanzamiento del viernes.\n\nFaltan las pruebas y la reversión; espera respuesta antes del jueves.",
+  "preview.item1.action": "Redactar respuesta",
+  "q.emptyRest": "Otros {count} espacios de trabajo sin sugerencias",
+  "q.emptyRestHide": "Ocultar los espacios de trabajo sin sugerencias"
 }

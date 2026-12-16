@@ -291,7 +291,7 @@
   "preview.desc": "Affiche des suggestions d’exemple pour vérifier la mise en page (badges de la barre latérale aussi) ; seulement dans ce navigateur.",
   "preview.badge": "Exemple",
   "preview.note": "Aperçu de la mise en page : ce sont des exemples. × affiche le suivant ; cliquer sur l’un d’eux remplit seulement la zone de saisie",
-  "preview.item1.title": "Répondre à Alice : confirmer la [liste de contrôle](https://example.com/checklist) avant la [sortie de vendredi](https://example.com/release)",
+  "preview.item1.title": "Répondre à Alice : confirmer la [liste de contrôle](https://example.com/checklist) avant la sortie de vendredi",
   "preview.item1.prompt": "(Exemple) Rédige une réponse à Alice pour confirmer la liste de contrôle avant la sortie de vendredi.",
   "preview.item1.channel": "Mail",
   "preview.item2.title": "Relire les trois pull requests qui vous attendent dans dsh-task-discovery et trouver pourquoi la CI échoue",
@@ -387,7 +387,6 @@
   "preview.item6.prompt": "(Exemple) Répondre à Bob et confirmer le programme du voyage de la semaine prochaine.",
   "preview.item6.channel": "Mail",
   "preview.item7.title": "Projet Django à rendre vendredi, deux endpoints manquent",
-  "preview.item7.link": "discussion",
   "preview.item7.detail": "Moodle indique que le devoir projetwebdjango est à rendre vendredi. Dans le dépôt local, les endpoints de connexion et de commande ne sont pas écrits ; le dernier commit date de trois jours. Je vais ensuite voir dans le groupe qui s’en charge.",
   "preview.item7.prompt": "(Exemple) Vérifie quels endpoints manquent à projetwebdjango et planifie-les avant l’échéance.",
   "preview.item7.channel": "Moodle",
@@ -524,5 +523,9 @@
   "preview.item8.prompt": "(Exemple) Rédige un message pour le groupe RCW : je prends le rapport, et voici la répartition du reste.",
   "preview.item8.channel": "Mail de l’IUT",
   "field.investigationsPerDay.label": "Enquêtes par jour",
-  "field.investigationsPerDay.desc": "Combien de pistes le modèle puissant peut creuser chaque jour, au plus ; compte dans la limite quotidienne. 0 désactive les enquêtes."
+  "field.investigationsPerDay.desc": "Combien de pistes le modèle puissant peut creuser chaque jour, au plus ; compte dans la limite quotidienne. 0 désactive les enquêtes.",
+  "preview.item1.detail": "Alice a écrit lundi pour savoir qui valide la liste de contrôle avant la sortie de vendredi.\n\nLes tests et le retour arrière ne sont pas encore cochés ; elle aimerait une réponse d’ici jeudi.",
+  "preview.item1.action": "Rédiger la réponse",
+  "q.emptyRest": "{count} autres espaces de travail sans suggestion",
+  "q.emptyRestHide": "Masquer les espaces de travail sans suggestion"
 }

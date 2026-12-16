@@ -154,18 +154,20 @@ export function Banner({ status, onRevealChannels }) {
         ) : null}
       </div>
       <div className="tda-banner-actions">
-        <Button size="sm" onClick={openMain} disabled={openState.phase === 'saving' || !mainOk} title={mainOk ? undefined : t('main.openDisabled')}>{t('banner.openMain')}</Button>
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={runNow}
-          disabled={runState.phase === 'saving' || data.roundRunning || kind === 'setup' || kind === 'frozen' || kind === 'disabled'}
-          aria-describedby={runHintId}
-        >
-          {t('banner.runNow')}
-        </Button>
+        <div className="tda-banner-buttons">
+          <Button size="sm" variant="ghost" onClick={openMain} disabled={openState.phase === 'saving' || !mainOk} title={mainOk ? undefined : t('main.openDisabled')}>{t('banner.openMain')}</Button>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={runNow}
+            disabled={runState.phase === 'saving' || data.roundRunning || kind === 'setup' || kind === 'frozen' || kind === 'disabled'}
+            aria-describedby={runHintId}
+          >
+            {t('banner.runNow')}
+          </Button>
+        </div>
         <span className="tda-save" role="status" aria-live="polite" data-phase={feedback.phase}>{feedback.text}</span>
-        {/* Always visible (touch has no hover): what a manual run costs. */}
+        {/* Always visible (touch has no hover): what a manual run costs — under "Run a round now". */}
         <span id={runHintId} className="tda-banner-runhint">{t('banner.runHint')}</span>
       </div>
     </div>

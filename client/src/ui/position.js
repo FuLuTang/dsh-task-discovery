@@ -11,22 +11,33 @@
  * @param {{width:number, height:number}} input.viewport
  * @param {number} [input.gap] - distance from the anchor.
  * @param {number} [input.margin] - distance kept from viewport edges.
+ * @param {'above'|'below'} [input.prefer] - side tried first (the other one when it does not fit).
+ * @param {{left:number, right:number}|null} [input.bounds] - horizontal limits the card stays
+ *   inside when it fits (the composer card's edges); the viewport margin always applies.
  * @returns {{left:number, top:number, maxHeight:number, placement:'above'|'below'}}
  */
-export function placeCard({ anchor, card, viewport, gap = 8, margin = 8 }) {
+export function placeCard({ anchor, card, viewport, gap = 8, margin = 8, prefer = 'above', bounds = null }) {
   const roomAbove = anchor.top - gap - margin
   const roomBelow = viewport.height - anchor.bottom - gap - margin
+  const first = prefer === 'below' ? 'below' : 'above'
+  const second = first === 'above' ? 'below' : 'above'
+  const room = { above: roomAbove, below: roomBelow }
   let placement
-  if (card.height <= roomAbove) placement = 'above'
-  else if (card.height <= roomBelow) placement = 'below'
-  else placement = roomAbove >= roomBelow ? 'above' : 'below'
+  if (card.height <= room[first]) placement = first
+  else if (card.height <= room[second]) placement = second
+  else placement = room[first] >= room[second] ? first : second
 
   const maxHeight = Math.max(0, placement === 'above' ? roomAbove : roomBelow)
   const height = Math.min(card.height, maxHeight)
   const top = placement === 'above' ? anchor.top - gap - height : anchor.bottom + gap
 
-  const maxLeft = viewport.width - margin - card.width
-  const left = Math.max(margin, Math.min(anchor.left, maxLeft))
+  let lo = margin
+  let hi = viewport.width - margin - card.width
+  if (bounds && bounds.right - bounds.left >= card.width) {
+    lo = Math.max(lo, bounds.left)
+    hi = Math.min(hi, bounds.right - card.width)
+  }
+  const left = Math.max(lo, Math.min(anchor.left, hi))
   return { left: Math.round(left), top: Math.round(top), maxHeight: Math.floor(maxHeight), placement }
 }
 
@@ -113,17 +124,17 @@ export function nearEdge(cardRect, anchorRect) {
  * Pick the placement: beside the pointer when the card was opened by a hover and the caller
  * allows it; otherwise above / below the anchor as before.
  */
-export function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT }) {
+export function placeFloatingCard({ point, anchor, card, viewport, floor = null, cap = CARD_MAX_HEIGHT, prefer = 'above', gap = 8, bounds = null }) {
   // The card never grows past `cap` (a long prompt scrolls and fades inside it): the placement
   // only ever lowers that limit when the room is smaller. The inline max-height this returns
   // replaces the stylesheet's, so it must carry the cap itself.
   const capped = { width: card.width, height: Math.min(card.height, cap) }
-  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport })
+  const pos = point ? placeCardAtPointer({ point, anchor, card: capped, viewport, floor }) : placeCard({ anchor, card: capped, viewport, prefer, gap, bounds })
   return { ...pos, maxHeight: Math.min(pos.maxHeight, cap) }
 }
 
 /** Tallest a detail card gets (also the stylesheet's max-height for .tdx-card). */
-export const CARD_MAX_HEIGHT = 232
+export const CARD_MAX_HEIGHT = 400
 
 /**
  * Whether the mouse (last known point) is still over the item or its card: a reported leave

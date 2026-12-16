@@ -62,3 +62,14 @@ export function actionLabel(item) {
   const text = typeof item?.actionLabel === 'string' ? item.actionLabel.trim() : ''
   return text || null
 }
+
+/**
+ * The card's explanation as paragraphs: split at blank lines (single line breaks stay inside a
+ * paragraph). Empty paragraphs are dropped.
+ * @param {unknown} detail
+ * @returns {string[]}
+ */
+export function detailParagraphs(detail) {
+  if (typeof detail !== 'string') return []
+  return detail.split(/\n[ \t]*\n+/).map(p => p.trim()).filter(Boolean)
+}

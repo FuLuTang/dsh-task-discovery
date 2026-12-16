@@ -11,7 +11,7 @@ import { notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
 import { itemChannelName } from '../i18n/channel-name.js'
-import { actionLabel, itemKind } from './tips.js'
+import { actionLabel, detailParagraphs, itemKind } from './tips.js'
 
 export function ItemDetails({ item, showTitle = true, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId)
@@ -75,7 +75,9 @@ export function ItemDetails({ item, showTitle = true, t, localeId, openSession, 
         tabIndex={overflow ? 0 : undefined}
         aria-label={t('card.prompt')}
       >
-        <div className="tdx-card-prompt-text">{item.detail}</div>
+        <div className="tdx-card-prompt-text">
+          {detailParagraphs(item.detail).map((text, index) => <p key={index}>{text}</p>)}
+        </div>
       </div>
       {primary ? (
         <div className="tdx-card-actions">
@@ -90,7 +92,8 @@ export function ItemDetails({ item, showTitle = true, t, localeId, openSession, 
       <div className="tdx-card-foot">
         <span className="tdx-card-meta">
           {kind === 'discovery' ? <span className="tdx-card-kind">{t('card.kind.discovery')}</span> : null}
-          {item.scope ? <span className="tdx-card-scope" data-scope={item.scope}>{t(`card.scope.${item.scope}`, { name: homeName })}</span> : null}
+          {/* Only a pushed item names where it comes from; this workspace / global say nothing. */}
+          {item.scope === 'other' ? <span className="tdx-card-scope" data-scope="other">{t('card.scope.other', { name: homeName })}</span> : null}
           {item.channelName ? <span className="tdx-card-source">{itemChannelName(item.channelName, t)}</span> : null}
           {date ? <span className="tdx-card-date">{t('card.checked', { date })}</span> : null}
         </span>

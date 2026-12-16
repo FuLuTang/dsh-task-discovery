@@ -1,6 +1,8 @@
 // Active suggestions per list (global + each workspace): reorder, move to another list,
 // close. Below: tombstone search and purge.
 
+import { useState } from 'react'
+import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, tc } from '../format.js'
@@ -29,6 +31,7 @@ function QueueLists() {
   const config = useResource(adminApi.config, { rev })
   const channels = useResource(adminApi.channels, { rev })
   const [save, run] = useSaveState()
+  const [showEmpty, setShowEmpty] = useState(false)
 
   const listCap = Number.isFinite(config.data?.listCap) ? config.data.listCap : 6
   const channelIcons = new Map((channels.data?.channels ?? []).map(c => [c.id, c.icon]))
@@ -64,7 +67,7 @@ function QueueLists() {
         return (
           <div className="tda-queue">
             {save.phase === 'error' ? <p className="tda-inline-error tda-small" role="alert">{t('common.actionFailed', { message: err(save.error) })}</p> : null}
-            {scopes.map(scope => (
+            {scopes.filter(scope => scope.scope === 'global' || scope.events.length > 0 || showEmpty).map(scope => (
               <QueueList
                 key={scope.scope}
                 scope={scope}
@@ -77,6 +80,16 @@ function QueueLists() {
                 reload={queue.reload}
               />
             ))}
+            {/* Workspaces with nothing queued fold into one line (0.3 review, round 2). */}
+            {(() => {
+              const empty = scopes.filter(scope => scope.scope !== 'global' && scope.events.length === 0).length
+              return empty > 0 ? (
+                <button type="button" className="tda-disclosure tda-queue-empty" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>
+                  <ChevronGlyph className="tda-section-chevron" size={12} />
+                  {showEmpty ? t('q.emptyRestHide') : t('q.emptyRest', { count: empty })}
+                </button>
+              ) : null
+            })()}
           </div>
         )
       }}

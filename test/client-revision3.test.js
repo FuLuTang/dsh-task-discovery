@@ -30,10 +30,10 @@ test('preview samples cover a link + emoji, a long title and a built-in icon, al
   assert.equal(items[2].home.name, en['preview.item7.home'])
   assert.equal(items[2].detail, en['preview.item7.detail'])
   assert.notEqual(items[2].detail, items[2].prompt)
-  // The others show their prompt as the detail, as GET /items does when detail is missing.
-  assert.equal(items[0].detail, items[0].prompt)
-  // With a conversation to point at, its title links it (the "open" button of the card).
-  assert.match(samplePool(k => en[k] ?? k, 0, { sessionLinkId: 's1' }).find(i => i.scope === 'other').title, /\(dsh:\/\/session\/s1\)/)
+  // A sample without its own detail shows its prompt, as GET /items does when detail is missing.
+  assert.equal(items[3]?.detail ?? samplePool(k => en[k] ?? k, 0)[3].detail, samplePool(k => en[k] ?? k, 0)[3].prompt)
+  // The pushed sample's title carries no conversation link (round 2: no "discussion" residue).
+  assert.ok(!hasLinks(samplePool(k => en[k] ?? k, 0, { sessionLinkId: 's1' }).find(i => i.scope === 'other').title))
   // Same shape as real items: the dock's cap still applies.
   assert.equal(visibleItems({ state: 'ok', max: 3, items }, new Set()).length, 3)
   for (const n of [1, 2, 3, 7]) for (const f of ['title', 'prompt', 'channel']) assert.ok(en[`preview.item${n}.${f}`] && zh[`preview.item${n}.${f}`])

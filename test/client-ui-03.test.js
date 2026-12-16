@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { linksAsText, logSummaryText } from '../client/src/admin/log-text.js'
-import { actionLabel, chipTitle, itemKind } from '../client/src/dock/tips.js'
+import { actionLabel, chipTitle, detailParagraphs, itemKind } from '../client/src/dock/tips.js'
+import { placeCard } from '../client/src/ui/position.js'
+import { STACK_OPEN_DELAY_MS } from '../client/src/constants.js'
 import zhAdmin from '../client/src/i18n/admin-zh.js'
 
 const src = p => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -43,7 +45,9 @@ test('change log: machine summaries become short sentences, ids and links gone',
 test('card: title only when the row does not show it whole; action button; pushed item buttons in one row', async () => {
   const item = await src('client/src/dock/SuggestionItem.jsx')
   assert.match(item, /showTitle=\{!!short \|\| titleCut\}/)
-  assert.match(item, /placeRef=\{variant === 'stack' \? groupRef : null\}/, 'vertical list: the card floats above the group')
+  assert.match(item, /if \(variant === 'stack'\) return \{ prefer: 'below', gap: 4, bounds \}/, 'vertical list: right under the row')
+  assert.match(item, /return \{ anchor, prefer: 'above', gap: 8, bounds \}/, 'single row: above the whole dock, preview bar included')
+  assert.match(item, /openDelayMs: variant === 'stack' \? STACK_OPEN_DELAY_MS : undefined/)
   const details = await src('client/src/dock/ItemDetails.jsx')
   assert.match(details, /data-primary="true" onClick=\{\(\) => onUseIn\(undefined\)\}/, 'primary = a click on the row')
   assert.doesNotMatch(details, /card\.other\.note|card\.other\.open/)
@@ -55,4 +59,36 @@ test('investigations per day sits with the intensity values on the settings page
   const settings = await src('client/src/admin/sections/Settings.jsx')
   assert.match(settings, /\{PRESET_FIELDS\.map\(key => <NumberRow/)
   assert.ok(zhAdmin['field.investigationsPerDay.label'] && zhAdmin['field.investigationsPerDay.desc'])
+})
+
+test('round 2: card placement — below the row when asked, kept inside the composer edges', () => {
+  const viewport = { width: 1440, height: 900 }
+  const row = { left: 470, top: 390, right: 1240, bottom: 420 }
+  const below = placeCard({ anchor: row, card: { width: 372, height: 200 }, viewport, prefer: 'below', gap: 4 })
+  assert.equal(below.placement, 'below')
+  assert.equal(below.top, 424)
+  const low = placeCard({ anchor: { ...row, top: 800, bottom: 830 }, card: { width: 372, height: 200 }, viewport, prefer: 'below', gap: 4 })
+  assert.equal(low.placement, 'above', 'no room below: above')
+  // A chip near the right end: the card's right edge meets the composer's right edge.
+  const chip = { left: 1000, top: 740, right: 1100, bottom: 768 }
+  const right = placeCard({ anchor: chip, card: { width: 372, height: 200 }, viewport, bounds: { left: 326, right: 1100 } })
+  assert.equal(right.left, 1100 - 372)
+  // Bounds narrower than the card: only the viewport applies.
+  const tight = placeCard({ anchor: chip, card: { width: 372, height: 200 }, viewport, bounds: { left: 900, right: 1100 } })
+  assert.equal(tight.left, 1000)
+  assert.equal(STACK_OPEN_DELAY_MS, 180)
+})
+
+test('round 2: explanation paragraphs split at blank lines; scope only for pushed items; narrow row keeps two chips', async () => {
+  assert.deepEqual(detailParagraphs('A\n\nB\nb2\n \n\nC'), ['A', 'B\nb2', 'C'])
+  assert.deepEqual(detailParagraphs(null), [])
+  const details = await src('client/src/dock/ItemDetails.jsx')
+  assert.match(details, /item\.scope === 'other' \? <span className="tdx-card-scope"/)
+  const css = await src('client/src/styles/dock.css')
+  assert.match(css, /\.tdx-card-prompt \{[^}]*max-height: 220px;/)
+  assert.match(css, /\.tdx-card-prompt-text p \+ p \{ margin-top: 6px; \}/)
+  assert.match(css, /\[data-ds-dark-theme\] \.tdx-card \{[^}]*--tdx-btn-bg: rgb\(255 255 255 \/ 0\.12\);/, 'primary button: translucent, not white')
+  const row = await src('client/src/dock/RowStrip.jsx')
+  assert.match(row, /export const NARROW_MAX = 2/)
+  assert.match(row, /className="tdx-more tdx-plus"/)
 })

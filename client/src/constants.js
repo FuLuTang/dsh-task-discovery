@@ -28,6 +28,8 @@ export const STREAM_FAILURES_BEFORE_POLL = 2
 /** Hover delay before the detail card opens, and grace before it closes. */
 export const CARD_OPEN_DELAY_MS = 400
 export const CARD_CLOSE_GRACE_MS = 150
+/** Vertical list (new-conversation page): the card opens right under the row, sooner. */
+export const STACK_OPEN_DELAY_MS = 180
 /** Touch long-press duration and the finger travel that cancels it. */
 export const LONG_PRESS_MS = 500
 export const LONG_PRESS_SLOP_PX = 10

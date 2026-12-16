@@ -13,7 +13,7 @@
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
 import { Icon } from '../ui/Icon.jsx'
 import { pluralKey } from '../i18n/problems.js'
@@ -28,6 +28,11 @@ import { foldsTouchExpansion } from '../ui/long-press.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
+/** Below this row width (main column under ~680px) the row keeps NARROW_MAX chips plus "+N". */
+export const NARROW_ROW_PX = 648
+export const NARROW_MAX = 2
+/** Width reserved for the "+N" button. */
+const PLUS_PX = 44
 /** Six ideographs: the minimum readable title (PLAN §7: icon + about six characters). */
 const MIN_PROBE = { id: '__probe__', title: '一二三四五六', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
@@ -66,8 +71,14 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   return widths
 }
 
-export function RowStrip({ items, env }) {
+export function RowStrip({ items: allItems, env }) {
   const [rootRef, width] = useElementWidth()
+  // Narrow main column (0.3 review): at most NARROW_MAX chips, then a "+N" button that shows the
+  // rest in a list below. `width` is what the chips share once the button has its room.
+  const narrow = width > 0 && width < NARROW_ROW_PX && allItems.length > NARROW_MAX
+  const items = useMemo(() => (narrow ? allItems.slice(0, NARROW_MAX) : allItems), [narrow, allItems])
+  const hidden = narrow ? allItems.slice(NARROW_MAX) : []
+  const rowWidth = narrow ? Math.max(0, width - PLUS_PX - GAP_PX) : width
   const rootEl = useRef(null)
   const setRoot = useCallback((el) => { rootEl.current = el; rootRef(el) }, [rootRef])
   const measureRef = useRef(null)
@@ -77,16 +88,16 @@ export function RowStrip({ items, env }) {
   const roving = useRovingRemoval(items, env.focusComposer)
   const natural = useNaturalWidths(items, measureRef, width)
 
-  const plan = natural && width > 0
-    ? planRow({ available: width, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins })
+  const plan = natural && rowWidth > 0
+    ? planRow({ available: rowWidth, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins })
     : null
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
   // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
   // instead of reusing stale widths.
   const [expanded, setExpanded] = useState(null)
   const expandedIndex = expanded ? items.findIndex(item => item.id === expanded.id) : -1
-  const layoutInput = natural && width > 0
-    ? { naturals: natural.naturals, minWidth: natural.mins, available: width, gap: GAP_PX, actionWidths: natural.actions }
+  const layoutInput = natural && rowWidth > 0
+    ? { naturals: natural.naturals, minWidth: natural.mins, available: rowWidth, gap: GAP_PX, actionWidths: natural.actions }
     : null
   const expandedWidths = layoutInput && expandedIndex >= 0
     ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x })
@@ -156,7 +167,7 @@ export function RowStrip({ items, env }) {
   const [lockedOffset, setLockedOffset] = useState(null)
   const align = rowAlignment(plan)
   const contentWidth = plan?.fits ? plan.widths.reduce((a, b) => a + b, 0) + GAP_PX * Math.max(0, items.length - 1) : 0
-  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null
+  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: rowWidth }) : null
   const idsKey = items.map(item => item.id).join('\n')
   const prevIds = useRef(null)
   useEffect(() => {
@@ -422,6 +433,19 @@ export function RowStrip({ items, env }) {
           />
           </ErrorBoundary>
         ))}
+        {hidden.length > 0 ? (
+          <button
+            ref={moreRef}
+            type="button"
+            className="tdx-more tdx-plus"
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? listId : undefined}
+            aria-label={listOpen ? env.t('dock.more.collapse') : env.t(pluralKey('dock.more', hidden.length, env.t), { count: hidden.length })}
+            onClick={() => setListOpen(open => !open)}
+          >
+            +{hidden.length}
+          </button>
+        ) : null}
         {leavingChips.map(entry => (
           <div
             key={`leaving:${entry.item.id}`}
@@ -447,6 +471,14 @@ export function RowStrip({ items, env }) {
         ))}
       </div>
     )
+    if (hidden.length > 0 && listOpen) {
+      body = (
+        <>
+          {body}
+          <StackList id={listId} items={hidden} env={env} className="tdx-stack tdx-stack-popout" />
+        </>
+      )
+    }
   }
 
   return (

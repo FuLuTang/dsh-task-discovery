@@ -125,7 +125,7 @@
   gap: 2px;
   color: inherit;
   text-decoration: underline dotted;
-  text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 32%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 36%, transparent);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   pointer-events: auto;
@@ -167,8 +167,8 @@
   white-space: nowrap;
 }
 
-.tdx-inline-link svg { flex: none; align-self: center; color: var(--dsw-alias-label-secondary); }
-.tdx-inline-link:hover { text-decoration-color: currentColor; }
+.tdx-inline-link svg { flex: none; align-self: center; margin-inline-start: 2px; color: currentColor; opacity: 0.55; }
+.tdx-inline-link:hover { text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 72%, transparent); }
 .tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
 
 .tdx-item-icon {
@@ -603,7 +603,7 @@
   gap: 10px;
   width: 372px;
   max-width: calc(100vw - 16px);
-  max-height: 232px;
+  max-height: 400px;
   padding: 14px 16px 12px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
@@ -649,7 +649,9 @@
 
 .tdx-card-prompt {
   position: relative;
-  flex: 1 1 auto;
+  /* Up to 220px: a 2–3 paragraph explanation shows whole; only a longer one fades (round 2). */
+  flex: 0 1 auto;
+  max-height: 220px;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -674,6 +676,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.tdx-card-prompt-text p { margin: 0; }
+.tdx-card-prompt-text p + p { margin-top: 6px; }
 
 .tdx-card-foot {
   display: flex;
@@ -681,6 +685,8 @@
   align-items: center;
   gap: 8px;
   min-height: 24px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
 }
 
 /* kind · scope · source · date on one line: the source gives way (ellipsis), the rest never wraps. */
@@ -700,8 +706,37 @@
 .tdx-card-meta > .tdx-card-source { flex: 0 1 auto; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
 .tdx-card-kind { color: var(--tdx-cool); font-weight: 500; }
 
-/* Buttons: one row. The primary one (the item's own action, or "Handle in <workspace>") is a
-   filled capsule; the secondary one ("Do it here") is quiet. Long labels are cut. */
+/* Buttons: one row (round 2 values). Primary: a light translucent capsule, not solid white;
+   a discovery's primary is tinted with the discovery blue; secondary is quieter still. Literal
+   colours live in --tdx-btn-* variables, one set per theme. Long labels are cut. */
+.tdx-card {
+  --tdx-btn-bg: rgb(0 0 0 / 0.06);
+  --tdx-btn-bg-hover: rgb(0 0 0 / 0.1);
+  --tdx-btn-line: rgb(0 0 0 / 0.14);
+  --tdx-btn-ink: #1f2024;
+  --tdx-btn-cool-bg: rgb(74 104 201 / 0.12);
+  --tdx-btn-cool-bg-hover: rgb(74 104 201 / 0.18);
+  --tdx-btn-cool-line: rgb(74 104 201 / 0.3);
+  --tdx-btn-cool-ink: #2f4fb3;
+  --tdx-btn2-bg: rgb(0 0 0 / 0.03);
+  --tdx-btn2-bg-hover: rgb(0 0 0 / 0.06);
+  --tdx-btn2-line: rgb(0 0 0 / 0.08);
+  --tdx-btn2-ink: #5b606b;
+}
+[data-ds-dark-theme] .tdx-card {
+  --tdx-btn-bg: rgb(255 255 255 / 0.12);
+  --tdx-btn-bg-hover: rgb(255 255 255 / 0.18);
+  --tdx-btn-line: rgb(255 255 255 / 0.16);
+  --tdx-btn-ink: #f0f1f5;
+  --tdx-btn-cool-bg: rgb(124 156 255 / 0.16);
+  --tdx-btn-cool-bg-hover: rgb(124 156 255 / 0.24);
+  --tdx-btn-cool-line: rgb(124 156 255 / 0.32);
+  --tdx-btn-cool-ink: #b9ccff;
+  --tdx-btn2-bg: rgb(255 255 255 / 0.04);
+  --tdx-btn2-bg-hover: rgb(255 255 255 / 0.09);
+  --tdx-btn2-line: rgb(255 255 255 / 0.09);
+  --tdx-btn2-ink: #a8adb8;
+}
 .tdx-card-actions {
   display: flex;
   flex: none;
@@ -714,36 +749,37 @@
   flex: 0 1 auto;
   min-width: 0;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 11px;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--tdx-btn2-line);
+  border-radius: 7px;
+  background: var(--tdx-btn2-bg);
+  color: var(--tdx-btn2-ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 26px;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
+.tdx-card-btn:hover,
+.tdx-card-btn:focus-visible { background: var(--tdx-btn2-bg-hover); }
 .tdx-card-btn[data-primary='true'] {
-  border-color: transparent;
-  background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
+  border-color: var(--tdx-btn-line);
+  background: var(--tdx-btn-bg);
+  color: var(--tdx-btn-ink);
   font-weight: 500;
 }
-.tdx-card-btn:hover,
-.tdx-card-btn:focus-visible {
-  border-color: var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
-}
 .tdx-card-btn[data-primary='true']:hover,
-.tdx-card-btn[data-primary='true']:focus-visible {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 85%, var(--dsw-alias-bg-base));
+.tdx-card-btn[data-primary='true']:focus-visible { background: var(--tdx-btn-bg-hover); }
+.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true'] {
+  border-color: var(--tdx-btn-cool-line);
+  background: var(--tdx-btn-cool-bg);
+  color: var(--tdx-btn-cool-ink);
 }
+.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true']:hover,
+.tdx-card-inner[data-kind='discovery'] .tdx-card-btn[data-primary='true']:focus-visible { background: var(--tdx-btn-cool-bg-hover); }
 .tdx-card-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
 /* "Not interested": the user's soft red (2026-12-06), now quiet at rest (0.3 review): no outline,
@@ -925,3 +961,7 @@ svg[data-brand]:not([style]) { color: var(--dsw-alias-label-primary); }
 .tdx-brand-tile[data-loaded='true'] { background: transparent; }
 .tdx-brand-tile[data-loaded='true'] > img { opacity: 1; }
 .tdx-brand-tile[data-loaded='true'] > .tdx-brand-letter { visibility: hidden; }
+
+/* Narrow main column: "+N" after the first two chips (RowStrip). */
+.tdx-plus { flex: none; justify-content: center; min-width: 38px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.tdx-dock[data-input='touch'] .tdx-plus { height: 34px; border-radius: 17px; }

@@ -291,7 +291,7 @@
   "preview.desc": "Zeigt Beispielvorschläge zur Kontrolle des Layouts (auch die Badges in der Seitenleiste); nur in diesem Browser.",
   "preview.badge": "Beispiel",
   "preview.note": "Layout-Vorschau: Das sind Beispiele. × holt den nächsten; ein Klick darauf füllt nur das Eingabefeld.",
-  "preview.item1.title": "Auf Alice antworten: die [Checkliste](https://example.com/checklist) vor [der Veröffentlichung am Freitag](https://example.com/release) bestätigen",
+  "preview.item1.title": "Alice antworten: die [Checkliste](https://example.com/checklist) vor dem Release am Freitag bestätigen",
   "preview.item1.prompt": "(Beispiel) Eine Antwort an Alice entwerfen, in der die Checkliste vor der Veröffentlichung am Freitag bestätigt wird.",
   "preview.item1.channel": "E-Mail",
   "preview.item2.title": "Die drei Pull Requests prüfen, die in dsh-task-discovery auf Sie warten, und herausfinden, warum CI fehlschlägt",
@@ -387,7 +387,6 @@
   "preview.item6.prompt": "(Beispiel) Bob antworten und den Reiseplan für nächste Woche bestätigen.",
   "preview.item6.channel": "E-Mail",
   "preview.item7.title": "Django-Projekt am Freitag fällig, zwei Endpunkte fehlen",
-  "preview.item7.link": "Diskussion",
   "preview.item7.detail": "Laut Moodle ist die Abgabe projetwebdjango am Freitag fällig. Im lokalen Repo fehlen noch Login- und Bestell-Endpunkt; der letzte Commit ist drei Tage alt. Als Nächstes schaue ich im Gruppenchat, wer sie übernommen hat.",
   "preview.item7.prompt": "(Beispiel) Prüfe, welche Endpunkte projetwebdjango noch fehlen, und plane sie bis zur Frist.",
   "preview.item7.channel": "Moodle",
@@ -524,5 +523,9 @@
   "preview.item8.prompt": "(Beispiel) Entwirf eine Nachricht für den RCW-Gruppenchat: den Bericht übernehmen und die restliche Aufteilung nennen.",
   "preview.item8.channel": "Uni-Mail",
   "field.investigationsPerDay.label": "Recherchen pro Tag",
-  "field.investigationsPerDay.desc": "Wie viele Hinweise das starke Modell pro Tag höchstens gründlich prüfen darf; zählt zum Tageslimit. 0 schaltet Recherchen aus."
+  "field.investigationsPerDay.desc": "Wie viele Hinweise das starke Modell pro Tag höchstens gründlich prüfen darf; zählt zum Tageslimit. 0 schaltet Recherchen aus.",
+  "preview.item1.detail": "Alice hat am Montag gefragt, wer die Checkliste vor dem Release am Freitag bestätigt.\n\nTests und Rollback sind noch nicht abgehakt; sie hätte gern bis Donnerstag eine Antwort.",
+  "preview.item1.action": "Antwort entwerfen",
+  "q.emptyRest": "{count} weitere Arbeitsbereiche ohne Vorschläge",
+  "q.emptyRestHide": "Arbeitsbereiche ohne Vorschläge ausblenden"
 }

@@ -38,7 +38,12 @@ function WorkspaceTable() {
       {data => (
         <>
         <div className="tda-table-wrap">
-          <table className="tda-table">
+          <table className="tda-table tda-ws-table">
+            <colgroup>
+              <col style={{ width: '28%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '61%' }} />
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">{t('ws.col.name')}</th>

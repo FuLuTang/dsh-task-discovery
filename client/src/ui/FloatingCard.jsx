@@ -21,6 +21,18 @@ function composerTop(anchor) {
 }
 
 /**
+ * Left / right edges of the composer card under a dock element (falls back to the dock itself),
+ * or null when neither is found. The detail card stays between them (0.3 review).
+ * @param {Element|null} el
+ */
+export function composerBounds(el) {
+  const dock = el?.closest?.('.tdx-dock')
+  const card = el?.closest?.('[data-composer-seat]')?.querySelector?.('[data-composer-card]')
+  const box = (card ?? dock)?.getBoundingClientRect?.()
+  return box ? { left: box.left, right: box.right } : null
+}
+
+/**
  * @param {object} props
  * @param {import('react').FC<{children?:any, onKeyDown?:(e:KeyboardEvent)=>void}>} props.Portal - from useDocumentPortal().
  * @param {{current: HTMLElement|null}} props.anchorRef
@@ -30,20 +42,26 @@ function composerTop(anchor) {
  * @param {string} props.className
  * @param {{x:number, y:number}|null} [props.point] - mouse position when a hover opened the card:
  *   the card is placed beside it (fixed for this opening). Null: above / below the anchor.
- * @param {{current: Element|null}} [props.placeRef] - element to place against instead of the
- *   anchor (the whole vertical list: the card floats above the group, left-aligned with it).
+ * @param {() => ({anchor?:{left:number,top:number,right:number,bottom:number}, prefer?:'above'|'below',
+ *   gap?:number, bounds?:{left:number,right:number}|null})} [props.placeOptions] - placement
+ *   against the anchor: a different rectangle, the side tried first, the distance, and the
+ *   horizontal limits (the composer card's edges). Read at every re-placement.
  */
-export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null, placeRef = null }) {
+export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, className, children, point = null, placeOptions = null }) {
   const [style, setStyle] = useState(HIDDEN)
 
   const place = useCallback(() => {
     const anchor = anchorRef.current
     const card = cardRef.current
     if (!anchor || !card) return
-    const rect = (placeRef?.current ?? anchor).getBoundingClientRect()
+    const options = placeOptions?.() ?? {}
+    const rect = options.anchor ?? anchor.getBoundingClientRect()
     const root = document.documentElement
     const pos = placeFloatingCard({
       point,
+      prefer: options.prefer,
+      gap: options.gap,
+      bounds: options.bounds ?? null,
       floor: point ? composerTop(anchor) : null,
       anchor: rect,
       card: { width: card.offsetWidth, height: card.scrollHeight },
@@ -52,7 +70,7 @@ export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, c
     setStyle(prev => (prev.left === pos.left && prev.top === pos.top && prev.maxHeight === pos.maxHeight
       ? prev
       : { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight }))
-  }, [anchorRef, cardRef, placeRef, point?.x, point?.y])
+  }, [anchorRef, cardRef, placeOptions, point?.x, point?.y])
 
   useIsoLayoutEffect(() => {
     place()
