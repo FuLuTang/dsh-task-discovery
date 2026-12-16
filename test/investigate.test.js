@@ -92,3 +92,15 @@ test('the daily request names the numbers and what to do with each outcome', () 
   const m = renderInvestigationWakeMessage({ quota: 2, done: 0, openLeads: 5 })
   for (const s of ['Plugin wake (investigation)', 'Leads waiting: 5. Investigations today: 0 of 2.', 'td_lead_list', 'td_lead_close', 'td_investigate', 'td_event_create']) assert.ok(m.includes(s), s)
 })
+
+test('investigation interval: every 3 skipped discoveries in a row add a day, at most 4; a resting day is not due', async () => {
+  const { investigationIntervalDays, INVESTIGATION_MAX_INTERVAL_DAYS } = await import('../host/core/due.js')
+  assert.deepEqual([0, 2, 3, 5, 6, 9, 30].map(investigationIntervalDays), [1, 1, 2, 2, 3, 4, 4])
+  assert.equal(INVESTIGATION_MAX_INTERVAL_DAYS, 4)
+  const day = 86_400_000
+  const now = Date.parse('2026-12-16T10:00:00Z')
+  const base = { quota: 1, doneToday: 0, openLeads: 3, remainingBudget: 200, mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 10, now, tz: 0 }
+  assert.deepEqual(investigationDecision({ ...base, lastRequestAt: now - day, intervalDays: 2 }), { due: false, reason: 'resting' })
+  assert.equal(investigationDecision({ ...base, lastRequestAt: now - 2 * day, intervalDays: 2 }).due, true)
+  assert.equal(investigationDecision({ ...base, lastRequestAt: now - day }).due, true, 'default interval is one day')
+})

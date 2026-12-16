@@ -127,6 +127,25 @@ export function investigationQuota(config) {
 }
 
 /**
+ * Days between investigation requests, from how the user treats discoveries:
+ * every 3 discoveries skipped in a row (clicks reset the streak) add a day,
+ * up to INVESTIGATION_MAX_INTERVAL_DAYS, so the plugin never stops checking.
+ * @param {number} skipStreak discoverySkipStreak(events)
+ */
+export function investigationIntervalDays(skipStreak) {
+  return Math.min(INVESTIGATION_MAX_INTERVAL_DAYS, 1 + Math.floor(Math.max(0, skipStreak) / 3))
+}
+
+/** Longest gap between investigation requests, in days. */
+export const INVESTIGATION_MAX_INTERVAL_DAYS = 4
+
+/** Whole local days from a to b. @param {number} a @param {number} b @param {import('./budget.js').TzOffset} tz */
+function localDaysBetween(a, b, tz) {
+  const day = (/** @type {number} */ t) => Date.parse(`${localDateKey(t, tz)}T00:00:00Z`)
+  return Math.round((day(b) - day(a)) / 86_400_000)
+}
+
+/**
  * Investigations started today, from the lead pool: leads that finished one
  * today (found / nothing, by statusAt on today's local date) plus the one
  * running. A run that failed went back to open and is not counted.
@@ -143,12 +162,13 @@ export function investigationsToday(leads, now, tz) {
  * Whether to send the main agent today's investigation request: once per
  * local day, with open leads, quota left, enough budget, the main agent idle
  * and the user not active in it.
- * @param {{quota:number, doneToday:number, openLeads:number, lastRequestAt:number|null, remainingBudget:number, mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset}} args
- * @returns {{due:boolean, reason:'no-quota'|'requested-today'|'no-leads'|'quota-used'|'budget'|'main-busy'|'user-active'|null}}
+ * @param {{quota:number, doneToday:number, openLeads:number, lastRequestAt:number|null, remainingBudget:number, mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset, intervalDays?:number}} args
+ * @returns {{due:boolean, reason:'no-quota'|'requested-today'|'resting'|'no-leads'|'quota-used'|'budget'|'main-busy'|'user-active'|null}}
  */
-export function investigationDecision({ quota, doneToday, openLeads, lastRequestAt, remainingBudget, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz }) {
+export function investigationDecision({ quota, doneToday, openLeads, lastRequestAt, remainingBudget, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz, intervalDays = 1 }) {
   if (quota <= 0) return { due: false, reason: 'no-quota' }
   if (lastRequestAt !== null && localDateKey(lastRequestAt, tz) === localDateKey(now, tz)) return { due: false, reason: 'requested-today' }
+  if (lastRequestAt !== null && localDaysBetween(lastRequestAt, now, tz) < intervalDays) return { due: false, reason: 'resting' }
   if (openLeads <= 0) return { due: false, reason: 'no-leads' }
   if (doneToday >= quota) return { due: false, reason: 'quota-used' }
   if (remainingBudget < INVESTIGATION_MIN_BUDGET) return { due: false, reason: 'budget' }

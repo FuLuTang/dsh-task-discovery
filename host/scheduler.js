@@ -6,10 +6,10 @@
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, investigationDecision, investigationQuota, investigationsToday } from './core/due.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, investigationDecision, investigationQuota, investigationsToday, investigationIntervalDays } from './core/due.js'
 import { canStartWake, remainingToday, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
-import { activeAnchors, applyAnchorStates } from './core/events.js'
+import { activeAnchors, applyAnchorStates, discoverySkipStreak } from './core/events.js'
 import { buildMainWakeContext } from './core/wake.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
@@ -607,6 +607,7 @@ export function createScheduler(deps) {
       userActiveWindowMin: cfg.userActiveWindowMin,
       now: t,
       tz,
+      intervalDays: investigationIntervalDays(discoverySkipStreak(store.listEvents())),
     })
     if (!d.due) return false
     await compactMain({ load: true })
