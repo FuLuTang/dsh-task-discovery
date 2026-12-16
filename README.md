@@ -19,21 +19,21 @@ It does not only watch for changes — it also cross-checks things for you. Whil
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-en.gif" alt="New conversation page: hover a suggestion for its details card (full prompt, source, date checked, 👎 for not interested); click and the prompt goes into the composer, not sent; delete the text and the suggestions come back. Links show where they go, and the line icon or service logo shows what kind of thing it is.">
+<img src="docs/media/suggestions-new-en.gif" alt="New conversation page: three suggestions (year-end budget slide, PR #128 waiting for reply, and a discovery that the login API moved to v2 while the README sample still returns 401). Mouse hovers the discovery for its details card, clicks to fill the prompt without sending, and clears the text so suggestions return; touch long-presses to open the card.">
 
 On the start page: the 3 most important things for the current workspace.<br>When the workspace has little of its own, global items fill in.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-en.gif" alt="Existing conversation: a suggestion expands, its details card, the Skip tip on ×, and a click that fills in the prompt">
+<img src="docs/media/suggestions-row-en.gif" alt="Existing conversation: the single row puts the discovery pushed from Work first, whose details card shows both &quot;Update the sample · in Work&quot; and &quot;Do it here&quot; buttons; clicking the next item fills the prompt and clearing brings the row back, followed by a touch long-press.">
 
 In an existing conversation, suggestions sit just above the composer.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-en.gif" alt="Suggestions fold away as soon as you type or send, and come back on the new conversation page or in another conversation">
+<img src="docs/media/suggestions-quiet-en.gif" alt="Typing or sending in a conversation hides the row; switching to the new conversation page shows the list until you type; switching back restores the row.">
 
 Once you get to work, it steps aside.
 
@@ -46,7 +46,7 @@ If it missed one, or you want to add another, just tell the **Main conversation*
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-en.png" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat, Course portal and the built-in Conversations channel, one card each">
+<img src="docs/media/channels-en.png" alt="The channels panel on the plugin's page: Mail, Calendar, Cloud docs, GitHub, Group chat (disabled), Course portal (sign-in expired error), and the built-in Conversations channel, one card each">
 
 The channels panel on the plugin's page: one card per channel, showing how its last check went.<br>Switch it on or off, edit it, or have it check right away.
 

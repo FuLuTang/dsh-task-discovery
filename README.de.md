@@ -19,21 +19,21 @@ Es beobachtet nicht nur neue Nachrichten und Änderungen, sondern gleicht auch v
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: Fahren Sie mit der Maus über einen Vorschlag, um seine Detailkarte zu sehen (vollständige Anfrage, Quelle, Prüfdatum und 👎 für „Kein Interesse“). Ein Klick fügt die Anfrage ins Eingabefeld ein, ohne sie abzuschicken. Löschen Sie den Text, und die Vorschläge kommen zurück. Links zeigen, wohin sie führen, und das Liniensymbol oder das Dienstlogo zeigt die Art des Hinweises.">
+<img src="docs/media/suggestions-new-de.gif" alt="Neue Gesprächsseite: drei Vorschläge (Budget-Folie im Jahresrückblick, PR #128 wartet auf dich und ein Fund, dass die Login-API auf v2 umgestellt wurde, während das README-Beispiel noch 401 liefert). Mit der Maus über den Fund fahren öffnet die Detailkarte, ein Klick füllt das Eingabefeld ohne zu senden, Löschen holt die Vorschläge zurück; per Touch öffnet langes Drücken die Karte.">
 
 Auf der Startseite: die drei wichtigsten Dinge für den aktuellen Arbeitsbereich.<br>Hat der Arbeitsbereich wenig eigene Punkte, füllen globale Einträge die Liste auf.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: Ein Vorschlag klappt auf, mit Detailkarte, dem Hinweis „Überspringen“ beim × und einem Klick, der die Anfrage einfügt">
+<img src="docs/media/suggestions-row-de.gif" alt="Bestehendes Gespräch: In der Vorschlagszeile steht der aus „Arbeit“ geschobene Fund zuerst, seine Detailkarte zeigt „Beispiel aktualisieren · in Arbeit“ und „Hier erledigen“; ein Klick auf den nächsten Eintrag füllt die Anfrage ein, Löschen stellt sie wieder her, danach langes Drücken per Touch.">
 
 In einem bestehenden Gespräch liegen die Vorschläge direkt über dem Eingabefeld.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-de.gif" alt="Vorschläge klappen beim Tippen oder Senden ein und kommen auf der neuen Gesprächsseite oder in einem anderen Gespräch wieder">
+<img src="docs/media/suggestions-quiet-de.gif" alt="Beim Tippen oder Senden klappen die Vorschläge ein; auf der neuen Gesprächsseite erscheinen sie wieder und verschwinden beim Tippen; zurück im Gespräch ist die Zeile wieder da.">
 
 Sobald Sie an die Arbeit gehen, treten die Vorschläge zur Seite.
 
@@ -46,7 +46,7 @@ Hat er einen übersehen oder möchten Sie einen weiteren hinzufügen, sagen Sie 
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack, Kursportal und der eingebaute Kanal Gespräche, jeweils als eigene Karte">
+<img src="docs/media/channels-de.png" alt="Das Kanal-Panel auf der Plugin-Seite: E-Mail, Kalender, Cloud-Dokumente, GitHub, Slack (deaktiviert), Kursportal (Fehler: Anmeldung abgelaufen) und der eingebaute Kanal Conversations, jeweils als eigene Karte">
 
 Das Kanal-Panel auf der Plugin-Seite: eine Karte pro Kanal, die zeigt, wie seine letzte Prüfung lief.<br>Sie können ihn ein- und ausschalten, bearbeiten oder sofort prüfen lassen.
 

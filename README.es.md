@@ -19,21 +19,21 @@ No solo vigila cambios: también hace comprobaciones cruzadas por ti. Al leer tu
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-es.gif" alt="Página de nueva conversación: al pasar el ratón sobre una sugerencia aparece su tarjeta de detalles (prompt completo, origen, fecha de comprobación y un 👎 para «no me interesa»); un clic rellena el prompt sin enviarlo, y al borrar el texto vuelven las sugerencias. Los enlaces muestran adónde llevan, y el icono de línea o el logotipo del servicio indica qué tipo de cosa es.">
+<img src="docs/media/suggestions-new-es.gif" alt="Página de nueva conversación: tres sugerencias (diapositiva de presupuesto del balance anual, PR #128 espera respuesta y un hallazgo sobre la API de login en v2 cuyo ejemplo del README aún devuelve 401). El ratón pasa sobre el hallazgo para abrir su tarjeta de detalles, hace clic para rellenar el prompt sin enviarlo y borra el texto para que vuelvan; en táctil, una pulsación larga abre la tarjeta.">
 
 En la página de inicio: las 3 cosas más importantes para el espacio de trabajo actual.<br>Si ese espacio tiene pocas propias, se completan con sugerencias globales.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-es.gif" alt="Conversación existente: una sugerencia se expande, con su tarjeta de detalles, la pista «Omitir» sobre la × y un clic que rellena el prompt">
+<img src="docs/media/suggestions-row-es.gif" alt="Conversación existente: la fila pone primero el hallazgo enviado desde «Trabajo», cuya tarjeta de detalles muestra los botones «Actualizar el ejemplo · en Trabajo» y «Hacerlo aquí»; pulsar el siguiente rellena el prompt y borrarlo devuelve la fila, seguido de una pulsación larga táctil.">
 
 En una conversación existente, las sugerencias van justo encima del cuadro de redacción.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-es.gif" alt="Las sugerencias se pliegan en cuanto escribes o envías, y vuelven en la página de nueva conversación o al cambiar de conversación">
+<img src="docs/media/suggestions-quiet-es.gif" alt="Al escribir o enviar se oculta la fila; al ir a una nueva conversación aparece la lista y vuelve a ocultarse al escribir; al volver a la conversación reaparece la fila.">
 
 Cuando te pones a trabajar, se hacen a un lado.
 
@@ -46,7 +46,7 @@ Si se le ha escapado alguno, o quieres añadir otro, díselo a la **Conversació
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos, GitHub, WhatsApp, Campus virtual y el canal integrado Conversaciones, una tarjeta para cada uno">
+<img src="docs/media/channels-es.png" alt="El panel de canales de la página del plugin: Correo, Calendario, Documentos, GitHub, WhatsApp (desactivado), Campus virtual (error de sesión caducada) y el canal integrado Conversations, una tarjeta para cada uno">
 
 El panel de canales de la página del plugin: una tarjeta por canal, que muestra el resultado de su última comprobación.<br>Puedes activarlo o desactivarlo, editarlo o pedir que compruebe ya.
 

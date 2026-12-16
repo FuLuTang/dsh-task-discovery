@@ -19,21 +19,21 @@ Ele não fica só de olho em mudanças — também faz checagens cruzadas para v
 
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: passe o mouse sobre uma sugestão para ver o cartão de detalhes (prompt completo, origem, data da verificação, 👎 para sem interesse); clique e o prompt vai para o campo de mensagem, sem ser enviado; apague o texto e as sugestões voltam. Os links mostram para onde levam, e o ícone de linha ou o logotipo do serviço mostra que tipo de coisa é.">
+<img src="docs/media/suggestions-new-pt.gif" alt="Página de nova conversa: três sugestões (slide de orçamento do relatório anual, PR #128 aguarda resposta e uma descoberta de que a API de login foi para v2 enquanto o exemplo do README ainda retorna 401). O mouse passa sobre a descoberta para abrir o cartão de detalhes, clica para preencher o campo sem enviar e apaga o texto para as sugestões voltarem; no toque, segurar abre o cartão.">
 
 Na página inicial: as 3 coisas mais importantes para o espaço de trabalho atual.<br>Quando o espaço tem pouco conteúdo próprio, entram itens globais.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: uma sugestão se expande, com o cartão de detalhes, a dica Dispensar no ×, e um clique que preenche o prompt">
+<img src="docs/media/suggestions-row-pt.gif" alt="Conversa existente: a linha traz primeiro a descoberta vinda de &quot;Trabalho&quot;, cujo cartão de detalhes mostra os botões &quot;Atualizar o exemplo · em Trabalho&quot; e &quot;Fazer aqui&quot;; clicar no próximo item preenche o prompt e apagar restaura a linha, seguido de um toque longo.">
 
 Em uma conversa já existente, as sugestões ficam logo acima do campo de mensagem.
 
 </td></tr></table>
 <table><tr><td align="center">
 
-<img src="docs/media/suggestions-quiet-pt.gif" alt="As sugestões se recolhem assim que você digita ou envia, e voltam na página de nova conversa ou em outra conversa">
+<img src="docs/media/suggestions-quiet-pt.gif" alt="Digitar ou enviar oculta a linha; abrir uma nova conversa exibe a lista até você digitar; voltar para a conversa anterior restaura a linha.">
 
 Assim que você começa a trabalhar, ele sai do caminho.
 
@@ -46,7 +46,7 @@ Se ele deixou algum de fora, ou se você quer adicionar outro, basta dizer à **
 
 <table><tr><td align="center">
 
-<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp, Portal do curso e o canal embutido Conversas, um cartão para cada um">
+<img src="docs/media/channels-pt.png" alt="O painel de canais na página do plug-in: E-mail, Agenda, Docs na nuvem, GitHub, WhatsApp (desativado), Portal do curso (erro de sessão expirada) e o canal embutido Conversations, um cartão para cada um">
 
 O painel de canais na página do plug-in: um cartão por canal, mostrando como foi a última verificação.<br>Ligue ou desligue, edite ou peça uma verificação na hora.
 
