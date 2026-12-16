@@ -486,7 +486,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "f689b7b538ed", "es": "b3a3b577ebed", "fr": "73d9c30bdfd3", "ja": "d4d506e87fb0", "pt": "7176c88af48c", "ru": "431c5a127bc0" };
+var REMOTE_I18N = { "de": "e332f48835ea", "es": "cef480bbf8d6", "fr": "2361a06e12bd", "ja": "fc104470f887", "pt": "1e82fda6e172", "ru": "c2eb66d49aab" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -580,7 +580,7 @@ var admin_en_default = {
   "banner.running": "checking now",
   "banner.openMain": "Open main conversation",
   "banner.runNow": "Run a check now",
-  "banner.runHint": "Checks every channel now; new content uses model calls, outside the daily limit.",
+  "banner.runHint": "Checks every channel now; not counted toward the daily limit",
   "banner.runStarted": "Check started",
   "banner.openUnsupported": "This view cannot open the conversation",
   "settings.title": "Settings",
@@ -926,10 +926,10 @@ var admin_en_default = {
   "preview.item6.prompt": "(Sample) Reply to Bob and confirm next week's trip schedule.",
   "preview.item6.channel": "Mail",
   "preview.item7.title": "Django project due Friday, two endpoints missing",
-  "preview.item7.detail": "Moodle shows the projetwebdjango assignment due Friday. Against the local repo, the login and order endpoints are not written yet; the last commit was three days ago. Next I will check the group chat for whoever took them.",
-  "preview.item7.prompt": "(Sample) Check which endpoints projetwebdjango still lacks and plan them against the deadline.",
+  "preview.item7.detail": "Moodle shows the demo-shop assignment due Friday. Against the local repo, the login and order endpoints are not written yet; the last commit was three days ago. Next I will check the group chat for whoever took them.",
+  "preview.item7.prompt": "(Sample) Check which endpoints demo-shop still lacks and plan them against the deadline.",
   "preview.item7.channel": "Moodle",
-  "preview.item7.home": "projetwebdjango",
+  "preview.item7.home": "demo-shop",
   "badges.label": "Sidebar badges",
   "badges.desc": "Shows each workspace’s own suggestion count in the left sidebar (not global ones); only in this browser.",
   "common.more": "Details",
@@ -1011,7 +1011,7 @@ var admin_en_default = {
   "preview.item8.title": "The RCW deadline moved to Friday and nobody has taken the write-up yet. Claim it in the group chat",
   "preview.item8.short": "RCW write-up unclaimed",
   "preview.item8.action": "Draft a claim message",
-  "preview.item8.detail": "Last week you only pushed the code part to projetrcw.\n\nThe teacher’s email moved the deadline to Friday 23:59; in the group chat nobody has answered about the write-up.\n\nThe button drafts a group message that claims the write-up and lists the rest of the split; sending it is up to you.",
+  "preview.item8.detail": "Last week you only pushed the code part to demo-team.\n\nThe teacher’s email moved the deadline to Friday 23:59; in the group chat nobody has answered about the write-up.\n\nThe button drafts a group message that claims the write-up and lists the rest of the split; sending it is up to you.",
   "preview.item8.prompt": "(Sample) Draft a message for the RCW group chat: claim the write-up part and list the rest of the split.",
   "preview.item8.channel": "School mail",
   "field.investigationsPerDay.label": "Investigations per day",
@@ -1119,7 +1119,7 @@ var admin_zh_default = {
   "banner.running": "正在检查",
   "banner.openMain": "打开主对话",
   "banner.runNow": "立即跑一轮",
-  "banner.runHint": "马上检查所有渠道；有新内容会调用模型，不受每日上限。",
+  "banner.runHint": "立即查全部渠道，不计入每日上限",
   "banner.runStarted": "已开始一轮检查",
   "banner.openUnsupported": "当前界面无法跳转到会话",
   "settings.title": "设置",
@@ -1465,10 +1465,10 @@ var admin_zh_default = {
   "preview.item6.prompt": "（示例）帮我回复 Bob，确认下周出差的日程。",
   "preview.item6.channel": "邮件",
   "preview.item7.title": "Django 项目周五交，后端还缺两个接口",
-  "preview.item7.detail": "Moodle 显示 projetwebdjango 作业周五截止。我对照了本地仓库：登录和订单接口还没写，最近一次提交在三天前。接下来打算看小组群里有没有人认领这两个接口。",
-  "preview.item7.prompt": "（示例）检查 projetwebdjango 还缺哪些接口，按截止时间排个计划。",
+  "preview.item7.detail": "Moodle 显示 demo-shop 作业周五截止。我对照了本地仓库：登录和订单接口还没写，最近一次提交在三天前。接下来打算看小组群里有没有人认领这两个接口。",
+  "preview.item7.prompt": "（示例）检查 demo-shop 还缺哪些接口，按截止时间排个计划。",
   "preview.item7.channel": "Moodle",
-  "preview.item7.home": "projetwebdjango",
+  "preview.item7.home": "demo-shop",
   "badges.label": "侧栏角标",
   "badges.desc": "在左侧工作区行显示它自己的推荐数（不含全局）；只在这个浏览器生效。",
   "common.more": "说明",
@@ -1550,7 +1550,7 @@ var admin_zh_default = {
   "preview.item8.title": "RCW 项目截止改到周五，报告部分还没人认领。先在小组群里认领",
   "preview.item8.short": "RCW 报告没人认领",
   "preview.item8.action": "起草认领消息",
-  "preview.item8.detail": "你上周在 projetrcw 只提交了代码部分。\n\n老师的邮件把截止改到周五 23:59；小组群里关于报告至今没人回应。\n\n点按钮会起草一条群消息，认领报告并列出剩下的分工，发不发由你定。",
+  "preview.item8.detail": "你上周在 demo-team 只提交了代码部分。\n\n老师的邮件把截止改到周五 23:59；小组群里关于报告至今没人回应。\n\n点按钮会起草一条群消息，认领报告并列出剩下的分工，发不发由你定。",
   "preview.item8.prompt": "（示例）起草一条发到 RCW 小组群的消息：认领报告部分，并列出剩下的分工。",
   "preview.item8.channel": "学校邮件",
   "field.investigationsPerDay.label": "每日调查次数",
@@ -1778,7 +1778,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   gap: 2px;
   color: inherit;
   text-decoration: underline dotted;
-  text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 36%, transparent);
+  text-decoration-color: var(--tdx-link-line);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   pointer-events: auto;
@@ -1820,8 +1820,8 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: nowrap;
 }
 
-.tdx-inline-link svg { flex: none; align-self: center; margin-inline-start: 2px; color: currentColor; opacity: 0.55; }
-.tdx-inline-link:hover { text-decoration-color: color-mix(in srgb, var(--dsw-alias-label-primary) 72%, transparent); }
+.tdx-inline-link svg { flex: none; align-self: center; margin-inline-start: 2px; color: var(--tdx-link-mark); }
+.tdx-inline-link:hover { text-decoration-color: var(--tdx-link-line-hover); }
 .tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
 
 .tdx-item-icon {
@@ -1834,10 +1834,17 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
    the dock adds to the theme tokens (test/client-theme-tokens.test.js lists them). */
 .tdx-dock, .tdx-card {
   --tdx-cool: #4a68c9;
+  /* Inline links: dotted underline, its hover, and the ↗ mark (light values; dark below). */
+  --tdx-link-line: rgb(0 0 0 / 0.3);
+  --tdx-link-line-hover: rgb(0 0 0 / 0.65);
+  --tdx-link-mark: rgb(0 0 0 / 0.45);
 }
 [data-ds-dark-theme] .tdx-dock,
 [data-ds-dark-theme] .tdx-card {
   --tdx-cool: #7c9cff;
+  --tdx-link-line: color-mix(in srgb, var(--dsw-alias-label-primary) 36%, transparent);
+  --tdx-link-line-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 72%, transparent);
+  --tdx-link-mark: color-mix(in srgb, currentColor 55%, transparent);
 }
 .tdx-item[data-kind='discovery'] .tdx-item-icon { color: var(--tdx-cool); }
 
@@ -2245,18 +2252,31 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   max-height: 400px;
   padding: 14px 16px 12px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  border: 1px solid var(--tdx-card-line);
   border-radius: 13px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 95%, var(--dsw-alias-label-primary));
+  background: var(--tdx-card-bg);
   color: var(--dsw-alias-label-primary);
   /* Black-based shadow: never a light halo in the dark theme. */
-  box-shadow: 0 12px 32px 0 rgb(0 0 0 / 0.14), 0 0 1px 0 rgb(0 0 0 / 0.2);
+  box-shadow: 0 10px 28px 0 rgb(0 0 0 / 0.1), 0 2px 6px 0 rgb(0 0 0 / 0.04);
   font-size: 13px;
   line-height: 1.6;
   text-align: start;
   animation: tdx-card-in 120ms ease-out;
 }
+/* Card surface and text levels: light values (round 3), dark values from the theme tokens. */
+.tdx-card {
+  --tdx-card-bg: #ffffff;
+  --tdx-card-line: rgb(0 0 0 / 0.08);
+  --tdx-card-body: #262930;
+  --tdx-card-meta: #6b7280;
+  --tdx-card-rule: rgb(0 0 0 / 0.06);
+}
 [data-ds-dark-theme] .tdx-card {
+  --tdx-card-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 95%, var(--dsw-alias-label-primary));
+  --tdx-card-line: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
+  --tdx-card-body: color-mix(in srgb, var(--dsw-alias-label-primary) 84%, transparent);
+  --tdx-card-meta: var(--dsw-alias-label-secondary);
+  --tdx-card-rule: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   box-shadow: 0 12px 32px 0 rgb(0 0 0 / 0.55);
 }
 
@@ -2294,7 +2314,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  color: color-mix(in srgb, var(--dsw-alias-label-primary) 84%, transparent);
+  color: var(--tdx-card-body);
   /* Scrollable by wheel / keyboard, but no scrollbar: the bottom fade says there is more. */
   scrollbar-width: none;
 }
@@ -2325,7 +2345,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   gap: 8px;
   min-height: 24px;
   padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+  border-top: 1px solid var(--tdx-card-rule);
 }
 
 /* kind · scope · source · date on one line: the source gives way (ellipsis), the rest never wraps. */
@@ -2336,7 +2356,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--tdx-card-meta);
   font-size: 11.5px;
   line-height: 18px;
 }
@@ -2349,18 +2369,18 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
    a discovery's primary is tinted with the discovery blue; secondary is quieter still. Literal
    colours live in --tdx-btn-* variables, one set per theme. Long labels are cut. */
 .tdx-card {
-  --tdx-btn-bg: rgb(0 0 0 / 0.06);
-  --tdx-btn-bg-hover: rgb(0 0 0 / 0.1);
-  --tdx-btn-line: rgb(0 0 0 / 0.14);
-  --tdx-btn-ink: #1f2024;
-  --tdx-btn-cool-bg: rgb(74 104 201 / 0.12);
-  --tdx-btn-cool-bg-hover: rgb(74 104 201 / 0.18);
-  --tdx-btn-cool-line: rgb(74 104 201 / 0.3);
-  --tdx-btn-cool-ink: #2f4fb3;
-  --tdx-btn2-bg: rgb(0 0 0 / 0.03);
-  --tdx-btn2-bg-hover: rgb(0 0 0 / 0.06);
-  --tdx-btn2-line: rgb(0 0 0 / 0.08);
-  --tdx-btn2-ink: #5b606b;
+  --tdx-btn-bg: rgb(15 23 42 / 0.08);
+  --tdx-btn-bg-hover: rgb(15 23 42 / 0.13);
+  --tdx-btn-line: rgb(15 23 42 / 0.16);
+  --tdx-btn-ink: #111827;
+  --tdx-btn-cool-bg: rgb(59 91 219 / 0.09);
+  --tdx-btn-cool-bg-hover: rgb(59 91 219 / 0.15);
+  --tdx-btn-cool-line: rgb(59 91 219 / 0.24);
+  --tdx-btn-cool-ink: #364fc7;
+  --tdx-btn2-bg: transparent;
+  --tdx-btn2-bg-hover: rgb(0 0 0 / 0.04);
+  --tdx-btn2-line: rgb(0 0 0 / 0.12);
+  --tdx-btn2-ink: #525866;
 }
 [data-ds-dark-theme] .tdx-card {
   --tdx-btn-bg: rgb(255 255 255 / 0.12);
@@ -2517,27 +2537,42 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 /* ---------- preview layout ---------- */
 
 .tdx-preview-badge {
+  --tdx-pv-bg: rgb(217 119 6 / 0.09);
+  --tdx-pv-ink: #7c4a03;
+  --tdx-pv-tag-bg: rgb(217 119 6 / 0.18);
+  --tdx-pv-tag-ink: #92400e;
+}
+[data-ds-dark-theme] .tdx-preview-badge {
+  --tdx-pv-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  --tdx-pv-ink: var(--dsw-alias-label-secondary);
+  --tdx-pv-tag-bg: transparent;
+  --tdx-pv-tag-ink: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
+}
+
+.tdx-preview-badge {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
   padding: 4px 6px 4px 10px;
   border-radius: 8px;
-  /* Soft amber, no hard edge (0.3 review). */
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  color: var(--dsw-alias-label-secondary);
+  /* Soft amber, no hard edge (0.3 review; light values round 3). */
+  background: var(--tdx-pv-bg);
+  color: var(--tdx-pv-ink);
   font-size: 12px;
   line-height: 18px;
 }
 
 .tdx-preview-tag {
-  padding: 0;
-  /* Amber text alone is ~2:1 on the light theme: mix it towards the text colour. */
-  color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary));
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--tdx-pv-tag-bg);
+  color: var(--tdx-pv-tag-ink);
   font-weight: 500;
 }
 
-.tdx-preview-close { margin-inline-start: auto; font-size: 12px; }
+.tdx-preview-close { margin-inline-start: auto; font-size: 12px; color: var(--tdx-pv-ink); }
+[data-ds-dark-theme] .tdx-preview-close { color: var(--dsw-alias-brand-primary); }
 
 .tdx-dock[data-preview='true'] .tdx-item,
 .tdx-dock[data-preview='true'] .tdx-more {
@@ -3668,11 +3703,19 @@ textarea.tda-input {
   gap: 6px 12px;
   padding: 8px 14px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  color: var(--dsw-alias-label-primary);
+  background: var(--tdx-pv-bg);
+  color: var(--tdx-pv-ink);
   font-size: 13px;
   line-height: 20px;
+  --tdx-pv-bg: rgb(217 119 6 / 0.09);
+  --tdx-pv-ink: #7c4a03;
 }
+.tda-preview-bar .tda-link { color: var(--tdx-pv-ink); }
+[data-ds-dark-theme] .tda-preview-bar {
+  --tdx-pv-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  --tdx-pv-ink: var(--dsw-alias-label-primary);
+}
+[data-ds-dark-theme] .tda-preview-bar .tda-link { color: var(--dsw-alias-brand-primary); }
 
 /* Running normally: a small green dot instead of a check icon. */
 .tda-banner-dot {
@@ -3765,6 +3808,17 @@ textarea.tda-input {
 .tda-ch-card .tda-switch[aria-checked='true'] { background: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, transparent); }
 .tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { transform: translateX(13px); }
 [data-ds-dark-theme] .tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 92%, var(--dsw-alias-bg-base)); }
+
+/* Round 3: recommendation list rows — text takes the room, controls keep fixed columns. */
+.tda-queue-list .tda-item-line { display: flex; align-items: center; gap: 12px; }
+.tda-queue-list .tda-item-main { flex: 1 1 auto; min-width: 0; }
+.tda-queue-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+.tda-queue-actions > .tda-btn { width: 28px; padding: 0; justify-content: center; }
+.tda-queue-move { display: inline-flex; flex: none; width: 128px; }
+.tda-queue-move select { width: 100%; }
+.tda-queue-remove.tda-btn { color: var(--dsw-alias-label-secondary); opacity: 0.7; }
+.tda-queue-remove.tda-btn:hover:not(:disabled),
+.tda-queue-remove.tda-btn:focus-visible { color: var(--dsw-alias-state-error-primary); opacity: 1; }
 `;
 
 // client/src/styles/inject.js
@@ -5871,7 +5925,7 @@ function StackList({ items, env, id: id2, className = "tdx-stack" }) {
 // client/src/dock/RowStrip.jsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var GAP_PX = 6;
-var NARROW_ROW_PX = 648;
+var NARROW_ROW_PX = 740;
 var NARROW_MAX = 2;
 var PLUS_PX = 44;
 var MIN_PROBE = { id: "__probe__", title: "一二三四五六", prompt: "", detail: "", icon: "", channelName: "", verifiedAt: null };
@@ -9208,12 +9262,13 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
             /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: event.shownDays > 0 ? tc(t, "q.shownDays", event.shownDays) : t("q.neverShown") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-btn-row", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-btn-row tda-queue-actions", children: [
           /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === 0, onClick: () => reorder(index, index - 1), "aria-label": t("q.up", { title: linksAsText(event.title) }), children: "↑" }),
           /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === ids.length - 1, onClick: () => reorder(index, index + 1), "aria-label": t("q.down", { title: linksAsText(event.title) }), children: "↓" }),
           targets.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
             Select,
             {
+              className: "tda-queue-move",
               value: "",
               label: t("q.moveLabel", { title: linksAsText(event.title) }),
               options: [
@@ -9228,8 +9283,19 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                 if (value) move(event, value);
               }
             }
-          ) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => close(event), children: t("q.close") })
+          ) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-queue-move", "aria-hidden": "true" }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+            Button,
+            {
+              size: "sm",
+              variant: "ghost",
+              className: "tda-queue-remove",
+              onClick: () => close(event),
+              title: t("q.close"),
+              "aria-label": `${t("q.close")}${t("common.listSep")}${linksAsText(event.title)}`,
+              children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(TrashGlyph, { size: 15 })
+            }
+          )
         ] })
       ] }) }, event.id);
     }) })

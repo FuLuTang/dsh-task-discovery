@@ -1059,11 +1059,19 @@ textarea.tda-input {
   gap: 6px 12px;
   padding: 8px 14px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  color: var(--dsw-alias-label-primary);
+  background: var(--tdx-pv-bg);
+  color: var(--tdx-pv-ink);
   font-size: 13px;
   line-height: 20px;
+  --tdx-pv-bg: rgb(217 119 6 / 0.09);
+  --tdx-pv-ink: #7c4a03;
 }
+.tda-preview-bar .tda-link { color: var(--tdx-pv-ink); }
+[data-ds-dark-theme] .tda-preview-bar {
+  --tdx-pv-bg: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
+  --tdx-pv-ink: var(--dsw-alias-label-primary);
+}
+[data-ds-dark-theme] .tda-preview-bar .tda-link { color: var(--dsw-alias-brand-primary); }
 
 /* Running normally: a small green dot instead of a check icon. */
 .tda-banner-dot {
@@ -1156,3 +1164,14 @@ textarea.tda-input {
 .tda-ch-card .tda-switch[aria-checked='true'] { background: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, transparent); }
 .tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { transform: translateX(13px); }
 [data-ds-dark-theme] .tda-ch-card .tda-switch[aria-checked='true'] .tda-switch-thumb { background: color-mix(in srgb, var(--dsw-alias-label-primary) 92%, var(--dsw-alias-bg-base)); }
+
+/* Round 3: recommendation list rows — text takes the room, controls keep fixed columns. */
+.tda-queue-list .tda-item-line { display: flex; align-items: center; gap: 12px; }
+.tda-queue-list .tda-item-main { flex: 1 1 auto; min-width: 0; }
+.tda-queue-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+.tda-queue-actions > .tda-btn { width: 28px; padding: 0; justify-content: center; }
+.tda-queue-move { display: inline-flex; flex: none; width: 128px; }
+.tda-queue-move select { width: 100%; }
+.tda-queue-remove.tda-btn { color: var(--dsw-alias-label-secondary); opacity: 0.7; }
+.tda-queue-remove.tda-btn:hover:not(:disabled),
+.tda-queue-remove.tda-btn:focus-visible { color: var(--dsw-alias-state-error-primary); opacity: 1; }

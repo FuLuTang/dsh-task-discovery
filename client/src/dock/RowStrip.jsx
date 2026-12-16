@@ -28,8 +28,8 @@ import { foldsTouchExpansion } from '../ui/long-press.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
-/** Below this row width (main column under ~680px) the row keeps NARROW_MAX chips plus "+N". */
-export const NARROW_ROW_PX = 648
+/** Below this row width the row keeps NARROW_MAX chips plus "+N" (round 3: 740). */
+export const NARROW_ROW_PX = 740
 export const NARROW_MAX = 2
 /** Width reserved for the "+N" button. */
 const PLUS_PX = 44

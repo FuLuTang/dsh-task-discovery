@@ -11,7 +11,7 @@ import { moveAcross, moveWithin, queueScopes } from '../queue-ops.js'
 import { Button, Select } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
 import { linksAsText } from '../log-text.js'
-import { Icon } from '../../ui/Icon.jsx'
+import { Icon, TrashGlyph } from '../../ui/Icon.jsx'
 import { Tombstones } from './Tombstones.jsx'
 
 export function Queue({ defaultOpen }) {
@@ -146,11 +146,14 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                       <span>{event.shownDays > 0 ? tc(t, 'q.shownDays', event.shownDays) : t('q.neverShown')}</span>
                     </span>
                   </div>
-                  <div className="tda-btn-row">
+                  {/* Fixed-width controls in a fixed order (↑ ↓ move remove), so every row's
+                      buttons line up in columns (round 3). */}
+                  <div className="tda-btn-row tda-queue-actions">
                     <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => reorder(index, index - 1)} aria-label={t('q.up', { title: linksAsText(event.title) })}>↑</Button>
                     <Button size="sm" variant="ghost" disabled={index === ids.length - 1} onClick={() => reorder(index, index + 1)} aria-label={t('q.down', { title: linksAsText(event.title) })}>↓</Button>
                     {targets.length > 0 ? (
                       <Select
+                        className="tda-queue-move"
                         value=""
                         label={t('q.moveLabel', { title: linksAsText(event.title) })}
                         options={[
@@ -163,8 +166,17 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                         ]}
                         onChange={(value) => { if (value) move(event, value) }}
                       />
-                    ) : null}
-                    <Button size="sm" variant="ghost" onClick={() => close(event)}>{t('q.close')}</Button>
+                    ) : <span className="tda-queue-move" aria-hidden="true" />}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="tda-queue-remove"
+                      onClick={() => close(event)}
+                      title={t('q.close')}
+                      aria-label={`${t('q.close')}${t('common.listSep')}${linksAsText(event.title)}`}
+                    >
+                      <TrashGlyph size={15} />
+                    </Button>
                   </div>
                 </div>
               </li>
