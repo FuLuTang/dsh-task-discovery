@@ -865,3 +865,36 @@ test('the check before a wake: due by the same rules when the main conversation 
   assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: true, reason: null })
   assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: false, reason: 'nothing-new' }, 'no repeat without new activity')
 })
+
+test('investigation request: once a day with open leads and quota left; not while the user is active; failure backs off', async (t) => {
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0, 'no leads: no request')
+  await ops.addLeadOp(h.store, { input: { question: 'Q', from: { kind: 'main' } } })
+  h.agents.main.lastUserMessageAt = T0 - 5 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0, 'the user is active')
+  h.agents.main.lastUserMessageAt = null
+  h.agents.deliverResult = () => ({ ok: false, stopped: 'error', calls: 0 })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  assert.deepEqual([h.agents.calls.deliver[0].source, h.agents.calls.deliver[0].investigation], ['investigation', { quota: 1, done: 0, openLeads: 1 }])
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1, 'back-off after a failure')
+  h.clock.t += 61 * MIN
+  h.agents.deliverResult = () => ({ ok: true, calls: 3, stopped: null })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 2)
+  assert.equal(h.store.getState().lastInvestigationRequestAt, h.clock.t)
+  h.clock.t += 2 * HOUR
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 2, 'once a day')
+  // next local day
+  h.clock.t = Date.parse(`${localDateKey(h.clock.t, 0)}T00:00:00Z`) + 24 * HOUR + MIN
+  await h.cfg.update({ investigationsPerDay: 0 }, { actor: 'ui', turnSource: null })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 2, 'quota 0: none')
+  await h.cfg.update({ investigationsPerDay: 1 }, { actor: 'ui', turnSource: null })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 3, 'a new day, a new request')
+})

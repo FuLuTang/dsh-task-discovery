@@ -2,6 +2,7 @@
 // stored timestamps + now to a decision; nothing here keeps a clock.
 
 import { DAY, HOUR, MINUTE } from './util.js'
+import { localDateKey } from './budget.js'
 
 /** @typedef {import('./types.js').TdChannel} TdChannel */
 
@@ -108,5 +109,50 @@ export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompact
   if (contextTokens === null || contextTokens < compactMinTokens) return { due: false, reason: 'too-small' }
   if (typeof contextWindow !== 'number' || !(contextWindow > 0)) return { due: true, reason: null, windowUnknown: true }
   if (contextTokens * 100 < compactMinPercent * contextWindow) return { due: false, reason: 'below-ratio' }
+  return { due: true, reason: null }
+}
+
+/** Calls today's budget must still hold for the plugin to ask for an investigation (a check takes about 12-55). */
+export const INVESTIGATION_MIN_BUDGET = 60
+
+/**
+ * Investigations allowed today without the user asking. The single place
+ * where the quota is decided: a later frequency rule (fewer when found leads
+ * keep being skipped) plugs in here.
+ * @param {{investigationsPerDay:number}} config
+ * @returns {number}
+ */
+export function investigationQuota(config) {
+  return Math.max(0, Math.floor(Number(config.investigationsPerDay) || 0))
+}
+
+/**
+ * Investigations started today, from the lead pool: leads that finished one
+ * today (found / nothing, by statusAt on today's local date) plus the one
+ * running. A run that failed went back to open and is not counted.
+ * @param {readonly {status:string, statusAt:number}[]} leads
+ * @param {number} now
+ * @param {import('./budget.js').TzOffset} tz
+ */
+export function investigationsToday(leads, now, tz) {
+  const today = localDateKey(now, tz)
+  return leads.filter((l) => l.status === 'checking' || ((l.status === 'found' || l.status === 'nothing') && localDateKey(l.statusAt, tz) === today)).length
+}
+
+/**
+ * Whether to send the main agent today's investigation request: once per
+ * local day, with open leads, quota left, enough budget, the main agent idle
+ * and the user not active in it.
+ * @param {{quota:number, doneToday:number, openLeads:number, lastRequestAt:number|null, remainingBudget:number, mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset}} args
+ * @returns {{due:boolean, reason:'no-quota'|'requested-today'|'no-leads'|'quota-used'|'budget'|'main-busy'|'user-active'|null}}
+ */
+export function investigationDecision({ quota, doneToday, openLeads, lastRequestAt, remainingBudget, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz }) {
+  if (quota <= 0) return { due: false, reason: 'no-quota' }
+  if (lastRequestAt !== null && localDateKey(lastRequestAt, tz) === localDateKey(now, tz)) return { due: false, reason: 'requested-today' }
+  if (openLeads <= 0) return { due: false, reason: 'no-leads' }
+  if (doneToday >= quota) return { due: false, reason: 'quota-used' }
+  if (remainingBudget < INVESTIGATION_MIN_BUDGET) return { due: false, reason: 'budget' }
+  if (mainBusy) return { due: false, reason: 'main-busy' }
+  if (mainLastUserMessageAt !== null && now - mainLastUserMessageAt < userActiveWindowMin * MINUTE) return { due: false, reason: 'user-active' }
   return { due: true, reason: null }
 }

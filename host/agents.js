@@ -17,14 +17,14 @@ import { copyFile, mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import * as ops from './ops.js'
-import { dailyStatus, systemTzOffset } from './core/budget.js'
+import { dailyStatus, localDateKey, systemTzOffset } from './core/budget.js'
 import { buildMainWakeContext, renderBudgetContext, renderStandingContext } from './core/wake.js'
 import { createPresetManager, MAIN_PRESET_ID, CHANNEL_PRESET_ID } from './presets.js'
 import { createModelCatalog } from './models.js'
 import {
   CHANNEL_ROLE_SECTION, MAIN_ROLE_SECTION, MESSAGE_SOURCE_KIND, WRAP_UP_NOTICE,
   relaySummary, renderChannelAskMessage, renderChannelInstructions, renderChannelWakeMessage, renderMainWakeMessage, renderMainContext,
-  renderRelayMessage, renderSourcesContext, resolveOutputLanguage,
+  renderRelayMessage, renderSourcesContext, resolveOutputLanguage, languageName, renderInvestigationWakeMessage,
 } from './prompts.js'
 import { createRelayCollector, turnTextsFromLog, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
@@ -34,7 +34,8 @@ import { activeRules } from './core/cli-allow.js'
 import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
-import { nothingNewTool, sessionReadTools } from './tools-channel.js'
+import { leadAddTool, nothingNewTool, sessionReadTools } from './tools-channel.js'
+import { INVESTIGATOR_ROLE_SECTION, REPORT_TOOL_NAME, investigationGuard, investigationReportTool, investigationTitle, leadResultText, leadStatusOf, renderInvestigationMessage } from './investigate.js'
 import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
 export { MAIN_PRESET_ID, CHANNEL_PRESET_ID }
@@ -881,7 +882,9 @@ export function createAgentRuntime(deps) {
       if (!idleNow(agent)) return busyResult(now())
       armMain(agent)
       await refreshStanding()
-      const text = renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, lang: language(), tz })
+      const text = input.source === 'investigation'
+        ? renderInvestigationWakeMessage(input.investigation ?? { quota: 0, done: 0, openLeads: 0 })
+        : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, lang: language(), tz })
       const session = agent.session
       const prev = approvalOf(session)
       const needSwitch = prev !== 'never'
@@ -1015,7 +1018,13 @@ export function createAgentRuntime(deps) {
       const channelId = ch.id
       /** @type {ChannelArm} */
       const arm = { channelId, sessionId: agent.id, agent, dispose: [], restrict: null, roots: [], ownTools: [] }
-      const own = [nothingNewTool({ mark: () => relay.markNothingNew(agent.id) })]
+      const own = [
+        nothingNewTool({ mark: () => relay.markNothingNew(agent.id) }),
+        leadAddTool({
+          add: (input) => ops.addLeadOp(store, { input: { ...input, from: { kind: 'channel', channelId } }, actor: 'system' }),
+          whenFull: 'Do not add it now; if it matters more than the open leads, say so in your report.',
+        }),
+      ]
       if (ch.builtin === 'conversation') own.push(...sessionReadTools({ conversation, now }))
       for (const spec of own) {
         arm.dispose.push(agent.ctx.tools.register(toDshTool(spec)))
@@ -1563,6 +1572,149 @@ export function createAgentRuntime(deps) {
   }
 
   // ---------------------------------------------------------------------------
+  // lead investigations (CONTRACT §23)
+
+  /** The investigation running now; one at a time. @type {{leadId:string, sessionId:string|null}|null} */
+  let investigation = null
+
+  /**
+   * Investigate one lead (td_investigate): a new conversation in the plugin
+   * workspace on the main model, working directory a fresh directory under
+   * investigations/ (the only writable place), approval never, the
+   * conversation-wide state guard, no td_ / schedule_ tools but its own
+   * report tool. Its turn is a plugin turn (metered, wider runaway guard,
+   * INVESTIGATION_MAX_MIN). The lead goes open -> checking -> found / nothing,
+   * or back to open when no report came; the conversation is archived.
+   * @param {{leadId:string, focus?:string|null, signal?:AbortSignal}} args
+   * @returns {Promise<{ok:true, view:Record<string, unknown>} | {ok:false, code:string, message:string}>}
+   */
+  async function investigate({ leadId, focus = null, signal }) {
+    if (stopped || !ready) return { ok: false, code: 'stopped', message: 'the agent runtime is not running' }
+    if (investigation) return { ok: false, code: 'busy', message: `another investigation is running (lead ${investigation.leadId}); one runs at a time` }
+    const lead = store.getLead(leadId)
+    if (!lead) return { ok: false, code: 'not-found', message: `lead ${leadId} not found` }
+    if (lead.status !== 'open' && lead.status !== 'nothing') return { ok: false, code: 'invalid-transition', message: `lead ${leadId} is ${lead.status}; only an open lead (or one closed as nothing, to check again) can be investigated` }
+    const model = cfg().mainModel
+    if (!model) return { ok: false, code: 'unconfigured', message: 'no main model configured' }
+    // Taken before the first await: a second call meanwhile is refused.
+    const run = { leadId, sessionId: /** @type {string|null} */ (null) }
+    investigation = run
+    try {
+      return await doInvestigate(run, lead, focus, model, signal)
+    } finally {
+      investigation = null
+    }
+  }
+
+  /**
+   * @param {{leadId:string, sessionId:string|null}} run
+   * @param {import('./core/types.js').TdLead} lead
+   * @param {string|null} focus
+   * @param {{provider:string, model:string}} model
+   * @param {AbortSignal|undefined} signal
+   */
+  async function doInvestigate(run, lead, focus, model, signal) {
+    const who = { actor: /** @type {const} */ ('main-agent'), turnSource: currentTurnSource() }
+    if (lead.status === 'nothing') {
+      const r = await ops.transitionLeadOp(store, { id: lead.id, to: 'open', ...who })
+      if (!r.ok) return { ok: false, code: r.code, message: `lead ${lead.id} could not be reopened` }
+    }
+    const started = await ops.transitionLeadOp(store, { id: lead.id, to: 'checking', ...who })
+    if (!started.ok) return { ok: false, code: started.code, message: `lead ${lead.id} could not be started (${started.code})` }
+    const registry = svc('workspaceRegistry')
+    const sc = svc('sessionController')
+    /** @type {import('./investigate.js').InvestigationReport|null} */
+    let report = null
+    /** @type {(()=>void)[]} */
+    const dispose = []
+    /** @type {any} */
+    let res = null
+    /** @type {string|null} */
+    let failure = null
+    try {
+      const ws = await Promise.resolve(registry.resolveByPath(await canonicalWorkspaceDir())).catch(() => undefined)
+      if (!ws) throw new Error('the plugin workspace does not exist')
+      const workDir = join(workspaceDir, 'investigations', `${lead.id}-${now()}`)
+      await mkdir(workDir, { recursive: true })
+      const created = await sc.create({ workspaceId: ws.id, agentPreset: MAIN_PRESET_ID })
+      run.sessionId = created.sessionId
+      // Kept until it is archived: a conversation left by a crash is archived at the next start.
+      await store.transact((tx) => { /** @type {any} */ (tx.state).investigationSessionId = created.sessionId }, { silent: true }).catch(() => {})
+      const agent = svc('agents').get(created.sessionId) ?? (await sc.resolveAgent(created.sessionId))?.agent
+      if (!agent) throw new Error(`the investigation conversation ${created.sessionId} cannot be opened`)
+      try {
+        await sc.rename({ sessionId: agent.id, title: investigationTitle(lead) })
+      } catch (err) {
+        logger.warn?.(`[task-discovery] naming the investigation conversation failed: ${msg(err)}`)
+      }
+      try {
+        // The sandbox root follows the working directory: only this run's directory is writable.
+        await svc('workingDirectory').set(agent, workDir, AbortSignal.timeout(30_000))
+      } catch (err) {
+        logger.warn?.(`[task-discovery] setting the working directory of the investigation failed: ${msg(err)}`)
+      }
+      dsh.setSandboxMode(agent.session, 'workspace-write')
+      dsh.setApprovalPolicy(agent.session, 'never')
+      const offGuard = installStateGuard(agent)
+      if (offGuard) dispose.push(offGuard)
+      dispose.push(agent.ctx.tools.register(toDshTool(investigationReportTool({ onReport: (r) => { report = r } }))))
+      dispose.push(agent.ctx.systemPrompt.section({ name: 'task-discovery:investigator-role', order: 2000, text: INVESTIGATOR_ROLE_SECTION, interpolate: false }))
+      // The plugin's own tools (td_*, schedule_*) are the main conversation's: only the report tool is left.
+      const deny = svc('tools').getAll(agent).map((/** @type {any} */ t) => String(t.name)).filter((n) => MAIN_ONLY_TOOL_RE.test(n) && n !== REPORT_TOOL_NAME)
+      if (deny.length) dispose.push(agent.ctx.tools.restrict({ deny }))
+      selectModel(agent, model)
+      const text = renderInvestigationMessage({ lead: started.lead, focus, workDir, today: localDateKey(now(), tz), languageName: languageName(language()) })
+      res = await runTurn(agent, text, { signal, meta: { source: 'investigation', leadId: lead.id }, guard: investigationGuard(cfg()) })
+    } catch (err) {
+      failure = msg(err)
+      logger.warn?.(`[task-discovery] investigation of ${lead.id} failed: ${failure}`)
+    } finally {
+      // DSH has no delete: the one-off conversation is archived (stopping anything still running).
+      if (run.sessionId) {
+        await Promise.resolve(registry.archiveSession(run.sessionId, { stopActivity: true })).catch((err) => logger.warn?.(`[task-discovery] archiving the investigation conversation failed: ${msg(err)}`))
+        await store.transact((tx) => { /** @type {any} */ (tx.state).investigationSessionId = null }, { silent: true }).catch(() => {})
+      }
+      for (const d of dispose.reverse()) {
+        try {
+          d()
+        } catch {
+          /* agent may be gone */
+        }
+      }
+    }
+    const turnNote = res && !res.ok ? `the investigation turn ended early: ${res.error ?? res.stopped}` : null
+    const done = /** @type {import('./investigate.js').InvestigationReport|null} */ (report)
+    if (!done) {
+      await ops.transitionLeadOp(store, { id: lead.id, to: 'open', ...who }).catch(() => {})
+      return { ok: false, code: 'no-report', message: `The investigation ended without a report (${failure ?? turnNote ?? 'the investigator did not call the report tool'}); the lead is open again.` }
+    }
+    const to = leadStatusOf(done.outcome)
+    const fin = await ops.transitionLeadOp(store, { id: lead.id, to, result: leadResultText(done), ...who })
+    if (!fin.ok) {
+      logger.warn?.(`[task-discovery] recording the result of ${lead.id} failed: ${fin.code}`)
+      await ops.transitionLeadOp(store, { id: lead.id, to: 'open', ...who }).catch(() => {})
+    }
+    const next = done.outcome === 'found'
+      ? `Check the draft against the lists; if it is worth showing, create it with td_event_create and leadId ${lead.id}.`
+      : done.outcome === 'keep' ? 'Stored; nothing to show the user.' : 'Nothing to do; the lead is closed as nothing.'
+    return {
+      ok: true,
+      view: {
+        lead: lead.id,
+        outcome: done.outcome,
+        leadStatus: fin.ok ? to : 'open (the result could not be recorded)',
+        summary: done.summary,
+        ...(done.draft ? { draft: done.draft } : {}),
+        calls: Number(res?.calls ?? 0),
+        minutes: Math.round(Number(res?.durationMs ?? 0) / 6000) / 10,
+        ...(turnNote ? { note: turnNote } : {}),
+        conversation: run.sessionId,
+        next,
+      },
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // relaying channel turns to the main conversation
 
   /** The configuration turn's message is in the main conversation and the turn has not ended. */
@@ -2060,12 +2212,22 @@ export function createAgentRuntime(deps) {
         moveScripts: (args) => moveScripts(args),
         listWorkspaces: async () => (deps.listWorkspaces ? await deps.listWorkspaces() : []),
         conversation,
+        investigate: (args) => investigate(args),
       })
       for (const spec of specs) disposers.push(registry.register(toDshTool(spec)))
       disposers.push(toolsSvc.include(registry))
       mainRegistry = registry
     }
     ready = true
+
+    // An investigation conversation left by a crash or reload is archived (its lead went back to open on load).
+    const leftover = /** @type {any} */ (store.getState()).investigationSessionId
+    if (typeof leftover === 'string' && leftover) {
+      void Promise.resolve(svc('workspaceRegistry')?.archiveSession?.(leftover, { stopActivity: true }))
+        .catch((err) => logger.warn?.(`[task-discovery] archiving the leftover investigation conversation ${leftover} failed: ${msg(err)}`))
+        .then(() => store.transact((tx) => { /** @type {any} */ (tx.state).investigationSessionId = null }, { silent: true }))
+        .catch(() => {})
+    }
 
     // Every other conversation sees which sources are connected and how to reach them.
     disposers.push(svc('systemPrompt').context({
@@ -2259,6 +2421,9 @@ export function createAgentRuntime(deps) {
     setChannelLock: (/** @type {any} */ fn) => { if (typeof fn === 'function') channelLock = fn },
     wakeChannel,
     deliverToMain,
+    investigate,
+    /** Lead being investigated now, or null. */
+    investigationRunning: () => (investigation ? { ...investigation } : null),
     notifyScriptBlocked,
     ensureMainLive,
     compactMainIfDue,

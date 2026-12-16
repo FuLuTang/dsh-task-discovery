@@ -160,8 +160,8 @@ test('run-scripts and notes carry no reminders; a broad allowlist rule does', as
 })
 
 test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
-  for (const rule of [/separate tasks/, /the weekday or the date/, /where the fact lives/, /td_event_create lists all rules/]) assert.match(SUGGESTION_REMINDER, rule)
-  assert.ok(SUGGESTION_REMINDER.length <= 250)
+  for (const rule of [/separate tasks/, /the weekday or the date/, /where the fact lives/, /td_event_create lists all rules/, /still be a lead/]) assert.match(SUGGESTION_REMINDER, rule)
+  assert.ok(SUGGESTION_REMINDER.length <= 300)
   const wakeContext = { trigger: 'feedback', now: NOW, feedback: [], workspaceLists: {}, dropped: {} }
   for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {
     const msg = renderMainWakeMessage({ wakeContext, firstDiscovery: false, tz: 0, ...args })
@@ -185,6 +185,10 @@ test('sources context: enabled channels with a howToUse, one line each; empty ot
   ])
   assert.deepEqual(text.split('\n').slice(1), ['- Moodle: courses and deadlines: `moodle courses`', '- GitHub: issues and PRs: `gh`'])
   assert.equal(renderSourcesContext([ch('Mail', '')]), '')
+  const many = renderSourcesContext(Array.from({ length: 30 }, (_, i) => ch(`S${i}`, 'x'.repeat(290))))
+  const rows = many.split('\n').slice(1)
+  assert.ok(rows.slice(0, -1).join('\n').length <= 4000, 'listed rows stay within the cap')
+  assert.match(rows.at(-1), /^- \(\d+ more sources not listed\)$/)
 })
 
 test('relay: the howToUse reminder follows the report of a channel that lacks it, once per channel', () => {

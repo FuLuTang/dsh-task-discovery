@@ -5,6 +5,7 @@
 // Text that comes from outside or from the user is escaped as attribute values.
 
 import { FAIL_STREAK_ALERT } from './due.js'
+import { KIND_STATS_DAYS, eventKind, kindStats } from './events.js'
 
 /** @typedef {import('./types.js').TdEvent} TdEvent */
 /** @typedef {import('./types.js').TdState} TdState */
@@ -16,7 +17,8 @@ import { FAIL_STREAK_ALERT } from './due.js'
  * @typedef {object} EventFacts
  * @property {string} id
  * @property {string} title
- * @property {string} channelId
+ * @property {string|null} channelId null for a discovery that came from no channel
+ * @property {import('./types.js').EventKind} kind
  * @property {string|null} anchorId
  * @property {string|null} url
  * @property {number} createdAt
@@ -46,6 +48,7 @@ import { FAIL_STREAK_ALERT } from './due.js'
  * @property {{id:string, name:string, enabled:boolean, lastWakeAt:number|null, failStreak:number, pendingCount:number, scriptCount:number}[]} channels
  * @property {TdFeedback[]} feedback
  * @property {{feedback:number}} dropped feedback entries discarded since the last delivery because the queue was full
+ * @property {Record<import('./types.js').EventKind, import('./events.js').KindStats>} kindStats counts of the last KIND_STATS_DAYS days by event kind
  */
 
 /** @param {TdEvent} e @returns {EventFacts} */
@@ -54,6 +57,7 @@ export function eventFacts(e) {
     id: e.id,
     title: e.title,
     channelId: e.channelId,
+    kind: eventKind(e),
     anchorId: e.anchor?.externalId ?? null,
     url: e.anchor?.url ?? null,
     createdAt: e.createdAt,
@@ -122,6 +126,7 @@ export function buildMainWakeContext({ state, eventsById, channels, dshWorkspace
     })),
     feedback: fb,
     dropped: { feedback: state.feedbackDropped },
+    kindStats: kindStats(eventsById.values(), now),
   }
 }
 
@@ -211,9 +216,18 @@ export function renderWakeNotice(ctx) {
     if (shown.some(f => label(f) === 'not-interested')) lines.push(FEEDBACK_NOTE.notInterested)
     if (shown.some(f => f.kind === 'clicked')) lines.push(FEEDBACK_NOTE.clicked)
   }
+  // Only worth the tokens once discoveries exist; then both kinds, for comparison.
+  const ks = ctx.kindStats
+  if (ks && Object.values(ks.discovery).some((n) => n > 0)) {
+    lines.push('', `By kind, last ${KIND_STATS_DAYS} days (shown = first displayed; clicked, skipped, not-interested = acted on):`)
+    for (const kind of /** @type {const} */ (['reminder', 'discovery'])) {
+      const k = ks[kind]
+      lines.push(`- ${kind}: shown ${k.shown}, clicked ${k.clicked}, skipped ${k.skipped}, not-interested ${k.notInterested}`)
+    }
+  }
   for (const [id, list] of Object.entries(ctx.workspaceLists)) {
     lines.push('', `Workspace list ${id} (${list.length}):`)
-    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)} channel=${e.channelId}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}`)
+    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}`)
   }
   return lines.join('\n').trim()
 }
@@ -240,7 +254,7 @@ export function formatLocalDate(ms, tz) {
 export function renderStandingContext(ctx, tz, { channelExtras = {}, maxWorkspaces = RENDER_LIMITS.workspaces } = {}) {
   const d = (/** @type {number|null} */ ms) => formatLocalDate(ms, tz)
   const ev = (/** @type {EventFacts} */ e) => {
-    const parts = [`- ${e.id} title=${q(e.title)} channel=${e.channelId}`]
+    const parts = [`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}`]
     if (e.anchorId) parts.push(`anchor=${q(e.anchorId)}`)
     if (e.url) parts.push(`url=${q(e.url)}`)
     parts.push(`created=${d(e.createdAt)}`, `verified=${d(e.verifiedAt)}`)

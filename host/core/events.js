@@ -2,7 +2,7 @@
 // enforces behaviour rules; judgement calls are left to the main agent, which
 // receives the relevant facts in return values. No expiry, no similarity.
 
-import { isHttpUrl, isNonEmptyString, isPlainObject } from './util.js'
+import { DAY, isHttpUrl, isNonEmptyString, isPlainObject } from './util.js'
 import { addToList, findScope, getList, removeFromAllLists } from './lists.js'
 import { localDateKey } from './budget.js'
 
@@ -20,6 +20,9 @@ export const LIMITS = Object.freeze({
   titleRaw: 2000,
   prompt: 8000,
   detail: 2000,
+  /** hard limits in characters; the target display widths (about 28 and 20) are in the tool descriptions */
+  shortTitle: 60,
+  actionLabel: 40,
   externalId: 500,
   url: 2000,
   icon: 64,
@@ -89,18 +92,32 @@ export function isValidIcon(v) {
   return typeof v === 'string' && v.trim().length > 0 && v.length <= LIMITS.icon && !/[\u0000-\u001f\u007f]/u.test(v)
 }
 
+/** @typedef {import('./types.js').EventKind} EventKind */
+
+export const EVENT_KINDS = /** @type {const} */ (['reminder', 'discovery'])
+
+/**
+ * Kind of an event; events stored before kinds existed are reminders.
+ * @param {{kind?:EventKind}} e
+ * @returns {EventKind}
+ */
+export const eventKind = (e) => (e.kind === 'discovery' ? 'discovery' : 'reminder')
+
 /**
  * @typedef {object} EventInput
  * @property {string} title
  * @property {string} prompt
- * @property {string} channelId
+ * @property {string|null} [channelId] required for a reminder; a discovery may have none
+ * @property {EventKind} [kind] default 'reminder'
+ * @property {string|null} [shortTitle]
+ * @property {string|null} [actionLabel]
  * @property {string|null} [icon]
  * @property {{externalId:string, url?:string|null}|null} [anchor]
  * @property {boolean} [pushGlobal] default false
  */
 
 /**
- * @typedef {{title:string, prompt:string|null, detail:string|null, channelId:string, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
+ * @typedef {{title:string, prompt:string|null, detail:string|null, kind:EventKind, shortTitle:string|null, actionLabel:string|null, channelId:string|null, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
  */
 
 /**
@@ -111,7 +128,7 @@ export function isValidIcon(v) {
 export function validateEventInput(input) {
   const bad = (/** @type {string} */ message) => ({ ok: /** @type {const} */ (false), code: /** @type {const} */ ('invalid-input'), message })
   if (!isPlainObject(input)) return bad('input must be an object')
-  const { title, channelId, icon = null, anchor = null, pushGlobal = false } = /** @type {any} */ (input)
+  const { title, channelId = null, icon = null, anchor = null, pushGlobal = false, kind = 'reminder' } = /** @type {any} */ (input)
   // prompt (for the agent) and detail (for the person) may each be absent; one of them is needed.
   const text = (/** @type {unknown} */ v) => (v === undefined || v === null || (typeof v === 'string' && !v.trim()) ? null : v)
   const prompt = text(/** @type {any} */ (input).prompt)
@@ -122,7 +139,15 @@ export function validateEventInput(input) {
   if (prompt !== null && (typeof prompt !== 'string' || prompt.length > LIMITS.prompt)) return bad(`prompt must be a string of at most ${LIMITS.prompt} chars, or null`)
   if (detail !== null && (typeof detail !== 'string' || detail.length > LIMITS.detail)) return bad(`detail must be a string of at most ${LIMITS.detail} chars, or null`)
   if (prompt === null && detail === null) return bad('give prompt or detail (or both)')
-  if (!isNonEmptyString(channelId)) return bad('channelId must be a non-empty string')
+  if (!EVENT_KINDS.includes(kind)) return bad(`kind must be one of ${EVENT_KINDS.join(', ')}`)
+  // A discovery comes from an investigation and may have no channel; a reminder always names one.
+  if (channelId !== null || kind === 'reminder') {
+    if (!isNonEmptyString(channelId)) return bad(kind === 'reminder' ? 'channelId must be a non-empty string' : 'channelId must be null or a non-empty string')
+  }
+  const shortTitle = text(/** @type {any} */ (input).shortTitle)
+  if (shortTitle !== null && (typeof shortTitle !== 'string' || shortTitle.trim().length > LIMITS.shortTitle)) return bad(`shortTitle must be a string of at most ${LIMITS.shortTitle} characters, or null`)
+  const actionLabel = text(/** @type {any} */ (input).actionLabel)
+  if (actionLabel !== null && (typeof actionLabel !== 'string' || actionLabel.trim().length > LIMITS.actionLabel)) return bad(`actionLabel must be a string of at most ${LIMITS.actionLabel} characters, or null`)
   if (icon !== null && !isValidIcon(icon)) return bad('icon must be null, a built-in icon name or an emoji')
   if (typeof pushGlobal !== 'boolean') return bad('pushGlobal must be a boolean')
   /** @type {{externalId:string,url:string|null}|null} */
@@ -134,7 +159,7 @@ export function validateEventInput(input) {
     if (url !== null && url !== '' && !isHttpUrl(url)) return bad('anchor.url must be null or an http(s) URL')
     anchorOut = { externalId, url: url || null }
   }
-  return { ok: true, value: { title: title.trim(), prompt, detail, channelId, icon, anchor: anchorOut, pushGlobal } }
+  return { ok: true, value: { title: title.trim(), prompt, detail, kind, shortTitle: shortTitle === null ? null : shortTitle.trim(), actionLabel: actionLabel === null ? null : actionLabel.trim(), channelId, icon, anchor: anchorOut, pushGlobal } }
 }
 
 /**
@@ -202,6 +227,9 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
       title: pick('title', existing.title),
       prompt: pick('prompt', existing.prompt),
       detail: pick('detail', existing.detail ?? null),
+      kind: pick('kind', eventKind(existing)),
+      shortTitle: pick('shortTitle', existing.shortTitle ?? null),
+      actionLabel: pick('actionLabel', existing.actionLabel ?? null),
       channelId: pick('channelId', existing.channelId),
       icon: pick('icon', existing.icon),
       pushGlobal: pick('pushGlobal', existing.pushGlobal),
@@ -227,6 +255,9 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
     title: value.title,
     prompt: value.prompt,
     detail: value.detail,
+    kind: value.kind,
+    shortTitle: value.shortTitle,
+    actionLabel: value.actionLabel,
     channelId: value.channelId,
     icon: value.icon,
     anchor: value.anchor,
@@ -248,7 +279,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
 /**
  * Update editable fields of an active event; marks it verified now.
  * @param {TdEvent} event
- * @param {unknown} patch {title?, prompt?, detail?, icon?, anchorUrl?, pushGlobal?}
+ * @param {unknown} patch {title?, prompt?, detail?, kind?, shortTitle?, actionLabel?, icon?, anchorUrl?, pushGlobal?}
  * @param {number} now
  * @returns {{ok:true, event:TdEvent} | {ok:false, code:'not-active'|'invalid-input', message?:string}}
  */
@@ -256,19 +287,19 @@ export function updateEvent(event, patch, now) {
   if (event.status !== 'active') return { ok: false, code: 'not-active' }
   if (!isPlainObject(patch)) return { ok: false, code: 'invalid-input', message: 'patch must be an object' }
   /** @type {Record<string, unknown>} */
-  const merged = { title: event.title, prompt: event.prompt, detail: event.detail ?? null, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
+  const merged = { title: event.title, prompt: event.prompt, detail: event.detail ?? null, kind: eventKind(event), shortTitle: event.shortTitle ?? null, actionLabel: event.actionLabel ?? null, channelId: event.channelId, icon: event.icon, anchor: event.anchor, pushGlobal: event.pushGlobal }
   for (const key of Object.keys(patch)) {
     if (key === 'anchorUrl') {
       if (!event.anchor) return { ok: false, code: 'invalid-input', message: 'event has no anchor' }
       merged.anchor = { externalId: event.anchor.externalId, url: patch.anchorUrl }
       continue
     }
-    if (!['title', 'prompt', 'detail', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
+    if (!['title', 'prompt', 'detail', 'kind', 'shortTitle', 'actionLabel', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
     merged[key] = patch[key]
   }
   const v = validateEventInput(merged)
   if (!v.ok) return v
-  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
+  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, kind: v.value.kind, shortTitle: v.value.shortTitle, actionLabel: v.value.actionLabel, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
 }
 
 /** Allowed transitions out of 'active' and the reasons each accepts. */
@@ -416,4 +447,58 @@ export function tombstonesBefore(events, before) {
   const out = []
   for (const e of events) if (e.status !== 'active' && (e.statusAt ?? 0) < before) out.push(e.id)
   return out
+}
+
+/** Window of the per-kind feedback numbers shown to the main agent. */
+export const KIND_STATS_DAYS = 14
+
+/**
+ * @typedef {{shown:number, clicked:number, skipped:number, notInterested:number}} KindStats
+ */
+
+/**
+ * Per-kind counts over the last `days` days, taken from the events themselves
+ * (the feedback queue is emptied on delivery): `shown` = first displayed in the
+ * window; `clicked`, `skipped`, `notInterested` = acted on in the window
+ * (statusAt), whenever they were first shown. Events without a kind are reminders.
+ * @param {Iterable<TdEvent>} events all events including tombstones
+ * @param {number} now
+ * @param {number} [days]
+ * @returns {Record<EventKind, KindStats>}
+ */
+export function kindStats(events, now, days = KIND_STATS_DAYS) {
+  const since = now - days * DAY
+  /** @type {Record<EventKind, KindStats>} */
+  const out = {
+    reminder: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 },
+    discovery: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 },
+  }
+  for (const e of events) {
+    const s = out[eventKind(e)]
+    if (e.firstShownAt !== null && e.firstShownAt >= since) s.shown++
+    if (e.statusAt === null || e.statusAt < since) continue
+    if (e.status === 'clicked') s.clicked++
+    else if (e.status === 'skipped') e.statusReason === 'not-interested' ? s.notInterested++ : s.skipped++
+  }
+  return out
+}
+
+/**
+ * How many discovery events in a row the user skipped (temporary skip or
+ * not-interested), newest first; a click ends the run, so it counts 0 right
+ * after one. Other endings (closed by the agent, anchor closed…) are neither:
+ * they are passed over. For tuning how often discoveries are produced.
+ * @param {Iterable<TdEvent>} events all events including tombstones
+ * @returns {number}
+ */
+export function discoverySkipStreak(events) {
+  const acted = Array.from(events)
+    .filter((e) => eventKind(e) === 'discovery' && (e.status === 'clicked' || e.status === 'skipped'))
+    .sort((a, b) => (b.statusAt ?? 0) - (a.statusAt ?? 0))
+  let n = 0
+  for (const e of acted) {
+    if (e.status === 'clicked') break
+    n++
+  }
+  return n
 }

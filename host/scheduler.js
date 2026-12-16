@@ -6,7 +6,7 @@
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision } from './core/due.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, investigationDecision, investigationQuota, investigationsToday } from './core/due.js'
 import { canStartWake, remainingToday, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
 import { activeAnchors, applyAnchorStates } from './core/events.js'
@@ -179,6 +179,7 @@ export function createScheduler(deps) {
   const channelLocks = new Map()
   let deliveryRetryAt = 0
   let discoveryRetryAt = 0
+  let investigationRetryAt = 0
   let kickoffRetryAt = 0
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
@@ -582,6 +583,55 @@ export function createScheduler(deps) {
   }
 
   /**
+   * Today's investigation request (investigationDecision): once per local
+   * day the main agent is asked to pick an open lead and run td_investigate.
+   * The request day is kept in state.lastInvestigationRequestAt; the count of
+   * investigations comes from the lead pool (investigationsToday).
+   */
+  async function maybeInvestigate() {
+    const t = now()
+    if (t < investigationRetryAt) return false
+    const s = /** @type {any} */ (store.getState())
+    const cfg = config.get()
+    const leads = store.listLeads()
+    const quota = investigationQuota(cfg)
+    const done = investigationsToday(leads, t, tz)
+    const openLeads = leads.filter((l) => l.status === 'open').length
+    const main = mainBlocked()
+    const d = investigationDecision({
+      quota, doneToday: done, openLeads,
+      lastRequestAt: typeof s.lastInvestigationRequestAt === 'number' ? s.lastInvestigationRequestAt : null,
+      remainingBudget: remaining(),
+      mainBusy: main.busy,
+      mainLastUserMessageAt: main.lastUserMessageAt,
+      userActiveWindowMin: cfg.userActiveWindowMin,
+      now: t,
+      tz,
+    })
+    if (!d.due) return false
+    await compactMain({ load: true })
+    let res
+    try {
+      res = await agents.deliverToMain({ source: 'investigation', investigation: { quota, done, openLeads }, wakeContext: wakeContextFor([]), signal: lifetime.signal })
+    } catch (err) {
+      res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
+    }
+    // Once a turn ran (completed, or stopped after spending calls) the request is not repeated today.
+    if (res?.ok || (res?.stopped !== 'busy' && Number(res?.calls ?? 0) > 0)) {
+      const at = now()
+      await store.transact((tx) => {
+        ;/** @type {any} */ (tx.state).lastInvestigationRequestAt = at
+        tx.state.mainLastWakeAt = at
+        tx.state.mainLastActivityAt = at
+      })
+    } else if (res?.stopped !== 'busy') {
+      investigationRetryAt = now() + DISCOVERY_RETRY_MS
+      log('warn', `investigation request failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
+    }
+    return true
+  }
+
+  /**
    * Deliver the configuration request that follows the creation of a main
    * conversation (state.kickoffPending, persisted). Started by the user's
    * click: not held back by the daily cap or the user-activity yield; the
@@ -666,7 +716,8 @@ export function createScheduler(deps) {
         return
       }
       if (await maybeDeliver()) return
-      await maybeDiscover()
+      if (await maybeDiscover()) return
+      await maybeInvestigate()
     })()
       .catch((err) => log('error', 'main agent job failed', err))
       .finally(() => {

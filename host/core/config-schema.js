@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   agentConcurrency: 2,
   guardCalls: 100,
   guardMin: 40,
+  investigationsPerDay: 1,
   outputLanguage: 'auto',
   debug: false,
 })
@@ -44,6 +45,20 @@ export const INTENSITY_PRESETS = Object.freeze({
   frugal: Object.freeze({ scriptIntervalMin: 120, quietWakeHours: 12, conversationWakeHours: 12, feedbackWakeHours: 12, discoveryIntervalDays: 7, budgetDaily: 120 }),
   balanced: Object.freeze({ scriptIntervalMin: 60, quietWakeHours: 6, conversationWakeHours: 6, feedbackWakeHours: 6, discoveryIntervalDays: 3, budgetDaily: 300 }),
   active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 }),
+})
+
+/**
+ * Keys that also follow the intensity presets but are kept out of
+ * INTENSITY_KEYS (the admin page mirrors that list and its six fields). A
+ * preset writes them; changing one of them sets 'custom', like the six.
+ */
+export const INTENSITY_EXTRA_KEYS = /** @type {const} */ (['investigationsPerDay'])
+
+/** @type {Readonly<Record<'frugal'|'balanced'|'active', Readonly<Pick<TdConfig, typeof INTENSITY_EXTRA_KEYS[number]>>>>} */
+export const INTENSITY_EXTRA_PRESETS = Object.freeze({
+  frugal: Object.freeze({ investigationsPerDay: 1 }),
+  balanced: Object.freeze({ investigationsPerDay: 1 }),
+  active: Object.freeze({ investigationsPerDay: 2 }),
 })
 
 /**
@@ -78,6 +93,7 @@ export const CONFIG_SPEC = Object.freeze({
   agentConcurrency: num(1, 16),
   guardCalls: num(1, 10_000),
   guardMin: num(1, 24 * 60),
+  investigationsPerDay: num(0, 2),
   outputLanguage: { kind: 'enum', values: ['auto', 'zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'] },
   debug: { kind: 'boolean' },
 })
@@ -130,6 +146,7 @@ export function validateConfigValue(key, value) {
  * Intensity rules (CONTRACT section 2): a patch whose `intensity` is a preset
  * writes that preset's six values and ignores the six keys if also given; a
  * patch without `intensity` that changes any of the six keys sets 'custom'.
+ * INTENSITY_EXTRA_KEYS follow the same two rules.
  * @param {unknown} patch
  * @param {TdConfig} current
  * @returns {{ok:true, config:TdConfig, changed:(keyof TdConfig)[]} | {ok:false, errors:{key:string, reason:string}[]}}
@@ -149,7 +166,7 @@ export function applyConfigPatch(patch, current) {
 
   const presetName = /** @type {string|undefined} */ (values.intensity)
   const preset = presetName && presetName !== 'custom' ? INTENSITY_PRESETS[/** @type {'frugal'|'balanced'|'active'} */ (presetName)] : null
-  if (preset) Object.assign(values, preset)
+  if (preset) Object.assign(values, preset, INTENSITY_EXTRA_PRESETS[/** @type {'frugal'|'balanced'|'active'} */ (presetName)])
 
   /** @type {any} */
   const next = { ...current }
@@ -162,7 +179,8 @@ export function applyConfigPatch(patch, current) {
     }
   }
   for (const [key, value] of Object.entries(values)) set(key, value)
-  if (!Object.hasOwn(values, 'intensity') && changed.some((k) => /** @type {readonly string[]} */ (INTENSITY_KEYS).includes(k))) set('intensity', 'custom')
+  const followers = /** @type {readonly string[]} */ ([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS])
+  if (!Object.hasOwn(values, 'intensity') && changed.some((k) => followers.includes(k))) set('intensity', 'custom')
   return { ok: true, config: next, changed }
 }
 
@@ -186,6 +204,9 @@ export function normalizeConfig(raw) {
   } else if (raw !== undefined && raw !== null) {
     dropped.push({ key: '', reason: 'stored config is not an object' })
   }
+  // A key added later takes its preset's value when the stored config follows a preset.
+  const extra = /** @type {Record<string, any>} */ (INTENSITY_EXTRA_PRESETS)[config.intensity]
+  if (extra) for (const k of INTENSITY_EXTRA_KEYS) if (!isPlainObject(raw) || !Object.hasOwn(raw, k)) config[k] = extra[k]
   return { config, dropped }
 }
 

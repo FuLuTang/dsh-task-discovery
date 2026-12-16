@@ -163,7 +163,7 @@ test('display rule: pushed items (pushGlobal) come after the own list and before
 
 test('toItemView icon fallback chain', () => {
   const e = ev('a', { anchor: { externalId: 'x', url: 'https://u' } })
-  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
+  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', kind: 'reminder', shortTitle: null, actionLabel: null, icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
   assert.equal(toItemView(e, undefined).channelIcon, null)
   assert.equal(toItemView({ ...e, icon: 'star' }, { name: 'Mail', icon: 'mail' }).icon, 'star')
   assert.equal(toItemView(e, undefined).icon, 'sparkles')
@@ -180,4 +180,11 @@ test('toItemView: prompt and detail fall back to each other for display and use 
   const noDetail = ev('c', { detail: null })
   assert.equal(toItemView(noDetail, null).detail, 'prompt c')
   assert.equal(noDetail.detail, null)
+})
+
+test('toItemView: kind, shortTitle and actionLabel are handed over; a channel-less discovery shows an empty channel', () => {
+  const d = toItemView(ev('d', { kind: 'discovery', shortTitle: 'Short', actionLabel: 'Open the PR', channelId: null }), undefined)
+  assert.deepEqual([d.kind, d.shortTitle, d.actionLabel, d.channelName, d.channelIcon], ['discovery', 'Short', 'Open the PR', '', null])
+  const old = toItemView(ev('o'), null)
+  assert.deepEqual([old.kind, old.shortTitle, old.actionLabel], ['reminder', null, null], 'events from before kinds are reminders')
 })

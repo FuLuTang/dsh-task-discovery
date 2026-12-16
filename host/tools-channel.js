@@ -176,3 +176,30 @@ export function nothingNewTool({ mark }) {
     },
   }
 }
+
+/** What a lead is and what goes in it (td_lead_add, main and channel conversations). */
+export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a question worth answering by comparing the original material on two sides that nobody has compared yet (a requirement and what was built, a result and how a CV or report presents it, an upstream change and how the user\'s project uses it, something promised and its actual state). A strong model takes a few leads a day and checks both sides itself. Name where both sides are in materials (paths, ids, links); say "unknown" for a side you could not find. When the pool is full the call is refused with the open leads listed.'
+
+/**
+ * td_lead_add. `add` writes the lead with its origin (the caller binds it).
+ * @param {{add:(input:{question:unknown, why:unknown, materials:unknown})=>Promise<any>, whenFull:string}} deps
+ *   whenFull: what to do when the pool is full (the main agent closes leads; a channel mentions it in its report)
+ * @returns {ToolSpec}
+ */
+export function leadAddTool({ add, whenFull }) {
+  return {
+    name: 'td_lead_add',
+    description: LEAD_ADD_DESCRIPTION,
+    parameters: {
+      question: { type: 'string', required: true, description: 'What to check, one sentence (at most 300 characters).' },
+      why: { type: 'string', description: 'Why it may matter to the user (at most 600 characters).' },
+      materials: { type: 'string', description: 'Where the material on each side is: paths, repositories and commits, mail ids, document names, links (at most 1200 characters).' },
+    },
+    async execute(a) {
+      const res = await add({ question: a.question, why: a.why ?? '', materials: a.materials ?? '' })
+      if (res.ok) return JSON.stringify({ added: true, id: res.lead.id })
+      if (res.code === 'list-full') return JSON.stringify({ added: false, reason: 'the lead pool is full', openLeads: fitList(res.list, { maxChars: 12_000 }).items, next: whenFull })
+      throw new Error(`${res.code}${res.message ? ` — ${res.message}` : ''}`)
+    },
+  }
+}

@@ -127,3 +127,41 @@ test('feedback notice: skipped and not-interested are told apart, each with one 
   const onlySkip = renderWakeNotice({ ...base, feedback: base.feedback.slice(0, 1) })
   assert.ok(!onlySkip.includes(FEEDBACK_NOTE.notInterested))
 })
+
+test('wake notice: per-kind numbers appear once discoveries exist, both kinds, facts only', () => {
+  const { state, channels } = fixture()
+  const DAY = 86_400_000
+  const events = [
+    ev('r1', { firstShownAt: NOW - DAY, status: 'clicked', statusAt: NOW - DAY }),
+    ev('r2', { firstShownAt: NOW - DAY, status: 'skipped', statusReason: 'not-interested', statusAt: NOW - DAY }),
+    ev('d1', { kind: 'discovery', channelId: null, firstShownAt: NOW - 2 * DAY, status: 'skipped', statusAt: NOW - DAY }),
+    ev('d2', { kind: 'discovery', channelId: null, firstShownAt: NOW - 20 * DAY, status: 'skipped', statusAt: NOW - 19 * DAY }),
+  ]
+  const ctx = buildMainWakeContext({ state: { ...state, feedbackQueue: [] }, eventsById: new Map(events.map((e) => [e.id, e])), channels, now: NOW, dshWorkspaces: [] })
+  assert.deepEqual(ctx.kindStats.discovery, { shown: 1, clicked: 0, skipped: 1, notInterested: 0 })
+  const text = renderWakeNotice(ctx)
+  assert.match(text, /By kind, last 14 days/)
+  assert.match(text, /- reminder: shown 2, clicked 1, skipped 0, not-interested 1/)
+  assert.match(text, /- discovery: shown 1, clicked 0, skipped 1, not-interested 0/)
+})
+
+test('wake notice: no per-kind line while there are no discoveries (reminder numbers alone are left out)', () => {
+  const { state, eventsById, channels } = fixture()
+  const ctx = buildMainWakeContext({ state: { ...state, feedbackQueue: [] }, eventsById, channels, now: NOW, dshWorkspaces: [] })
+  assert.doesNotMatch(renderWakeNotice(ctx), /By kind/)
+  assert.equal(renderWakeNotice({ now: NOW, workspaceLists: {}, dropped: { feedback: 0 }, feedback: [] }), '', 'a context without the field renders as before')
+})
+
+test('contexts: a channel-less discovery has no channel= and carries kind=discovery; reminders read as before', () => {
+  const { state, channels } = fixture()
+  state.lists.global = ['d1', 'r1']
+  const events = [ev('d1', { kind: 'discovery', channelId: null }), ev('r1')]
+  const ctx = buildMainWakeContext({ state, eventsById: new Map(events.map((e) => [e.id, e])), channels, now: NOW, dshWorkspaces: [] })
+  const lines = renderStandingContext(ctx, 0).split('\n')
+  const d = lines.find((l) => l.startsWith('- d1 '))
+  const r = lines.find((l) => l.startsWith('- r1 '))
+  assert.match(d, /kind=discovery/)
+  assert.doesNotMatch(d, /channel=/)
+  assert.doesNotMatch(r, /kind=/)
+  assert.match(r, /channel=ch_1/)
+})

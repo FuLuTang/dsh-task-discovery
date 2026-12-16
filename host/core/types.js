@@ -10,13 +10,18 @@
  * @property {string|null} url
  */
 
+/** @typedef {'reminder'|'discovery'} EventKind a reminder is a thing to do or follow; a discovery is something an investigation found, to look at */
+
 /**
  * @typedef {object} TdEvent
  * @property {string} id
  * @property {string} title
  * @property {string|null} prompt for the agent: pasted into the input on click (null: detail is pasted)
  * @property {string|null} [detail] for the person: shown in the card (null or absent: prompt is shown)
- * @property {string} channelId
+ * @property {EventKind} [kind] absent (events from before kinds): reminder
+ * @property {string|null} [shortTitle] narrow-column title (Chinese about 14 characters, display width about 28)
+ * @property {string|null} [actionLabel] label of the card button: verb plus concrete object (Chinese 4–9 characters, display width about 20)
+ * @property {string|null} channelId null only for a discovery that came from no channel
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
  * @property {number} createdAt
@@ -209,6 +214,7 @@
  * @property {number} agentConcurrency
  * @property {number} guardCalls
  * @property {number} guardMin
+ * @property {number} investigationsPerDay how many leads may be investigated per day without the user asking (0-2); follows the intensity presets (frugal 1, balanced 1, active 2)
  * @property {'auto'|'zh'|'en'|'de'|'es'|'fr'|'ja'|'pt'|'ru'} outputLanguage
  * @property {boolean} debug
  */
@@ -232,6 +238,9 @@
  * @property {string} title
  * @property {string} prompt what a click pastes: the event's prompt, else its detail
  * @property {string} detail what the card shows: the event's detail, else its prompt
+ * @property {EventKind} kind
+ * @property {string|null} shortTitle
+ * @property {string|null} actionLabel
  * @property {string} icon
  * @property {string} channelName
  * @property {string|null} channelIcon

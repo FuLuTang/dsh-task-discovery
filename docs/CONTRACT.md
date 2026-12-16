@@ -705,3 +705,32 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 标记存在 relay 收集器该会话当前回合的缓冲里，回合结束随缓冲删除；只有回合号一致且正常结束时 relay 才带 `nothingNew`。`quiet = guardStopped || nothingNew`，写进 relay 记录（`TdRelay.quiet`），排队后再投仍然静默：`inject`，不唤醒主对话。
 - 预算用完时，会唤醒主对话的报告不再 `inject`，而是进持久队列 `pendingRelays`；`flushPendingRelays` 在预算用完时只投 quiet 批次，其余留队（一条都投不出时返回 `held`），丢弃条数的通知随第一条会唤醒的消息一起发。预算恢复后下一次心跳 flush。
 - 调度（同日）：配置请求在首次模型调用前失败时，心跳 15 分钟内不重发（用户点击不受限）；配置请求发出时（`onSent`）就取走它带的报告，轮内新报告直达，没跑成则放回队首；被失控保护停掉的渠道回合按已投递处理（推进 `lastWakeAt`、清 pending），`failStreak` 仍加 1。
+
+## 23. 条目形状：kind、shortTitle、actionLabel；按类型的反馈统计（2026-12-16）
+
+- `TdEvent` 新增三个可选字段，旧数据没有时分别按 `reminder`、`null`、`null`：
+  - `kind: 'reminder' | 'discovery'`。提醒是要做或要跟进的事；发现是调查查实后给人看的结果。`eventKind(e)` 统一读取。
+  - `shortTitle`（可空）：横排窄栏用的短标题，纯文本。中文约 14 字，显示宽度约 28（算法同 §20）；代码只卡 60 字符。
+  - `actionLabel`（可空）：卡片按钮上的字，动词加具体宾语，中文 4–9 字，显示宽度约 20；代码只卡 40 字符。
+  - 三者在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 或有值时列出。`GET /items` 的每个条目一律带这三个字段。
+- `channelId` 可为 null，仅限 `kind: 'discovery'`；提醒仍要求非空字符串。null 渠道：`toItemView` 的 `channelName` 为空串、`channelIcon` 为 null；渠道删除合并、锚点对账只按 id 匹配，不受影响。
+- `td_event_create` 新参数 `leadId`：创建或同锚点更新成功后用 `setLeadEventOp` 回填线索的 `eventId`。回填失败不回滚、不抛错，结果带 `leadLink: {leadId, linked:false, error}`。
+- 写法（`td_event_create` 说明）：标题写成「观察。动作」，关键事实在前；不写日期或渠道前缀，不在末尾括号写来源，不用括号重复时间或解释缩写。detail 两三短段写给人看，不复述标题；发现型按「用户做过什么 → 对照另一端查到什么 → 为什么值得现在动」写；id、提交号、路径和给 agent 的步骤只进 prompt。中文与拉丁字母、数字之间加空格。
+- 按类型的反馈数字：`kindStats(events, now, 14)` 从事件本身统计。`shown` = `firstShownAt` 在窗口内；`clicked` / `skipped` / `notInterested` = `statusAt` 在窗口内的对应墓碑。`renderWakeNotice` 在有发现型数字非零时渲染「By kind, last 14 days」两行，否则省掉；常驻上下文不含。
+- `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。供调频使用。
+
+## 24. 线索工具、调查与每日调查唤醒（2026-12-16）
+
+- **线索工具**：主对话有 `td_lead_add`（question、why、materials；from main）、`td_lead_list`（默认 open+checking；可按状态或 all；每条给 id、question、why、materials、from、checks、result 前 300 字、eventId，并附「今日调查 x / 定额」）、`td_lead_close`（open→dropped）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
+- **`td_investigate`（只给主对话）**：参数 leadId、可选 focus；工具超时 25 分钟；同时只跑一个。非用户发起的回合要求今日调查数小于 `investigationQuota(config)` 且今日剩余预算至少 60。只接受 open 或 nothing（先回 open 重查）的线索。流程：线索 → checking；在插件工作区用主预设新建会话（标题「🔎 <问题>」），工作目录 `workspace/investigations/<leadId>-<时间>` 为唯一可写处，approval never，装状态守护；注册结果工具 `td_investigation_report`，加调查员系统段（`host/investigate.js`），deny 掉其余 `td_` / `schedule_` 工具；模型用 `mainModel`；回合计入每日预算，守护为 guardCalls×2、20 分钟。结束后归档会话。outcome found / keep → 线索 found（keep 不建条目），nothing → nothing，没交报告 → 回 open 并报错。工具结果交回 outcome、summary、草稿（title、shortTitle、detail、actionLabel、prompt）、调用数、用时；建不建条目由主对话决定（带 leadId）。
+- **崩溃遗留**：调查会话 id 在运行期间存在 `state.investigationSessionId`，归档后清空；进程启动时若仍有值就归档它（线索已在加载时回到 open）。`investigations/` 下的目录不清理。
+- **配置**：`investigationsPerDay`（0–2，默认 1）随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改会变 custom；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`），主对话只能在用户发起的回合里改。
+- **每日唤醒**：心跳的主对话任务依次 deliver → discover → investigate。`investigationDecision`：定额大于 0；今天还没发过请求（`state.lastInvestigationRequestAt`）；有 open 线索；今日数小于定额；剩余预算至少 60；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。满足时以 `source:'investigation'` 唤醒主对话（`renderInvestigationWakeMessage`）。回合跑过就记下请求时间，失败 1 小时内不重发。今日调查数 = 今天结案（found / nothing）的线索数 + 正在 checking 的数。
+- **调频接入点**：`investigationQuota(cfg)` 是今天定额的唯一来源，之后可结合 `discoverySkipStreak` 调整。
+
+## 25. 提示词转向与笔记分节（2026-12-16）
+
+- 主对话目标区分两类建议：提醒（缺口、期限）与发现（核对两端原始材料：要求与实现、成果与对外展示、上游变化与用户的用法、新改动与既有约束、承诺与实际状态）。「用户不用动手」不是终点：可能牵涉别的项目或材料时记成线索。唤醒末尾提醒加一句「No action needed can still be a lead」。
+- 渠道读变化的内容（提交的 diff、邮件正文、文档新文字），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步：渠道指令要的是变化的内容。
+- 其他对话看到的来源表（`renderSourcesContext`）总长上限 `SOURCES_CONTEXT_MAX` = 4000 字符，超出的渠道合成一行「N more sources not listed」。
+- 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。工具说明建议保留「Project materials」一节：每个活跃项目的要求、实现、对外展示、上游各在哪，以及关键日期。

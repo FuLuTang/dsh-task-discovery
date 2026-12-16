@@ -269,7 +269,11 @@ test('discovery and channel role ask for read-only probing of user accounts', as
 test('revision 5 prompts: channels are sources of information, the main agent connects them, keeps sourced notes, may set reminders', () => {
   assert.match(MAIN_ROLE_SECTION, /Channel: one source of information about the user's work and life — mail, notifications, code repositories, documents, notes, memories, task boards, chat histories/)
   assert.match(MAIN_ROLE_SECTION, /projects, plans, who does what, deadlines, and where each of these facts comes from/)
-  assert.match(MAIN_ROLE_SECTION, /join facts from several sources, point at a gap/)
+  assert.match(MAIN_ROLE_SECTION, /Reminders point at a gap/)
+  assert.match(MAIN_ROLE_SECTION, /join facts from several sources/)
+  assert.match(MAIN_ROLE_SECTION, /Discoveries tell the user something they would not have looked for/)
+  assert.match(MAIN_ROLE_SECTION, /not the end when the change may bear on another/)
+  assert.match(CHANNEL_ROLE_SECTION, /read what changed/)
   assert.match(MAIN_ROLE_SECTION, /names where its facts come from with inline links/)
   assert.match(MAIN_ROLE_SECTION, /td_channel_ask has a channel read, look up or verify something/)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)

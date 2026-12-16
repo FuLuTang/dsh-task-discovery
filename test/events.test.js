@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   createEvent, transitionEvent, verifyEvent, recordShown, makeFeedback, applyAnchorStates, searchTombstones, tombstonesBefore,
   updateEvent, activeAnchors, validateEventInput, relatedTombstones, isValidIcon, RELATED_TOMBSTONES_UNANCHORED,
+  eventKind, kindStats, discoverySkipStreak, KIND_STATS_DAYS, LIMITS,
 } from '../host/core/events.js'
 import { emptyLists, newWorkspaceEntry } from '../host/core/lists.js'
 import { HOUR } from '../host/core/util.js'
@@ -194,4 +195,99 @@ test('prompt and detail: either may be null, not both; stored as given, never co
   assert.equal(u.event.detail, 'why')
   assert.equal(updateEvent(u.event, { prompt: null }, 6).event.prompt, null)
   assert.equal(updateEvent(ev, { prompt: null }, 6).ok, false)
+})
+
+test('kind: reminder by default and needs a channel; a discovery may have none; bad values are rejected', () => {
+  const base = { title: 'T', prompt: 'p' }
+  const r = validateEventInput({ ...base, channelId: 'c' })
+  assert.ok(r.ok)
+  assert.deepEqual([r.value.kind, r.value.shortTitle, r.value.actionLabel], ['reminder', null, null])
+  assert.equal(validateEventInput({ ...base }).ok, false, 'a reminder without a channel')
+  assert.equal(validateEventInput({ ...base, kind: 'reminder', channelId: null }).ok, false)
+  const d = validateEventInput({ ...base, kind: 'discovery' })
+  assert.ok(d.ok)
+  assert.equal(d.value.channelId, null)
+  assert.equal(validateEventInput({ ...base, kind: 'discovery', channelId: 'ch' }).value.channelId, 'ch', 'a discovery may still name its channel')
+  assert.equal(validateEventInput({ ...base, kind: 'discovery', channelId: '' }).ok, false, 'blank is not a channel')
+  assert.equal(validateEventInput({ ...base, kind: 'finding', channelId: 'c' }).ok, false)
+})
+
+test('shortTitle and actionLabel: optional, trimmed, blank is null, hard limits in characters', () => {
+  const base = { title: 'T', prompt: 'p', channelId: 'c' }
+  const ok = validateEventInput({ ...base, shortTitle: ' 短标题 ', actionLabel: ' 看这个 PR ' })
+  assert.deepEqual([ok.value.shortTitle, ok.value.actionLabel], ['短标题', '看这个 PR'])
+  const blank = validateEventInput({ ...base, shortTitle: '  ', actionLabel: null })
+  assert.deepEqual([blank.value.shortTitle, blank.value.actionLabel], [null, null])
+  assert.ok(validateEventInput({ ...base, shortTitle: 'x'.repeat(LIMITS.shortTitle) }).ok)
+  assert.equal(validateEventInput({ ...base, shortTitle: 'x'.repeat(LIMITS.shortTitle + 1) }).ok, false)
+  assert.ok(validateEventInput({ ...base, actionLabel: 'x'.repeat(LIMITS.actionLabel) }).ok)
+  assert.equal(validateEventInput({ ...base, actionLabel: 'x'.repeat(LIMITS.actionLabel + 1) }).ok, false)
+  assert.equal(validateEventInput({ ...base, shortTitle: 5 }).ok, false)
+})
+
+test('create stores the kind fields; the same anchor keeps them when omitted and changes them when given', () => {
+  const lists = emptyLists()
+  const made = createEvent({ input: { ...anchored('d:1'), channelId: undefined, kind: 'discovery', shortTitle: 'S', actionLabel: 'Open' }, scope: 'global', lists, events: [], config: cfg, now: T0, id: 'ev_d' })
+  assert.ok(made.ok)
+  assert.deepEqual([made.event.kind, made.event.channelId, made.event.shortTitle, made.event.actionLabel], ['discovery', null, 'S', 'Open'])
+  const again = createEvent({ input: anchored('d:1', { title: 'new title', channelId: undefined }), scope: 'global', lists: made.lists, events: [made.event], config: cfg, now: T0 + 1, id: 'ev_x' })
+  assert.ok(again.ok && again.updated)
+  assert.deepEqual([again.event.kind, again.event.channelId, again.event.shortTitle, again.event.actionLabel], ['discovery', null, 'S', 'Open'])
+  const changed = createEvent({ input: anchored('d:1', { channelId: undefined, shortTitle: null, actionLabel: 'Look' }), scope: 'global', lists: made.lists, events: [made.event], config: cfg, now: T0 + 1, id: 'ev_x' })
+  assert.deepEqual([changed.event.shortTitle, changed.event.actionLabel], [null, 'Look'])
+})
+
+test('update: kind, shortTitle and actionLabel are editable; old events read as reminders', () => {
+  const old = ev('old')
+  assert.equal(eventKind(old), 'reminder')
+  const u = updateEvent(old, { shortTitle: 'S', actionLabel: 'Go' }, 5)
+  assert.ok(u.ok)
+  assert.deepEqual([u.event.kind, u.event.shortTitle, u.event.actionLabel], ['reminder', 'S', 'Go'])
+  assert.equal(updateEvent(u.event, { kind: 'discovery' }, 6).event.kind, 'discovery')
+  const cleared = updateEvent(u.event, { shortTitle: null }, 6)
+  assert.equal(cleared.event.shortTitle, null)
+  assert.equal(updateEvent(u.event, { kind: 'nope' }, 6).ok, false)
+  const orphan = ev('o2', { kind: 'discovery', channelId: null })
+  assert.equal(updateEvent(orphan, { kind: 'reminder' }, 6).ok, false, 'a reminder needs a channel')
+  assert.ok(updateEvent(orphan, { title: 'x' }, 6).ok, 'a channel-less discovery can still be edited')
+})
+
+test('tombstones of a channel-less discovery are found by the null channel', () => {
+  const stones = [stone('s1', { kind: 'discovery', channelId: null, statusAt: T0 }), stone('s2', { channelId: 'ch_a', statusAt: T0 + 1 })]
+  const v = validateEventInput({ title: 't', prompt: 'p', kind: 'discovery' }).value
+  assert.deepEqual(relatedTombstones(stones, v).map((s) => s.id), ['s1'])
+})
+
+const DAY_MS = 86_400_000
+test('kindStats: per kind over the last 14 days, from the events themselves', () => {
+  const now = T0 + 20 * DAY_MS
+  const inW = now - 3 * DAY_MS
+  const out = now - (KIND_STATS_DAYS + 1) * DAY_MS
+  const events = [
+    ev('r1', { firstShownAt: inW }),
+    ev('r2', { firstShownAt: out, status: 'clicked', statusAt: inW }), // shown before the window, clicked inside
+    ev('r3', { firstShownAt: inW, status: 'skipped', statusAt: inW }),
+    ev('r4', { firstShownAt: inW, status: 'skipped', statusReason: 'not-interested', statusAt: inW }),
+    ev('r5', { firstShownAt: out, status: 'clicked', statusAt: out }),
+    ev('r6', { firstShownAt: inW, status: 'invalid', statusReason: 'closed-by-agent', statusAt: inW }),
+    ev('d1', { kind: 'discovery', channelId: null, firstShownAt: inW, status: 'clicked', statusAt: inW }),
+    ev('d2', { kind: 'discovery', channelId: null, firstShownAt: inW, status: 'skipped', statusAt: inW }),
+    ev('d3', { kind: 'discovery', channelId: null, firstShownAt: null }),
+  ]
+  assert.deepEqual(kindStats(events, now), {
+    reminder: { shown: 4, clicked: 1, skipped: 1, notInterested: 1 },
+    discovery: { shown: 2, clicked: 1, skipped: 1, notInterested: 0 },
+  })
+  assert.deepEqual(kindStats([], now).discovery, { shown: 0, clicked: 0, skipped: 0, notInterested: 0 })
+})
+
+test('discoverySkipStreak: consecutive skips of discoveries, newest first; a click resets; other kinds and endings are ignored', () => {
+  const d = (id, status, at, over = {}) => ev(id, { kind: 'discovery', channelId: null, status, statusAt: T0 + at, ...(status === 'skipped' || status === 'clicked' ? {} : { statusReason: 'closed-by-agent' }), ...over })
+  assert.equal(discoverySkipStreak([]), 0)
+  assert.equal(discoverySkipStreak([ev('r', { status: 'skipped', statusAt: T0 })]), 0, 'reminders do not count')
+  const evs = [d('a', 'clicked', 1), d('b', 'skipped', 2), d('c', 'skipped', 3, { statusReason: 'not-interested' }), d('x', 'invalid', 4), d('e', 'skipped', 5), ev('r', { status: 'clicked', statusAt: T0 + 6 })]
+  assert.equal(discoverySkipStreak(evs), 3, 'e, c, b; then the click at 1 stops it')
+  assert.equal(discoverySkipStreak([...evs, d('f', 'clicked', 7)]), 0, 'the newest is a click')
+  assert.equal(discoverySkipStreak([...evs, d('g', 'skipped', 8)]), 4)
+  assert.equal(discoverySkipStreak([d('a', 'skipped', 1), d('b', 'skipped', 2)]), 2, 'no click at all')
 })

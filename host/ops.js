@@ -6,6 +6,7 @@ import { createLead, transitionLead, setLeadEventId, pruneLeads } from './core/l
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
+import { NOTES_MAX, replaceSection } from './core/notes.js'
 import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
 import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
 
@@ -340,6 +341,27 @@ export function writeNotesOp(store, { text, actor = 'system', turnSource = null 
     tx.state.notes = next
     tx.log({ actor, turnSource, target: 'notes', targetId: 'notes', action: 'update', summary: `${next.length} chars` })
     return true
+  })
+}
+
+/**
+ * Replace one section of the main agent's notes (see core/notes.js); the
+ * other sections stay as they are. Refused when the whole notes would exceed
+ * NOTES_MAX.
+ * @param {Store} store
+ * @param {{section:string, text:string} & Actor} args
+ * @returns {Promise<{ok:true, action:string, length:number}|{ok:false, code:'too-long', length:number}>}
+ */
+export function writeNotesSectionOp(store, { section, text, actor = 'system', turnSource = null }) {
+  return store.transact((tx) => {
+    const cur = String(tx.state.notes ?? '')
+    const { text: next, action } = replaceSection(cur, section, text)
+    if (next.length > NOTES_MAX) return { ok: false, code: 'too-long', length: next.length }
+    if (next !== cur) {
+      tx.state.notes = next
+      tx.log({ actor, turnSource, target: 'notes', targetId: 'notes', action: 'update', summary: `section "${String(section).trim()}" ${action}, ${next.length} chars` })
+    }
+    return { ok: true, action, length: next.length }
   })
 }
 

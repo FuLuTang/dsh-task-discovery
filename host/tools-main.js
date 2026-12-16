@@ -9,9 +9,13 @@ import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
 import { brandSlugs } from './icon-assets.js'
-import { compact, fitList, sessionReadTools } from './tools-channel.js'
+import { compact, fitList, leadAddTool, sessionReadTools } from './tools-channel.js'
+import { INVESTIGATION_MIN_BUDGET, investigationQuota, investigationsToday } from './core/due.js'
+import { dailyStatus } from './core/budget.js'
+import { INVESTIGATION_MAX_MIN } from './investigate.js'
 import { clip } from './prompts.js'
 import { isPlainObject } from './core/util.js'
+import { NOTES_MAX } from './core/notes.js'
 import { activeRules } from './core/cli-allow.js'
 import { checkScript } from './core/script-check.js'
 
@@ -40,10 +44,11 @@ import { checkScript } from './core/script-check.js'
  * @property {()=>{name:string, description:string}[]|null} listTools tools a channel can be given (null when unknown)
  * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} listWorkspaces
  * @property {()=>any} conversation
+ * @property {(args:{leadId:string, focus?:string|null, signal?:AbortSignal})=>Promise<any>} [investigate] run one investigation (agents.js)
  */
 
 /** Config keys that only a user-started turn may change (the user's commitments). */
-export const USER_ONLY_CONFIG_KEYS = Object.freeze(['budgetDaily', 'guardCalls', 'guardMin', 'intensity', 'debug'])
+export const USER_ONLY_CONFIG_KEYS = Object.freeze(['budgetDaily', 'guardCalls', 'guardMin', 'intensity', 'investigationsPerDay', 'debug'])
 
 /**
  * One-line channel summary for td_channel_list.
@@ -100,6 +105,11 @@ export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 
 /** pushGlobal parameter help (CONTRACT §19). */
 const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; do not overuse it. Default false.'
 
+/** kind / shortTitle / actionLabel parameter help (lengths are display widths: Chinese, Japanese and fullwidth characters count 2, others 1). */
+const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something an investigation found and confirmed, offered to look at; it may have no channel.'
+const SHORT_TITLE_HELP = 'Optional shorter title for narrow columns, same language as the title and complete on its own. Chinese about 14 characters (display width about 28). Plain text, no links. Omit when the title is already short.'
+const ACTION_LABEL_HELP = 'Optional text on the card button: a verb plus the concrete object. Chinese 4–9 characters (display width about 20). Omit for the default button.'
+
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
   const slugs = brandSlugs()
@@ -117,6 +127,9 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   const t = (/** @type {number|null} */ ms) => (ms === null || ms === undefined ? null : formatLocalTime(ms, tz))
   /** @type {Record<string, unknown>} */
   const v = { id: e.id, title: e.title, channel: e.channelId }
+  if (e.kind === 'discovery') v.kind = 'discovery'
+  if (e.shortTitle) v.shortTitle = e.shortTitle
+  if (e.actionLabel) v.actionLabel = e.actionLabel
   if (e.icon) v.icon = e.icon
   if (e.pushGlobal) v.pushGlobal = true
   if (e.anchor) {
@@ -229,13 +242,19 @@ Writing a suggestion:
 - Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
 - The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
 - 标题、detail、prompt 各管一件事：标题让人一眼认出是什么事；detail 写给人看，说清来龙去脉；prompt 写给 Agent，点击后才填进输入框。
+- A title reads as what is so, then what to do: "<observation>. <action>", the key fact first. No date or channel prefix ("Mail of Dec 15:"), no source in brackets at the end, no brackets repeating a time or spelling out an abbreviation.
+- The detail is two or three short paragraphs for a person and does not repeat the title. A reminder: what happened (who, when, the key words) and why it matters now. A discovery: what the user did, what checking it against the other side showed, why it is worth acting on now. Ids, commit hashes, paths and steps for the agent go into the prompt, not the detail. In Chinese, put a space between Chinese and Latin words or numbers.
 - A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
         title: { type: 'string', required: true, description: '卡片上的一行标题，长度适中：中文 8–25 字；其他语言按显示宽度算（汉字、假名、全角字符算 2，其余字符算 1），总宽 16–50；太长会被截成省略号。One line (hard limit 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },
         prompt: { type: 'string', description: '给 Agent 的指令，点击后填进输入框，卡片上不显示。see Writing a suggestion.' },
         detail: { type: 'string', description: '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。' },
-        channelId: { type: 'string', required: true, description: 'Channel the information came from.' },
+        channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
+        kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
+        shortTitle: { type: 'string', description: SHORT_TITLE_HELP },
+        actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
+        leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
         anchorUrl: { type: 'string', description: 'http(s) address of the tracked object, handed to the channel scripts; needs anchorId. It is not shown to the user: links for the user go inline in the title.' },
@@ -243,14 +262,20 @@ Writing a suggestion:
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
+        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.shortTitle !== undefined ? { shortTitle: a.shortTitle } : {}), ...(a.actionLabel !== undefined ? { actionLabel: a.actionLabel } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
         if (!res.ok) throw opFailure(res)
-        if (res.updated) return compact({ updated: true, note: 'An active event with this anchor existed; it was updated in place.', event: view(res.event) })
+        // The event exists either way; a failed link is reported next to it, not thrown.
+        let leadLink
+        if (a.leadId !== undefined) {
+          const linked = await ops.setLeadEventOp(store, { id: String(a.leadId), eventId: res.event.id, ...actor() })
+          leadLink = linked.ok ? { leadId: String(a.leadId), linked: true } : { leadId: String(a.leadId), linked: false, error: opFailure(linked).message }
+        }
+        if (res.updated) return compact({ updated: true, note: 'An active event with this anchor existed; it was updated in place.', event: view(res.event), leadLink })
         const stones = fitList((res.relatedTombstones ?? []).map((s) => ({ ...s, statusAt: formatLocalTime(s.statusAt, tz) })), { maxChars: 8000, hint: 'td_event_search with status "tombstone" lists them all' })
-        return JSON.stringify({ created: true, event: view(res.event), relatedTombstones: stones.items, ...(stones.omitted ? { tombstonesOmitted: stones.omitted, more: stones.more } : {}) })
+        return JSON.stringify({ created: true, event: view(res.event), relatedTombstones: stones.items, ...(leadLink ? { leadLink } : {}), ...(stones.omitted ? { tombstonesOmitted: stones.omitted, more: stones.more } : {}) })
       },
     },
     {
@@ -261,6 +286,9 @@ Writing a suggestion:
         title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
         prompt: { type: 'string', description: '新的给 Agent 的指令。' },
         detail: { type: 'string', description: '新的给人看的说明。' },
+        kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
+        shortTitle: { type: 'string', description: SHORT_TITLE_HELP },
+        actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
         pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
@@ -268,7 +296,7 @@ Writing a suggestion:
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'detail', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'detail', 'kind', 'shortTitle', 'actionLabel', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
@@ -389,6 +417,7 @@ Writing a suggestion:
 Setting up a channel:
 - One source per channel, usually one account or store; a new project is not a new channel.
 - Give it the tools its content needs (PDF or Office documents, images, archives, web pages, JSON or HTML), or shell with a converter on this machine; the file-reading tool reads text only.
+- Instructions ask for the content of changes (what a commit changed, what a mail asks, what a document now says), not only whether the user must act; a channel that reports only status gives you nothing to check.
 - Scripts notice when an item changes, not only that it exists: at least modification time, size, version or revision id, better what was added; no full copies needed.
 - Fill howToUse: every other conversation on this machine sees it, so a task there that needs this source knows where to look instead of searching elsewhere.
 - After changing scripts, instructions or tools, try it: td_channel_run_scripts with wake, then read the report.`,
@@ -629,23 +658,32 @@ Setting up a channel:
     },
     {
       name: 'td_notes_write',
-      description: "Replace your notes (at most 20000 characters; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified; what you leave out is gone.",
-      parameters: { text: { type: 'string', required: true, description: 'Complete new notes, at most 20000 characters.' } },
+      description: `Write your notes (at most 20000 characters in all; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified. Notes are Markdown split into sections by "## Name" headings. With section, only that section's body is replaced (a new name adds it at the end; empty text removes it) and the others stay as they are; without section, text replaces the whole notes and what you leave out is gone.
+One section worth keeping is "Project materials": for each active project, where its requirements, its implementation, how it is shown to others (CV, portfolio, report) and its upstream live, and its key dates. When one side changes, it tells you which other side to check, and it gives td_lead_add and td_investigate the places to look.`,
+      parameters: {
+        section: { type: 'string', description: 'Section name (the heading without "## "); omit to replace the whole notes.' },
+        text: { type: 'string', required: true, description: 'With section: the section body, without its heading. Without section: the complete notes.' },
+      },
       async execute(a) {
         const text = typeof a.text === 'string' ? a.text : ''
-        if (text.length > 20_000) throw new Error('notes must be at most 20000 characters')
+        if (typeof a.section === 'string' && a.section.trim()) {
+          const res = await ops.writeNotesSectionOp(store, { section: a.section, text, ...actor() })
+          if (!res.ok) throw new Error(`notes would be ${res.length} characters, over ${NOTES_MAX}; shorten this or another section`)
+          return `section ${res.action} (notes ${res.length} chars)`
+        }
+        if (text.length > NOTES_MAX) throw new Error(`notes must be at most ${NOTES_MAX} characters`)
         await ops.writeNotesOp(store, { text, ...actor() })
         return `saved (${text.length} chars)`
       },
     },
     {
       name: 'td_config',
-      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity and debug are the user\'s limits: they can be changed only in a turn the user started.',
+      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay and debug are the user\'s limits: they can be changed only in a turn the user started.',
       parameters: {
         patch: {
           type: 'object',
           additionalProperties: true,
-          description: 'Keys to change, e.g. {"budgetDaily":200}. intensity frugal/balanced/active rewrites scriptIntervalMin, quietWakeHours, conversationWakeHours, feedbackWakeHours, discoveryIntervalDays and budgetDaily; changing one of those sets intensity to custom.',
+          description: 'Keys to change, e.g. {"budgetDaily":200}. intensity frugal/balanced/active rewrites scriptIntervalMin, quietWakeHours, conversationWakeHours, feedbackWakeHours, discoveryIntervalDays, budgetDaily and investigationsPerDay; changing one of those sets intensity to custom.',
         },
       },
       async execute(a) {
@@ -662,8 +700,104 @@ Setting up a channel:
       },
     },
     ...sessionReadTools({ conversation: deps.conversation, now }),
+    ...leadTools(deps),
   ]
   return tools
+}
+
+/** Characters of a lead's last result shown by td_lead_list. */
+export const LEAD_RESULT_PREVIEW = 300
+
+/**
+ * Lead view for td_lead_list.
+ * @param {import('./core/types.js').TdLead} l
+ * @param {import('./core/budget.js').TzOffset} tz
+ */
+export function leadView(l, tz) {
+  return {
+    id: l.id,
+    status: l.status,
+    question: l.question,
+    ...(l.why ? { why: l.why } : {}),
+    ...(l.materials ? { materials: l.materials } : {}),
+    from: l.from.kind === 'channel' ? l.from.channelId : 'main',
+    created: formatLocalTime(l.createdAt, tz),
+    statusAt: formatLocalTime(l.statusAt, tz),
+    checks: l.checks,
+    ...(l.result ? { result: clip(l.result, LEAD_RESULT_PREVIEW) } : {}),
+    ...(l.eventId ? { eventId: l.eventId } : {}),
+  }
+}
+
+/**
+ * td_lead_add, td_lead_list, td_lead_close, td_investigate.
+ * @param {MainToolDeps} deps
+ * @returns {ToolSpec[]}
+ */
+export function leadTools(deps) {
+  const { store, config, now, tz } = deps
+  const actor = () => ({ actor: /** @type {const} */ ('main-agent'), turnSource: deps.turnSource() })
+  return [
+    leadAddTool({
+      add: (input) => ops.addLeadOp(store, { input: { ...input, from: { kind: 'main' } }, ...actor(), ...(deps.newId ? { newId: deps.newId } : {}) }),
+      whenFull: 'Close leads that are no longer worth checking (td_lead_close), then add this one again if it is worth more than them.',
+    }),
+    {
+      name: 'td_lead_list',
+      description: 'List leads in the pool, oldest first: question, why, materials, who added it, how many checks finished, the start of the last result.',
+      parameters: {
+        status: { type: 'string', enum: ['active', 'open', 'checking', 'found', 'nothing', 'dropped', 'all'], description: 'active (default) = open and checking.' },
+      },
+      execute(a) {
+        const status = a?.status ?? 'active'
+        const leads = store.listLeads().filter((l) => status === 'all' || (status === 'active' ? l.status === 'open' || l.status === 'checking' : l.status === status))
+        const fit = fitList(leads.map((l) => leadView(l, tz)), { hint: 'ask for one status at a time' })
+        const q = investigationQuota(config.get())
+        return JSON.stringify({ leads: fit.items, ...(fit.omitted ? { omitted: fit.omitted, more: fit.more } : {}), investigationsToday: `${investigationsToday(store.listLeads(), now(), tz)} of ${q}` })
+      },
+    },
+    {
+      name: 'td_lead_close',
+      description: 'Drop open leads that are not worth checking (any more). They stay in the pool as dropped.',
+      parameters: {
+        ids: { type: 'array', required: true, items: { type: 'string' }, description: 'Lead ids.' },
+      },
+      async execute(a) {
+        const ids = Array.isArray(a.ids) ? a.ids.slice(0, 100) : []
+        /** @type {Record<string, string>} */
+        const out = {}
+        for (const id of ids) {
+          const res = await ops.transitionLeadOp(store, { id: String(id), to: 'dropped', ...actor() })
+          out[id] = res.ok ? 'dropped' : res.code === 'invalid-transition' ? `not open (${res.status})` : String(res.code)
+        }
+        return compact(out)
+      },
+    },
+    {
+      name: 'td_investigate',
+      description: `Investigate one lead now: a separate conversation on the main model reads the original material on both sides and reports back; this call waits for it (up to ${INVESTIGATION_MAX_MIN} minutes) and its calls count against today's budget. One runs at a time. The result has the outcome — found (worth showing the user; a draft suggestion is included), keep (verified, not worth interrupting; stored only), nothing (the sides agree) — the investigator's summary with its evidence, and the draft. The lead ends as found (found and keep) or nothing; an investigation that does not report puts it back to open. You decide what to do with a found one: check the draft against the list and create the suggestion with td_event_create, or not.`,
+      timeoutMs: (INVESTIGATION_MAX_MIN + 5) * 60_000,
+      parameters: {
+        leadId: { type: 'string', required: true, description: 'Lead id (open, or nothing to check again).' },
+        focus: { type: 'string', description: 'One sentence on what to look at in particular.' },
+      },
+      async execute(a, exec) {
+        if (!deps.investigate) throw new Error('Investigations are not available right now.')
+        // Without the user asking, the daily quota and budget floor apply.
+        if (!deps.isUserTurn()) {
+          const cfg = config.get()
+          const quota = investigationQuota(cfg)
+          const done = investigationsToday(store.listLeads(), now(), tz)
+          if (done >= quota) throw new Error(`Today's investigations are used up (${done} of ${quota}); the user can still ask for one.`)
+          const left = dailyStatus(store.getState().usage, cfg.budgetDaily, now(), tz).remaining
+          if (left < INVESTIGATION_MIN_BUDGET) throw new Error(`Too little of today's budget is left for an investigation (${left} calls, at least ${INVESTIGATION_MIN_BUDGET} needed).`)
+        }
+        const res = await deps.investigate({ leadId: String(a.leadId ?? ''), focus: typeof a.focus === 'string' ? a.focus : null, signal: exec?.signal })
+        if (!res.ok) throw new Error(res.message ?? res.code ?? 'the investigation failed')
+        return compact(res.view)
+      },
+    },
+  ]
 }
 
 /** Names of every main-agent tool (stable order). */
@@ -674,4 +808,5 @@ export const MAIN_TOOL_NAMES = Object.freeze([
   'td_workspace_list', 'td_workspace_set',
   'td_notes_write', 'td_config',
   'td_sessions_changed', 'td_session_tail',
+  'td_lead_add', 'td_lead_list', 'td_lead_close', 'td_investigate',
 ])
