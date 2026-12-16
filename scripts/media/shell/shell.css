@@ -284,7 +284,7 @@ button, input, select, textarea { font-family: inherit; }
 .sh-workspace-chip svg:last-child { color: var(--dsw-alias-label-caption); }
 
 /* ---------- Messages (ChatView / MessageItem / UserMessageBubble / AssistantMarkdown) ---------- */
-.sh-chat-scroll { padding: 16px calc(var(--dsh-composer-side-clearance) + 16px); }
+.sh-chat-scroll { padding: 16px calc(var(--dsh-composer-side-clearance) + 16px) 36px; }
 .sh-chat-column {
   display: flex;
   flex-direction: column;

@@ -20,7 +20,9 @@ LANGS=${MEDIA_LANGS:-zh en de es fr ja pt ru}
 # Which GIFs (gif1 = new page, gif2 = existing conversation, quiet = out of the way), default all.
 GIFS=${MEDIA_GIFS:-gif1 gif2 quiet}
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-DSH_PKGS=${DSH_PKGS:-$HOME/.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai}
+# DSH packages: the same install lib/paths.mjs picks (DSH_ROOT, else the 0.3 prefix, else nvm).
+DSH_ROOT_LOCAL=$(node --input-type=module -e "import('$(cd "$(dirname "$0")" && pwd)/lib/paths.mjs').then(m => console.log(m.DSH_ROOT))")
+DSH_PKGS=${DSH_PKGS:-$DSH_ROOT_LOCAL/node_modules/@deepseek-ai}
 ESBUILD=$(node -p "require('$REPO/node_modules/esbuild/package.json').version")
 
 ssh "$HOST" "mkdir -p '$RDIR/repo' '$RDIR/dsh/node_modules/@deepseek-ai'"
@@ -47,19 +49,19 @@ rm -rf '$RDIR/out' '$RDIR/jobs.noindex'
 mkdir -p '$RDIR/out/keyframes' '$RDIR/jobs.noindex'
 case '$WHAT' in
   gifs|all)
- Every (GIF, language) job in parallel# Every (GIF, language) job in parallel, at most \$PAR at a time (one browser each, own temp dir).
- Every (GIF, language) job in parallelPAR=\${MEDIA_PAR:-8}
- Every (GIF, language) job in parallelfor lang in $LANGS; do for g in $GIFS; do
- Every (GIF, language) job in parallel  while [ \$(jobs -rp | wc -l) -ge \$PAR ]; do sleep 2; done
- Every (GIF, language) job in parallel  tmp='$RDIR/jobs.noindex/'\$g-\$lang
- Every (GIF, language) job in parallel  if [ \$g = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$lang"; else cmd="caffeinate -i node scripts/media/render.mjs \$g \$lang"; fi
- Every (GIF, language) job in parallel  ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
- Every (GIF, language) job in paralleldone; done
- Every (GIF, language) job in parallelwait
- Every (GIF, language) job in parallelfor log in '$RDIR'/jobs.noindex/*.log; do grep -v '  /' "\$log"; done
- Every (GIF, language) job in parallelfor d in '$RDIR'/jobs.noindex/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
- Every (GIF, language) job in parallelif grep -q 'exit [1-9]' '$RDIR'/jobs.noindex/*.log; then echo 'a GIF job failed' >&2; exit 1; fi
- Every (GIF, language) job in parallel;;
+    # Every (GIF, language) job in parallel, at most \$PAR at a time (one browser each, own temp dir).
+    PAR=\${MEDIA_PAR:-8}
+    for lang in $LANGS; do for g in $GIFS; do
+      while [ \$(jobs -rp | wc -l) -ge \$PAR ]; do sleep 2; done
+      tmp='$RDIR/jobs.noindex/'\$g-\$lang
+      if [ \$g = quiet ]; then cmd="caffeinate -i node scripts/media/quiet/render.mjs \$lang"; else cmd="caffeinate -i node scripts/media/render.mjs \$g \$lang"; fi
+      ( if TD_MEDIA_TMP=\$tmp \$cmd > \$tmp.log 2>&1; then echo "exit 0" >> \$tmp.log; else echo "exit 1" >> \$tmp.log; fi ) &
+    done; done
+    wait
+    for log in '$RDIR'/jobs.noindex/*.log; do grep -v '  /' "\$log"; done
+    for d in '$RDIR'/jobs.noindex/*/keyframes; do cp -R "\$d"/. '$RDIR/out/keyframes/'; done
+    if grep -q 'exit [1-9]' '$RDIR'/jobs.noindex/*.log; then echo 'a GIF job failed' >&2; exit 1; fi
+    ;;
 esac
 case '$WHAT' in
   channels|all) TD_MEDIA_TMP='$RDIR/out' caffeinate -i node scripts/media/channels/render.mjs "\$(echo $LANGS | tr ' ' ,)" | tail -9 ;;

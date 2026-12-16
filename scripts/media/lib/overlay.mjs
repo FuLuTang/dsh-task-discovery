@@ -26,7 +26,7 @@ function installOverlay() {
     #__media_overlay .mo-ripple { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%;
       border: 2px solid rgb(45 45 52 / 0.5); }
     #__media_overlay .mo-label { position: absolute; top: 12px; right: 14px; padding: 2px 9px; border-radius: 999px;
-      background: rgb(20 22 30 / 0.06); color: rgb(20 22 30 / 0.5); font: 500 11px/18px var(--dsw-font-family, sans-serif); letter-spacing: 0.02em; }
+      background: rgb(20 22 30 / 0.1); color: rgb(20 22 30 / 0.86); font: 600 11px/18px var(--dsw-font-family, sans-serif); letter-spacing: 0.02em; }
     #__media_overlay .mo-keys { position: absolute; display: flex; gap: 6px; transform: translate(-100%, -100%); }
     #__media_overlay .mo-key { min-width: 26px; padding: 3px 9px; border: 1px solid rgb(0 0 0 / 0.14); border-bottom-width: 2px; border-radius: 7px;
       background: rgb(255 255 255 / 0.96); color: rgb(30 32 40); font: 600 12px/18px ui-sans-serif, system-ui, 'Noto Sans', sans-serif;

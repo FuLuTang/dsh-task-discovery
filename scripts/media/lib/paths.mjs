@@ -14,8 +14,13 @@ export const BUILD_DIR = join(TMP_ROOT, 'build')
 export const KEYFRAME_DIR = join(TMP_ROOT, 'keyframes')
 export const FRAMES_DIR = join(TMP_ROOT, 'frames')
 
-/** DSH install root (the package directory of @deepseek-ai/dsh). Override with DSH_ROOT. */
+/** DSH install root (the package directory of @deepseek-ai/dsh). Override with DSH_ROOT; else
+ * the first install found: the 0.3 prefix install, then the older nvm one. */
 export const DSH_ROOT = process.env.DSH_ROOT
+  || [
+    join(homedir(), '.local/dsh-0.3.0-rc.2/lib/node_modules/@deepseek-ai/dsh'),
+    join(homedir(), '.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh'),
+  ].find(p => existsSync(join(p, 'package.json')))
   || join(homedir(), '.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh')
 /** Scoped packages inside the DSH install (dsh-client-ui-theme, …). */
 export const DSH_PKGS = join(DSH_ROOT, 'node_modules', '@deepseek-ai')

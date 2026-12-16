@@ -66,11 +66,10 @@ const CHANNELS = {
       lastWakeAt: ago(2 * HOUR), minWakeIntervalMin: 60,
     },
     {
-      // Switched off by the user: dashed card, grey icon, "已停用" tag, "手动" mark.
       id: 'docs', name: '云文档', icon: 'file-text',
       instructions: '关注共享给我的文档里新的评论和 @我。',
-      scripts: [['doc-comments.sh', '查看共享文档里的新评论和 @我', { lastRunAt: ago(3 * DAY + 2 * HOUR), mode: 'snapshot' }]],
-      enabled: false, enabledBy: 'user', lastWakeAt: ago(3 * DAY + 2 * HOUR),
+      scripts: [['doc-comments.sh', '查看共享文档里的新评论和 @我', { lastRunAt: ago(22 * MIN), mode: 'snapshot' }]],
+      lastWakeAt: ago(1 * HOUR),
     },
     {
       id: 'dingtalk', name: '钉钉群', icon: 'users',
@@ -86,13 +85,20 @@ const CHANNELS = {
       failStreak: 1, lastWakeAt: ago(1 * DAY + 3 * HOUR),
     },
     {
+      id: 'github', name: 'GitHub', icon: 'brand:github',
+      instructions: '我的 PR 有人评审、有人 @我，或者项目构建失败时告诉我。',
+      scripts: [['github-updates.sh', '每 10 分钟查一次新的评审、@我 和失败的构建', { lastRunAt: ago(5 * MIN) }]],
+      lastWakeAt: ago(25 * MIN),
+    },
+    {
+      // Switched off by the user (no suggestion comes from it): dashed card, grey icon, "已停用" tag, "手动" mark.
       id: 'qq', name: 'QQ 群', icon: 'brand:qq',
       instructions: '看班级群、家长群里的通知、要交的东西和 @我 的消息。',
       scripts: [
-        ['qq-mentions.sh', '每 10 分钟看一次群里 @我 的消息', { lastRunAt: ago(3 * MIN) }],
-        ['qq-notices.sh', '收集群公告和新发的文件', { lastRunAt: ago(9 * MIN), mode: 'snapshot' }],
+        ['qq-mentions.sh', '每 10 分钟看一次群里 @我 的消息', { lastRunAt: ago(3 * DAY + 2 * HOUR) }],
+        ['qq-notices.sh', '收集群公告和新发的文件', { lastRunAt: ago(3 * DAY + 2 * HOUR), mode: 'snapshot' }],
       ],
-      lastWakeAt: ago(18 * MIN),
+      enabled: false, enabledBy: 'user', lastWakeAt: ago(3 * DAY + 2 * HOUR),
     },
     {
       // Built-in conversation channel: no scripts, cannot be deleted.
@@ -116,8 +122,8 @@ const CHANNELS = {
     {
       id: 'docs', name: 'Cloud docs', icon: 'file-text',
       instructions: 'Follow new comments and @mentions in documents shared with me.',
-      scripts: [['doc-comments.sh', 'Looks for new comments and @mentions in shared docs', { lastRunAt: ago(3 * DAY + 2 * HOUR), mode: 'snapshot' }]],
-      enabled: false, enabledBy: 'user', lastWakeAt: ago(3 * DAY + 2 * HOUR),
+      scripts: [['doc-comments.sh', 'Looks for new comments and @mentions in shared docs', { lastRunAt: ago(22 * MIN), mode: 'snapshot' }]],
+      lastWakeAt: ago(1 * HOUR),
     },
     {
       id: 'github', name: 'GitHub', icon: 'brand:github',
@@ -129,10 +135,10 @@ const CHANNELS = {
       id: 'groupchat', name: 'Group chat', icon: 'message-circle',
       instructions: 'Watch the class and parents group chats for announcements, things to hand in, and messages that mention me.',
       scripts: [
-        ['chat-mentions.sh', 'Checks for messages that mention you every 10 minutes', { lastRunAt: ago(3 * MIN) }],
-        ['chat-notices.sh', 'Collects announcements and newly shared files', { lastRunAt: ago(9 * MIN), mode: 'snapshot' }],
+        ['chat-mentions.sh', 'Checks for messages that mention you every 10 minutes', { lastRunAt: ago(3 * DAY + 2 * HOUR) }],
+        ['chat-notices.sh', 'Collects announcements and newly shared files', { lastRunAt: ago(3 * DAY + 2 * HOUR), mode: 'snapshot' }],
       ],
-      lastWakeAt: ago(18 * MIN),
+      enabled: false, enabledBy: 'user', lastWakeAt: ago(3 * DAY + 2 * HOUR),
     },
     {
       id: 'portal', name: 'Course portal', icon: 'book-open',
