@@ -5222,10 +5222,11 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
-    action ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-actions", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) }) : null,
+    action && item.scope !== "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-actions", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) }) : null,
     item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
+      action ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
+        action ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) : null,
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }),
         titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId))
       ] })

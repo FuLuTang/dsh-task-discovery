@@ -71,7 +71,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       </div>
       {/* A discovery with an action label (0.3): one button doing what a click on the item does
           (the prompt goes in the composer, nothing is sent). */}
-      {action ? (
+      {action && item.scope !== 'other' ? (
         <div className="tdx-card-actions">
           <button type="button" className="tdx-card-btn" onClick={() => onUseIn(undefined)}>{action}</button>
         </div>
@@ -80,8 +80,11 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
           the prompt in this conversation or in a conversation linked in the title instead. */}
       {item.scope === 'other' ? (
         <div className="tdx-card-other">
-          <div className="tdx-card-other-note">{t('card.other.note', { name: homeName })}</div>
+          {/* A discovery's own button says what a click does, so the note is left out and the
+              button joins this row (it goes where a plain click goes: the home workspace). */}
+          {action ? null : <div className="tdx-card-other-note">{t('card.other.note', { name: homeName })}</div>}
           <div className="tdx-card-other-actions">
+            {action ? <button type="button" className="tdx-card-btn" onClick={() => onUseIn(undefined)}>{action}</button> : null}
             <button type="button" className="tdx-card-btn" onClick={() => onUseIn('here')}>{t('card.other.here')}</button>
             {titleSessionLinks(item.title).map(link => (
               <button key={link.sessionId} type="button" className="tdx-card-btn" onClick={() => onUseIn({ sessionId: link.sessionId })}>

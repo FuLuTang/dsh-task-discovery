@@ -78,3 +78,10 @@ test('preview: the first three samples are those of 0.2.1; a discovery with its 
   for (const f of ['title', 'prompt', 'channel', 'action', 'detail']) assert.ok(adminEn[`preview.item8.${f}`] && adminZh[`preview.item8.${f}`], f)
   assert.doesNotMatch(adminZh['preview.item8.detail'] + adminEn['preview.item8.detail'], /projetwebdjango|projetrcw/i, 'demo workspace names only')
 })
+
+test('a discovery pushed from another workspace: its button joins the pushed-item row and the note is left out', async () => {
+  const card = await readFile(new URL('../client/src/dock/ItemDetails.jsx', import.meta.url), 'utf8')
+  assert.match(card, /action && item\.scope !== 'other'/)
+  assert.match(card, /\{action \? null : <div className="tdx-card-other-note">/)
+  assert.match(card, /tdx-card-other-actions">\n\s+\{action \? <button/)
+})
