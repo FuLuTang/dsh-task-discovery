@@ -467,7 +467,6 @@ export default {
   'remoteIcons.desc': 'Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.',
   'ch.newPrompt': 'Following the rules, create a new message channel (and run its first check): ',
   'preview.item8.title': 'Payment terms are now 30 days; two quotes you sent still say 45. Check them',
-  'preview.item8.action': 'Check the two quotes',
   'preview.item8.detail': 'On Monday, Legal updated the contract template on the shared drive: payment terms went from 45 to 30 days. I checked the quotes you sent to two clients last week; both still say 45. Checking will list where the two quotes differ and which clients are affected; whether to correct them is up to you.',
   'preview.item8.prompt': '(Sample) Compare the two quotes sent last week with the new contract template and list the differences and the clients affected.',
   'preview.item8.channel': 'Shared drive',

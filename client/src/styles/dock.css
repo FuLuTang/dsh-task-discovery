@@ -676,14 +676,6 @@
 .tdx-card-kind + .tdx-card-source::before,
 .tdx-card-kind + .tdx-card-date::before { content: '·'; padding: 0 6px; }
 
-/* A discovery's action button (0.3): the same capsule as the pushed-item buttons below. */
-.tdx-card-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 /* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
    small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
 .tdx-card-other {

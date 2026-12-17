@@ -19,7 +19,6 @@
  * @property {string|null} prompt for the agent: pasted into the input on click (null: detail is pasted)
  * @property {string|null} [detail] for the person: shown in the card (null or absent: prompt is shown)
  * @property {EventKind} [kind] absent (events from before kinds): reminder
- * @property {string|null} [actionLabel] discoveries: label of the card button, a verb with a concrete object
  * @property {string|null} channelId null only for a discovery that came from no channel
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
@@ -243,7 +242,6 @@
  * @property {string} prompt what a click pastes: the event's prompt, else its detail
  * @property {string} detail what the card shows: the event's detail, else its prompt
  * @property {EventKind} kind
- * @property {string|null} actionLabel
  * @property {string} icon
  * @property {string} channelName
  * @property {string|null} channelIcon

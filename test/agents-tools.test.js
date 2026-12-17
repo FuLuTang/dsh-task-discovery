@@ -461,22 +461,22 @@ test('pushGlobal on an anchored create: kept when omitted, changed when given', 
   assert.equal(store.getEvent(a.id).pushGlobal, false)
 })
 
-test('discovery fields: kind and actionLabel through create and update; no channel needed; shown in the event view; no short title', async () => {
+test('discovery fields: kind through create and update; no channel needed; shown in the event view; no short title', async () => {
   const { store, tool, specs } = await setup()
-  const r = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Found it', detail: 'd', kind: 'discovery', actionLabel: 'Open the report' }))
+  const r = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Found it', detail: 'd', kind: 'discovery' }))
   assert.equal(r.created, true)
-  assert.deepEqual([r.event.kind, r.event.actionLabel, r.event.channel], ['discovery', 'Open the report', null])
+  assert.deepEqual([r.event.kind, r.event.channel], ['discovery', null])
   assert.equal(store.getEvent(r.event.id).channelId, null)
-  const up = JSON.parse(await tool('td_event_update')({ id: r.event.id, actionLabel: 'Read it' }))
-  assert.equal(up.event.actionLabel, 'Read it')
+  const up = JSON.parse(await tool('td_event_update')({ id: r.event.id, title: 'Found it again' }))
+  assert.equal(up.event.kind, 'discovery')
   const rem = JSON.parse(await tool('td_event_create')({ scope: 'global', title: 'Plain', prompt: 'p', channelId: 'conversation' })).event
-  assert.ok(!('kind' in rem) && !('actionLabel' in rem), 'a plain reminder shows none of them')
+  assert.ok(!('kind' in rem), 'a plain reminder does not show it')
   await assert.rejects(tool('td_event_create')({ scope: 'w1', title: 'No channel', prompt: 'p' }), /channelId must be a non-empty string/)
   for (const name of ['td_event_create', 'td_event_update']) {
     const p = specs.find((s) => s.name === name).parameters
     assert.deepEqual(p.kind.enum, ['reminder', 'discovery'])
     assert.ok(!('shortTitle' in p))
-    assert.match(p.actionLabel.description, /in Chinese about 4–9 characters, in other languages about 20 letters at most/)
+    assert.ok(!('actionLabel' in p), 'no button label')
   }
   const create = specs.find((s) => s.name === 'td_event_create')
   assert.ok(!create.parameters.channelId.required)

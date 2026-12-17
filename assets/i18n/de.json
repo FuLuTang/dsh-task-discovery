@@ -501,7 +501,6 @@
   "ch.newPrompt": "Lege gemäß den Regeln einen neuen Nachrichtenkanal an (und führe die erste Prüfung aus): ",
   "card.kind.discovery": "Fund",
   "preview.item8.title": "Zahlungsziel jetzt 30 Tage; zwei verschickte Angebote nennen noch 45. Prüfen",
-  "preview.item8.action": "Beide Angebote prüfen",
   "preview.item8.detail": "Am Montag hat die Rechtsabteilung die Vertragsvorlage auf der geteilten Ablage aktualisiert: Das Zahlungsziel wurde von 45 auf 30 Tage verkürzt. Ich habe die Angebote geprüft, die du letzte Woche an zwei Kunden geschickt hast – in beiden stehen noch 45 Tage. Bei der Prüfung werden die Abweichungen beider Angebote und die betroffenen Kunden aufgelistet; ob du sie änderst, entscheidest du.",
   "preview.item8.prompt": "(Beispiel) Vergleiche die beiden letzte Woche verschickten Angebote mit der neuen Vertragsvorlage und liste die Abweichungen sowie die betroffenen Kunden auf.",
   "preview.item8.channel": "Geteilte Ablage",

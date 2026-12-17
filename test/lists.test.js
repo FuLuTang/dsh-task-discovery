@@ -163,7 +163,7 @@ test('display rule: pushed items (pushGlobal) come after the own list and before
 
 test('toItemView icon fallback chain', () => {
   const e = ev('a', { anchor: { externalId: 'x', url: 'https://u' } })
-  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', kind: 'reminder', actionLabel: null, icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
+  assert.deepEqual(toItemView(e, { name: 'Mail', icon: 'mail' }), { id: 'a', title: 'a', prompt: 'prompt a', detail: 'prompt a', kind: 'reminder', icon: 'mail', channelName: 'Mail', channelIcon: 'mail', verifiedAt: T0 }, 'no separate link: links are inline in the title')
   assert.equal(toItemView(e, undefined).channelIcon, null)
   assert.equal(toItemView({ ...e, icon: 'star' }, { name: 'Mail', icon: 'mail' }).icon, 'star')
   assert.equal(toItemView(e, undefined).icon, 'sparkles')
@@ -182,12 +182,13 @@ test('toItemView: prompt and detail fall back to each other for display and use 
   assert.equal(noDetail.detail, null)
 })
 
-test('toItemView: kind and actionLabel are handed over; a channel-less discovery shows an empty channel', () => {
-  const d = toItemView(ev('d', { kind: 'discovery', actionLabel: 'Open the file', channelId: null }), undefined)
-  assert.deepEqual([d.kind, d.actionLabel, d.channelName, d.channelIcon], ['discovery', 'Open the file', '', null])
+test('toItemView: kind is handed over; a channel-less discovery shows an empty channel', () => {
+  const d = toItemView(ev('d', { kind: 'discovery', channelId: null }), undefined)
+  assert.deepEqual([d.kind, d.channelName, d.channelIcon], ['discovery', '', null])
+  assert.ok(!('actionLabel' in d))
   assert.ok(!('shortTitle' in d))
   const old = toItemView(ev('o'), null)
-  assert.deepEqual([old.kind, old.actionLabel], ['reminder', null], 'events from before kinds are reminders')
+  assert.equal(old.kind, 'reminder', 'events from before kinds are reminders')
 })
 
 test('display rule: strict list order; a discovery further down does not take a place', () => {

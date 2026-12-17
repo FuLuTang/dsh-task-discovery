@@ -704,12 +704,10 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 预算用完时，会唤醒主对话的报告不再 `inject`，而是进持久队列 `pendingRelays`；`flushPendingRelays` 在预算用完时只投 quiet 批次，其余留队（一条都投不出时返回 `held`），丢弃条数的通知随第一条会唤醒的消息一起发。预算恢复后下一次心跳 flush。
 - 调度（同日）：配置请求在首次模型调用前失败时，心跳 15 分钟内不重发（用户点击不受限）；配置请求发出时（`onSent`）就取走它带的报告，轮内新报告直达，没跑成则放回队首；被失控保护停掉的渠道回合按已投递处理（推进 `lastWakeAt`、清 pending），`failStreak` 仍加 1。
 
-## 23. 条目形状：kind、actionLabel；按类型的反馈统计（2026-12-16；0.3 定稿时改写）
+## 23. 条目形状：kind；按类型的反馈统计（2026-12-16；0.3 定稿时改写）
 
-- `TdEvent` 新增两个可选字段，旧数据没有时分别按 `reminder`、`null`：
-  - `kind: 'reminder' | 'discovery'`。提醒是要做或要跟进的事；发现是用户自己不会去看、但知道了会改变下一步做法的事，读过材料确认，不是猜的。`eventKind(e)` 统一读取。
-  - `actionLabel`（可空，只给发现型用）：卡片按钮上的字，动词加具体宾语，够短能放进按钮（说明里写：中文约 4–9 个字，其他语言约 20 个字母以内）；代码只卡 40 字符。
-  - 两者在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 或有值时列出。`GET /items` 的每个条目一律带这两个字段。0.3 开发中的 `shortTitle` 已删除。
+- `TdEvent` 新增可选字段 `kind: 'reminder' | 'discovery'`，旧数据没有时按 `reminder`：提醒是要做或要跟进的事；发现是用户自己不会去看、但知道了会改变下一步做法的事，读过材料确认，不是猜的。`eventKind(e)` 统一读取。
+  - 在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 时列出。`GET /items` 的每个条目一律带 `kind`。界面上两种条目长得一样，只在说明卡底部给发现型多一个「发现」。0.3 开发中的 `shortTitle` 和卡片按钮文字 `actionLabel` 已删除。
 - `channelId` 可为 null，仅限 `kind: 'discovery'`；提醒仍要求非空字符串。null 渠道：`toItemView` 的 `channelName` 为空串、`channelIcon` 为 null；渠道删除合并、锚点对账只按 id 匹配，不受影响。
 - `td_event_create` 新参数 `leadId`：创建或同锚点更新成功后用 `setLeadEventOp` 回填线索的 `eventId`。回填失败不回滚、不抛错，结果带 `leadLink: {leadId, linked:false, error}`。
 - 写法：`td_event_create` 的写法规则与 0.2.1 相同，只增加一条「发现型的标题先说查到的事实，再说建议做什么」；detail 的定义仍以参数说明为准（§20）。`pushGlobal` 说明加半句：值得在每个工作区都看到的发现也可以用它。

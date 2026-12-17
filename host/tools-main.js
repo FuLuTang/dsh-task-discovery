@@ -103,9 +103,8 @@ export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 
 /** pushGlobal parameter help (CONTRACT §19). */
 const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
 
-/** kind / actionLabel parameter help. */
+/** kind parameter help. */
 const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
-const ACTION_LABEL_HELP = 'Discoveries only, optional: the text on the card\'s button, a verb with its concrete object, short enough to fit a button (in Chinese about 4–9 characters, in other languages about 20 letters at most). Omit for the default button.'
 
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
@@ -125,7 +124,6 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   /** @type {Record<string, unknown>} */
   const v = { id: e.id, title: e.title, channel: e.channelId }
   if (e.kind === 'discovery') v.kind = 'discovery'
-  if (e.actionLabel) v.actionLabel = e.actionLabel
   if (e.icon) v.icon = e.icon
   if (e.pushGlobal) v.pushGlobal = true
   if (e.anchor) {
@@ -247,7 +245,6 @@ Writing a suggestion:
         detail: { type: 'string', description: '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。' },
         channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
-        actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
         leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
         icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
@@ -256,7 +253,7 @@ Writing a suggestion:
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.actionLabel !== undefined ? { actionLabel: a.actionLabel } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
+        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
@@ -281,7 +278,6 @@ Writing a suggestion:
         prompt: { type: 'string', description: '新的给 Agent 的指令。' },
         detail: { type: 'string', description: '新的给人看的说明。' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
-        actionLabel: { type: 'string', description: ACTION_LABEL_HELP },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
         pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
@@ -289,7 +285,7 @@ Writing a suggestion:
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'detail', 'kind', 'actionLabel', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'detail', 'kind', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })

@@ -485,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "33868e1c69f8", "es": "050414c32fd1", "fr": "397a54445eb4", "ja": "0fdabb16126f", "pt": "f74235a0c6de", "ru": "bbd91a312827" };
+var REMOTE_I18N = { "de": "e8b8a65a5bdc", "es": "78b81ce48473", "fr": "920a19f24727", "ja": "11f6cae38dd5", "pt": "9da21caf5802", "ru": "6a3b946abfde" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -992,7 +992,6 @@ var admin_en_default = {
   "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.",
   "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): ",
   "preview.item8.title": "Payment terms are now 30 days; two quotes you sent still say 45. Check them",
-  "preview.item8.action": "Check the two quotes",
   "preview.item8.detail": "On Monday, Legal updated the contract template on the shared drive: payment terms went from 45 to 30 days. I checked the quotes you sent to two clients last week; both still say 45. Checking will list where the two quotes differ and which clients are affected; whether to correct them is up to you.",
   "preview.item8.prompt": "(Sample) Compare the two quotes sent last week with the new contract template and list the differences and the clients affected.",
   "preview.item8.channel": "Shared drive",
@@ -1510,7 +1509,6 @@ var admin_zh_default = {
   "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。",
   "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）：",
   "preview.item8.title": "付款期已改为 30 天，两份已发报价还写着 45 天。核对一下",
-  "preview.item8.action": "核对两份报价",
   "preview.item8.detail": "法务周一更新了共享盘里的合同模板，付款期从 45 天改成 30 天。我对照了你上周发给两位客户的报价，写的都还是 45 天。核对后会列出这两份报价的差异和对应的客户，改不改由你定。",
   "preview.item8.prompt": "（示例）对照新的合同模板，列出上周发出的两份报价和它不一致的地方，以及对应的客户。",
   "preview.item8.channel": "共享盘",
@@ -2285,14 +2283,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-card-kind { flex: none; }
 .tdx-card-kind + .tdx-card-source::before,
 .tdx-card-kind + .tdx-card-date::before { content: '·'; padding: 0 6px; }
-
-/* A discovery's action button (0.3): the same capsule as the pushed-item buttons below. */
-.tdx-card-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
 /* Pushed item from another workspace (CONTRACT §19): one line saying where a click goes, then
    small capsule buttons in the shape of "Not interested", neutral colours. Long link texts are cut. */
@@ -3669,7 +3659,7 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
   if (sessionLinkId2) pool.splice(3, 0, item(4, "message-square", { title: t("preview.item4.title", { id: sessionLinkId2 }) }));
   const link = sessionLinkId2 ? ` [${t("preview.item7.link")}](dsh://session/${sessionLinkId2})` : "";
   pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, title: `${t("preview.item7.title")}${link}`, detail: t("preview.item7.detail") }));
-  pool.splice(3, 0, item(8, "search", { kind: "discovery", actionLabel: t("preview.item8.action"), detail: t("preview.item8.detail") }));
+  pool.splice(3, 0, item(8, "search", { kind: "discovery", detail: t("preview.item8.detail") }));
   return pool;
 }
 function initialRotation(poolSize, visible = PREVIEW_VISIBLE) {
@@ -4940,11 +4930,6 @@ function notInterestedHintDue(storage) {
 function itemKind(item) {
   return item?.kind === "discovery" ? "discovery" : "reminder";
 }
-function discoveryAction(item) {
-  if (itemKind(item) !== "discovery") return null;
-  const text = typeof item?.actionLabel === "string" ? item.actionLabel.trim() : "";
-  return text || null;
-}
 
 // client/src/dock/RichTitle.jsx
 var import_react8 = require("react");
@@ -5169,7 +5154,6 @@ var import_jsx_runtime6 = require("react/jsx-runtime");
 function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInterested, onUseIn, Portal, byTouch = false }) {
   const date = formatShortDate(item.verifiedAt, localeId);
   const kind = itemKind(item);
-  const action = discoveryAction(item);
   const homeName = item.scope === "other" ? item.home.name ?? t("card.otherWorkspace") : null;
   const promptRef = (0, import_react9.useRef)(null);
   const [overflow, setOverflow] = (0, import_react9.useState)(false);
@@ -5222,11 +5206,9 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
-    action && item.scope !== "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-actions", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) }) : null,
     item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
-      action ? null : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
-        action ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn(void 0), children: action }) : null,
         /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }),
         titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId))
       ] })

@@ -201,7 +201,8 @@ test('kind: reminder by default and needs a channel; a discovery may have none; 
   const base = { title: 'T', prompt: 'p' }
   const r = validateEventInput({ ...base, channelId: 'c' })
   assert.ok(r.ok)
-  assert.deepEqual([r.value.kind, r.value.actionLabel], ['reminder', null])
+  assert.equal(r.value.kind, 'reminder')
+  assert.ok(!('actionLabel' in r.value), 'there is no button label')
   assert.ok(!('shortTitle' in r.value), 'there is no short title')
   assert.equal(validateEventInput({ ...base }).ok, false, 'a reminder without a channel')
   assert.equal(validateEventInput({ ...base, kind: 'reminder', channelId: null }).ok, false)
@@ -213,35 +214,26 @@ test('kind: reminder by default and needs a channel; a discovery may have none; 
   assert.equal(validateEventInput({ ...base, kind: 'finding', channelId: 'c' }).ok, false)
 })
 
-test('actionLabel: optional, trimmed, blank is null, hard limit in characters', () => {
-  const base = { title: 'T', prompt: 'p', channelId: 'c' }
-  assert.equal(validateEventInput({ ...base, actionLabel: ' 看这份文档 ' }).value.actionLabel, '看这份文档')
-  assert.equal(validateEventInput({ ...base, actionLabel: '  ' }).value.actionLabel, null)
-  assert.ok(validateEventInput({ ...base, actionLabel: 'x'.repeat(LIMITS.actionLabel) }).ok)
-  assert.equal(validateEventInput({ ...base, actionLabel: 'x'.repeat(LIMITS.actionLabel + 1) }).ok, false)
-  assert.equal(validateEventInput({ ...base, actionLabel: 5 }).ok, false)
-})
-
 test('create stores the kind fields; the same anchor keeps them when omitted and changes them when given', () => {
   const lists = emptyLists()
-  const made = createEvent({ input: { ...anchored('d:1'), channelId: undefined, kind: 'discovery', actionLabel: 'Open' }, scope: 'global', lists, events: [], config: cfg, now: T0, id: 'ev_d' })
+  const made = createEvent({ input: { ...anchored('d:1'), channelId: undefined, kind: 'discovery' }, scope: 'global', lists, events: [], config: cfg, now: T0, id: 'ev_d' })
   assert.ok(made.ok)
-  assert.deepEqual([made.event.kind, made.event.channelId, made.event.actionLabel], ['discovery', null, 'Open'])
+  assert.deepEqual([made.event.kind, made.event.channelId], ['discovery', null])
   const again = createEvent({ input: anchored('d:1', { title: 'new title', channelId: undefined }), scope: 'global', lists: made.lists, events: [made.event], config: cfg, now: T0 + 1, id: 'ev_x' })
   assert.ok(again.ok && again.updated)
-  assert.deepEqual([again.event.kind, again.event.channelId, again.event.actionLabel], ['discovery', null, 'Open'])
-  const changed = createEvent({ input: anchored('d:1', { channelId: undefined, actionLabel: 'Look' }), scope: 'global', lists: made.lists, events: [made.event], config: cfg, now: T0 + 1, id: 'ev_x' })
-  assert.equal(changed.event.actionLabel, 'Look')
+  assert.deepEqual([again.event.kind, again.event.channelId], ['discovery', null])
+  const changed = createEvent({ input: anchored('d:1', { channelId: undefined, kind: 'reminder', channelId: 'c' }), scope: 'global', lists: made.lists, events: [made.event], config: cfg, now: T0 + 1, id: 'ev_x' })
+  assert.equal(changed.event.kind, 'reminder')
 })
 
-test('update: kind and actionLabel are editable; old events read as reminders', () => {
+test('update: kind is editable; old events read as reminders; there is no button label', () => {
   const old = ev('old')
   assert.equal(eventKind(old), 'reminder')
-  const u = updateEvent(old, { actionLabel: 'Go' }, 5)
+  const u = updateEvent(old, { title: 'Go' }, 5)
   assert.ok(u.ok)
-  assert.deepEqual([u.event.kind, u.event.actionLabel], ['reminder', 'Go'])
+  assert.equal(u.event.kind, 'reminder')
+  assert.equal(updateEvent(u.event, { actionLabel: 'Go' }, 6).ok, false, 'there is no button label to edit')
   assert.equal(updateEvent(u.event, { kind: 'discovery' }, 6).event.kind, 'discovery')
-  assert.equal(updateEvent(u.event, { actionLabel: null }, 6).event.actionLabel, null)
   assert.equal(updateEvent(u.event, { shortTitle: 'S' }, 6).ok, false, 'there is no short title to edit')
   assert.equal(updateEvent(u.event, { kind: 'nope' }, 6).ok, false)
   const orphan = ev('o2', { kind: 'discovery', channelId: null })

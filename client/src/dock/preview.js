@@ -13,7 +13,7 @@ export const PREVIEW_VISIBLE = 3
  * (card fade / scroll), Lucide icons, no icon (fallback), a one-line prompt, and a
  * dsh://session conversation link to `sessionLinkId` (left out when there is none to point at),
  * an item pushed from another workspace (CONTRACT §19) whose card explains it with a detail, and
- * a discovery (0.3: kind, actionLabel, detail).
+ * a discovery (0.3: kind and detail; the card foot says "Discovery").
  * Like GET /items, detail falls back to the prompt.
  * @param {(key:string, params?:object) => string} t
  * @param {number} now
@@ -47,7 +47,7 @@ export function samplePool(t, now, { sessionLinkId = null } = {}) {
   pool.splice(2, 0, item(7, 'clock', { scope: 'other', home: { id: 'preview', name: t('preview.item7.home') }, title: `${t('preview.item7.title')}${link}`, detail: t('preview.item7.detail') }))
   // A discovery, right after the first three (one × brings it in): its card says "Discovery" in
   // the foot and has its own action button.
-  pool.splice(3, 0, item(8, 'search', { kind: 'discovery', actionLabel: t('preview.item8.action'), detail: t('preview.item8.detail') }))
+  pool.splice(3, 0, item(8, 'search', { kind: 'discovery', detail: t('preview.item8.detail') }))
   return pool
 }
 

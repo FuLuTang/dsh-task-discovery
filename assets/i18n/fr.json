@@ -501,7 +501,6 @@
   "ch.newPrompt": "En suivant les règles, crée un nouveau canal de messages (et lance sa première vérification) : ",
   "card.kind.discovery": "Découverte",
   "preview.item8.title": "Délai de paiement à 30 jours ; deux devis envoyés indiquent 45. Vérifie",
-  "preview.item8.action": "Vérifier les 2 devis",
   "preview.item8.detail": "Lundi, le service juridique a mis à jour le modèle de contrat sur le Drive partagé : le délai de paiement passe de 45 à 30 jours. J’ai vérifié les devis envoyés la semaine dernière à deux clients ; les deux indiquent encore 45 jours. La vérification listera les écarts de ces deux devis et les clients concernés ; à toi de voir si tu les corriges.",
   "preview.item8.prompt": "(Exemple) Compare les deux devis envoyés la semaine dernière au nouveau modèle de contrat et liste les écarts ainsi que les clients concernés.",
   "preview.item8.channel": "Drive partagé",

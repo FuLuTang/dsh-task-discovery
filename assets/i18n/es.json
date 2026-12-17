@@ -501,7 +501,6 @@
   "ch.newPrompt": "Siguiendo las reglas, crea un nuevo canal de mensajes (y haz su primera comprobación): ",
   "card.kind.discovery": "Hallazgo",
   "preview.item8.title": "El pago es ahora a 30 días; dos presupuestos enviados aún dicen 45. Revísalos",
-  "preview.item8.action": "Revisar ambos presupuestos",
   "preview.item8.detail": "El lunes, Legal actualizó la plantilla de contrato en la unidad compartida y cambió el plazo de pago de 45 a 30 días. Revisé los presupuestos que enviaste la semana pasada a dos clientes: ambos siguen indicando 45 días. Al revisarlos se mostrarán las diferencias de ambos presupuestos y los clientes afectados; tú decides si corregirlos.",
   "preview.item8.prompt": "(Ejemplo) Compara los dos presupuestos enviados la semana pasada con la nueva plantilla de contrato y lista las diferencias y los clientes afectados.",
   "preview.item8.channel": "Unidad compartida",

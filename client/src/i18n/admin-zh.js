@@ -467,7 +467,6 @@ export default {
   'remoteIcons.desc': '插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。',
   'ch.newPrompt': '根据规则，新建一个消息渠道（并首轮检索）：',
   'preview.item8.title': '付款期已改为 30 天，两份已发报价还写着 45 天。核对一下',
-  'preview.item8.action': '核对两份报价',
   'preview.item8.detail': '法务周一更新了共享盘里的合同模板，付款期从 45 天改成 30 天。我对照了你上周发给两位客户的报价，写的都还是 45 天。核对后会列出这两份报价的差异和对应的客户，改不改由你定。',
   'preview.item8.prompt': '（示例）对照新的合同模板，列出上周发出的两份报价和它不一致的地方，以及对应的客户。',
   'preview.item8.channel': '共享盘',
