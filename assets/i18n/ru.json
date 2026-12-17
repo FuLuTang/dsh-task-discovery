@@ -480,8 +480,6 @@
   "card.scope.global": "Общее",
   "card.scope.other": "Из · {name}",
   "card.otherWorkspace": "другого рабочего пространства",
-  "card.other.note": "По щелчку откроется новый разговор в {name}.",
-  "card.other.here": "В этом разговоре",
   "card.other.open": "Открыть {title}",
   "dock.newSessionFailed": "Не удалось открыть новый разговор в рабочем пространстве этой рекомендации.",
   "channel.builtin.conversation": "Разговоры",

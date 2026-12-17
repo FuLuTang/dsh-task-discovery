@@ -69,12 +69,10 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
         <div className="tdx-card-prompt-text">{item.detail}</div>
       </div>
       {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
-          the prompt in this conversation or in a conversation linked in the title instead. */}
-      {item.scope === 'other' ? (
+          the prompt in a conversation linked in the title instead. */}
+      {item.scope === 'other' && titleSessionLinks(item.title).length ? (
         <div className="tdx-card-other">
-          <div className="tdx-card-other-note">{t('card.other.note', { name: homeName })}</div>
           <div className="tdx-card-other-actions">
-            <button type="button" className="tdx-card-btn" onClick={() => onUseIn('here')}>{t('card.other.here')}</button>
             {titleSessionLinks(item.title).map(link => (
               <button key={link.sessionId} type="button" className="tdx-card-btn" onClick={() => onUseIn({ sessionId: link.sessionId })}>
                 {t('card.other.open', { title: link.text })}

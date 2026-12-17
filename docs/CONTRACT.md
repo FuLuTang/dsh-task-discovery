@@ -672,7 +672,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **`GET /items` 的 `scope`**（取代 10.x）：按条目当前所在的列表算——全局列表为 `'global'`；会话所在工作区的列表为 `'workspace'`（包括经②出现的本工作区推送条目）；其他工作区为 `'other'`，并附 `home: { id, name }`（`name` 是 DSH 工作区标题，来自 `listWorkspaces` 钩子；拿不到时只有 `id`，前端显示「另一个工作区」）。没有会话 id 时，工作区条目都是 `'other'`。
 - **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目：Client 在提示词落进新对话之后才上报点击，建会话时条目还在列表里，但路由本身只需要工作区 id。
 - **点击 `'other'` 条目**：先把条目在界面上隐藏，再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填；只有提示词确实落进了某个输入框，才上报点击（`markClicked`，宿主把它变成墓碑），失败则让条目重新显示：prompt 写入文本，再把标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)` 用输入框的 `addReferences` 插成会话引用芯片（不写进文本）；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。失败时不上报点击，条目恢复显示，可以再点。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
-- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；提示词下面一行小字「直接点击会在<工作区名>新开对话。」，再一排小胶囊按钮：「在当前对话做」（填进当前对话，等同旧行为）和标题里每个对话链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用）。「在当前对话做」先 `markClicked` 再填输入框；「打开 <链接文字>」按上面的规则，成功后才 `markClicked`。列表里的淡化与全局条目相同（`data-scope='other'`）。
+- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；标题里有对话链接时，提示词下面一排小胶囊按钮，每个链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用），按上面的规则，成功后才 `markClicked`。没有说明小字，也没有「在当前对话做」（2026-12-17 用户决定删除：这种条目属于它自己的工作区，直接点就去那里；要在别处做，用户自己复制提示词）。列表里的淡化与全局条目相同（`data-scope='other'`）。
 
 ## 20. 条目三个文字字段：title、detail、prompt（2026-12-11）
 

@@ -34,8 +34,6 @@ export default {
   'card.scope.global': 'Global',
   'card.scope.other': 'From · {name}',
   'card.otherWorkspace': 'another workspace',
-  'card.other.note': 'A click opens a new conversation in {name}.',
-  'card.other.here': 'Do it here',
   'card.other.open': 'Open {title}',
   'dock.newSessionFailed': "Could not open a new conversation in this suggestion's workspace.",
   'channel.builtin.conversation': 'Conversations',

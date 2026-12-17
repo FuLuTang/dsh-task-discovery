@@ -34,8 +34,6 @@ export default {
   'card.scope.global': '全局',
   'card.scope.other': '来自 · {name}',
   'card.otherWorkspace': '另一个工作区',
-  'card.other.note': '直接点击会在{name}新开对话。',
-  'card.other.here': '在当前对话做',
   'card.other.open': '打开 {title}',
   'dock.newSessionFailed': '没能在这条推荐所在的工作区新开对话。',
   'channel.builtin.conversation': '对话',

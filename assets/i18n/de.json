@@ -480,8 +480,6 @@
   "card.scope.global": "Global",
   "card.scope.other": "Aus · {name}",
   "card.otherWorkspace": "einem anderen Arbeitsbereich",
-  "card.other.note": "Ein Klick öffnet eine neue Unterhaltung in {name}.",
-  "card.other.here": "In dieser Unterhaltung",
   "card.other.open": "{title} öffnen",
   "dock.newSessionFailed": "Im Arbeitsbereich der Empfehlung konnte keine neue Unterhaltung geöffnet werden.",
   "channel.builtin.conversation": "Gespräche",

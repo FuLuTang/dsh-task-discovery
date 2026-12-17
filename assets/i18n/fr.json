@@ -480,8 +480,6 @@
   "card.scope.global": "Global",
   "card.scope.other": "De · {name}",
   "card.otherWorkspace": "un autre espace de travail",
-  "card.other.note": "Un clic ouvre une nouvelle conversation dans {name}.",
-  "card.other.here": "Dans cette conversation",
   "card.other.open": "Ouvrir {title}",
   "dock.newSessionFailed": "Impossible d'ouvrir une nouvelle conversation dans l'espace de travail de la suggestion.",
   "channel.builtin.conversation": "Conversations",

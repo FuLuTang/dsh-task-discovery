@@ -684,11 +684,6 @@
   flex-direction: column;
   gap: 6px;
 }
-.tdx-card-other-note {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
-}
 .tdx-card-other-actions {
   display: flex;
   flex-wrap: wrap;

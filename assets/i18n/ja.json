@@ -480,8 +480,6 @@
   "card.scope.global": "全体",
   "card.scope.other": "{name} から",
   "card.otherWorkspace": "別のワークスペース",
-  "card.other.note": "クリックすると {name} で新しい会話を開きます。",
-  "card.other.here": "この会話で行う",
   "card.other.open": "{title} を開く",
   "dock.newSessionFailed": "提案元のワークスペースで新しい会話を開けませんでした。",
   "channel.builtin.conversation": "会話",

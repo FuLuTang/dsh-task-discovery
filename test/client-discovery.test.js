@@ -25,7 +25,9 @@ test('card: "Discovery" in the meta line before the source; no action button', a
   assert.ok(meta.indexOf("t('card.kind.discovery')") > 0 && meta.indexOf("t('card.kind.discovery')") < meta.indexOf('tdx-card-source'), 'kind before the source')
   assert.doesNotMatch(card, /actionLabel|tdx-card-actions/, 'no action button')
   // The 0.2.1 card parts stay.
-  for (const part of ['tdx-card-icon', 'tdx-card-title', 'tdx-card-scope', "t('card.other.note'", "t('card.other.here')", "t('card.other.open'", 'titleSessionLinks']) assert.ok(card.includes(part), part)
+  for (const part of ['tdx-card-icon', 'tdx-card-title', 'tdx-card-scope', "t('card.other.open'", 'titleSessionLinks']) assert.ok(card.includes(part), part)
+  // A pushed item has no note and no "do it here" button: a click goes to its own workspace.
+  assert.doesNotMatch(card, /card\.other\.(note|here)|onUseIn\('here'\)/)
   const css = await src('client/src/styles/dock.css')
   const kindRules = css.match(/\.tdx-card-kind[^{]*\{[^}]*\}/g) ?? []
   assert.ok(kindRules.length >= 2)

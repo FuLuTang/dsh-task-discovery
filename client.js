@@ -485,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "e8b8a65a5bdc", "es": "78b81ce48473", "fr": "920a19f24727", "ja": "11f6cae38dd5", "pt": "9da21caf5802", "ru": "6a3b946abfde" };
+var REMOTE_I18N = { "de": "9596447201aa", "es": "9d3003341be0", "fr": "da10eaf86685", "ja": "3aedca559b35", "pt": "84d792b57421", "ru": "0d42ce9a6671" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -1033,8 +1033,6 @@ var en_default = {
   "card.scope.global": "Global",
   "card.scope.other": "From · {name}",
   "card.otherWorkspace": "another workspace",
-  "card.other.note": "A click opens a new conversation in {name}.",
-  "card.other.here": "Do it here",
   "card.other.open": "Open {title}",
   "dock.newSessionFailed": "Could not open a new conversation in this suggestion's workspace.",
   "channel.builtin.conversation": "Conversations",
@@ -1550,8 +1548,6 @@ var zh_default = {
   "card.scope.global": "全局",
   "card.scope.other": "来自 · {name}",
   "card.otherWorkspace": "另一个工作区",
-  "card.other.note": "直接点击会在{name}新开对话。",
-  "card.other.here": "在当前对话做",
   "card.other.open": "打开 {title}",
   "dock.newSessionFailed": "没能在这条推荐所在的工作区新开对话。",
   "channel.builtin.conversation": "对话",
@@ -2291,11 +2287,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   flex: none;
   flex-direction: column;
   gap: 6px;
-}
-.tdx-card-other-note {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
 }
 .tdx-card-other-actions {
   display: flex;
@@ -5206,13 +5197,7 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
         children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-prompt-text", children: item.detail })
       }
     ),
-    item.scope === "other" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-note", children: t("card.other.note", { name: homeName }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-other-actions", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn("here"), children: t("card.other.here") }),
-        titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId))
-      ] })
-    ] }) : null,
+    item.scope === "other" && titleSessionLinks(item.title).length ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other", children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { className: "tdx-card-other-actions", children: titleSessionLinks(item.title).map((link) => /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("button", { type: "button", className: "tdx-card-btn", onClick: () => onUseIn({ sessionId: link.sessionId }), children: t("card.other.open", { title: link.text }) }, link.sessionId)) }) }) : null,
     /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "tdx-card-foot", children: [
       item.scope ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { className: "tdx-card-scope", "data-scope": item.scope, children: t(`card.scope.${item.scope}`, { name: homeName }) }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { className: "tdx-card-meta", children: [
