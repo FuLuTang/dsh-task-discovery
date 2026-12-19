@@ -480,10 +480,12 @@ test('discovery fields: kind through create and update; no channel needed; shown
   }
   const create = specs.find((s) => s.name === 'td_event_create')
   assert.ok(!create.parameters.channelId.required)
-  // the writing rules are 0.2.1's plus the discovery title; the 0.3 extras are gone
-  assert.match(create.description, /A discovery's title first says the fact that was found, then what to do about it\./)
+  // each field says who reads it; create and update share the same help
+  assert.match(create.parameters.title.description, /the fact you found and what to do about it/)
   assert.doesNotMatch(create.description, /<observation>|two or three short paragraphs|space between Chinese and Latin/)
-  assert.equal(create.parameters.detail.description, '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。')
+  assert.doesNotMatch(create.parameters.detail.description, /你已经做了什么|接下来打算查什么/)
+  const update = specs.find((s) => s.name === 'td_event_update')
+  for (const f of ['title', 'prompt', 'detail']) assert.equal(update.parameters[f].description, create.parameters[f].description, f)
 })
 
 test('td_event_create leadId: the lead gets the new event id; a missing lead is reported beside the event', async () => {

@@ -178,7 +178,7 @@ export function nothingNewTool({ mark }) {
 }
 
 /** What a lead is and what goes in it (td_lead_add, main and channel conversations). */
-export const LEAD_ADD_DESCRIPTION = 'Put a lead in the pool: a note that something is worth finding out but has not been found out yet, and where to look. The main agent goes over the pool in its daily review, finds out what is worth it now (by asking the channels that hold the material, or by looking itself) and closes each lead with a conclusion, which stays on record so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
+export const LEAD_ADD_DESCRIPTION = 'Put an open question in the pool for the main agent\'s daily review: something the user is unlikely to look into themselves, where the answer could change what they do next, and where to look. Checking whether a known task got done stays with its reminder, not here. The review closes each lead with a conclusion that stays on record, so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
 
 /**
  * td_lead_add. `add` writes the lead with its origin (the caller binds it).
@@ -192,9 +192,9 @@ export function leadAddTool({ add, whenFull }) {
     description: LEAD_ADD_DESCRIPTION,
     parameters: {
       question: { type: 'string', required: true, description: 'What to find out, one sentence (at most 300 characters).' },
-      why: { type: 'string', description: 'Why it may matter to the user (at most 600 characters).' },
+      why: { type: 'string', description: 'What the user might do differently depending on the answer (at most 600 characters).' },
       where: { type: 'string', description: 'Where to look: the sources, and the paths, ids, links or names that find the material in them (at most 1200 characters).' },
-      notBefore: { type: 'string', description: 'Optional date YYYY-MM-DD before which looking again is not worth it, such as the day something is due to happen; until then the daily review shows the lead as not yet due.' },
+      notBefore: { type: 'string', description: 'Optional YYYY-MM-DD, set only when looking earlier would be premature; until then the daily review shows the lead as not yet due.' },
     },
     async execute(a) {
       const res = await add({ question: a.question, why: a.why ?? '', where: a.where ?? '', notBefore: a.notBefore ?? null })

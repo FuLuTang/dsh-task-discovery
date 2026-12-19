@@ -279,7 +279,7 @@ test('revision 5 prompts: channels are sources of information, the main agent co
   assert.match(MAIN_ROLE_SECTION, /confirmed by reading the material, not guessed/)
   assert.match(MAIN_ROLE_SECTION, /not the end when the change may bear on something else/)
   assert.match(CHANNEL_ROLE_SECTION, /read what changed/)
-  assert.match(MAIN_ROLE_SECTION, /names where its facts come from with inline links/)
+  assert.match(MAIN_ROLE_SECTION, /link it on the words of the title/)
   assert.match(MAIN_ROLE_SECTION, /ask the channels that hold the material \(td_channel_ask; when it spans several, ask each, at the same time if you like\) and compare their answers yourself/)
   assert.match(MAIN_ROLE_SECTION, /Material that no channel holds you can look at yourself; when you keep needing the same material, make it a channel/)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)

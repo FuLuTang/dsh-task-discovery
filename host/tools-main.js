@@ -106,6 +106,12 @@ const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true al
 /** kind parameter help. */
 const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
 
+/** Field help shared by td_event_create and td_event_update: who reads each field. */
+const PROMPT_HELP = 'Pasted into the chat input when the user clicks; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
+const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or two plain sentences why this matters now: what the title leaves out, including any uncertainty that affects their choice. The card already shows the source channel and the verification date.'
+const TITLE_HELP = 'One short line the user recognizes at a glance: the task, or the fact you found and what to do about it. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin\'s conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.'
+const EVENT_WRITING = 'One suggestion per task. Cards stay up for days: in the title and detail, name the date or weekday rather than today, tonight, tomorrow or yesterday. When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.'
+
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
   const slugs = brandSlugs()
@@ -229,20 +235,12 @@ export function mainToolSpecs(deps) {
   const tools = [
     {
       name: 'td_event_create',
-      description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones.
-Writing a suggestion:
-- Keep separate tasks in separate suggestions where you can.
-- Title links go where the fact lives, where you can: the source, the matching conversation in another workspace, or the web address a person would normally open, composed even when the content reached this machine another way. Avoid links into conversations of the plugin's own workspace (the main conversation and the channel conversations): those are where agents process reports.
-- Dates: prefer the weekday or the date (with the month or year when needed); use yesterday / today / tomorrow sparingly, since a suggestion stays up for days and they soon read wrong.
-- The prompt is self-contained, says when its facts were verified, and says as precisely as it can where on this machine they came from (how they were obtained, where to find them again).
-- 标题、detail、prompt 各管一件事：标题让人一眼认出是什么事；detail 写给人看，说清来龙去脉；prompt 写给 Agent，点击后才填进输入框。
-- A discovery's title first says the fact that was found, then what to do about it.
-- A channel may misread what a message means: before suggesting what it found, try to confirm it yourself, from the original item or another way. A confirmed one can rank a little higher; one you cannot confirm is suggested or not on your own judgement, as usual.`,
+      description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones. A channel may misread a message: check what it found against the original item or another source when you can. ${EVENT_WRITING}`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
-        title: { type: 'string', required: true, description: '卡片上的一行标题，长度适中：中文 8–25 字；其他语言按显示宽度算（汉字、假名、全角字符算 2，其余字符算 1），总宽 16–50；太长会被截成省略号。One line (hard limit 200 visible characters; link targets do not count). Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses; other targets stay plain text.' },
-        prompt: { type: 'string', description: '给 Agent 的指令，点击后填进输入框，卡片上不显示。see Writing a suggestion.' },
-        detail: { type: 'string', description: '给人看的说明，显示在卡片上：这是什么事、来龙去脉、你已经做了什么、接下来打算查什么。1–3 句，中文约 150 字以内。' },
+        prompt: { type: 'string', description: PROMPT_HELP },
+        detail: { type: 'string', description: DETAIL_HELP },
+        title: { type: 'string', required: true, description: TITLE_HELP },
         channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
         leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
@@ -271,12 +269,12 @@ Writing a suggestion:
     },
     {
       name: 'td_event_update',
-      description: 'Edit an active event; also marks it verified now. Writing rules as in td_event_create.',
+      description: `Edit an active event; also marks it verified now. ${EVENT_WRITING}`,
       parameters: {
         id: { type: 'string', required: true, description: 'Event id.' },
-        title: { type: 'string', description: 'New title (same link rules as td_event_create).' },
-        prompt: { type: 'string', description: '新的给 Agent 的指令。' },
-        detail: { type: 'string', description: '新的给人看的说明。' },
+        prompt: { type: 'string', description: PROMPT_HELP },
+        detail: { type: 'string', description: DETAIL_HELP },
+        title: { type: 'string', description: TITLE_HELP },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
         icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },

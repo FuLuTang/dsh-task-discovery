@@ -43,17 +43,22 @@ async function setup({ userTurn = false, dir = '/ws' } = {}) {
   return { store, tool, spec, deleted }
 }
 
-test('writing rules live in td_event_create; the role section only points there', async () => {
+test('writing rules live on the suggestion tools and their fields; the role section does not repeat them', async () => {
   const { spec } = await setup()
   const c = spec('td_event_create')
-  for (const rule of [/\nWriting a suggestion:\n/, /separate tasks in separate suggestions/, /Title links go where the fact lives/, /conversations of the plugin's own workspace/, /the weekday or the date/, /yesterday \/ today \/ tomorrow/, /says when its facts were verified/, /where on this machine they came from/, /try to confirm it yourself/]) {
+  for (const rule of [/One suggestion per task/, /name the date or weekday rather than today, tonight, tomorrow or yesterday/, /rewrite the title and detail from scratch/, /check what it found against the original item/]) {
     assert.match(c.description, rule)
   }
-  assert.match(c.parameters.title.description, /200 visible characters/)
+  assert.doesNotMatch(c.parameters.title.description, /200 visible characters/)
+  assert.match(c.parameters.title.description, /where the fact lives/)
+  assert.match(c.parameters.title.description, /not to this plugin's conversations/)
   assert.match(c.parameters.title.description, /dsh:\/\/session\/<sessionId>/)
-  assert.match(c.parameters.prompt.description, /see Writing a suggestion/)
-  assert.match(spec('td_event_update').description, /Writing rules as in td_event_create/)
-  assert.match(MAIN_ROLE_SECTION, /the rules are in td_event_create and td_channel_upsert/)
+  assert.match(c.parameters.prompt.description, /when the facts were checked/)
+  assert.match(c.parameters.prompt.description, /go here, and only here/)
+  assert.match(c.parameters.detail.description, /already shows the source channel and the verification date/)
+  assert.deepEqual(Object.keys(c.parameters).slice(1, 4), ['prompt', 'detail', 'title'], 'the prompt is written before the text for the user')
+  assert.match(spec('td_event_update').description, /rewrite the title and detail from scratch/)
+  assert.match(MAIN_ROLE_SECTION, /Setting up channels: the rules are in td_channel_upsert/)
   for (const moved of [/One task per suggestion/, /yesterday \/ today \/ tomorrow/, /where the fact lives/, /Checking before suggesting/, /Equipping a channel/, /Noticing changes/, /Trying a channel/, /Blocked scripts:/, /a new project is not a new channel/, /respect that choice/, /at most 20000 characters/, /Add a narrow rule with td_cli_allow/]) {
     assert.doesNotMatch(MAIN_ROLE_SECTION, moved, `moved out of the role section: ${moved}`)
   }
@@ -160,7 +165,7 @@ test('run-scripts and notes carry no reminders; a broad allowlist rule does', as
 })
 
 test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
-  for (const rule of [/separate tasks/, /the weekday or the date/, /where the fact lives/, /td_event_create lists all rules/, /still be a lead/]) assert.match(SUGGESTION_REMINDER, rule)
+  for (const rule of [/card for someone deciding whether to act/, /the prompt for the agent who will help/, /name the date or weekday rather than today, tonight, tomorrow or yesterday/]) assert.match(SUGGESTION_REMINDER, rule)
   assert.ok(SUGGESTION_REMINDER.length <= 300)
   const wakeContext = { trigger: 'feedback', now: NOW, feedback: [], workspaceLists: {}, dropped: {} }
   for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {
