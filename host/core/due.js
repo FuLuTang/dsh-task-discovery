@@ -30,12 +30,31 @@ export function nextScriptRoundAt({ lastScriptRoundAt, scriptIntervalMin, now, o
 }
 
 /**
- * @typedef {'pending'|'self-check'|'no-script'} WakeReason
+ * @typedef {'pending'|'self-check'|'no-script'|'overview'} WakeReason
  */
+
+/**
+ * Whether a channel owes the main agent its picture of the source: its
+ * conversation is new or will be recreated (sessionState not 'ok'), or the
+ * plugin asked for a fresh picture by clearing briefedSessionId (a new main
+ * conversation, a pause of RESUME_BRIEF_MS). briefedSessionId is the
+ * conversation that last gave one; channels from before the field existed
+ * (undefined) count as briefed while their conversation lives.
+ * @param {TdChannel} ch
+ * @param {string} sessionState 'ok' when the channel's conversation exists
+ */
+export function briefOwed(ch, sessionState) {
+  if (sessionState !== 'ok') return true
+  return ch.briefedSessionId !== undefined && ch.briefedSessionId !== ch.sessionId
+}
+
+/** A pause between two script rounds after which every channel reports its picture again. */
+export const RESUME_BRIEF_MS = DAY
 
 /**
  * Decide whether one channel should be woken this round.
  *
+ * - its picture of the source is owed (briefOwed) -> 'overview'
  * - pending content and minWakeIntervalMin elapsed since the last wake -> 'pending'
  * - has scripts, nothing pending, quietWakeHours since the last wake -> 'self-check'
  * - no scripts, quietWakeHours since the last wake -> 'no-script'
@@ -44,11 +63,13 @@ export function nextScriptRoundAt({ lastScriptRoundAt, scriptIntervalMin, now, o
  * conversation channel only wakes for pending content, and its minimum wake
  * interval is the config's conversationWakeHours (the record value is ignored).
  * @param {TdChannel} ch
- * @param {{quietWakeHours:number, conversationWakeHours:number, now:number}} opts
+ * @param {{quietWakeHours:number, conversationWakeHours:number, now:number, briefOwed?:boolean}} opts
  * @returns {WakeReason|null}
  */
-export function channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now }) {
+export function channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now, briefOwed = false }) {
   if (!ch.enabled || ch.deleted) return null
+  // A conversation that has not given the main agent its picture of the source yet (see briefOwed).
+  if (briefOwed) return 'overview'
   const sinceWake = ch.lastWakeAt === null ? Infinity : now - ch.lastWakeAt
   const minWakeMs = ch.builtin === 'conversation' ? conversationWakeHours * HOUR : ch.minWakeIntervalMin * MINUTE
   if (ch.pending.length > 0) {
@@ -151,17 +172,24 @@ function localDaysBetween(a, b, tz) {
  * the user not active in it. It does not need open leads: the review is also
  * where questions nobody raised come up. The daily budget is the caller's
  * usual wake check.
- * @param {{quota:number, reviewAts:readonly number[], mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset, intervalDays?:number}} args
- * @returns {{due:boolean, reason:'no-quota'|'quota-used'|'too-soon'|'resting'|'main-busy'|'user-active'|null}}
+ * An opening review (a new main conversation, or a resume after a pause) is
+ * not held back by the quota or the rest days; it waits until the channels'
+ * reports of that round are in: no round running, no report queued.
+ * @param {{quota:number, reviewAts:readonly number[], mainBusy:boolean, mainLastUserMessageAt:number|null, userActiveWindowMin:number, now:number, tz:import('./budget.js').TzOffset, intervalDays?:number, opening?:boolean, reportsComing?:boolean}} args
+ * @returns {{due:boolean, reason:'no-quota'|'quota-used'|'too-soon'|'resting'|'main-busy'|'user-active'|'reports-coming'|null}}
  */
-export function reviewDecision({ quota, reviewAts, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz, intervalDays = 1 }) {
-  if (quota <= 0) return { due: false, reason: 'no-quota' }
-  const today = localDateKey(now, tz)
-  const todays = reviewAts.filter((t) => localDateKey(t, tz) === today)
-  if (todays.length >= quota) return { due: false, reason: 'quota-used' }
-  const last = reviewAts.length ? Math.max(...reviewAts) : null
-  if (todays.length && last !== null && now - last < REVIEW_MIN_GAP_HOURS * HOUR) return { due: false, reason: 'too-soon' }
-  if (!todays.length && last !== null && localDaysBetween(last, now, tz) < intervalDays) return { due: false, reason: 'resting' }
+export function reviewDecision({ quota, reviewAts, mainBusy, mainLastUserMessageAt, userActiveWindowMin, now, tz, intervalDays = 1, opening = false, reportsComing = false }) {
+  if (opening) {
+    if (reportsComing) return { due: false, reason: 'reports-coming' }
+  } else {
+    if (quota <= 0) return { due: false, reason: 'no-quota' }
+    const today = localDateKey(now, tz)
+    const todays = reviewAts.filter((t) => localDateKey(t, tz) === today)
+    if (todays.length >= quota) return { due: false, reason: 'quota-used' }
+    const last = reviewAts.length ? Math.max(...reviewAts) : null
+    if (todays.length && last !== null && now - last < REVIEW_MIN_GAP_HOURS * HOUR) return { due: false, reason: 'too-soon' }
+    if (!todays.length && last !== null && localDaysBetween(last, now, tz) < intervalDays) return { due: false, reason: 'resting' }
+  }
   if (mainBusy) return { due: false, reason: 'main-busy' }
   if (mainLastUserMessageAt !== null && now - mainLastUserMessageAt < userActiveWindowMin * MINUTE) return { due: false, reason: 'user-active' }
   return { due: true, reason: null }

@@ -54,6 +54,7 @@ export function defaultState() {
     cliBuiltinSeen: [],
     usage: {},
     reviewAts: [],
+    openingReviewOwed: false,
     rev: 0,
   }
 }

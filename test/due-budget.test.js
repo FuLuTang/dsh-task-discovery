@@ -191,3 +191,29 @@ test('runsScriptRounds: ok, or only the models unavailable (sandbox notes aside)
   assert.equal(runsScriptRounds('unconfigured', [{ code: 'main-missing' }]), false, 'frozen without a main conversation')
   assert.equal(runsScriptRounds('disabled', []), false)
 })
+
+test('briefOwed and the overview wake: a new or recreated conversation, or a cleared mark, owes the picture; legacy channels do not', async () => {
+  const { briefOwed } = await import('../host/core/due.js')
+  assert.equal(briefOwed(ch({ sessionId: null }), 'none'), true, 'no conversation yet')
+  assert.equal(briefOwed(ch({ sessionId: 'S1', briefedSessionId: 'S1' }), 'archived'), true, 'its conversation will be recreated')
+  assert.equal(briefOwed(ch({ sessionId: 'S1', briefedSessionId: null }), 'ok'), true, 'asked for again')
+  assert.equal(briefOwed(ch({ sessionId: 'S2', briefedSessionId: 'S1' }), 'ok'), true, 'another conversation gave it')
+  assert.equal(briefOwed(ch({ sessionId: 'S1', briefedSessionId: 'S1' }), 'ok'), false)
+  const legacy = ch({ sessionId: 'S1' })
+  delete legacy.briefedSessionId
+  assert.equal(briefOwed(legacy, 'ok'), false, 'a channel from before the field counts as briefed')
+  const o = { quietWakeHours: 6, conversationWakeHours: 6, now: T0 }
+  assert.equal(channelWakeReason(ch({ lastWakeAt: T0, minWakeIntervalMin: 60, pending: [pend] }), { ...o, briefOwed: true }), 'overview', 'before pending and the minimum interval')
+  assert.equal(channelWakeReason(builtinConversationChannel(T0), { ...o, briefOwed: true }), 'overview', 'the conversation channel too')
+  assert.equal(channelWakeReason(ch({ enabled: false }), { ...o, briefOwed: true }), null)
+})
+
+test('reviewDecision: an opening review skips the quota and rest days, waits for the reports, still yields to a busy main or an active user', async () => {
+  const { reviewDecision } = await import('../host/core/due.js')
+  const base = { quota: 1, reviewAts: [T0 - HOUR], mainBusy: false, mainLastUserMessageAt: null, userActiveWindowMin: 10, now: T0, tz: 0, intervalDays: 4 }
+  assert.equal(reviewDecision(base).reason, 'quota-used')
+  assert.deepEqual(reviewDecision({ ...base, opening: true }), { due: true, reason: null })
+  assert.equal(reviewDecision({ ...base, opening: true, reportsComing: true }).reason, 'reports-coming')
+  assert.equal(reviewDecision({ ...base, opening: true, mainBusy: true }).reason, 'main-busy')
+  assert.equal(reviewDecision({ ...base, opening: true, mainLastUserMessageAt: T0 - MINUTE }).reason, 'user-active')
+})

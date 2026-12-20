@@ -6,7 +6,7 @@
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational, runsScriptRounds } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, reviewQuota, reviewIntervalDays, REVIEW_TIMES_KEEP } from './core/due.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, reviewQuota, reviewIntervalDays, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS } from './core/due.js'
 import { canStartWake, systemTzOffset } from './core/budget.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
 import { activeAnchors, applyAnchorStates, discoverySkipStreak, kindStats, KIND_STATS_DAYS } from './core/events.js'
@@ -386,7 +386,7 @@ export function createScheduler(deps) {
    * user active there does not hold channels back: their reports are steered
    * in at the next step (revision 4).
    * @param {string} channelId
-   * @param {'pending'|'self-check'|'no-script'} reason
+   * @param {'pending'|'self-check'|'no-script'|'overview'} reason
    * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts
    */
   async function wakeChannel(channelId, reason, { signal, manual, duringKickoff = false }) {
@@ -414,7 +414,8 @@ export function createScheduler(deps) {
       const c = tx.getChannel(channelId)
       if (!c) return
       // A guard-stopped turn spent its calls and its text went to the main conversation as a quiet report: the batch counts as delivered.
-      if (res?.ok || res?.stopped === 'guard') tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: res.ok ? 0 : c.failStreak + 1 })
+      // An overview that ran records the conversation that gave it (the channel's conversation as it is now).
+      if (res?.ok || res?.stopped === 'guard') tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: res.ok ? 0 : c.failStreak + 1, ...(reason === 'overview' ? { briefedSessionId: c.sessionId } : {}) })
       else tx.putChannel({ ...c, failStreak: c.failStreak + 1 })
     })
     if (!res?.ok) log('warn', `channel ${channelId} wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
@@ -443,7 +444,7 @@ export function createScheduler(deps) {
       const ch = store.getChannel(channelId)
       if (!ch) return
       const { quietWakeHours, conversationWakeHours } = config.get()
-      const reason = channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: now() })
+      const reason = channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: now(), briefOwed: owesBrief(ch) })
       if (!reason) return
       wakeJobs.push(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal, manual })).catch((err) => log('warn', `channel ${channelId} wake job failed`, err)))
     }
@@ -491,6 +492,32 @@ export function createScheduler(deps) {
     if (stopped || !operational()) return
     if (roundJob) roundAgain = true
     else track(startRound({ manual: false }), 'script round after configuration')
+  }
+
+  /** @param {TdChannel} ch */
+  const owesBrief = (ch) => briefOwed(ch, agents.channelSessionState(ch.id))
+
+  /**
+   * A fresh start (new main conversation, resume after a pause): every channel
+   * owes the main agent its picture of the source, and a review follows once
+   * those reports are in.
+   * @param {any} tx
+   */
+  function askForPictures(tx) {
+    for (const c of tx.channels()) if (!c.deleted) tx.putChannel({ ...c, briefedSessionId: null })
+    tx.state.openingReviewOwed = true
+  }
+
+  /**
+   * Before a scheduled or manual round: after a pause of RESUME_BRIEF_MS
+   * (machine off, plugin stopped) the round brings every channel's picture
+   * again and a review follows. Recorded before the round starts, so the
+   * ordinary review of the day does not slip in ahead of the reports.
+   */
+  async function noteResume() {
+    const prev = store.getState().lastScriptRoundAt
+    if (prev === null || now() - prev < RESUME_BRIEF_MS) return
+    await store.transact((tx) => askForPictures(tx), { silent: true })
   }
 
   // -------------------------------------------------------------------------
@@ -596,8 +623,11 @@ export function createScheduler(deps) {
     const cfg = config.get()
     const reviewAts = Array.isArray(s.reviewAts) ? s.reviewAts.filter((x) => typeof x === 'number') : []
     const main = mainBlocked()
+    const quota = reviewQuota(cfg)
+    // Opening review of a fresh start; switched off with the reviews themselves.
+    const opening = Boolean(s.openingReviewOwed) && quota > 0
     const d = reviewDecision({
-      quota: reviewQuota(cfg),
+      quota,
       reviewAts,
       mainBusy: main.busy,
       mainLastUserMessageAt: main.lastUserMessageAt,
@@ -605,6 +635,8 @@ export function createScheduler(deps) {
       now: t,
       tz,
       intervalDays: reviewIntervalDays(discoverySkipStreak(store.listEvents())),
+      opening,
+      reportsComing: roundJob !== null || (s.pendingRelays ?? []).length > 0 || Boolean(s.kickoffPending),
     })
     if (!d.due) return false
     await compactMain({ load: true })
@@ -613,6 +645,7 @@ export function createScheduler(deps) {
       channels: store.listChannels().filter((c) => !c.deleted),
       kindStats: kindStats(store.listEvents(), t),
       kindStatsDays: KIND_STATS_DAYS,
+      opening,
     }
     let res
     try {
@@ -625,6 +658,7 @@ export function createScheduler(deps) {
       const at = now()
       await store.transact((tx) => {
         tx.state.reviewAts = [...(Array.isArray(tx.state.reviewAts) ? tx.state.reviewAts : []), at].slice(-REVIEW_TIMES_KEEP)
+        if (opening) tx.state.openingReviewOwed = false
         tx.state.mainLastWakeAt = at
         tx.state.mainLastActivityAt = at
       })
@@ -662,6 +696,9 @@ export function createScheduler(deps) {
     const relays = [...st0.pendingRelays]
     const dropped = st0.pendingRelaysDropped
     const channels = store.listChannels().filter((c) => !c.deleted).map((c) => ({ id: c.id, name: c.name, enabled: c.enabled, enabledBy: c.enabledBy ?? null, sessionState: agents.channelSessionState(c.id) }))
+    // A new main conversation knows nothing the channels told the old one: every channel reports its picture again
+    // (those it wakes during this turn do it then), and the opening review follows (flagged once the turn ran).
+    await store.transact((tx) => { for (const c of tx.channels()) if (!c.deleted) tx.putChannel({ ...c, briefedSessionId: null }) }, { silent: true })
     /** @type {Promise<boolean>|null} */
     let taking = null
     let res
@@ -698,6 +735,7 @@ export function createScheduler(deps) {
         st.kickoffPending = null
         // The configuration ran (to the end, or until the guard stopped it).
         st.firstDiscoveryDone = true
+        st.openingReviewOwed = true
         st.lastDiscoveryAt = at
         st.mainLastWakeAt = at
         st.mainLastActivityAt = at
@@ -772,13 +810,14 @@ export function createScheduler(deps) {
   }
 
   /**
-   * Reason of a trial or manual wake: pending items first; the conversation
-   * channel only wakes with pending items. null: nothing to do.
+   * Reason of a trial or manual wake: an owed overview first, then pending
+   * items; the conversation channel otherwise only wakes with pending items.
+   * null: nothing to do.
    * @param {import('./core/types.js').TdChannel} ch
-   * @returns {'pending'|'self-check'|'no-script'|null}
+   * @returns {'pending'|'self-check'|'no-script'|'overview'|null}
    */
   const requestedWakeReason = (ch) =>
-    ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
+    owesBrief(ch) ? 'overview' : ch.pending.length ? 'pending' : ch.builtin === CONVERSATION_CHANNEL_ID ? null : ch.scripts.length ? 'self-check' : 'no-script'
 
   /**
    * Log when the chosen models become unavailable (for example a sign-in to
@@ -818,7 +857,10 @@ export function createScheduler(deps) {
       if (!runsScriptRounds(/** @type {any} */ (st.state), st.problems)) return
       const s = store.getState()
       const cfg = config.get()
-      if (!roundJob && isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: cfg.scriptIntervalMin, now: now() })) startRound({ manual: false })
+      if (!roundJob && isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: cfg.scriptIntervalMin, now: now() })) {
+        await noteResume()
+        startRound({ manual: false })
+      }
       if (!isOperational(/** @type {any} */ (st.state))) return
       startMainJob()
       startCompactJob()
@@ -866,6 +908,7 @@ export function createScheduler(deps) {
       if (roundJob) return { started: false, reason: 'running' }
       const state = pluginState()
       if (state !== 'ok') return { started: false, reason: refusalReason(state) }
+      await noteResume()
       await startRound({ manual: true })
       return { started: true }
     },

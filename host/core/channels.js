@@ -204,6 +204,8 @@ export function newChannel({ id, fields, now }) {
     // The channel's conversation (an ordinary session in the plugin workspace) and the title it was created with.
     sessionId: null,
     sessionTitle: null,
+    // The conversation that last reported its picture of the source (briefOwed); null: owed.
+    briefedSessionId: null,
     lastWakeAt: null,
     lastActivityAt: null,
     failStreak: 0,

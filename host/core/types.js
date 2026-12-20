@@ -102,6 +102,7 @@
  * @property {number|null} lastWakeAt
  * @property {number|null} lastActivityAt
  * @property {number|null} [lastNewReportAt] when a report of this channel last carried something new (a report not marked with td_nothing_new)
+ * @property {string|null} [briefedSessionId] the channel conversation that last gave the main agent its picture of the source (null: owed; see briefOwed)
  * @property {number} failStreak
  * @property {TdPendingItem[]} pending
  * @property {number} createdAt
@@ -159,6 +160,7 @@
  * @property {TdFeedback[]} feedbackQueue
  * @property {Record<string,TdUsageDay>} usage
  * @property {number[]} [reviewAts] when the last review wakes ran (newest last, a few kept)
+ * @property {boolean} [openingReviewOwed] a review is owed once the channels' reports of a fresh start are in (new main conversation, resume after a pause)
  * @property {number} rev
  */
 

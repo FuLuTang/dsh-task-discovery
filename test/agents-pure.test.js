@@ -388,3 +388,19 @@ test('review wake: goal and reasons, then open leads, channel activity and feedb
   assert.match(REVIEW_GOAL, /go blind and keep reporting nothing new/)
   assert.match(REVIEW_GOAL, /ask it to check its source a different way/)
 })
+
+test('fresh start prompts: the overview wake asks for what the source holds now (with any new items), the configuration request says what follows, the opening review says the reports are in', async () => {
+  const { CHANNEL_OVERVIEW_GOAL, AFTER_KICKOFF } = await import('../host/prompts.js')
+  const pending = [{ scriptId: 's', at: NOW, externalId: 'x1', url: null, time: null, text: 'new item' }]
+  const ov = renderChannelWakeMessage({ reason: 'overview', pending, anchors: [], now: NOW, tz: 0 })
+  assert.match(ov, /^\[task-discovery\] Channel wake \(overview\)/)
+  assert.ok(ov.includes(CHANNEL_OVERVIEW_GOAL))
+  assert.match(ov, /New items from the channel's scripts \(1\)/)
+  const bare = renderChannelWakeMessage({ reason: 'overview', pending: [], anchors: [], now: NOW, tz: 0 })
+  assert.doesNotMatch(bare, /no scripts|New items/)
+  for (const mode of ['init', 'existing']) assert.ok(kickoffRequest({ mode, channels: [] }).includes(AFTER_KICKOFF))
+  const ks = { reminder: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 }, discovery: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 } }
+  const opening = renderReviewWakeMessage({ leads: [], channels: [], kindStats: ks, kindStatsDays: 14, now: NOW, tz: 0, opening: true })
+  assert.match(opening, /^\[task-discovery\] Plugin wake \(review\)\.\nThe channels have just reported/)
+  assert.doesNotMatch(renderReviewWakeMessage({ leads: [], channels: [], kindStats: ks, kindStatsDays: 14, now: NOW, tz: 0 }), /just reported/)
+})

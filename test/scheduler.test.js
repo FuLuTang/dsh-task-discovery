@@ -951,3 +951,56 @@ test('a missing main conversation or a failed preset still stops script rounds; 
   assert.equal(h.runner.calls.length, 0)
   assert.equal(h.sched.nextScriptRoundAt(), null)
 })
+
+test('fresh start: after the configuration turn every channel gives its picture once per conversation, then one opening review that today\'s quota does not hold back; a pause of a day does it again', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: kickoffState({ mode: 'existing', lastScriptRoundAt: T0, reviewAts: [T0 - HOUR], firstDiscoveryDone: true }) })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  // A conversation exists once the channel has one; a wake creates it.
+  h.agents.channelSessionState = (id) => (h.store.getChannel(id)?.sessionId ? 'ok' : 'none')
+  h.agents.wakeChannel = async (id, input) => {
+    h.agents.calls.wake.push({ id, input })
+    await h.store.transact((tx) => { const c = tx.getChannel(id); if (!c.sessionId) tx.putChannel({ ...c, sessionId: `sess-${id}` }) })
+    return h.agents.wakeResult(id, input)
+  }
+  const old = await h.addChannel({ scripts: [script('s1')] })
+  // This channel's conversation already gave its picture to the previous main conversation.
+  await h.store.transact((tx) => { const c = tx.getChannel(old.id); tx.putChannel({ ...c, sessionId: 'S-old', briefedSessionId: 'S-old' }) })
+  assert.equal(await h.sched.kickoff(), 'started')
+  for (let i = 0; i < 50 && h.agents.calls.wake.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  await beat(h)
+  const reasons = Object.fromEntries(h.agents.calls.wake.map((w) => [w.id, w.input.reason]))
+  assert.deepEqual(reasons, { [old.id]: 'overview', conversation: 'overview' }, 'every channel reports its picture to the new main conversation')
+  assert.equal(h.store.getChannel(old.id).briefedSessionId, 'S-old', 'recorded for the conversation that gave it')
+  assert.equal(h.store.getChannel('conversation').briefedSessionId, 'sess-conversation')
+  const reviews = () => h.agents.calls.deliver.filter((d) => d.source === 'review')
+  assert.equal(reviews().length, 1, 'the opening review follows although today\'s review already ran')
+  assert.equal(reviews()[0].review.opening, true)
+  assert.equal(h.store.getState().openingReviewOwed, false)
+  // The next rounds: no picture again, no second review today.
+  h.clock.t += 61 * MIN
+  const wakes = h.agents.calls.wake.length
+  await beat(h)
+  assert.equal(h.agents.calls.wake.filter((w, i) => i >= wakes && w.input.reason === 'overview').length, 0)
+  assert.equal(reviews().length, 1)
+  // A pause of more than a day between two rounds: pictures and an opening review again.
+  h.clock.t += 26 * HOUR
+  await beat(h)
+  await beat(h)
+  assert.equal(h.agents.calls.wake.filter((w, i) => i >= wakes && w.input.reason === 'overview').length, 2)
+  assert.equal(reviews().length, 2)
+  assert.equal(reviews()[1].review.opening, true)
+})
+
+test('opening review waits while the round runs or reports are queued, and is off when reviews are switched off', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 0 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, openingReviewOwed: true } })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'reviews switched off')
+  await h.cfg.update({ investigationsPerDay: 1 }, { actor: 'ui', turnSource: null })
+  await h.store.transact((tx) => { tx.state.pendingRelays = [{ id: 'r', channelId: 'conversation', name: 'c', at: T0, text: 'x', error: null, origin: 'plugin' }] })
+  h.agents.flushPendingRelays = async () => {}
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'a report is still on its way')
+  await h.store.transact((tx) => { tx.state.pendingRelays = [] })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 1)
+})

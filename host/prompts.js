@@ -157,6 +157,9 @@ export const DISCOVERY_REACH = 'Go through every kind of source this machine giv
 /** Approval fact of plugin turns. */
 const APPROVAL_LINE = 'Operations that need approval are denied in this turn; record them in your notes.'
 
+/** What follows a configuration turn (both modes). */
+export const AFTER_KICKOFF = 'After this turn every channel reports to you what its source holds that bears on the user now, and once those reports are in you get a review wake to go over them together.'
+
 /**
  * Configuration request sent right after the user created this main
  * conversation. Goals and facts only.
@@ -164,7 +167,7 @@ const APPROVAL_LINE = 'Operations that need approval are denied in this turn; re
  */
 export function kickoffRequest(k) {
   if (k.mode === 'init') {
-    return `Configuration request: the user just created this conversation, and the plugin has no channels yet besides the built-in conversation channel. Goal: channels for the sources of information about the user's work and life that this machine gives you access to, each with scripts that were trial-run with td_channel_run_scripts, and a type and description for each workspace in the standing context. ${DISCOVERY_REACH} ${APPROVAL_LINE} If only a few sources are usable after setup, end your summary by briefly asking which other source the user would like to connect; do not search the web for new tools in this turn.`
+    return `Configuration request: the user just created this conversation, and the plugin has no channels yet besides the built-in conversation channel. Goal: channels for the sources of information about the user's work and life that this machine gives you access to, each with scripts that were trial-run with td_channel_run_scripts, and a type and description for each workspace in the standing context. ${DISCOVERY_REACH} ${APPROVAL_LINE} If only a few sources are usable after setup, end your summary by briefly asking which other source the user would like to connect; do not search the web for new tools in this turn. ${AFTER_KICKOFF}`
   }
   const rows = k.channels.map((c) => `- ${c.id} name="${escapeAttr(c.name)}" ${c.enabled ? 'enabled' : 'disabled'}${c.enabledBy ? ` (switched by ${c.enabledBy})` : ''}${c.sessionState && c.sessionState !== 'ok' ? ` conversation=${c.sessionState}` : ''}`)
   const queued = Boolean(k.relays?.length || k.dropped)
@@ -176,6 +179,7 @@ export function kickoffRequest(k) {
     'Configuration request: the user just created this conversation as the plugin\'s main conversation. The existing channels and their conversations carry on (a channel whose conversation is missing gets a new one when it next runs):',
     ...(rows.length ? rows : ['- (no channels)']),
     `Goal: the enabled channels still work (td_channel_list shows their scripts and last results; td_channel_run_scripts runs them now), the channels cover the useful sources of information about the user's work and life available on this machine now, and every unclassified workspace has a type and description. ${DISCOVERY_REACH} ${APPROVAL_LINE}`,
+    AFTER_KICKOFF,
   ].join('\n')
 }
 
@@ -279,7 +283,7 @@ export function clip(text, max) {
  * Message that wakes a channel agent. Script items are external data and are
  * fenced.
  * @param {object} args
- * @param {'pending'|'quiet'|'no-script'} args.reason
+ * @param {'pending'|'quiet'|'no-script'|'overview'} args.reason
  * @param {TdPendingItem[]} args.pending
  * @param {{externalId:string,url:string|null,title:string}[]} args.anchors
  * @param {number} args.now
@@ -289,7 +293,8 @@ export function clip(text, max) {
 export function renderChannelWakeMessage({ reason, pending, anchors, now, tz }) {
   /** @type {string[]} */
   const lines = [`[task-discovery] Channel wake (${reason}) at ${formatLocalTime(now, tz)}.`]
-  if (reason === 'pending') {
+  if (reason === 'overview') lines.push('', CHANNEL_OVERVIEW_GOAL)
+  if ((reason === 'pending' || reason === 'overview') && pending.length) {
     const shown = pending.slice(0, PENDING_ITEMS_MAX)
     lines.push('', `New items from the channel's scripts (${shown.length}):`)
     for (const p of shown) {
@@ -297,13 +302,16 @@ export function renderChannelWakeMessage({ reason, pending, anchors, now, tz }) 
     }
   } else if (reason === 'quiet') {
     lines.push('', 'The scripts found nothing new for a while. Goal of this wake: the tracked items below are still accurate at their source, and the scripts are not missing anything. Scripts can go blind and keep reporting nothing new (looking in the wrong place, listing only one level, a login that expired), so check the source in some way other than the scripts too.')
-  } else {
+  } else if (reason === 'no-script') {
     lines.push('', 'This channel has no scripts; its source is checked by you.')
   }
   lines.push('', `Items the user currently sees from this channel (${anchors.length}):`)
   for (const a of anchors) lines.push(`- ${a.externalId}${a.url ? ` ${a.url}` : ''} "${a.title}"`)
   return lines.join('\n')
 }
+
+/** Goal of a channel's overview wake (a fresh start: new conversations, or a resume after a pause). */
+export const CHANNEL_OVERVIEW_GOAL = 'The main agent has no recent picture from this channel: this conversation is new, the main conversation is new, or the plugin was paused for a while. Goal of this wake: report what this source holds that bears on the user now — what is still open or under way — read from the source itself, not only from the scripts\' new items.'
 
 /** What the review wake is for (renderReviewWakeMessage). */
 export const REVIEW_GOAL = `What is the user unlikely to check for themselves that could change what they do next? Look beyond the open leads: something in your notes or recent reports may matter in light of what the user is doing now, even if its source has not changed.
@@ -322,11 +330,12 @@ A channel's scripts can go blind and keep reporting nothing new (looking in the 
  * @param {number} args.now
  * @param {TzOffset} args.tz
  */
-export function renderReviewWakeMessage({ leads, channels, kindStats, kindStatsDays, now, tz }) {
+export function renderReviewWakeMessage({ leads, channels, kindStats, kindStatsDays, now, tz, opening = false }) {
   const ago = (/** @type {number|null|undefined} */ ms) => formatAgo(ms ?? null, now)
   const today = formatLocalTime(now, tz).slice(0, 10)
   /** @type {string[]} */
   const lines = ['[task-discovery] Plugin wake (review).', REVIEW_GOAL, '', `Open leads (${leads.length}):`]
+  if (opening) lines.splice(1, 0, 'The channels have just reported what their sources hold that bears on the user now; this review is the first look across all of them.')
   if (!leads.length) lines.push('- (none)')
   for (const l of leads) {
     const notYet = typeof l.notBefore === 'string' && l.notBefore > today
