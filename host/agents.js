@@ -1223,7 +1223,8 @@ export function createAgentRuntime(deps) {
       recorded = await store.transact((tx) => {
         const c = tx.getChannel(channelId)
         if (!c || c.deleted) return false
-        tx.putChannel({ ...c, sessionId: sid, sessionTitle: title })
+        // A new conversation has not given the main agent its picture of the source yet (briefOwed).
+        tx.putChannel({ ...c, sessionId: sid, sessionTitle: title, briefedSessionId: null })
         return true
       }, { silent: true })
     } catch (err) {

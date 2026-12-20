@@ -183,6 +183,10 @@ export function createScheduler(deps) {
   /** Models unavailable at the last heartbeat (null: not looked yet); a change is logged once. @type {boolean|null} */
   let modelsDown = null
   let kickoffRetryAt = 0
+  /** Wakes running or queued per channel: a round waits for one in flight instead of starting another. @type {Map<string, Promise<any>>} */
+  const wakesInFlight = new Map()
+  /** An overview was skipped for the daily cap: a round runs as soon as wakes are allowed again, before the opening review. */
+  let briefRoundOwed = false
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
     const text = err === undefined ? msg : `${msg}: ${/** @type {any} */ (err)?.stack ?? /** @type {any} */ (err)?.message ?? err}`
@@ -390,9 +394,31 @@ export function createScheduler(deps) {
    * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts
    */
   async function wakeChannel(channelId, reason, { signal, manual, duringKickoff = false }) {
-    if (signal.aborted || !wakeAllowed(manual)) return { skipped: 'budget' }
+    // A wake of this channel already running (a trial wake from the configuration turn): wait for it, do not start another.
+    const running = wakesInFlight.get(channelId)
+    if (running) {
+      await running.catch(() => {})
+      return { skipped: 'in-flight' }
+    }
+    const job = wakeChannelNow(channelId, reason, { signal, manual, duringKickoff })
+    wakesInFlight.set(channelId, job)
+    try {
+      return await job
+    } finally {
+      if (wakesInFlight.get(channelId) === job) wakesInFlight.delete(channelId)
+    }
+  }
+
+  /** @param {string} channelId @param {'pending'|'self-check'|'no-script'|'overview'} reason @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts */
+  async function wakeChannelNow(channelId, reason, { signal, manual, duringKickoff = false }) {
+    if (signal.aborted || !wakeAllowed(manual)) {
+      if (reason === 'overview') briefRoundOwed = true
+      return { skipped: 'budget' }
+    }
     const ch = store.getChannel(channelId)
     if (!ch || ch.deleted || !ch.enabled) return { skipped: 'gone' }
+    // Chosen before another wake gave the picture (both were queued): nothing left to do here; new items wait for the next round.
+    if (reason === 'overview' && !owesBrief(ch)) return { skipped: 'done' }
     // The configuration request after creating the main conversation goes first
     // (unless that configuration turn itself asks for the wake).
     if (!duringKickoff && store.getState().kickoffPending) return { busy: true }
@@ -516,7 +542,8 @@ export function createScheduler(deps) {
    */
   async function noteResume() {
     const prev = store.getState().lastScriptRoundAt
-    if (prev === null || now() - prev < RESUME_BRIEF_MS) return
+    // Missed by more than a day beyond the schedule (a daily round interval is not a pause).
+    if (prev === null || now() - prev < config.get().scriptIntervalMin * 60_000 + RESUME_BRIEF_MS) return
     await store.transact((tx) => askForPictures(tx), { silent: true })
   }
 
@@ -636,7 +663,7 @@ export function createScheduler(deps) {
       tz,
       intervalDays: reviewIntervalDays(discoverySkipStreak(store.listEvents())),
       opening,
-      reportsComing: roundJob !== null || (s.pendingRelays ?? []).length > 0 || Boolean(s.kickoffPending),
+      reportsComing: roundJob !== null || briefRoundOwed || (s.pendingRelays ?? []).length > 0 || Boolean(s.kickoffPending),
     })
     if (!d.due) return false
     await compactMain({ load: true })
@@ -860,6 +887,10 @@ export function createScheduler(deps) {
       if (!roundJob && isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: cfg.scriptIntervalMin, now: now() })) {
         await noteResume()
         startRound({ manual: false })
+      } else if (!roundJob && briefRoundOwed && isOperational(/** @type {any} */ (st.state)) && wakeAllowed(false)) {
+        // Overviews skipped for the daily cap are given as soon as wakes are allowed again.
+        briefRoundOwed = false
+        startRound({ manual: false })
       }
       if (!isOperational(/** @type {any} */ (st.state))) return
       startMainJob()
@@ -968,7 +999,7 @@ export function createScheduler(deps) {
       if (!reason) return { started: false, reason: 'nothing' }
       const res = /** @type {any} */ (await track(wakeChannel(channelId, reason, { signal: lifetime.signal, manual: true }), `manual wake ${channelId}`))
       if (res?.busy) return { started: false, reason: 'busy' }
-      if (res?.skipped) return { started: false, reason: res.skipped === 'budget' ? 'error' : res.skipped }
+      if (res?.skipped) return { started: false, reason: res.skipped === 'budget' ? 'error' : res.skipped === 'in-flight' ? 'busy' : res.skipped === 'done' ? 'nothing' : res.skipped }
       return { started: true, ok: Boolean(res?.ok), error: res?.error ?? null }
     },
 

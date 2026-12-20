@@ -1004,3 +1004,45 @@ test('opening review waits while the round runs or reports are queued, and is of
   await beat(h)
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 1)
 })
+
+test('fresh start fixes: a round waits for a trial overview in flight instead of repeating it; overviews skipped for the cap run before the opening review; a daily interval is not a pause', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 1, budgetDaily: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, openingReviewOwed: true } })
+  h.agents.channelSessionState = (id) => (h.store.getChannel(id)?.sessionId ? 'ok' : 'none')
+  let release
+  h.agents.wakeChannel = async (id, input) => {
+    h.agents.calls.wake.push({ id, input })
+    if (input.reason === 'overview' && !release) await new Promise((r) => { release = r })
+    await h.store.transact((tx) => { const c = tx.getChannel(id); if (!c.sessionId) tx.putChannel({ ...c, sessionId: `sess-${id}` }) })
+    return h.agents.wakeResult(id, input)
+  }
+  // Cap used: the overview is skipped and owed.
+  await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+  h.clock.t += 61 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 0)
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'no opening review without the reports')
+  // Cap lifted (next day): the owed overviews run first, then the review.
+  await h.cfg.update({ budgetDaily: 500 }, { actor: 'ui', turnSource: null })
+  const trial = h.sched.trialWake('conversation')
+  assert.equal(trial.woken, true)
+  await h.settle()
+  void h.sched.tick()
+  await h.settle()
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'the round waits for the overview in flight')
+  release()
+  await beat(h)
+  await beat(h)
+  assert.equal(h.agents.calls.wake.filter((w) => w.input.reason === 'overview').length, 1, 'given once')
+  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 1)
+})
+
+test('a once-a-day round interval is not taken for a pause', async (t) => {
+  const h = await setup(t, { config: { scriptIntervalMin: 24 * 60 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+  await h.store.transact((tx) => { const c = tx.getChannel('conversation'); tx.putChannel({ ...c, sessionId: 'S', briefedSessionId: 'S' }) })
+  h.clock.t += 24 * HOUR + 5 * MIN
+  await beat(h)
+  assert.equal(h.store.getState().openingReviewOwed, false)
+  h.clock.t += 49 * HOUR
+  await beat(h)
+  assert.ok(h.agents.calls.wake.some((w) => w.input.reason === 'overview'), 'missed by more than a day: pictures again')
+})
