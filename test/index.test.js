@@ -83,10 +83,33 @@ test('apply registers routes, opens the store and syncs workspaces', async (t) =
     const ws = await (await fetch(`${base}/task-discovery/api/workspaces`)).json()
     if (ws.workspaces?.length) {
       assert.equal(ws.workspaces[0].id, 'w1')
+      assert.equal(ws.workspaces[0].path, '/p')
       break
     }
     await new Promise((r) => setTimeout(r, 10))
   }
+})
+
+test('DSH 0.4 resolves the internal workspace through its default environment', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'td-home-'))
+  const prev = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  const f = fakeCtx({ workspaces: [{ id: 'w1', defaultEnvironmentId: 'env1', sessionIds: [] }] })
+  t.after(async () => {
+    if (prev === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = prev
+    await f.dispose()
+    await rm(home, { recursive: true, force: true })
+  })
+  const path = join(home, 'data', 'dsh-task-discovery', 'workspace')
+  f.ctx.get('workspaceRegistry').environments = { mainDirectory: id => id === 'env1' ? path : undefined }
+  const { apply } = await import('../index.js')
+  apply(f.ctx)
+  const base = await serve(t, f.routes[0])
+  const { workspaces: [ws] } = await (await fetch(`${base}/task-discovery/api/workspaces`)).json()
+  assert.equal(ws.path, path)
+  assert.equal(ws.internal, true)
+  assert.equal(ws.type, 'excluded')
 })
 
 test('apply with a corrupt store still answers /status with store-failed', async (t) => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createScheduler, runPool, removeDelivered } from '../host/scheduler.js'
+import { createLimiter, createScheduler, runPool, removeDelivered } from '../host/scheduler.js'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
@@ -156,6 +156,44 @@ async function beat(h) {
   await h.settle()
 }
 
+test('createLimiter: lowest priority number first, FIFO for ties and unprioritized jobs, no preemption', async () => {
+  const limiter = createLimiter(() => 1)
+  const order = []
+  let release
+  const running = limiter.run(async () => {
+    order.push('running')
+    await new Promise((resolve) => { release = resolve })
+  })
+  await tick()
+  const add = (name, priority) => limiter.run(async () => order.push(name), priority)
+  const jobs = [add('a'), add('b', 8), add('c', 1), add('d'), add('e', 1), add('f', -1)]
+  await tick()
+  assert.deepEqual(order, ['running'])
+  release()
+  await Promise.all([running, ...jobs])
+  assert.deepEqual(order, ['running', 'f', 'c', 'e', 'b', 'a', 'd'])
+})
+
+test('createLimiter: a throwing job releases its slot and the raised limit fills all free slots', async () => {
+  let limit = 1
+  const limiter = createLimiter(() => limit)
+  const failed = limiter.run(() => { throw new Error('boom') })
+  const started = []
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const jobs = [1, 2, 3, 4].map((id) => limiter.run(async () => {
+    started.push(id)
+    await gate
+  }))
+  limit = 3
+  await assert.rejects(failed, /boom/)
+  await tick()
+  assert.deepEqual(started, [1, 2, 3])
+  release()
+  await Promise.all(jobs)
+  assert.deepEqual(started, [1, 2, 3, 4])
+})
+
 test('helpers: runPool limits concurrency and isolates errors; removeDelivered keeps new arrivals', async () => {
   let inFlight = 0
   let max = 0
@@ -306,7 +344,7 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   }
   h.clock.t = T0 + 6 * HOUR
   await beat(h)
-  // Channels without scripts wake right away; script channels after their own scripts.
+  // Both channels are due after the probes finish.
   assert.deepEqual(h.agents.calls.wake.map((w) => [w.id, w.input.reason]).sort(), [[a.id, 'pending'], [b.id, 'no-script']].sort())
   assert.equal(max, 1)
   const w = h.agents.calls.wake.find((x) => x.id === a.id).input
@@ -321,11 +359,12 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   await beat(h)
   assert.equal(h.store.getChannel(a.id).failStreak, 1)
   assert.ok(h.store.getChannel(a.id).pending.length >= 1)
-  assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 6 * HOUR, 'a failed wake does not move lastWakeAt')
+  assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 7 * HOUR, 'unknown call count still rotates')
   h.agents.wakeChannel = async () => ({ ok: false, stopped: 'busy' })
   h.clock.t += HOUR
   await beat(h)
   assert.equal(h.store.getChannel(a.id).failStreak, 0, 'a clean script round resets it; busy adds nothing')
+  assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 7 * HOUR, 'busy does not rotate')
   h.agents.wakeChannel = async () => { throw new Error('agent crash') }
   h.clock.t += HOUR
   await beat(h)
@@ -359,6 +398,91 @@ test('channel wake stopped by the runaway guard counts as delivered and is not r
   assert.deepEqual([wakes(guarded.id), wakes(failing.id)], [1, 2], 'only the failed one is woken again')
   g = h.store.getChannel(guarded.id)
   assert.equal(g.lastWakeAt, T0)
+})
+
+test('daily cap: next round wakes skipped channels first, never woken before oldest wake', async (t) => {
+  const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 6, quietWakeHours: 1 } })
+  const a = await h.addChannel({})
+  const b = await h.addChannel({})
+  const old = await h.addChannel({})
+  const never = await h.addChannel({})
+  await h.store.transact((tx) => tx.putChannel({ ...old, lastWakeAt: T0 - 2 * HOUR }))
+  h.agents.wakeResult = async () => {
+    await ops.recordUsageOp(h.store, { delta: { calls: 3 }, tz: 0 })
+    return { ok: true, calls: 3 }
+  }
+  await beat(h)
+  assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [a.id, b.id])
+  h.clock.t += 15 * HOUR // next UTC day; all four are due again
+  await beat(h)
+  assert.deepEqual(h.agents.calls.wake.slice(2).map((w) => w.id), [never.id, old.id])
+})
+
+test('daily cap: a scripted overview gets the only wake ahead of a scriptless channel', async (t) => {
+  const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 5 } })
+  const normal = await h.addChannel({})
+  const owed = await h.addChannel({ scripts: [script('s')] })
+  h.agents.channelSessionState = (id) => id === owed.id ? 'missing' : 'ok'
+  h.agents.wakeResult = async () => {
+    await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+    return { ok: true, calls: 5 }
+  }
+  await beat(h)
+  assert.deepEqual(h.agents.calls.wake.map(({ id, input }) => [id, input.reason]), [[owed.id, 'overview']])
+  assert.equal(h.store.getChannel(normal.id).lastWakeAt, null)
+})
+
+for (const reason of ['pending', 'overview']) {
+  test(`daily cap: a failed ${reason} wake that spent calls rotates behind another due channel`, async (t) => {
+    const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 5 } })
+    const a = await h.addChannel({})
+    const b = await h.addChannel({})
+    const pending = [{ scriptId: 's', at: T0, externalId: 'x', url: null, time: null, text: 'new' }]
+    await h.store.transact((tx) => {
+      for (const c of [a, b]) tx.putChannel({ ...c, pending, sessionId: c.id, briefedSessionId: reason === 'overview' ? null : c.id })
+    })
+    h.agents.wakeResult = async (id) => {
+      await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+      return id === a.id ? { ok: false, calls: 5, stopped: 'error' } : { ok: true, calls: 5 }
+    }
+    await beat(h)
+    const failed = h.store.getChannel(a.id)
+    assert.equal(failed.lastWakeAt, T0)
+    assert.deepEqual(failed.pending, pending)
+    if (reason === 'overview') assert.equal(failed.briefedSessionId, null)
+    h.clock.t += 15 * HOUR
+    await beat(h)
+    assert.deepEqual(h.agents.calls.wake.map(({ id, input }) => [id, input.reason]), [[a.id, reason], [b.id, reason]])
+  })
+}
+
+test('trial wake jumps ahead of queued ordinary round wakes', async (t) => {
+  const h = await setup(t, { config: { agentConcurrency: 1 } })
+  const first = await h.addChannel({})
+  const waiting = await h.addChannel({})
+  const trial = await h.addChannel({})
+  await h.store.transact((tx) => tx.putChannel({ ...trial, lastWakeAt: T0 }))
+  h.agents.wakeResult = async (id) => {
+    if (id === first.id) h.sched.trialWake(trial.id)
+    return { ok: true, calls: 1 }
+  }
+  await beat(h)
+  assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [first.id, trial.id, waiting.id])
+})
+
+test('round rechecks a queued channel after a trial wake handled it', async (t) => {
+  const h = await setup(t, { config: { agentConcurrency: 1 } })
+  const a = await h.addChannel({})
+  const b = await h.addChannel({})
+  const c = await h.addChannel({})
+  let trial
+  h.agents.wakeResult = (id) => {
+    if (id === a.id) trial = h.sched.trialWake(b.id)
+    return { ok: true, calls: 1 }
+  }
+  await beat(h)
+  assert.deepEqual(trial, { woken: true, reason: 'no-script' })
+  assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [a.id, b.id, c.id])
 })
 
 test('daily cap blocks wakes, delivery, discovery and compaction; runNow bypasses for wakes', async (t) => {

@@ -278,8 +278,8 @@ export function apply(ctx) {
         const sync = () => {
           timer = null
           if (disposed || store.failure) return
-          const list = wctx.workspaceRegistry.list()
-          const internalIds = list.filter((w) => runtime.internalWorkspacePath && w.path === runtime.internalWorkspacePath).map((w) => w.id)
+          const list = listDshWorkspaces(wctx, runtime.internalWorkspacePath)
+          const internalIds = list.filter((w) => w.internal).map((w) => w.id)
           syncWorkspacesOp(store, { workspaces: list.map((w) => ({ id: w.id })), internalIds }).catch((err) =>
             logger.warn?.(`[task-discovery] workspace sync failed: ${err?.message ?? err}`),
           )
@@ -373,7 +373,13 @@ function isLoopbackRequest(req) {
 function listDshWorkspaces(ctx, internalPath) {
   const registry = ctx.get?.('workspaceRegistry')
   if (!registry) return []
-  return registry.list().map((/** @type {any} */ w) => ({ id: w.id, path: w.path, title: w.title, internal: internalPath !== null && w.path === internalPath }))
+  return registry.list().map((/** @type {any} */ w) => {
+    // DSH 0.4 moved the workspace directory into its default environment.
+    const path = typeof registry.environments?.mainDirectory === 'function'
+      ? registry.environments.mainDirectory(w.defaultEnvironmentId)
+      : w.path
+    return { id: w.id, path, title: w.title, internal: internalPath !== null && path === internalPath }
+  })
 }
 
 /**

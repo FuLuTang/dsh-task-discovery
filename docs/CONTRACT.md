@@ -358,7 +358,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 约定：
 - `wakeChannel` / `deliverToMain` 各跑一个回合并等它结束。渠道 agent 调 `td_report` 时由 agent 运行时把汇报追加进 `reportQueue`。主 Agent 的工具直接调用 `host/ops.js`。
 - 用量由 agent 运行时在回合进行中记入库（只记插件发起的回合和压缩）；失控保护也由它执行，触发时 `stopped: 'guard'`。目标正忙时不排队，返回 `stopped: 'busy'`。
-- 调度方在 `deliverToMain` 返回 `ok` 后才把这次投递的汇报和反馈从队列里删掉，并写 `mainLastWakeAt`；`wakeChannel` 返回 `ok` 后才清空该渠道的 `pending`、写 `lastWakeAt`。失败则累加 `failStreak`，内容留到下次。
+- `deliverToMain` 成功才移除本次汇报和反馈、写 `mainLastWakeAt`。`wakeChannel` 成功或 `guard` 时移除本批 `pending`、写 `lastWakeAt`；普通失败累加 `failStreak`、保留内容，已调用模型或调用数未知也写 `lastWakeAt`，零调用失败、`busy` 或额度跳过不写。
 - `deps` 至少包含：`ctx`、`store`、`config`、`logger`、`dataDir`、`now`，以及调度方提供的 `runChannelScripts(channelId)`（给主 Agent 的试跑工具用）和 `conversation`（见下）。
 
 ### `host/scheduler.js`：`createScheduler(deps) → { start(), stop(), runNow(), runChannelScripts(channelId), isRoundRunning(), nextScriptRoundAt() }`

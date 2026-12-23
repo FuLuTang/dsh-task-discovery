@@ -33,29 +33,35 @@ export const DISCOVERY_RETRY_MS = 60 * 60_000
 export const STDOUT_PREVIEW_CHARS = 4000
 
 /**
- * Concurrency limiter: `run(fn)` starts fn when fewer than `limit()` are running.
+ * Concurrency limiter: `run(fn, priority?)` takes the lowest number first,
+ * FIFO for ties. Unprioritized jobs are FIFO at the back (Infinity).
  * @param {()=>number} limit read at every start, so a config change applies at once
  */
 export function createLimiter(limit) {
   let active = 0
-  /** @type {(()=>void)[]} */
+  /** @type {{priority:number, start:()=>void}[]} */
   const waiting = []
   const next = () => {
-    if (active >= Math.max(1, limit()) || !waiting.length) return
-    active++
-    const start = /** @type {()=>void} */ (waiting.shift())
-    start()
+    while (waiting.length && active < Math.max(1, limit())) {
+      active++
+      const job = waiting[0]
+      waiting.shift()
+      job.start()
+    }
   }
   return {
-    /** @template R @param {()=>Promise<R>} fn @returns {Promise<R>} */
-    run(fn) {
+    /** @template R @param {()=>Promise<R>} fn @param {number} [priority] @returns {Promise<R>} */
+    run(fn, priority = Infinity) {
       return new Promise((resolve, reject) => {
-        waiting.push(() => {
+        const start = () => {
           Promise.resolve().then(fn).then(resolve, reject).finally(() => {
             active--
             next()
           })
-        })
+        }
+        let i = waiting.length
+        while (i > 0 && waiting[i - 1].priority > priority) i--
+        waiting.splice(i, 0, { priority, start })
         next()
       })
     },
@@ -442,7 +448,8 @@ export function createScheduler(deps) {
       // A guard-stopped turn spent its calls and its text went to the main conversation as a quiet report: the batch counts as delivered.
       // An overview that ran records the conversation that gave it (the channel's conversation as it is now).
       if (res?.ok || res?.stopped === 'guard') tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: res.ok ? 0 : c.failStreak + 1, ...(reason === 'overview' ? { briefedSessionId: c.sessionId } : {}) })
-      else tx.putChannel({ ...c, failStreak: c.failStreak + 1 })
+      // Keep the batch and any overview owed, but rotate failed attempts unless no call was spent.
+      else tx.putChannel({ ...c, lastWakeAt: res?.calls === 0 ? c.lastWakeAt : t, failStreak: c.failStreak + 1 })
     })
     if (!res?.ok) log('warn', `channel ${channelId} wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
     return res
@@ -461,34 +468,35 @@ export function createScheduler(deps) {
     const channels = store.listChannels().filter((c) => c.enabled && !c.deleted)
     const withScripts = channels.filter((c) => c.scripts.length > 0)
     const sandboxOk = withScripts.length > 0 && await runScript.available()
-    // Each channel enters its wake as soon as its own scripts are done: one
-    // slow script never holds back the wakes of other channels.
-    /** @type {Promise<unknown>[]} */
-    const wakeJobs = []
-    const queueWake = (/** @type {string} */ channelId) => {
-      if (signal.aborted || !operational()) return
-      const ch = store.getChannel(channelId)
-      if (!ch) return
-      const { quietWakeHours, conversationWakeHours } = config.get()
-      const reason = channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: now(), briefOwed: owesBrief(ch) })
-      if (!reason) return
-      wakeJobs.push(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal, manual })).catch((err) => log('warn', `channel ${channelId} wake job failed`, err)))
-    }
-    for (const c of channels) if (c.scripts.length === 0 && c.builtin !== 'conversation') queueWake(c.id)
-    const scriptJobs = runPool(withScripts, cfg.scriptConcurrency, async (c) => {
-      try {
-        return await runChannelScriptsInternal(c.id, { signal, sandboxOk })
-      } finally {
-        queueWake(c.id)
-      }
-    })
-    const convJob = probeConversation()
-      .catch((err) => log('warn', 'conversation probe failed', err))
-      .finally(() => queueWake(CONVERSATION_CHANNEL_ID))
-    const scriptResults = await scriptJobs
+    // Rank the whole round together so a fast or scriptless channel cannot spend
+    // the daily cap before the other channels even enter the queue.
+    const [scriptResults] = await Promise.all([
+      runPool(withScripts, cfg.scriptConcurrency, (c) => runChannelScriptsInternal(c.id, { signal, sandboxOk })),
+      probeConversation().catch((err) => log('warn', 'conversation probe failed', err)),
+    ])
     for (const r of scriptResults) if (!r.ok) log('warn', 'channel script job failed', r.error)
-    await convJob
-    await Promise.allSettled(wakeJobs)
+    if (signal.aborted || !operational()) return
+    const roundReason = (/** @type {TdChannel} */ ch, at = now()) => {
+      const { quietWakeHours, conversationWakeHours } = config.get()
+      return channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: at, briefOwed: owesBrief(ch) })
+    }
+    const t = now()
+    const due = []
+    for (const { id } of channels) {
+      const ch = store.getChannel(id)
+      if (!ch) continue
+      const reason = roundReason(ch, t)
+      if (reason) due.push({ id, reason, lastWakeAt: ch.lastWakeAt ?? Number.MIN_SAFE_INTEGER })
+    }
+    // Owed overviews first; within each group never woken first, then oldest wake.
+    due.sort((a, b) => Number(b.reason === 'overview') - Number(a.reason === 'overview') || a.lastWakeAt - b.lastWakeAt)
+    await Promise.allSettled(due.map(({ id }, rank) =>
+      wakeLimiter.run(async () => {
+        // A trial may have handled this channel while it was queued.
+        const ch = store.getChannel(id)
+        const reason = ch && roundReason(ch)
+        if (reason) return wakeChannel(id, reason, { signal, manual })
+      }, rank).catch((err) => log('warn', `channel ${id} wake job failed`, err))))
   }
 
   /** A round was asked for while one was running: run one more right after it. */
@@ -978,7 +986,7 @@ export function createScheduler(deps) {
       if (!agents.channelStatus(channelId).idle) return { woken: false, reason: 'busy' }
       const reason = requestedWakeReason(/** @type {TdChannel} */ (store.getChannel(channelId)))
       if (!reason) return { woken: false, reason: 'nothing' }
-      track(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal: lifetime.signal, manual: false, duringKickoff: true })), `trial wake ${channelId}`)
+      track(wakeLimiter.run(() => wakeChannel(channelId, reason, { signal: lifetime.signal, manual: false, duringKickoff: true }), -Infinity), `trial wake ${channelId}`)
       return { woken: true, reason }
     },
 
