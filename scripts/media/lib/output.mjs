@@ -4,9 +4,7 @@
 // The page keeps real desktop layouts (DSH shows the full 280 px sidebar from 1024 px up), and the
 // camera closes in on what each GIF demonstrates, so the dock, composer and detail card fill the
 // frame instead of floating in white space. Every frame is 16:10, rendered at DPR 2 and scaled
-// with Lanczos to OUT_WIDTH (the subject ends up 1.25–1.43× larger than in a full 1280×800 shot). The new-conversation
-// frame starts at the headline and reaches below the discovery's card, which is tallest in the
-// languages whose title is cut in the list (the card then repeats the title).
+// with Lanczos to OUT_WIDTH (the subject ends up 1.25–1.43× larger than in a full 1280×800 shot).
 //   new   GIF 1  new-conversation page; hero, suggestions, card and composer (sidebar not needed)
 //   row   GIF 2  existing conversation; title bar, last messages, the row, card and composer
 //   quiet GIF 3  needs the sidebar (New session, switching conversations): whole window
@@ -16,7 +14,7 @@ export const DPR = Number(process.env.MEDIA_DPR || 2)
 export const OUT_WIDTH = Number(process.env.MEDIA_OUT_WIDTH || 1280)
 
 export const FRAMING = {
-  new: { width: 1280, height: 800, clip: { x: 332, y: 210, width: 896, height: 560 } },
+  new: { width: 1280, height: 800, clip: { x: 332, y: 60, width: 896, height: 560 } },
   row: { width: 1280, height: 600, clip: { x: 296, y: 0, width: 960, height: 600 } },
   quiet: { width: 1024, height: 640, clip: null },
 }

@@ -23,8 +23,8 @@ const mediaModules = join(here, '..', 'node_modules')
 const require = createRequire(join(mediaModules, 'playwright-core', 'package.json'))
 const { chromium } = require('playwright-core')
 
-import { DSH_ROOT } from '../lib/paths.mjs'
-import { recordingFontCss } from '../lib/fonts.mjs'
+const DSH_ROOT = process.env.DSH_ROOT
+  ?? join(homedir(), '.nvm/versions/node/v24.22.1/lib/node_modules/@deepseek-ai/dsh')
 const THEME = join(DSH_ROOT, 'node_modules/@deepseek-ai/dsh-client-ui-theme/src/styles')
 
 function chromiumPath() {
@@ -71,14 +71,12 @@ const css = [
   readFileSync(join(THEME, 'design-platform.css'), 'utf8'),
   readFileSync(join(root, 'client/src/styles/admin.css'), 'utf8'),
 ].join('\n')
-const fontCss = process.platform === 'darwin' ? '' : recordingFontCss()
-const frameCss = `${fontCss}
+const frameCss = `
   html, body { margin: 0; }
   body {
     /* macOS: DSH's own stack (SF + PingFang SC), as the README GIFs are recorded. Elsewhere the
-       stack names fonts Linux lacks: the GIFs' recording fonts (Inter + HarmonyOS Sans SC,
-       lib/fonts.mjs) when present, else Arial (→ Nimbus Sans) and Noto Sans CJK SC. */
-    ${process.platform === 'darwin' || fontCss ? '' : "--dsh-font-family-text: Arial, 'Noto Sans CJK SC';"}
+       stack names fonts Linux lacks, so pick Arial (→ Nimbus Sans) and Noto Sans CJK SC. */
+    ${process.platform === 'darwin' ? '' : "--dsh-font-family-text: Arial, 'Noto Sans CJK SC';"}
     font-family: var(--dsw-font-family);
     background: var(--dsw-alias-bg-base);
     -webkit-font-smoothing: antialiased;

@@ -13,7 +13,7 @@ import { createApiHandler, API_PREFIX } from './host/routes.js'
 import { iconAssets } from './host/icon-assets.js'
 import { ensureBuiltinChannelsOp, ensureBuiltinCliRulesOp, syncWorkspacesOp, writeNotesOp, clearQueuesOp } from './host/ops.js'
 import { systemTzOffset } from './host/core/budget.js'
-import { createAgentRuntime } from './host/agents.js'
+import { boundWorkspace, createAgentRuntime } from './host/agents.js'
 import { createScriptRunner } from './host/probe.js'
 import { createConversationSource } from './host/conversation.js'
 import { createScheduler } from './host/scheduler.js'
@@ -70,7 +70,7 @@ export function apply(ctx) {
   // until then their routes answer 501.
   /** @type {import('./host/routes.js').ServiceHooks} */
   const hooks = {
-    listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath),
+    listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath, store.getState()),
     resolveSessionWorkspace: (sessionId) => resolveSessionWorkspace(ctx, sessionId),
     // No agentPreset: the session controller resolves DSH's configured default preset.
     createSession: async (workspaceId) => {
@@ -278,7 +278,7 @@ export function apply(ctx) {
         const sync = () => {
           timer = null
           if (disposed || store.failure) return
-          const list = listDshWorkspaces(wctx, runtime.internalWorkspacePath)
+          const list = listDshWorkspaces(wctx, runtime.internalWorkspacePath, store.getState())
           const internalIds = list.filter((w) => w.internal).map((w) => w.id)
           syncWorkspacesOp(store, { workspaces: list.map((w) => ({ id: w.id })), internalIds }).catch((err) =>
             logger.warn?.(`[task-discovery] workspace sync failed: ${err?.message ?? err}`),
@@ -369,16 +369,20 @@ function isLoopbackRequest(req) {
 /**
  * @param {any} ctx
  * @param {string|null} internalPath
+ * @param {{mainWorkspaceId:string|null, mainSessionId:string|null}} state
  */
-function listDshWorkspaces(ctx, internalPath) {
+function listDshWorkspaces(ctx, internalPath, state) {
   const registry = ctx.get?.('workspaceRegistry')
   if (!registry) return []
+  let internalId = boundWorkspace(registry, state)?.id
   return registry.list().map((/** @type {any} */ w) => {
     // DSH 0.4 moved the workspace directory into its default environment.
     const path = typeof registry.environments?.mainDirectory === 'function'
       ? registry.environments.mainDirectory(w.defaultEnvironmentId)
       : w.path
-    return { id: w.id, path, title: w.title, internal: internalPath !== null && path === internalPath }
+    // Like resolveByPath, use only the first matching directory as a fallback.
+    if (!internalId && internalPath !== null && path === internalPath) internalId = w.id
+    return { id: w.id, path, title: w.title, internal: w.id === internalId }
   })
 }
 
@@ -391,8 +395,7 @@ function listDshWorkspaces(ctx, internalPath) {
 function resolveSessionWorkspace(ctx, sessionId) {
   const registry = ctx.get?.('workspaceRegistry')
   if (!registry) return null
-  for (const w of registry.list()) if (w.sessionIds.includes(sessionId)) return w.id
-  return null
+  return boundWorkspace(registry, { mainSessionId: sessionId })?.id ?? null
 }
 
 /**
@@ -430,8 +433,7 @@ async function devAgentAction({ action, body, agents, store, config, hooks, sche
     case 'temp-main': {
       // Debug only: a temporary main conversation for live tests, bound without archiving the current one.
       const sc = ctx.get?.('sessionController')
-      const registry = ctx.get?.('workspaceRegistry')
-      const ws = await registry.resolveByPath(agents.workspaceDir)
+      const ws = await agents.resolvePluginWorkspace(agents.workspaceDir)
       if (!ws) throw new Error('plugin workspace not found')
       const created = await sc.create({ workspaceId: ws.id, agentPreset: 'task-discovery-main' })
       await sc.rename({ sessionId: created.sessionId, title: String(b.title ?? '主对话（临时测试）') }).catch(() => {})

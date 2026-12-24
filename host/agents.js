@@ -109,6 +109,17 @@ export function mainBindingState(f) {
 }
 
 /**
+ * A saved workspace takes precedence over session membership in older stores.
+ * @param {any} registry
+ * @param {{mainWorkspaceId?:string|null, mainSessionId?:string|null}} state
+ */
+export function boundWorkspace(registry, { mainWorkspaceId, mainSessionId }) {
+  const saved = mainWorkspaceId ? registry.get(mainWorkspaceId) : undefined
+  if (saved || !mainSessionId) return saved
+  return registry.list().find((/** @type {any} */ w) => w.sessionIds.includes(mainSessionId))
+}
+
+/**
  * @param {AgentRuntimeDeps} deps
  */
 export function createAgentRuntime(deps) {
@@ -694,6 +705,13 @@ export function createAgentRuntime(deps) {
     }
   }
 
+  // DSH 0.4 allows several workspaces to share one directory.
+  /** @param {string} dir */
+  async function resolvePluginWorkspace(dir) {
+    const registry = svc('workspaceRegistry')
+    return boundWorkspace(registry, store.getState()) ?? registry.resolveByPath(dir).catch(() => undefined)
+  }
+
   /** @type {Promise<{sessionId:string}>|null} */
   let createMainLock = null
 
@@ -715,7 +733,7 @@ export function createAgentRuntime(deps) {
     await refreshBinding()
     if (mainBinding().state === 'ok') throw Object.assign(new Error('The main conversation is still valid; it is not replaced.'), { code: 'main-exists' })
     const dir = await canonicalWorkspaceDir()
-    const ws = (await registry.resolveByPath(dir).catch(() => undefined)) ?? (await registry.create(dir, labels(language()).workspace))
+    const ws = (await resolvePluginWorkspace(dir)) ?? (await registry.create(dir, labels(language()).workspace))
     const previous = mainId()
     const created = await sc.create({ workspaceId: ws.id, agentPreset: MAIN_PRESET_ID })
     const sid = created.sessionId
@@ -1210,7 +1228,7 @@ export function createAgentRuntime(deps) {
     if (!model) throw Object.assign(new Error('no channel model configured'), { code: 'unconfigured' })
     const registry = svc('workspaceRegistry')
     const dir = await canonicalWorkspaceDir()
-    const ws = await Promise.resolve(registry.resolveByPath(dir)).catch(() => undefined)
+    const ws = await resolvePluginWorkspace(dir)
     if (!ws) throw Object.assign(new Error('the plugin workspace does not exist (create the main conversation first)'), { code: 'workspace-missing' })
     await ensureChannelDirs(channelId)
     const created = await sc.create({ workspaceId: ws.id, agentPreset: CHANNEL_PRESET_ID })
@@ -2248,6 +2266,7 @@ export function createAgentRuntime(deps) {
     refreshBinding,
     openMain,
     createMain,
+    resolvePluginWorkspace,
     mainStatus,
     channelStatus,
     openChannel,

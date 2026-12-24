@@ -485,7 +485,7 @@ function createFeedStore(options = {}) {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "9596447201aa", "es": "9d3003341be0", "fr": "da10eaf86685", "ja": "3aedca559b35", "pt": "84d792b57421", "ru": "0d42ce9a6671" };
+var REMOTE_I18N = { "de": "d6ca58290d99", "es": "2cb4d7b90c73", "fr": "9d77ba6b1769", "ja": "78467929aa8d", "pt": "2e8828da507d", "ru": "3232daa7e810" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -556,6 +556,7 @@ var admin_en_default = {
   "unit.day": "days",
   "unit.sec": "s",
   "unit.call": "calls",
+  "unit.times": "times",
   "unit.item": "items",
   "unit.count": "at once",
   "unit.token": "tokens",
@@ -995,8 +996,8 @@ var admin_en_default = {
   "preview.item8.detail": "On Monday, Legal updated the contract template on the shared drive: payment terms went from 45 to 30 days. I checked the quotes you sent to two clients last week; both still say 45. Checking will list where the two quotes differ and which clients are affected; whether to correct them is up to you.",
   "preview.item8.prompt": "(Sample) Compare the two quotes sent last week with the new contract template and list the differences and the clients affected.",
   "preview.item8.channel": "Shared drive",
-  "field.investigationsPerDay.label": "Investigations per day",
-  "field.investigationsPerDay.desc": "How many leads the strong model may dig into each day, at most; counts toward the daily limit. 0 turns investigations off."
+  "field.investigationsPerDay.label": "Reviews per day",
+  "field.investigationsPerDay.desc": "Max times a day to wake the main conversation for a review; counts toward the daily limit. 0 turns reviews off."
 };
 
 // client/src/i18n/en.js
@@ -1071,6 +1072,7 @@ var admin_zh_default = {
   "unit.day": "天",
   "unit.sec": "秒",
   "unit.call": "次",
+  "unit.times": "次",
   "unit.item": "条",
   "unit.count": "个",
   "unit.token": "token",
@@ -1510,8 +1512,8 @@ var admin_zh_default = {
   "preview.item8.detail": "法务周一更新了共享盘里的合同模板，付款期从 45 天改成 30 天。我对照了你上周发给两位客户的报价，写的都还是 45 天。核对后会列出这两份报价的差异和对应的客户，改不改由你定。",
   "preview.item8.prompt": "（示例）对照新的合同模板，列出上周发出的两份报价和它不一致的地方，以及对应的客户。",
   "preview.item8.channel": "共享盘",
-  "field.investigationsPerDay.label": "每日调查次数",
-  "field.investigationsPerDay.desc": "每天最多让强模型深查几条线索，计入每日用量上限。0 为不调查。"
+  "field.investigationsPerDay.label": "每日回顾次数",
+  "field.investigationsPerDay.desc": "每天最多叫醒主对话回顾几次，计入每日用量上限。0 为不回顾。"
 };
 
 // client/src/i18n/zh.js
@@ -6828,7 +6830,7 @@ var NUMBER_UNITS = Object.freeze({
   feedbackWakeHours: "unit.hour",
   discoveryIntervalDays: "unit.day",
   budgetDaily: "unit.call",
-  investigationsPerDay: "unit.count",
+  investigationsPerDay: "unit.times",
   maxItems: "unit.item",
   listCap: "unit.item",
   scriptConcurrency: "unit.count",

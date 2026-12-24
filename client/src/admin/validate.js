@@ -10,7 +10,7 @@ export const NUMBER_UNITS = Object.freeze({
   feedbackWakeHours: 'unit.hour',
   discoveryIntervalDays: 'unit.day',
   budgetDaily: 'unit.call',
-  investigationsPerDay: 'unit.count',
+  investigationsPerDay: 'unit.times',
   maxItems: 'unit.item',
   listCap: 'unit.item',
   scriptConcurrency: 'unit.count',

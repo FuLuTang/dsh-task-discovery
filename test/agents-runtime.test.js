@@ -140,6 +140,7 @@ function fakeDsh() {
     sandboxPolicy: { overrideOf: () => 'workspace-write' },
     sessionPersistence: { list: async () => [], stat: async (id) => (id === 'gone' || env.missing.has(id) ? undefined : { id }) },
     workspaceRegistry: {
+      list: () => [{ id: 'w', path: '/tmp', sessionIds: [] }],
       get: (id) => (id === 'w' ? { id: 'w', path: '/tmp', sessionIds: [] } : undefined),
       resolveByPath: async () => ({ id: 'w', path: '/tmp', sessionIds: [] }),
       get archivedSessionIds() { return env.archived },
@@ -712,6 +713,23 @@ test('binding: a valid main conversation is never replaced; a new one is titled,
   assert.deepEqual(store.getState().kickoffPending, { mainSessionId: sessionId, mode: 'existing', at: store.getState().kickoffPending.at, afterFreeze: true })
   assert.equal(store.getChannel(chId).sessionId, 's_ch', 'channel conversations carry on')
   assert.ok(store.getChannel(fresh.id).sessionId, 'a channel that never had a conversation gets one')
+})
+
+test('binding: the saved workspace wins over a same-directory workspace for main and channel creation', async (t) => {
+  const { store, rt, f } = await setup(t)
+  f.services.workspaceRegistry.resolveByPath = async () => ({ id: 'other', path: '/tmp' })
+  f.env.archived.push('s_main')
+  await ops.createChannelOp(store, { body: { name: 'New' } })
+  await rt.createMain()
+  assert.deepEqual(f.env.created.map(req => req.workspaceId), ['w', 'w'])
+})
+
+test('binding: a removed workspace falls back to the directory and saves its replacement', async (t) => {
+  const { store, rt, f } = await setup(t)
+  await ops.patchStateRuntimeOp(store, { mainWorkspaceId: 'w-removed' })
+  await rt.createMain()
+  assert.equal(f.env.created[0].workspaceId, 'w')
+  assert.equal(store.getState().mainWorkspaceId, 'w')
 })
 
 test('binding: with no channels of its own the configuration request is a full initialisation', async (t) => {

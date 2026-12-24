@@ -7,7 +7,7 @@
 // window.__demo (page API, see lib/page.mjs for the Node side):
 //   page() / goto(page) / draft() / setDraft(text) / submit() / resetConversation() / focusInput()
 
-import { createElement, useCallback, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import { createElement, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { SafeDock } from '../../../client/src/dock/Dock.jsx'
@@ -54,18 +54,7 @@ const feedFor = items => createStore({
   data: { state: 'ok', problems: [], rev: 1, max: 3, items },
   items,
 })
-// Same fallbacks as the Host's toItemView (host/core/lists.js): detail ↔ prompt, kind,
-// shortTitle / actionLabel null when absent, channelIcon null.
-const stamp = items => items.map(item => ({
-  channelIcon: null,
-  ...item,
-  prompt: item.prompt ?? item.detail,
-  detail: item.detail ?? item.prompt,
-  kind: item.kind === 'discovery' ? 'discovery' : 'reminder',
-  shortTitle: item.shortTitle ?? null,
-  actionLabel: item.actionLabel ?? null,
-  verifiedAt: Date.now(),
-}))
+const stamp = items => items.map(item => ({ ...item, verifiedAt: Date.now() }))
 const feeds = { new: feedFor(stamp(config.pages.new.items)), row: feedFor(stamp(config.pages.row.items)) }
 
 // ---------- the props DSH hands a conversation.input.dock entry ----------
@@ -87,15 +76,9 @@ const focusInput = () => {
   el.focus()
   el.setSelectionRange(el.value.length, el.value.length)
 }
-// Same keys as client/src/dock/register.js. Nothing leaves the page: opening another
-// conversation or workspace is not part of any take, so those resolve false (not opened).
 const actions = Object.freeze({
   markClicked: () => {},
   markSkipped: () => {},
-  clickAfter: async (_id, _sessionId, work) => work(),
-  sessionTitle: () => null,
-  openWithDraft: async () => false,
-  openNewInWorkspace: async () => false,
   focusInput: () => focusInput(),
   openConfig: () => {},
   openSessionDetailed: async () => false,
@@ -134,8 +117,6 @@ function App() {
   const draft = useSyncExternalStore(inputs[page].subscribe, () => inputs[page].get().draft)
   const onDraft = useCallback(value => inputs[page].set({ draft: value }), [page])
   const current = useMemo(() => ({ page }), [page])
-  // After the shell scrolled the transcript to the bottom (its own layout effect runs first).
-  useLayoutEffect(() => { if (page === 'row') window.__demo.alignTranscript() }, [page, messages])
   return createElement(Shell, {
     config,
     current,
@@ -173,24 +154,6 @@ window.__demo = {
   // GIF 3: the conversation as it was at the start (messages sent during the take removed).
   resetConversation: () => app.set({ messages: config.pages.row.messages }),
   focusInput,
-  // GIF 2 / GIF 3: the transcript is scrolled to the bottom; when that leaves a message cut in
-  // half under the header, push the transcript up (extra bottom padding) until the top edge falls
-  // in the gap below that message, so no half line shows under the header.
-  alignTranscript: () => {
-    const scroll = document.querySelector('.sh-scroll-body')
-    const pad = document.querySelector('.sh-chat-scroll')
-    const column = document.querySelector('[data-shell-region="messages"]')
-    if (!scroll || !pad || !column) return 0
-    pad.style.paddingBottom = ''
-    scroll.scrollTop = scroll.scrollHeight
-    const top = scroll.getBoundingClientRect().top
-    const cut = [...column.children].find((el) => { const r = el.getBoundingClientRect(); return r.top < top && r.bottom > top })
-    if (!cut) return 0
-    const shift = Math.ceil(cut.getBoundingClientRect().bottom - top) + 4
-    pad.style.paddingBottom = `${parseFloat(getComputedStyle(pad).paddingBottom) + shift}px`
-    scroll.scrollTop = scroll.scrollHeight
-    return shift
-  },
   ready: false,
 }
 

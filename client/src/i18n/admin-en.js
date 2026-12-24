@@ -21,6 +21,7 @@ export default {
   'unit.day': 'days',
   'unit.sec': 's',
   'unit.call': 'calls',
+  'unit.times': 'times',
   'unit.item': 'items',
   'unit.count': 'at once',
   'unit.token': 'tokens',
@@ -470,6 +471,6 @@ export default {
   'preview.item8.detail': 'On Monday, Legal updated the contract template on the shared drive: payment terms went from 45 to 30 days. I checked the quotes you sent to two clients last week; both still say 45. Checking will list where the two quotes differ and which clients are affected; whether to correct them is up to you.',
   'preview.item8.prompt': '(Sample) Compare the two quotes sent last week with the new contract template and list the differences and the clients affected.',
   'preview.item8.channel': 'Shared drive',
-  'field.investigationsPerDay.label': 'Investigations per day',
-  'field.investigationsPerDay.desc': 'How many leads the strong model may dig into each day, at most; counts toward the daily limit. 0 turns investigations off.',
+  'field.investigationsPerDay.label': 'Reviews per day',
+  'field.investigationsPerDay.desc': 'Max times a day to wake the main conversation for a review; counts toward the daily limit. 0 turns reviews off.',
 }

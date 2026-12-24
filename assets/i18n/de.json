@@ -22,6 +22,7 @@
   "unit.count": "gleichzeitig",
   "unit.token": "Token",
   "unit.percent": "%",
+  "unit.times": "Mal",
   "validate.notNumber": "Zahl eingeben",
   "validate.notInteger": "Ganzzahl eingeben",
   "validate.required": "Pflichtfeld",
@@ -502,6 +503,6 @@
   "preview.item8.detail": "Am Montag hat die Rechtsabteilung die Vertragsvorlage auf der geteilten Ablage aktualisiert: Das Zahlungsziel wurde von 45 auf 30 Tage verkürzt. Ich habe die Angebote geprüft, die du letzte Woche an zwei Kunden geschickt hast – in beiden stehen noch 45 Tage. Bei der Prüfung werden die Abweichungen beider Angebote und die betroffenen Kunden aufgelistet; ob du sie änderst, entscheidest du.",
   "preview.item8.prompt": "(Beispiel) Vergleiche die beiden letzte Woche verschickten Angebote mit der neuen Vertragsvorlage und liste die Abweichungen sowie die betroffenen Kunden auf.",
   "preview.item8.channel": "Geteilte Ablage",
-  "field.investigationsPerDay.label": "Recherchen pro Tag",
-  "field.investigationsPerDay.desc": "Wie viele Hinweise das starke Modell pro Tag höchstens gründlich prüfen darf; zählt zum Tageslimit. 0 schaltet Recherchen aus."
+  "field.investigationsPerDay.label": "Rückblicke pro Tag",
+  "field.investigationsPerDay.desc": "Wie oft das Plugin das Hauptgespräch pro Tag höchstens für einen Tagesrückblick wecken darf; zählt zum Tageslimit. 0 schaltet Rückblicke aus."
 }

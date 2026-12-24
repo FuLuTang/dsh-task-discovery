@@ -21,6 +21,7 @@ export default {
   'unit.day': '天',
   'unit.sec': '秒',
   'unit.call': '次',
+  'unit.times': '次',
   'unit.item': '条',
   'unit.count': '个',
   'unit.token': 'token',
@@ -470,6 +471,6 @@ export default {
   'preview.item8.detail': '法务周一更新了共享盘里的合同模板，付款期从 45 天改成 30 天。我对照了你上周发给两位客户的报价，写的都还是 45 天。核对后会列出这两份报价的差异和对应的客户，改不改由你定。',
   'preview.item8.prompt': '（示例）对照新的合同模板，列出上周发出的两份报价和它不一致的地方，以及对应的客户。',
   'preview.item8.channel': '共享盘',
-  'field.investigationsPerDay.label': '每日调查次数',
-  'field.investigationsPerDay.desc': '每天最多让强模型深查几条线索，计入每日用量上限。0 为不调查。',
+  'field.investigationsPerDay.label': '每日回顾次数',
+  'field.investigationsPerDay.desc': '每天最多叫醒主对话回顾几次，计入每日用量上限。0 为不回顾。',
 }

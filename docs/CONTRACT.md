@@ -35,8 +35,11 @@ test/*.test.js              node --test
 /** @typedef {object} TdEvent
  * @property {string} id                 'ev_' + 随机串
  * @property {string} title              前端那一行，短描述
- * @property {string} prompt             点击后填进输入框的完整提示词（写明核实日期）
- * @property {string} channelId
+ * @property {string|null} prompt        点击后填进输入框的完整提示词（与 detail 至少给一个）
+ * @property {string|null} detail        卡片说明，见 §20
+ * @property {'reminder'|'discovery'} [kind]
+ * @property {boolean} pushGlobal
+ * @property {string|null} channelId     只有 discovery 可为空
  * @property {string|null} icon          内置图标名或任意 emoji；null 或认不出的值用渠道图标
  * @property {{externalId:string,url:string|null}|null} anchor
  * @property {number} createdAt
@@ -101,16 +104,22 @@ test/*.test.js              node --test
  * @property {boolean} deleted
  * @property {'conversation'|null} builtin
  * @property {string|null} sessionId
- * @property {number|null} lastWakeAt
+ * @property {number|null} lastWakeAt              最近一次轮到的时间，失败计时规则见 §7、§28
+ * @property {number|null} [lastNewReportAt]
+ * @property {string|null} [briefedSessionId]  最近一次交全貌的渠道对话，见 §27
  * @property {number|null} lastActivityAt
- * @property {number|null} lastCompactedAt
  * @property {number} failStreak
  * @property {TdPendingItem[]} pending
  * @property {unknown} [progress]        仅内置对话渠道：零模型探测的水位线，不经 HTTP 暴露
  * @property {number} createdAt
  */
 
-/** @typedef {object} TdReport          渠道 agent 通过 td_report 交的一份汇报
+/** @typedef {object} TdRelay           渠道回合自动回传（§10、§22）
+ * @property {string} id
+ * @property {string} name
+ * @property {string|null} error
+ * @property {'plugin'|'user'|'other'} origin
+ * @property {boolean} [quiet]
  * @property {string} channelId
  * @property {number} at
  * @property {string} text               自由文本
@@ -132,11 +141,14 @@ test/*.test.js              node --test
  * @property {string|null} mainWorkspaceId
  * @property {number|null} lastScriptRoundAt
  * @property {number|null} lastDiscoveryAt
+ * @property {number[]} [reviewAts]
+ * @property {boolean} [openingReviewOwed]
  * @property {boolean} firstDiscoveryDone
  * @property {number|null} mainLastWakeAt   主 Agent 上次被插件唤醒的时间
  * @property {number|null} mainLastActivityAt
  * @property {number|null} mainLastCompactedAt
- * @property {TdReport[]} reportQueue  待投递给主 Agent 的汇报
+ * @property {TdRelay[]} pendingRelays     待投递给主 Agent 的回传（§10、§22）
+ * @property {number} pendingRelaysDropped
  * @property {TdFeedback[]} feedbackQueue  待投递给主 Agent 的用户反馈
  * @property {Record<string,{calls:number,inputTokens:number,outputTokens:number,cacheReadTokens:number}>} usage  键为本地日期 'YYYY-MM-DD'，至少保留 30 天
  * @property {number} rev              任何影响前端显示的变更都 +1
@@ -153,7 +165,7 @@ test/*.test.js              node --test
  */
 ```
 
-### 配置（DSH 插件 Config；键名即 HTTP 里的字段名）
+### 配置（插件自己的存储；键名即 HTTP 里的字段名）
 
 | 键 | 类型 | 默认 |
 |---|---|---|
@@ -166,6 +178,7 @@ test/*.test.js              node --test
 | `feedbackWakeHours` | number | 6 |
 | `discoveryIntervalDays` | number | 3（0 关闭） |
 | `budgetDaily` | number | 300 |
+| `investigationsPerDay` | number | 1（每日回顾次数，0–2） |
 | `idleCompactMin` / `compactMinTokens` | number | 50 / 8000 |
 | `userActiveWindowMin` | number | 15 |
 | `maxItems` / `listCap` | number | 3 / 6 |
@@ -174,7 +187,7 @@ test/*.test.js              node --test
 | `outputLanguage` | `'auto'\|'zh'\|'en'` | `'auto'` |
 | `debug` | boolean | `false`（打开才提供 `/dev/*` 接口） |
 
-强度预设管六个键：
+强度预设管七个键（`INTENSITY_KEYS` 六个，`INTENSITY_EXTRA_KEYS` 一个）：
 
 | 键 | frugal | balanced | active |
 |---|---|---|---|
@@ -184,17 +197,17 @@ test/*.test.js              node --test
 | `feedbackWakeHours` | 12 | 6 | 2 |
 | `discoveryIntervalDays` | 7 | 3 | 1 |
 | `budgetDaily` | 120 | 300 | 800 |
+| `investigationsPerDay` | 1 | 1 | 2 |
 
-更新规则：补丁里带 `intensity` 且为前三档之一 → 同时写入该档的六个值（补丁里同时给出的这六个键被忽略）。补丁里不带 `intensity` 但改了六个键中的任何一个 → `intensity` 变为 `'custom'`。
+更新规则：补丁里带 `intensity` 且为前三档之一 → 同时写入该档的七个值（补丁里同时给出的这七个键被忽略）。补丁里不带 `intensity` 但改了七个键中的任何一个 → `intensity` 变为 `'custom'`。
 
 ## 3. 显示规则（由宿主计算，前端不复制）
 
 输入：会话 id（可空）、配置、TdState、全部 active 事件。
 
-- 插件状态不是 `ok` → 不返回条目。
+- 主对话失效而冻结时仍可显示和点击，见 §10。
 - 会话属于 `excluded` 工作区 → 空。
-- `dedicated`：先取该工作区列表，不足 `maxItems` 用全局列表补（去重）。
-- `general`、未分类、会话不属于任何工作区、没有会话 → 只取全局列表。
+- 按 §19 顺序取本工作区条目（仅已分类的 `dedicated`）、推送条目、全局条目，去重并截到 `maxItems`。
 - 只返回 `status==='active'` 的事件。
 - 实际返回给某个会话的事件要记显示事实：首次显示时间、最近显示时间、显示过的天数。这次写入不增加 `rev`。
 
@@ -217,7 +230,7 @@ test/*.test.js              node --test
  * @property {{code:string,message:string}[]} problems   state 为 unconfigured / error 时非空
  * @property {number} rev
  * @property {number} max
- * @property {{id:string,title:string,prompt:string,icon:string,channelName:string,url:string|null,verifiedAt:number}[]} items
+ * @property {{id:string,title:string,prompt:string,detail:string,kind:"reminder"|"discovery",icon:string|null,channelName:string,channelIcon:string|null,verifiedAt:number,scope:"workspace"|"other"|"global",home?:{id:string,name?:string}}[]} items
  */
 ```
 
@@ -278,8 +291,8 @@ test/*.test.js              node --test
 - 没有过期，没有相似度判断。
 
 建事件：
-1. 目标列表已满 `listCap` → 拒绝，原因码 `list-full`，附当前列表。
-2. 有锚点且同 `externalId` 已有 active 事件 → 不新建，把传入的字段更新到那一条（保留它所在的列表和位置），返回 `{ event, updated: true }`。
+1. 有锚点且同 `externalId` 已有 active 事件 → 不新建，把传入的字段更新到那一条（保留它所在的列表和位置），返回 `{ event, updated: true }`。
+2. 目标列表已满 `listCap` → 拒绝，原因码 `list-full`，附当前列表。
 3. 其余情况照常创建，返回 `{ event, updated: false, relatedTombstones }`：
    - 有锚点：同 `externalId` 的全部墓碑（状态、原因、时间、标题）。
    - 无锚点：同渠道最近 10 条墓碑（同上字段）。
@@ -340,15 +353,16 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
  */
 
 /** @typedef {object} ChannelWakeInput
- * @property {'pending'|'quiet'|'no-script'} reason
+ * @property {'pending'|'quiet'|'no-script'|'overview'} reason
  * @property {import('./core/types.js').TdPendingItem[]} pending
  * @property {{externalId:string,url:string|null,title:string}[]} anchors   该渠道在用的锚点
  * @property {AbortSignal} [signal]
  */
 
 /** @typedef {object} MainWakeInput
- * @property {'feedback'|'discovery'} source
- * @property {object} wakeContext         host/core/wake.js 生成的结构化数据（反馈、反馈涉及的工作区列表、丢弃计数；列表、渠道和额度在常驻上下文里）
+ * @property {'feedback'|'discovery'|'review'} source
+ * @property {object} wakeContext         host/core/wake.js 生成的结构化数据（反馈、反馈涉及的工作区列表、丢弃计数；列表和渠道在常驻上下文里）
+ * @property {object} [review]           source 为 review 时的线索、渠道、分类反馈与 opening 标志（§24、§27）
  * @property {boolean} firstDiscovery     source 为 discovery 且是首次时为 true
  * @property {object} [kickoff]           开始配置：{mode, channels, relays, dropped, afterFreeze}，同时带 ignoreDailyCap、onSent
  * @property {AbortSignal} [signal]
@@ -356,7 +370,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ```
 
 约定：
-- `wakeChannel` / `deliverToMain` 各跑一个回合并等它结束。渠道 agent 调 `td_report` 时由 agent 运行时把汇报追加进 `reportQueue`。主 Agent 的工具直接调用 `host/ops.js`。
+- `wakeChannel` / `deliverToMain` 各跑一个回合并等它结束。渠道正文由运行时自动回传（§10、§22），不需要调用工具提交。主 Agent 的工具直接调用 `host/ops.js`。
 - 用量由 agent 运行时在回合进行中记入库（只记插件发起的回合和压缩）；失控保护也由它执行，触发时 `stopped: 'guard'`。目标正忙时不排队，返回 `stopped: 'busy'`。
 - `deliverToMain` 成功才移除本次汇报和反馈、写 `mainLastWakeAt`。`wakeChannel` 成功或 `guard` 时移除本批 `pending`、写 `lastWakeAt`；普通失败累加 `failStreak`、保留内容，已调用模型或调用数未知也写 `lastWakeAt`，零调用失败、`busy` 或额度跳过不写。
 - `deps` 至少包含：`ctx`、`store`、`config`、`logger`、`dataDir`、`now`，以及调度方提供的 `runChannelScripts(channelId)`（给主 Agent 的试跑工具用）和 `conversation`（见下）。
@@ -389,8 +403,8 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `GET /channels` 每项另有 `warnings: {code, message}[]`。目前只有 `writable-paths-ignored-by-scripts`。
 - `POST /run` 返回 `{ started: true }` 或 `{ started: false, reason }`。
 - 脚本 `timeoutSec` 上限 600。
-- 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具和汇报工具）。`tools: null` 表示不限制。
-- 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`debug`。
+- 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具、`td_lead_add` 与 `td_nothing_new`）。`tools: null` 表示不限制。
+- 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`investigationsPerDay`、`debug`。
 - 插件回合期间，由该会话派生的子会话（逐层）的模型调用计入该回合的用量和失控保护；渠道会话的后代沿用该渠道的工具限制。
 - 开发令牌：只对来自回环地址、不带转发头的请求生效；`/dev/*` 只在 `debug` 打开时存在，会话类动作只能操作插件自己的会话。
 - 配置存在插件自己的库里，不走 DSH 的插件 Config（阶段 0 第 5 项的退路）。存储用自带的 JSON 文件后端，位于 DSH 数据目录下 `dsh-task-discovery/store/`。
@@ -472,7 +486,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - 回传（`host/relay.js`）：
   - 每个渠道回合结束时，取该回合全部可见正文与错误结局（`error` / `interrupted` / `max-tokens` / `aborted`）。
   - 以下情况不回传：`blocked` 回合、`td_channel_ask` 发起的回合。
-  - 投递到主对话：用 `steer`；当日额度用完或回合被失控保护中止时用 `inject`（不唤醒）；主对话无效时进 `pendingRelays`。
+  - 投递到主对话：普通报告用 `steer`，静默报告用 `inject`；主对话无效或普通报告遇到额度用尽时进 `pendingRelays`（§22）。
   - 回传不受用户活跃让路限制。
 - 停用渠道：插件的 `agent/pre-step` 对该对话返回 `reject`，在任何模型调用之前拦住。
 - 事件标题的文内链接目标有两种：`http(s)://…`，以及 `dsh://session/<sessionId>`（sessionId 只能含 `[A-Za-z0-9_-]`，最长 128 个字符），后者打开对应的 DSH 对话（只能定位到对话，不能定位到消息）。其他 scheme 按原文显示。宿主不检查该对话是否存在。解析函数为 `host/core/events.js` 的 `parseTitleLinks` 和 `dshSessionOf`。
@@ -489,7 +503,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ## 11. 第五轮修订（规格见 `docs/REVISION-5.md`）
 
-- 主预设 `task-discovery-main` 增加插件 `@deepseek-ai/dsh-tool-schedule`，提供 `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` 四个工具；渠道预设不加。`package.json` 增加对应的可选 peer 依赖 `^0.2.3-alpha.3`。
+- 主预设 `task-discovery-main` 增加插件 `@deepseek-ai/dsh-tool-schedule`，提供 `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` 四个工具；渠道预设不加。`package.json` 增加对应的可选 peer 依赖 （当前与 `engines.dsh` 同为 `^0.2.3-alpha.3 || ^0.3.0-rc.2 || ^0.4.0-alpha.1`）。
 - `td_tools_list` 和 `unknownTools` 的可用工具集都排除主对话独有的 `td_*` 与 `schedule_*`（`MAIN_ONLY_TOOL_RE`）。
 - 定时任务投递到主对话的回合（消息来源 kind 为 `schedule`，不是用户本人发的消息），由 `onMainPreStep` 按无人值守回合接管：计量、失控保护、审批临时改为 never，结束后恢复。变更日志里这类回合的 `turnSource` 记为 `'schedule'`（取值新增 `'schedule'`，界面可加文案 `turn.schedule`，没有文案时显示原值）。
 - 提示词要点：
@@ -502,7 +516,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - 渠道角色：理解这个来源；回传讲清变了什么、对用户意味着什么、相关的计划与期限；回答提问时附出处与读取时间；可以在状态目录里记自己的笔记；保留只读探测要求。
   - 发现与开始配置：「sources of news」改为「sources of information about the user's work and life」；逐类过一遍来源（消息通知、代码与任务表、文档、笔记、记忆、聊天记录）；没有通知机制的来源，脚本可以只查修改时间；总结列出放弃的来源及原因；不点名任何具体工具或服务（测试中有禁词检查）。
 
-- 开始配置之后立即跑一轮脚本：`runKickoff` 这一轮跑完（或花过调用后被中止）就调 `roundSoon()`。没有轮次在跑就立即 `startRound({manual:false})`；正在跑就记一个 `roundAgain` 标记，等那一轮结束后再跑一轮。这样配置期间试跑得到的待处理条目，以及新建的渠道，不必等到下一个整点轮次。唤醒仍走 `runRound` → `queueWake`（`channelWakeReason`）这条原路径，当日额度规则照常生效。
+- 开始配置之后立即跑一轮脚本：`runKickoff` 这一轮跑完（或花过调用后被中止）就调 `roundSoon()`。没有轮次在跑就立即 `startRound({manual:false})`；正在跑就记一个 `roundAgain` 标记，等那一轮结束后再跑一轮。这样配置期间试跑得到的待处理条目，以及新建的渠道，不必等到下一个整点轮次。唤醒仍走 §28 的统一队列，当日额度规则照常生效。
 - `channelWakeReason`：没有脚本、而且从没被唤醒过（`lastWakeAt === null`）的渠道，原因直接为 `'no-script'`，在下一轮就第一次被唤醒；之后才按 quietWakeHours 计时。有脚本的渠道不变，静默时间仍从 createdAt 起算。
 - 提示词：DISCOVERY_REACH 补充「记着计划、项目、资料的地方（记忆、知识库、笔记、文档）也是来源，不能以『是资料不是待办』为由放弃」；READ_ONLY_PROBING（渠道角色和发现请求共用）与主角色都补充「不读取凭据、令牌、密钥类文件」。
 - 渠道唤醒不再让路：只在主对话缺失（调用方先查插件状态，返回 `main-missing`）或欠着开始配置（`wakeChannel` 返回 `busy`）时挡住唤醒；主对话正忙、用户 userActiveWindowMin 内在主对话发过消息，都不再挡（回传本来就以 steer 插入）。`agentConcurrency`、主对话步数上限、每日额度和失控保护照旧。插件自己投递给主对话的消息（反馈、发现）仍按原规则等待主对话空闲、用户不活跃。
@@ -515,7 +529,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - email_read 只在 `markRead === false` 时放行，前提是邮件插件的 email_read 参数里声明了 markRead；没声明的旧版本一律拒绝，并提示改用 email_list 或 email_search。
   - 拒绝理由写给模型看：说明为什么不行、可以改用什么。
 - 主角色提示词：「Equipping a channel」说明渠道只能用给它的工具，要按它的内容配齐（PDF、Office、图片、压缩包、网页、格式转换、JSON/HTML 解析），读文件的工具只读文本；「Trying a channel」扩到改了脚本、说明或工具之后都要再试一次。td_channel_upsert 的 tools、shell 参数说明同步补充。
-- td_channel_run_scripts：并发已满时，描述与返回值都写明渠道保留找到的内容，下一轮脚本时被唤醒；回传会自己插进当前这一轮，不必等待（不要 sleep）。
+- `td_channel_run_scripts` 的试跑请求在队列里等空位，不必等待报告；报告会自行插入正在运行的主对话。
 - 命令白名单（`host/core/cli-allow.js`、`host/core/script-check.js`、`host/state-guard.js`）：
   - 规则存在单例状态 `cliRules: {id, pattern, source: 'builtin'|'agent'|'user', reason, addedAt}[]`；内置规则（`BUILTIN_CLI_RULES`）只写入一次（`cliBuiltinSeen`），用户删掉的内置规则不会再加回来；规则最多 200 条；每次增删记一条变更日志（target `cli`）。
   - 守卫：主对话和渠道对话上，`bash` 与 `pwsh` 的命令先按未加引号的 `;`、`&&`、`||`、`|`、`&` 和换行拆开，每一段去掉无害的重定向（`2>&1`、`>/dev/null`、输入重定向）和开头的变量赋值后，必须与某条规则整段匹配（`^(?:pattern)$`）。`$(…)`、反引号（双引号里也算）、进程替换、子 shell、`{ … }`、here-document、引号不配对、重定向到绝对路径或含 `..` 的路径、`eval`/`source`/`exec`/`xargs`/`env`/`sh -c`/`node -e` 这类会执行别的命令的写法，一律拒绝。拒绝理由给出被拒的那一段和原因；渠道被拒时提示「在汇报里请主对话放行」，主对话被拒时提示「确认不改外部状态就用 td_cli_allow」。
@@ -543,8 +557,8 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ### `icon` 的写法与前端的解析顺序
 
 1. `brand:<slug>`：品牌 logo（Simple Icons，品牌原色）。`slug` 只能是 `assets/brand-icons.json` 里有的键（小写字母和数字）。没有这个 slug 时，前端按「同名 Lucide 图标 → 下一个候选（渠道图标）→ 默认图标」回退。和品牌同名的普通名称 `github`、`gitlab`、`rss` 也按品牌处理。
-2. 单个 emoji：映射成对应的 Lucide 线条图标（`client/src/ui/icon-name.js`）；没有映射的退到下一个候选（渠道图标），再退到默认线条图标。前端不画系统 emoji，也不画彩色 emoji（0.3 起删除了 Twemoji 素材）。
-3. Lucide 名称（只认内置名称，不猜别名；认不出的退到渠道图标，再退到默认图标）直接画线条图标，所有线条图标同一颜色（发现型条目为冷蓝）。
+2. 单个 emoji：画成 Twemoji 彩色图标。`color-icons.json` 收录全部 Twemoji（肤色变体除外，前端去掉肤色修饰后按默认肤色请求）。前端从不画系统 emoji（系统字体缺字时会显示空方框）：彩色图标取到之前或没有这个 emoji 时，显示下一个候选（渠道图标）的线条图标，否则默认线条图标。
+3. Lucide 名称（只认内置名称，不猜别名；认不出的退到渠道图标，再退到默认图标）：`color-icons.json` 的 `lucide` 表里有映射的，画成对应的 Twemoji（如 `calendar` → 📅、`mail` → 📧）；没有映射的仍是线条图标，并按类别上色（如 `git-pull-request`、`git-merge`、`git-branch` 用代码类的颜色，彼此形状仍不同）。
 4. 以上都不是：默认图标 `lightbulb`（映射为 💡）。
 
 先显示线条图标，彩色图标取到后再替换；取不到时保持线条图标。
@@ -552,11 +566,13 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ### 数据文件（`scripts/gen-icon-assets.mjs` 生成，提交进仓库，可重复运行）
 
 - `assets/brand-icons.json`：`{ version, source, license: "CC0-1.0", viewBox: "0 0 24 24", icons: { <slug>: { title, hex, path } } }`。`hex` 为 6 位大写十六进制（无 `#`），`path` 为单个 SVG path 的 `d`。共 46 个。
+- `assets/color-icons.json`：`{ version, source, license: "CC-BY-4.0", viewBox: "0 0 36 36", icons: { <key>: { name, body } }, lucide: { <lucideName>: <key> } }`。`key` 是 emoji 的码位：小写十六进制、用 `-` 连接、去掉 `fe0f`（如 📅 → `1f4c5`，⚠️ → `26a0`）。`body` 是 `<svg>` 内部的标记（只含 path/circle 等图形元素，无脚本、无外链）。共 1943 个（全部 Twemoji，不含肤色变体；约 3.4 MB，gzip 后约 1.1 MB），`lucide` 映射 55 个。
 - 两个文件的 `version` 相同（如 `si16.39.0-tw1.2.5-23ecf40d`，末尾是所收图标清单的哈希，清单一变缓存就失效），也写进 `client/src/ui/icon-assets.generated.js` 的 `ICON_ASSETS_VERSION`，前端用它作 localStorage 缓存键的一部分。
 
 ### HTTP（只读，都要登录 Cookie，和其他接口一样）
 
 - `GET /task-discovery/api/brand-icon/:slug` → `{ slug, title, hex, path }`。`slug` 不在 `brand-icons.json` 里 → 404 `not-found`。
+- `GET /task-discovery/api/icon/:key` → `{ key, viewBox, body }`。`key` 依次按以下方式查：`icons[key]`；`lucide[key]` 映射到的 `icons[...]`（这时返回的 `key` 仍是请求的 key）。都没有 → 404 `not-found`。只接受 `^[a-z0-9-]{1,64}$`，其他 → 404。
 - 两条路由的成功响应头：`Content-Type: application/json; charset=utf-8`、`Cache-Control: public, max-age=604800, immutable`、`ETag: "<version>-<key>"`，带 `If-None-Match` 且一致时回 304。需要路由表允许单条路由覆盖统一的 `no-store`（其他路由不变）。404 仍是 `no-store`。
 - 数据文件在插件启动时读一次进内存；读不到时两条路由都回 404（前端一直用线条图标），不影响插件其他部分。
 
@@ -566,7 +582,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### 许可
 
-Simple Icons 为 CC0 1.0，见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行品牌图标致谢。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。
+Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行署名。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。
 
 - 主对话创建时自动置顶：`doCreateMain`（首次「创建主对话并开始」和重新创建）在改名之后调用 `workspaceRegistry.pinSession(sid)` 一次，和删除渠道时调用 archiveSession 用的是同一个服务（DSH 的 workspace-controller 的 pinSession 也是调这个）。失败或服务不可用时只记一条 warn，不影响创建流程。之后用户取消置顶，插件不会改回去，启动时也不检查。渠道对话不置顶。
 - 渠道回传的篇幅：提示词要求回传带上内容本身（谁说了什么、要求、条件、数字、原文摘录、链接和 ID），篇幅随内容而定，不为节省 token 压短。沿用已有的上限，不另加新上限：单次回传 RELAY_TEXT_MAX = 16,000 字符（relay.js，超出部分截断，并注明全文在渠道对话里）；td_channel_ask 的回答 TOOL_RESULT_MAX = 24,000 字符；主对话的一条回传消息合并上限 RELAY_BATCH_CHARS = 32,000。这几个上限同时写进了渠道提示词，让渠道知道多长会被截断。理由：16k 字符约合 4–5k token，足够放下几封邮件或一份文档的关键段落；再长通常就是原文照搬，应该交给 td_channel_ask 按需追问。
@@ -615,7 +631,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 上下文长度和窗口都取自 DSH tokenMeter 的 `contextPressure(session)`，即 `{ pressureTokens, contextWindow }`，通过 `agents.contextInfo(target)` 读取。
 - 适用范围：插件主动发起的压缩，即 scheduler 的空闲压缩（compactIdle）和唤醒前检查。渠道对话不由插件压缩，仍走 DSH 的自动压缩。
 - 唤醒前检查：
-  - 反馈和发现这两种唤醒之前（scheduler `compactMainBeforeWakeIfDue`），先 `agents.ensureMainLive()` 把主对话加载进内存（`sessionController.resolveAgent`，不调用模型），再按上述条件判断。加载失败只记一条 warn，照常唤醒。原来「每个进程只检查一次」的限制已去掉，改为每次唤醒前都判断；「上次压缩后有新活动」和「空闲够久」两个条件保证不会重复压。
+  - 反馈、找新渠道和回顾唤醒之前（scheduler `compactMain({ load: true })`），先 `agents.ensureMainLive()` 把主对话加载进内存（`sessionController.resolveAgent`，不调用模型），再按上述条件判断。加载失败只记一条 warn，照常唤醒。原来「每个进程只检查一次」的限制已去掉，改为每次唤醒前都判断；「上次压缩后有新活动」和「空闲够久」两个条件保证不会重复压。
   - 渠道回传送进主对话之前（agents `deliverRelay`）：主对话空闲时先按同样条件检查、按需压缩，再送回传；主对话正在跑时跳过压缩，直接 steer。若另一次压缩正在进行，回传先等它结束再送。
 
 ## 16. 插件没有自带的品牌：theSVG（jsDelivr）与首字方块（2026-12-06）
@@ -641,7 +657,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 ## 17. 规则放在用的地方；宿主检查只提醒（2026-12-06）
 
 - **搬家不复制**：「怎么做」的规则只写在一处，就是调用时就在眼前的工具说明里；system 里的 role 段只保留定义、目标和安全事实，外加一行指引（"Writing suggestions and setting up channels: the rules are in td_event_create and td_channel_upsert."）。
-  - `td_event_create` 的说明里有一份清单「Writing a suggestion:」（一条只放一件事；标题链接指向事实所在处；日期写星期几加几号；prompt 写明核实时间和本机来源；推荐前自己复核原条目，或用 td_channel_ask 让渠道去读）。title/prompt 参数只说格式。
+  - `td_event_create` 和 `td_event_update` 共用写法规则及三个参数说明，见 §20；创建时还提醒尽可能复核原条目或其他来源。
   - `td_channel_upsert` 的说明里有一份清单「Setting up a channel:」（一个来源一个渠道；配齐它需要的工具；脚本要能发现变化；改完要试跑）。enabled 参数写明「用户切换过的渠道只在用户要求时才改」。
   - `td_cli_allow`、`td_notes_write` 的说明各自写全自己的规则。
   - 脚本被拦后怎么处理（每次只通知一次、由你决定放行还是改脚本），写在 script-blocked 通知开头（`SCRIPT_BLOCKED_LEAD`），只在触发时出现。
@@ -655,7 +671,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - `td_channel_upsert` 要改一个 enabledBy 为 user 的渠道的开关（新值和当前值不同）时：在插件发起的轮次里直接报错，什么都不改；在用户发起的轮次里照做。
   - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做。参数只认 `id`（不再接受 `channelId` 别名；`td_channel_ask` 同样）。
 - **`td_tools_list` 的来源**：改成合并全局注册表（`tools.getAll()`）和主对话自身视图（`tools.getAll(mainAgent)`），按名字去重。这样以后收窄主对话的工具集时，它仍能列出渠道可以用的全部工具；没有主对话时也能列。
-- **唤醒时的短提醒**（`SUGGESTION_REMINDER`，186 字符）：每条主对话唤醒消息（renderMainWakeMessage：反馈、发现、配置）和每条带渠道报告的回传通知，最后都加这一行；只有 script-blocked 的通知不加。这是有意的重复：工具说明和 system 都在请求开头的前缀里，而唤醒消息追加在历史末尾，是模型开始干活前最后读到的内容；而且只是追加，不破坏缓存。每次唤醒多出 188 字符，每条回传通知多出 187 字符。
+- **唤醒时的短提醒**（`SUGGESTION_REMINDER`）：反馈、找新渠道、配置、回顾以及带渠道报告的通知末尾，提醒卡片写给做决定的人、提示词写给助手，标题和说明用日期或星期代替相对时间。只有 script-blocked 的通知不加。
 
 ## 18. 其他对话也知道接了哪些来源：howToUse（2026-12-10）
 
@@ -672,13 +688,13 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **`GET /items` 的 `scope`**（取代 10.x）：按条目当前所在的列表算——全局列表为 `'global'`；会话所在工作区的列表为 `'workspace'`（包括经②出现的本工作区推送条目）；其他工作区为 `'other'`，并附 `home: { id, name }`（`name` 是 DSH 工作区标题，来自 `listWorkspaces` 钩子；拿不到时只有 `id`，前端显示「另一个工作区」）。没有会话 id 时，工作区条目都是 `'other'`。
 - **新路由 `POST /workspaces/:id/sessions` → `{ sessionId }`**：在该 DSH 工作区新建一个普通对话（`sessionController.create({ workspaceId })`，不带 `agentPreset`，由 DSH 用默认预设）。工作区不在 `listWorkspaces` 里回 404 `unknown-workspace`；宿主没有 `createSession` 钩子回 501。按工作区而不是按条目：Client 在提示词落进新对话之后才上报点击，建会话时条目还在列表里，但路由本身只需要工作区 id。
 - **点击 `'other'` 条目**：先把条目在界面上隐藏，再请宿主在 `home.id` 新建对话，用 `openWithDraft` 打开并预填；只有提示词确实落进了某个输入框，才上报点击（`markClicked`，宿主把它变成墓碑），失败则让条目重新显示：prompt 写入文本，再把标题里所有 `dsh://session/<id>` 链接（按出现顺序、同一对话只取一次、最多 3 个，DSH 一条消息最多引用 3 个对话）转成的 `@[链接文字](dsh-session:<base64url>)` 用输入框的 `addReferences` 插成会话引用芯片（不写进文本）；标题没有对话链接就只填 prompt。编码与 `@deepseek-ai/dsh-session-reference` 一致：`base64url(UTF-8(JSON.stringify(sessionId)))`，无填充；链接文字里的 `\` 和 `]` 前加 `\`。发送后 DSH 把被引用对话的只读快照带给新对话。新建或打开失败时在当前输入框下提示（`dock.newSessionFailed` / `dock.openSessionFailed`）。失败时不上报点击，条目恢复显示，可以再点。`'workspace'`、`'global'` 条目的点击不变。纯函数在 `client/src/dock/other-workspace.js`。
-- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；标题里有对话链接时，提示词下面一排小胶囊按钮，每个链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用），按上面的规则，成功后才 `markClicked`。没有说明小字，也没有「在当前对话做」（2026-12-17 用户决定删除：这种条目属于它自己的工作区，直接点就去那里；要在别处做，用户自己复制提示词）。列表里的淡化与全局条目相同（`data-scope='other'`）。
+- **详情卡片**（`'other'` 条目）：胶囊显示「来自 · <工作区名>」；标题里有对话链接时，说明下面一排小胶囊按钮，每个链接一个「打开 <链接文字>」（打开那个对话并预填 prompt，不带引用），按上面的规则，成功后才 `markClicked`。没有说明小字，也没有「在当前对话做」（2026-12-17 用户决定删除：这种条目属于它自己的工作区，直接点就去那里；要在别处做，用户自己复制提示词）。列表里的淡化与全局条目相同（`data-scope='other'`）。
 
 ## 20. 条目三个文字字段：title、detail、prompt（2026-12-11）
 
-- `title`：卡片和列表里的一行。长度只靠提示词：中文 8–25 字；其他语言按显示宽度算（汉字、假名、全角字符算 2，其余算 1），总宽 16–50。和中文规则等价，日文、英文、俄文用同一把尺。硬上限仍是 200 个可见字符。
-- `detail`（新，可为 null）：给人看的说明，显示在悬停卡片里：是什么事、来龙去脉、做了什么、接下来查什么。上限 2000 字符；提示词要求 1–3 句。
-- `prompt`（改为可为 null）：给 Agent 的指令，只在点击时填进输入框，卡片不显示。
+- `title`：列表和卡片共用的一行标题，让用户认出任务，或看懂查到了什么、建议做什么；必要时说清做了有什么用。提示词建议中文 8–25 字或其他语言相近宽度，已有的词可链接到事实出处。硬上限为可见 200 字符、含链接 2000 字符。
+- `detail`（可为 null）：给人看的卡片说明，用一两句补充标题没说的事：为何现在值得做、有什么影响或不做会卡在哪、哪些不确定性会影响选择。来源渠道和核实日期由界面显示。上限 2000 字符。
+- `prompt`（可为 null）：以用户口吻写给没看过上下文的 Agent，写清诉求、必要事实、精确出处、id、路径、时间、核实日期和操作限制。上限 8000 字符，点击才填进输入框。
 - 两者至少一个不为空（空白算空）；存储按原样，不互相写回。只在 `toItemView`（`GET /items`）里互相补位：`prompt = prompt ?? detail`，`detail = detail ?? prompt`。客户端卡片显示 `detail`，点击用 `prompt`。旧条目没有 detail，卡片照旧显示 prompt。
 - 工具：`td_event_create` / `td_event_update` 加 `detail`；`prompt` 和 `detail` 在 schema 里都不必填，但参数说明不提可以省略或回退，免得模型偷懒只写一个；数据层仍接受 null（两者都空则拒绝）。事件视图在有值时列出 `detail`，搜索也匹配 `detail`。
 - 预览布局加了一条「来自其他工作区」的样例（第三条），带自己的 detail，有可链接的对话时标题带一个对话链接，用来检查 §19 的卡片样式。
@@ -687,7 +703,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 ## 21. 线索池（lead pool）数据层（2026-12-16；0.3 定稿时改写）
 
-线索是一张便条：「这件事值得弄清，但还没弄清」，加上该去哪看。渠道和主对话都能放；主对话弄清后关闭并留下结论，避免重复查。本节定数据层（`host/core/leads.js`、`store`、`ops`）。
+线索是一张便条：「用户自己不太会去查、但答案可能改变下一步的问题」，加上该去哪看。已知任务做完没有，留给提醒和笔记。渠道和主对话都能放；主对话弄清后关闭并留下结论，避免重复查。本节定数据层（`host/core/leads.js`、`store`、`ops`）。
 
 - **数据形状** `TdLead`：`id`（`ld_` + 12 位，由调用方的 `newId('ld')` 生成）、`question`（去首尾空白后 1–300 字符）、`why`（0–600）、`where`（去哪看，自由文本，0–1200）、`notBefore`（`'YYYY-MM-DD'|null`，到那天之前不值得再看）、`from`（`{kind:'channel', channelId}` 或 `{kind:'main'}`）、`createdAt`、`status`（`open | closed`）、`statusAt`、`outcome`（`told | noted | nothing | dropped | null`）、`conclusion`（`string|null`，关闭时必填，超过 4000 字符的部分截掉并标注 `[… truncated: N more characters]`）、`eventId`（`string|null`，由它产生的建议条目 id，可后补）。字段超长或日期不存在一律拒绝（`invalid-input`），只有 `conclusion` 截断。
 - **关闭**：只有 `open → closed`，必须给 `outcome`（told = 查到了并已告诉用户；noted = 属实但不值得打扰，记进笔记；nothing = 没事；dropped = 不再值得查）和 `conclusion`。已关闭的再关返回 `{ok:false, code:'not-open'}`；不存在返回 `not-found`。
@@ -710,23 +726,22 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - 在 `td_event_create` / `td_event_update` 都能写，同锚点更新时没传就保留。事件视图只在 discovery 时列出。`GET /items` 的每个条目一律带 `kind`。界面上两种条目长得一样，只在说明卡底部给发现型多一个「发现」。0.3 开发中的 `shortTitle` 和卡片按钮文字 `actionLabel` 已删除。
 - `channelId` 可为 null，仅限 `kind: 'discovery'`；提醒仍要求非空字符串。null 渠道：`toItemView` 的 `channelName` 为空串、`channelIcon` 为 null；渠道删除合并、锚点对账只按 id 匹配，不受影响。
 - `td_event_create` 新参数 `leadId`：创建或同锚点更新成功后用 `setLeadEventOp` 回填线索的 `eventId`。回填失败不回滚、不抛错，结果带 `leadLink: {leadId, linked:false, error}`。
-- 写法：`td_event_create` 的写法规则与 0.2.1 相同，只增加一条「发现型的标题先说查到的事实，再说建议做什么」；detail 的定义仍以参数说明为准（§20）。`pushGlobal` 说明加半句：值得在每个工作区都看到的发现也可以用它。
+- 写法：一事一条，标题与说明用日期或星期代替相对时间；情况有变时，为第一次看到的人重写标题和说明，同步更新提示词（§20）。`pushGlobal` 也适用于值得在每个工作区看到的发现。
 - 按类型的反馈数字：`kindStats(events, now, 14)` 从事件本身统计。`shown` = `firstShownAt` 在窗口内；`clicked` / `skipped` / `notInterested` = `statusAt` 在窗口内的对应墓碑。`renderWakeNotice` 在有发现型数字非零时渲染「By kind, last 14 days」两行；每日回顾一律带这两行；常驻上下文不含。
 - `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。供回顾调频使用。
 - 显示顺序：`selectDisplayEvents` 保持 §19 的严格优先级，不为发现型预留位置。
 
-## 24. 线索工具与每日回顾（2026-12-16；0.3 定稿时改写，取代一次性调查对话）
+## 24. 线索工具与每日回顾（2026-12-16；0.3 定稿时改写）
 
-- **不再单开调查对话**。主对话想弄清一件事时，问持有材料的渠道（`td_channel_ask`，涉及几个问几个，可同时问），自己比对下结论；材料不在任何渠道里时自己看（主对话工具集不收窄），反复要用的就建成渠道。没有任何「创建子代理」的工具。
+- 主对话想弄清一件事时，问持有材料的渠道（`td_channel_ask`，涉及几个问几个，可同时问），自己比对下结论；材料不在任何渠道里时自己看（主对话工具集不收窄），反复要用的就建成渠道。没有任何「创建子代理」的工具。
 - **线索工具**：主对话有 `td_lead_add`（question、why、where、notBefore；from main）、`td_lead_list`（status `open`（默认）/ `closed` / `all`，可加 `query` 匹配 question、why、where、conclusion；每条给 id、status、question、why、where、notBefore、到期前的 `notYet`、from、added，关闭的带 closed 时间、outcome、conclusion 前 300 字、eventId）、`td_lead_close`（id、outcome、conclusion）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
 - **配置**：沿用 `investigationsPerDay`（0–2，默认 1；键名不改），含义为每天回顾唤醒的次数；随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改会变 custom；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`）。
 - **每日回顾**：心跳的主对话任务依次 deliver → discover → review。`reviewDecision`：定额（`reviewQuota(cfg)`）大于 0；今天的回顾次数（`state.reviewAts`，保留最近 4 个时间）小于定额；同一天第二次至少隔 `REVIEW_MIN_GAP_HOURS` = 6 小时；当天第一次需距上次回顾日满 `reviewIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))` 天（发现型每连续被跳过 3 条多隔一天，点击复位）；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。另外要过每日预算的常规检查（`wakeAllowed`），不另设门槛。**池子里没有线索时也唤醒**：没变的东西出了问题只有在回顾里才会被提出来。满足时以 `source:'review'` 唤醒主对话（`renderReviewWakeMessage`）。回合跑过（完成，或花了调用后被停）就记下时间，失败 1 小时内不重发。
 - **回顾消息**：先是目标和理由（`REVIEW_GOAL`），然后是数据：开着的线索（id、问题、放了多久、是否还没到时候）；每个渠道（名称、是否启用、`lastNewReportAt`、`lastWakeAt`、脚本上次运行时间与失败的脚本）；按类型的反馈统计。末尾是 `SUGGESTION_REMINDER`。
-- 删除的 0.3 开发中机制：`td_investigate`、`host/investigate.js`、调查对话（创建、等待、归档、`state.investigationSessionId`）、`td_investigation_report`、调查员系统提示词、`workspace/investigations/`、`INVESTIGATION_MIN_BUDGET`、线索的 `checking` 状态及「没回报就放回 open」。
 
 ## 25. 提示词与笔记分节（2026-12-16；0.3 定稿时改写）
 
-- 主对话目标：了解用户（在忙什么、在意什么、和谁有关、材料在哪），有意识地在工作中形成并记在笔记里；建议分提醒与发现两类，发现的定义见 §23，不列固定的对照类型。「用户不用动手」不是终点：可能牵涉用户别的事时记成线索。唤醒末尾提醒保留「No action needed can still be a lead」。
+- 主对话目标：了解用户（在忙什么、在意什么、和谁有关、材料在哪），有意识地在工作中形成并记在笔记里；建议分提醒与发现两类，发现的定义见 §23，不列固定的对照类型。「用户不用动手」不是终点：可能牵涉用户别的事时记成线索。
 - 读内容主要交给渠道（读得便宜、原始内容不占主对话），所以主对话对一个来源的了解主要来自报告和回答；需要复核原件时主对话可以自己直接看。
 - 渠道读变化的内容（消息的正文、文档的新内容、一次改动的内容），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步，并要求渠道指令写上渠道判断「什么对用户要紧」所需要知道的关于用户的事，情况变了就更新。内置对话渠道：用户在对话里反复提到某个这台机器读不到的地方（应用、网站、账号）时在报告里说出来。渠道的「安静唤醒」消息说明脚本可能瞎了，要用脚本以外的办法核对来源。
 - **预算不告诉模型**：系统提示词、常驻上下文、渠道唤醒与提问消息、工具说明里都不出现剩余次数或「计入预算」；`task-discovery:budget` 常驻上下文已删除。预算机制本身不变：每日上限照常，到顶时 `WRAP_UP_NOTICE` 让当前回合收工；`td_channel_run_scripts` 被预算拦下时结果照常说明原因。
@@ -739,3 +754,16 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 心跳：`runsScriptRounds` 为真就照常跑脚本轮（脚本、对话探测、锚点对账），发现的条目进渠道 `pending` 排队；只有 `isOperational`（ok）时才唤醒渠道、主对话和做压缩。
 - 状态从正常变成模型不可用、以及恢复时，各写一条日志：`logger` 一条，store 变更日志一条（`target:'config'`、`targetId:'models'`、`action: unavailable | available`，bump rev 让设置页刷新）。恢复后立即跑一轮，排队的条目交给渠道。
 - `GET /status` 的 `nextScriptRoundAt` 用同一个 `runsScriptRounds` 计算，与调度器一致（主对话缺失时为 null；只是模型不可用时是真实的下一轮时间）。
+
+## 27. 渠道全貌和开场回顾（0.3）
+
+- **单个渠道**：新建渠道或新建、重建渠道对话时，`briefedSessionId` 置为 `null`。`briefOwed(ch, sessionState)` 在对话状态不是 `ok`，或该字段已定义且不等于 `sessionId` 时为真；旧存档缺字段且对话仍有效时视为已交。单个渠道补报不触发全体重报或开场回顾。
+- **全体补报**：新主对话在配置请求投递前清空所有未删除渠道的 `briefedSessionId`，配置轮跑过后置 `state.openingReviewOwed = true` 并尽快跑一轮；配置中已试跑交过全貌的不重复交。定时或手动轮开始前，`noteResume()` 若发现上轮时间非空且距今已达 `scriptIntervalMin` 指定的间隔再加 `RESUME_BRIEF_MS`（24 小时），也清空这些字段并置开场标志。正常的一天一次不算暂停。停用渠道等重新启用才报。
+- **唤醒**：`overview` 优先于 `pending`、最短间隔和静默复查；内置对话渠道、配置试跑、手动自查也适用。请求从来源本身读取当前仍与用户有关的未结事项，不限脚本增量；有待处理内容时同批带上。成功或 `guard` 时把当时的渠道对话 id 记入 `briefedSessionId`，其他失败仍欠全貌。
+- **开场回顾**：`openingReviewOwed` 且 `reviewQuota(cfg) > 0` 时，用 `source: 'review'`、`opening: true` 汇总这一轮。等待脚本轮结束、没有 `briefRoundOwed`、`pendingRelays` 或 `kickoffPending`。因额度未交全貌时，调度器的内存标志 `briefRoundOwed` 让额度恢复后先补跑一轮。这里等的是轮次和回传，不要求每个失败渠道都成功。
+- 开场回顾仍受每日调用上限、主对话忙碌、用户活跃和失败退避限制，但不受当日已回顾次数、6 小时间隔及跳过发现后的休息日限制。跑过后照常写 `reviewAts`，清掉开场标志。`investigationsPerDay = 0` 时不开任何回顾，不清开场标志，也不阻止渠道补报。
+
+## 28. 同轮叫醒顺序（0.3）
+
+- `runRound` 先并发完成全部启用渠道的脚本和内置对话探测，再按同一时刻重新读取渠道，以 `channelWakeReason` 选出到期渠道。`wakeLimiter` 按 `agentConcurrency` 限流：试跑（`-Infinity`）优先于轮次队列；轮次中先欠全貌的，再其他到期渠道。各组内从没叫醒过的先，之后按 `lastWakeAt` 从早到晚；不打断已经开始的回合。手动单渠道自查不排这个队。
+- 排到时重读渠道并重算原因；已经有同渠道唤醒在跑就等它结束，不再重复启动。启动前再看额度、启用状态、是否还欠全貌及开始配置状态。失败但用过调用或调用数未知也算轮过，待处理内容保留；成功、`guard`、零调用失败、`busy` 与额度跳过对进度和计时的影响见 §7、§22、§27。

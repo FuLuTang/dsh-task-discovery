@@ -40,6 +40,7 @@
   "unit.count": "同時",
   "unit.token": "トークン",
   "unit.percent": "%",
+  "unit.times": "回",
   "validate.notNumber": "数字を入力してください",
   "validate.notInteger": "整数を入力してください",
   "validate.required": "必須",
@@ -502,6 +503,6 @@
   "preview.item8.detail": "月曜に法務が共有ドライブの契約書テンプレートを更新し、支払条件が45日から30日に変わりました。先週2社の顧客に送った見積書を確認したところ、どちらも45日のままです。確認を実行すると、2件の見積書の相違点と該当顧客が一覧表示されます。修正するかどうかはあなたが決められます。",
   "preview.item8.prompt": "（サンプル）先週送った2件の見積書と新しい契約書テンプレートを比較し、一致しない点と該当する顧客を挙げて。",
   "preview.item8.channel": "共有ドライブ",
-  "field.investigationsPerDay.label": "1 日の調査回数",
-  "field.investigationsPerDay.desc": "強いモデルが 1 日に深く調べる手がかりの上限数です。1 日の上限に含まれます。0 で調査しません。"
+  "field.investigationsPerDay.label": "1 日の振り返り回数",
+  "field.investigationsPerDay.desc": "プラグインが 1 日にメインの会話を起こして日々の振り返りを行う上限回数です。1 日の上限に含まれます。0 で振り返りを行いません。"
 }

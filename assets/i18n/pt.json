@@ -22,6 +22,7 @@
   "unit.count": "por vez",
   "unit.token": "tokens",
   "unit.percent": "%",
+  "unit.times": "vezes",
   "validate.notNumber": "Digite um número",
   "validate.notInteger": "Digite um número inteiro",
   "validate.required": "Obrigatório",
@@ -502,6 +503,6 @@
   "preview.item8.detail": "Na segunda, o Jurídico atualizou o modelo de contrato no Drive compartilhado: o prazo de pagamento caiu de 45 para 30 dias. Conferi os orçamentos que você enviou para dois clientes na semana passada; ambos ainda dizem 45 dias. A conferência vai listar as diferenças dos dois orçamentos e os clientes afetados; se vai corrigir ou não, você decide.",
   "preview.item8.prompt": "(Exemplo) Compare os dois orçamentos enviados na semana passada com o novo modelo de contrato e liste as divergências e os clientes afetados.",
   "preview.item8.channel": "Drive compartilhado",
-  "field.investigationsPerDay.label": "Investigações por dia",
-  "field.investigationsPerDay.desc": "Quantas pistas o modelo forte pode investigar a fundo por dia, no máximo; conta para o limite diário. 0 desativa as investigações."
+  "field.investigationsPerDay.label": "Revisões por dia",
+  "field.investigationsPerDay.desc": "Quantas vezes por dia o plug-in pode despertar a conversa principal para uma revisão diária, no máximo; conta para o limite diário. 0 desativa as revisões."
 }

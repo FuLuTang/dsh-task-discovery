@@ -22,6 +22,7 @@
   "unit.count": "a la vez",
   "unit.token": "tokens",
   "unit.percent": "%",
+  "unit.times": "veces",
   "validate.notNumber": "Introduce un número",
   "validate.notInteger": "Introduce un número entero",
   "validate.required": "Obligatorio",
@@ -502,6 +503,6 @@
   "preview.item8.detail": "El lunes, Legal actualizó la plantilla de contrato en la unidad compartida y cambió el plazo de pago de 45 a 30 días. Revisé los presupuestos que enviaste la semana pasada a dos clientes: ambos siguen indicando 45 días. Al revisarlos se mostrarán las diferencias de ambos presupuestos y los clientes afectados; tú decides si corregirlos.",
   "preview.item8.prompt": "(Ejemplo) Compara los dos presupuestos enviados la semana pasada con la nueva plantilla de contrato y lista las diferencias y los clientes afectados.",
   "preview.item8.channel": "Unidad compartida",
-  "field.investigationsPerDay.label": "Investigaciones al día",
-  "field.investigationsPerDay.desc": "Cuántas pistas puede investigar a fondo el modelo potente cada día, como máximo; cuenta para el límite diario. 0 las desactiva."
+  "field.investigationsPerDay.label": "Revisiones al día",
+  "field.investigationsPerDay.desc": "Cuántas veces al día puede despertar el complemento la conversación principal para hacer una revisión diaria, como máximo; cuenta para el límite diario. 0 las desactiva."
 }
