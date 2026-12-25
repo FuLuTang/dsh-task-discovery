@@ -1,0 +1,48 @@
+# Publishing a GitHub Release publishes the same version to npm (trusted publishing, no token)
+# and attaches the package tarball to the Release.
+name: Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+
+      - name: Tag matches package.json version
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          test "${GITHUB_REF_NAME#v}" = "$version" || { echo "tag ${GITHUB_REF_NAME} does not match version $version"; exit 1; }
+
+      - name: Publish to npm
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if npm view "dsh-task-discovery@$version" version >/dev/null 2>&1; then
+            echo "dsh-task-discovery@$version is already on npm"
+          else
+            npm publish --access public
+          fi
+
+      - name: Attach the tarball to the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$(npm pack --silent)"
+          gh release upload "${GITHUB_REF_NAME}" "$file" --clobber
