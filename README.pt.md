@@ -312,7 +312,7 @@ Ficam para trás: a pasta de dados acima e as conversas principal e de canal no 
 O plugin é instalado a partir do GitHub; ele não é publicado no npm. Pela linha de comando, informe o perfil com que você roda o DSH (normalmente `web` para o aplicativo web, `desktop` para o aplicativo de desktop). Recomenda-se fixar a tag da versão:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 Depois, confira no painel **Plug-ins** se ele está ativado. Se o DSH em execução não o reconhecer, reinicie o DSH uma vez. Para desinstalar, veja [Pausar e desinstalar](#pausar-e-desinstalar).

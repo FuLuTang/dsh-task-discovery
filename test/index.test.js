@@ -71,7 +71,7 @@ test('apply registers routes, opens the store and syncs workspaces', async (t) =
   const base = await serve(t, f.routes[0])
   const st = await (await fetch(`${base}/task-discovery/api/status`)).json()
   assert.equal(st.state, 'unconfigured')
-  assert.equal(st.version, '0.3.1')
+  assert.equal(st.version, '0.3.2')
   let chans
   for (let i = 0; i < 50; i++) {
     chans = await (await fetch(`${base}/task-discovery/api/channels`)).json()

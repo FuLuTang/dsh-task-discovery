@@ -313,7 +313,7 @@ Der Datenordner sowie das Hauptgespräch und die Kanalgespräche im Arbeitsberei
 Das Plugin wird von GitHub installiert, nicht von npm. Auf der Kommandozeile nennen Sie das Profil, mit dem Sie DSH starten. Meist ist das `web` für die Web-App oder `desktop` für die Desktop-App. Es wird empfohlen, den Release-Tag anzugeben:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 Prüfen Sie danach im Panel **Plugins**, dass das Plugin aktiviert ist. Nimmt das laufende DSH es nicht auf, starten Sie DSH einmal neu. Zum Deinstallieren siehe [Pausieren und Deinstallieren](#pausieren-und-deinstallieren).

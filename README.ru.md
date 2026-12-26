@@ -315,7 +315,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 Плагин ставится из GitHub и не публикуется в npm. В командной строке укажите профиль, с которым запускаете DSH (обычно `web` для веб-приложения и `desktop` для десктопного). Рекомендуется закреплять тег релиза:
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 Потом проверьте в панели **Плагины**, что плагин включён. Если запущенный DSH его не подхватил, перезапустите DSH один раз. Удаление описано в разделе [Пауза и удаление](#пауза-и-удаление).

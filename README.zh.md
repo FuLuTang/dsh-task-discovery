@@ -313,7 +313,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 插件从 GitHub 安装，没有发布到 npm。用命令行安装时要指明你运行 DSH 用的 profile（网页版通常是 `web`，桌面版是 `desktop`），建议固定到发布标签：
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 装完到**插件**面板确认它已启用；如果正在运行的 DSH 没有加载它，重启一次 DSH。卸载见[暂停与卸载](#暂停与卸载)。

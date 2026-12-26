@@ -313,7 +313,7 @@ process.stdout.write(JSON.stringify({ items, progress: { latest: latest.version 
 プラグインは GitHub からインストールします。npm には公開されていません。コマンドラインでは、DSH を起動するプロファイル名を指定します（Web アプリなら通常は `web`、デスクトップアプリなら `desktop`）。リリースのタグを固定することをおすすめします。
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 その後、**プラグイン**パネルで有効になっているか確認してください。起動中の DSH が認識しない場合は、DSH を一度再起動してください。アンインストールについては、[一時停止とアンインストール](#一時停止とアンインストール) を参照してください。

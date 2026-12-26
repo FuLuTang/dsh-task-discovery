@@ -313,7 +313,7 @@ Le dossier de données ainsi que la conversation principale et les conversations
 Le plugin s'installe depuis GitHub ; il n'est pas publié sur npm. En ligne de commande, indiquez le profil avec lequel vous lancez DSH (en général `web` pour l'application web, `desktop` pour l'application de bureau). Il est recommandé de fixer l'étiquette de version :
 
 ```sh
-dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.0
+dsh plugin --profile web add github:FuLuTang/dsh-task-discovery#v0.3.2
 ```
 
 Ensuite, vérifiez dans le panneau **Plugins** qu'il est activé ; si le DSH en cours d'exécution ne le détecte pas, redémarrez DSH une fois. Pour la désinstallation, voir [Mettre en pause et désinstaller](#mettre-en-pause-et-désinstaller).

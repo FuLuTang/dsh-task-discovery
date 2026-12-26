@@ -5,7 +5,7 @@
 //
 // Expansion (the user's rule): show every title in full when it fits; otherwise give the chip
 // under the pointer (or keyboard focus) its full width while the others shrink towards icon +
-// ~14 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
+// ~15 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
 //  - it starts as soon as the pointer is on a chip's main body (no delay since revision 3);
 //  - never from ↗ or ×, and never from mouse/touch or programmatic focus (keyboard only);
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
@@ -25,7 +25,7 @@ import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
 /** Leave room for the action after a leading date. */
-const MIN_PROBE = { id: '__probe__', title: '一二三四五六七八九十甲乙丙丁', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
+const MIN_PROBE = { id: '__probe__', title: '一二三四五六七八九十甲乙丙丁戊', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
 
 function useNaturalWidths(items, measureEl, containerWidth) {
