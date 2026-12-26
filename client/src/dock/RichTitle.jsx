@@ -58,9 +58,10 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
     <span className={className}>
       {segments.map((segment, index) => (segment.type === 'session' && openSession
         ? (
-          <button
+          // A native button stays atomic even with display:inline; allow ellipsis inside the label.
+          <span
             key={index}
-            type="button"
+            role="button"
             className="tdx-inline-link"
             data-kind="session"
             data-tip="session"
@@ -68,7 +69,19 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
             aria-label={t('dock.openSession', { title: segment.text })}
             aria-busy={opening.has(index) ? 'true' : undefined}
             data-opening={opening.has(index) ? 'true' : undefined}
-            tabIndex={tabIndex}
+            tabIndex={tabIndex ?? 0}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              if (!event.repeat && event.key === 'Enter') event.currentTarget.click()
+            }}
+            onKeyUp={(event) => {
+              if (event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              event.currentTarget.click()
+            }}
             onClick={(event) => {
               event.stopPropagation()
               if (longTouch()) return
@@ -79,7 +92,7 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
             {segment.text}
             {opening.has(index) ? <span className="tdx-link-spinner" aria-hidden="true" /> : <Icon name="message-square" size={10} plain />}
             {opening.has(index) ? <span className="tdx-sr-only" role="status">{t('dock.openingSession')}</span> : null}
-          </button>
+          </span>
         )
         : segment.type === 'link'
         ? (

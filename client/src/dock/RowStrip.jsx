@@ -1,25 +1,22 @@
 // Single-row layout for conversations that already have turns.
 //
 // A hidden measuring layer renders every chip at natural width plus a probe chip whose
-// title is six CJK characters; planRow() turns those widths and the container width into
-// per-chip widths, or decides to collapse into one "N suggestions" button.
+// title is twelve CJK characters; planStrip() reserves a +N toggle only on overflow.
 //
 // Expansion (the user's rule): show every title in full when it fits; otherwise give the chip
 // under the pointer (or keyboard focus) its full width while the others shrink towards icon +
-// ~6 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
+// ~14 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
 //  - it starts as soon as the pointer is on a chip's main body (no delay since revision 3);
 //  - never from ↗ or ×, and never from mouse/touch or programmatic focus (keyboard only);
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
-import { Icon } from '../ui/Icon.jsx'
-import { pluralKey } from '../i18n/problems.js'
+import { MoreButton, OverflowRow } from './OverflowRow.jsx'
 import { hoverLeaveWatch, openDetailCard } from './hover-leave.js'
-import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planRow, pointerTarget, samePointerTarget } from './row-layout.js'
+import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planStrip, pointerTarget, samePointerTarget } from './row-layout.js'
 import { currentModality, shouldExpandOnFocus } from '../ui/input-guard.js'
-import { StackList } from './StackList.jsx'
 import { SuggestionItem } from './SuggestionItem.jsx'
 import { useRovingRemoval } from './useRovingRemoval.js'
 import { rowTransitions } from './stack-motion.js'
@@ -27,8 +24,8 @@ import { foldsTouchExpansion } from '../ui/long-press.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
-/** Six ideographs: the minimum readable title (PLAN §7: icon + about six characters). */
-const MIN_PROBE = { id: '__probe__', title: '一二三四五六', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
+/** Leave room for the action after a leading date. */
+const MIN_PROBE = { id: '__probe__', title: '一二三四五六七八九十甲乙丙丁', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
 
 function useNaturalWidths(items, measureEl, containerWidth) {
@@ -37,7 +34,7 @@ function useNaturalWidths(items, measureEl, containerWidth) {
     const layer = measureEl.current
     if (!layer) return
     const nodes = [...layer.children]
-    if (nodes.length !== items.length + 1) return
+    if (nodes.length !== items.length + 2) return
     const read = el => Math.ceil(el.getBoundingClientRect().width)
     const probe = read(nodes[items.length])
     // Trailing-button zone of each chip (↗, ×, end padding): the pointer must not land there.
@@ -47,10 +44,11 @@ function useNaturalWidths(items, measureEl, containerWidth) {
     }
     const next = {
       naturals: nodes.slice(0, items.length).map(read),
-      mins: items.map(() => probe),
+      minWidth: probe,
+      moreWidth: read(nodes[items.length + 1]),
       actions: nodes.slice(0, items.length).map(actionZone),
     }
-    const same = prev => prev && prev.mins.join() === next.mins.join() && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join()
+    const same = prev => prev && prev.minWidth === next.minWidth && prev.moreWidth === next.moreWidth && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join()
     setWidths(prev => (same(prev) ? prev : next))
   }, [items, measureEl])
 
@@ -67,30 +65,25 @@ function useNaturalWidths(items, measureEl, containerWidth) {
 
 export function RowStrip({ items, env }) {
   const [rootRef, width] = useElementWidth()
-  const rootEl = useRef(null)
-  const setRoot = useCallback((el) => { rootEl.current = el; rootRef(el) }, [rootRef])
   const measureRef = useRef(null)
-  const [listOpen, setListOpen] = useState(false)
-  const moreRef = useRef(null)
-  const listId = useId()
   const roving = useRovingRemoval(items, env.focusComposer)
   const natural = useNaturalWidths(items, measureRef, width)
 
   const plan = natural && width > 0
-    ? planRow({ available: width, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins })
+    ? planStrip({ available: width, gap: GAP_PX, ...natural })
     : null
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
   // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
   // instead of reusing stale widths.
   const [expanded, setExpanded] = useState(null)
   const expandedIndex = expanded ? items.findIndex(item => item.id === expanded.id) : -1
-  const layoutInput = natural && width > 0
-    ? { naturals: natural.naturals, minWidth: natural.mins, available: width, gap: GAP_PX, actionWidths: natural.actions }
+  const layoutInput = plan && !plan.hidden
+    ? { naturals: natural.naturals, minWidth: natural.minWidth, available: width, gap: GAP_PX, actionWidths: natural.actions }
     : null
   const expandedWidths = layoutInput && expandedIndex >= 0
     ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x })
     : null
-  const widths = plan && !plan.fits && !plan.collapsed ? (expandedWidths ?? plan.widths) : null
+  const widths = plan && !plan.fits && !plan.hidden ? (expandedWidths ?? plan.widths) : null
 
   // Removal / arrival motion (REVISION-4, like the vertical list): a removed chip fades out where
   // it was (an absolutely placed copy, so it takes no room), the others glide to their new place
@@ -145,7 +138,7 @@ export function RowStrip({ items, env }) {
     }, 200)
     motionTimers.current.add(timer)
     return undefined
-  }, [items, widths])
+  }, [items, widths, plan?.hidden])
   const motionTimers = useRef(new Set())
   useEffect(() => () => { for (const timer of motionTimers.current) clearTimeout(timer) }, [])
 
@@ -158,7 +151,7 @@ export function RowStrip({ items, env }) {
   const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null
   const idsKey = items.map(item => item.id).join('\n')
   const prevIds = useRef(null)
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     const next = idsKey ? idsKey.split('\n') : []
     if (pointerInside.current && itemsShifted(prevIds.current, next)) env.noteShift?.()
     prevIds.current = next
@@ -238,8 +231,6 @@ export function RowStrip({ items, env }) {
   const onPointerMove = (event) => {
     // Moves inside the portaled detail card bubble here through React: they are not row moves.
     if (!rowEl.current?.contains(event.target)) return
-    stopLeaveWatch()
-    pointerInside.current = true
     const rowLeft = event.currentTarget.getBoundingClientRect().left
     lastX.current = event.clientX - rowLeft
     lastPoint.current = { x: event.clientX, y: event.clientY }
@@ -276,7 +267,12 @@ export function RowStrip({ items, env }) {
     if (event?.pointerType === 'touch') return finishLeave()
     if (leaveWatch.current) return
     if (!openDetailCard()) return finishLeave()
-    leaveWatch.current = hoverLeaveWatch({ row: rowEl.current, card: openDetailCard, onGone: finishLeave })
+    leaveWatch.current = hoverLeaveWatch({ row: event.currentTarget, card: openDetailCard, onGone: finishLeave })
+  }
+  const markInside = event => {
+    if (!event.currentTarget.contains(event.target)) return // portaled card
+    stopLeaveWatch()
+    pointerInside.current = true
   }
   const onFocusExpand = (index, event) => {
     if (index === null) {
@@ -321,17 +317,31 @@ export function RowStrip({ items, env }) {
 
   // Focus moved by code right after a removal (useRovingRemoval) must not reflow the row.
   const programmaticUntil = useRef(0)
-
-  // "N suggestions" list: Escape or a press outside folds it back.
-  useEffect(() => {
-    if (!listOpen) return undefined
-    const onDown = (event) => {
-      if (!rootEl.current?.contains(event.target) && !event.target.closest?.('.tdx-card')) setListOpen(false)
-    }
-    document.addEventListener('pointerdown', onDown, true)
-    return () => document.removeEventListener('pointerdown', onDown, true)
-  }, [listOpen])
-  useEffect(() => { if (plan && !plan.collapsed) setListOpen(false) }, [plan?.collapsed])
+  // The two layouts mount different lists. Keep the identity, not the old
+  // index, and don't steal focus if the user moved outside the strip.
+  const focused = useRef(null)
+  const rememberFocus = event => {
+    const node = event.target
+    if (!event.currentTarget.contains(node)) return
+    const chip = node.closest('[data-chip-index]')
+    const id = chip ? items[Number(chip.dataset.chipIndex)]?.id : items[plan?.widths.length]?.id
+    focused.current = { node, id, strip: event.currentTarget }
+  }
+  useIsoLayoutEffect(() => {
+    const saved = focused.current
+    if (!saved || saved.node.isConnected) return
+    focused.current = null
+    if (document.activeElement !== document.body) return
+    const index = items.findIndex(item => item.id === saved.id)
+    if (index < 0) return // removal is handled separately by useRovingRemoval
+    const target = saved.strip.querySelector(`[data-chip-index="${index}"] .tdx-item-hit`)
+      ?? saved.strip.querySelector('.tdx-overflow > .tdx-more')
+    programmaticUntil.current = Date.now() + 1000
+    target?.focus({ preventScroll: true })
+    // When the toggle stands in for a hidden chip, keep that chip's identity
+    // until focus actually leaves the toggle (e.g. a resize back to wide).
+    if (focused.current?.node === target) focused.current.id = saved.id
+  }, [plan?.hidden, idsKey])
 
   /** Body click on a chip: ignored inside the armed dead zone, else the normal use path. */
   const useChip = (item, index, info) => {
@@ -352,38 +362,8 @@ export function RowStrip({ items, env }) {
   }
 
   let body = null
-  if (plan?.collapsed) {
-    const label = listOpen
-      ? env.t('dock.more.collapse')
-      : env.t(pluralKey('dock.more', items.length, env.t), { count: items.length })
-    body = (
-      <div
-        className="tdx-more-wrap"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && listOpen && !event.defaultPrevented) {
-            event.preventDefault()
-            setListOpen(false)
-            moreRef.current?.focus()
-          }
-        }}
-      >
-        <button
-          ref={moreRef}
-          type="button"
-          className="tdx-more"
-          aria-expanded={listOpen}
-          aria-controls={listOpen ? listId : undefined}
-          onClick={() => setListOpen(open => !open)}
-        >
-          <Icon name="sparkles" size={14} className="tdx-item-icon" />
-          <span className="tdx-item-title">{label}</span>
-          <svg className="tdx-chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-            <path d="M2.5 6.5 5 4l2.5 2.5" stroke="currentColor" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-        {listOpen ? <StackList id={listId} items={items} env={env} className="tdx-stack tdx-stack-popout" /> : null}
-      </div>
-    )
+  if (plan?.hidden) {
+    body = <OverflowRow items={items} env={env} plan={plan} width={width} moreWidth={natural.moreWidth} gap={GAP_PX} roving={roving} dismiss={dismiss} />
   } else {
     body = (
       <div
@@ -396,7 +376,6 @@ export function RowStrip({ items, env }) {
         style={lockPad === null ? undefined : { paddingInlineStart: lockPad }}
         onPointerEnter={onRowPointerEnter}
         onPointerMove={onPointerMove}
-        onPointerLeave={onPointerLeave}
       >
         {items.map((item, index) => (
           <ErrorBoundary key={item.id} label={`suggestion ${item.id}`} resetKey={item.title}>
@@ -449,9 +428,15 @@ export function RowStrip({ items, env }) {
   }
 
   return (
-    <div ref={setRoot} className="tdx-strip">
+    <div ref={rootRef} className="tdx-strip" onPointerEnter={markInside} onPointerMoveCapture={markInside}
+      onPointerLeave={onPointerLeave} onFocusCapture={rememberFocus}
+      onBlurCapture={event => {
+        const node = event.target
+        // A detached node may blur during the layout swap itself.
+        queueMicrotask(() => { if (focused.current?.node === node && document.activeElement !== node) focused.current = null })
+      }}>
       {body}
-      <div ref={measureRef} className="tdx-measure" aria-hidden="true">
+      <div ref={measureRef} className="tdx-measure" aria-hidden="true" inert>
         {[...items, MIN_PROBE].map((item, index) => (
           // A failed copy still leaves one (empty) child, so the measurement count stays aligned.
           <ErrorBoundary key={item.id} label={`suggestion ${item.id} (measure)`} resetKey={item.title} fallback={<span className="tdx-item tdx-chip" data-failed="true" />}>
@@ -470,6 +455,7 @@ export function RowStrip({ items, env }) {
           />
           </ErrorBoundary>
         ))}
+        <MoreButton count={2} tabIndex={-1} />
       </div>
     </div>
   )

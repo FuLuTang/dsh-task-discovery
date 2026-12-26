@@ -1009,9 +1009,9 @@ var en_default = {
   "dock.dismiss": "Dismiss suggestion: {title}",
   "dock.openLink": "Open link: {title}",
   "dock.use": "Put in the composer: {title}",
-  "dock.more.one": "{count} suggestion",
-  "dock.more.other": "{count} suggestions",
-  "dock.more.collapse": "Hide suggestions",
+  "dock.more.one": "{count} more suggestion",
+  "dock.more.other": "{count} more suggestions",
+  "dock.more.collapse": "Collapse suggestions",
   "hint.error": "{app} error: {reason}",
   "hint.separator": "; ",
   "problem.no-main-model": "No model is selected for suggestions",
@@ -1525,8 +1525,8 @@ var zh_default = {
   "dock.dismiss": "不再显示这条推荐：{title}",
   "dock.openLink": "打开链接：{title}",
   "dock.use": "填入输入框：{title}",
-  "dock.more.one": "{count} 条推荐",
-  "dock.more.other": "{count} 条推荐",
+  "dock.more.one": "还有 {count} 条推荐",
+  "dock.more.other": "还有 {count} 条推荐",
   "dock.more.collapse": "收起推荐",
   "hint.error": "{app}出错：{reason}",
   "hint.separator": "；",
@@ -1726,9 +1726,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-inline-link {
   position: relative;
   z-index: 2;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
+  display: inline;
   color: inherit;
   text-decoration: underline dashed;
   text-decoration-color: var(--dsw-alias-label-secondary);
@@ -1750,11 +1748,16 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 
 .tdx-inline-link[data-opening='true'] { cursor: progress; opacity: 0.7; }
 
+.tdx-inline-link svg, .tdx-link-spinner {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 3px;
+}
+
 .tdx-link-spinner {
-  flex: none;
-  align-self: center;
-  width: 9px;
-  height: 9px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
@@ -1772,7 +1775,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   white-space: nowrap;
 }
 
-.tdx-inline-link svg { flex: none; align-self: center; color: var(--dsw-alias-label-secondary); }
+.tdx-inline-link svg { color: var(--dsw-alias-label-secondary); }
 .tdx-inline-link:hover { text-decoration-color: currentColor; }
 .tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
 
@@ -1913,10 +1916,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   to { opacity: 1; transform: none; }
 }
 
-.tdx-stack-popout {
-  margin-top: 6px;
-}
-
 /* ---------- existing conversation: single row ---------- */
 
 .tdx-strip {
@@ -1960,16 +1959,32 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   justify-content: center;
 }
 
-/* Collapsed "N suggestions": the button (and its list) centred as well. */
-.tdx-more-wrap {
+.tdx-overflow, .tdx-overflow-list {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-.tdx-more-wrap > .tdx-stack-frame {
-  align-self: stretch;
+.tdx-overflow[data-center='true'] { justify-content: center; }
+.tdx-overflow .tdx-chip { transition: none; }
+.tdx-overflow-list > .tdx-chip,
+.tdx-overflow-list .tdx-item-body { transform-origin: left center; }
+.tdx-overflow-list .tdx-item-action { transform-origin: right center; }
+/* Keep the full-height list anchored to the composer as its wrapper grows upwards. */
+.tdx-overflow[data-stacked='true'] { position: relative; align-items: flex-end; }
+.tdx-overflow[data-stacked='true'] .tdx-overflow-list {
+  width: 100%;
+  flex-direction: column;
+}
+.tdx-overflow[data-stacked='true'] .tdx-overflow-list > :last-child {
+  margin-inline-end: 40px; /* 34px collapse toggle + 6px gap */
+}
+.tdx-origin { position: absolute; bottom: 0; }
+.tdx-overflow[data-stacked='true'] > .tdx-more {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 34px;
 }
 
 .tdx-row[data-measured='false'] {
@@ -2039,21 +2054,24 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   transition: none;
 }
 
-.tdx-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 14px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
+.tdx-dock .tdx-chip.tdx-more {
+  justify-content: center;
+  gap: 4px;
+  padding: 0 9px;
   font: inherit;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
+.tdx-dock .tdx-more:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--dsw-alias-border-l1);
+}
+.tdx-dock .tdx-more:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary);
+}
 .tdx-more:hover {
   border-color: var(--dsw-alias-border-l2);
 }
@@ -2061,12 +2079,10 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
 .tdx-chevron {
   flex: none;
   color: var(--dsw-alias-label-secondary);
-  transform: rotate(180deg);
-  transition: transform 120ms ease;
 }
 
 .tdx-more[aria-expanded='true'] .tdx-chevron {
-  transform: none;
+  transform: rotate(180deg);
 }
 
 /* ---------- unconfigured / error notice bar ---------- */
@@ -2212,8 +2228,6 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-
-.tdx-card-title .tdx-inline-link { display: inline; }
 
 .tdx-card-prompt {
   position: relative;
@@ -3773,7 +3787,7 @@ async function openSessionResult(id2, { sessions, workspaces, workspace, warn, t
 }
 
 // client/src/dock/Dock.jsx
-var import_react14 = require("react");
+var import_react15 = require("react");
 
 // client/src/ui/ErrorBoundary.jsx
 var import_react = require("react");
@@ -4245,165 +4259,32 @@ function ConfigHint({ state, problems, t, openConfig, rev }) {
 // client/src/dock/RowStrip.jsx
 var import_react13 = require("react");
 
-// client/src/dock/hover-leave.js
-function openDetailCard(doc = globalThis.document) {
-  return doc?.querySelector?.(".tdx-card:not(.tdx-tip)") ?? null;
-}
-function hoverLeaveWatch({ row, card, onGone, doc = globalThis.document, pollMs = 120, setTimer = setInterval, clearTimer = clearInterval }) {
-  let done = false;
-  let overRow = false;
-  const check = () => {
-    if (done || overRow) return;
-    if (!card()) finish();
-  };
-  const onMove = (event) => {
-    overRow = !!row?.contains(event.target);
-    check();
-  };
-  const timer = setTimer(check, pollMs);
-  doc?.addEventListener?.("pointermove", onMove, true);
-  function stop() {
-    if (done) return;
-    done = true;
-    clearTimer(timer);
-    doc?.removeEventListener?.("pointermove", onMove, true);
-  }
-  function finish() {
-    stop();
-    onGone();
-  }
-  return { stop };
-}
+// client/src/dock/OverflowRow.jsx
+var import_react11 = require("react");
 
-// client/src/dock/row-layout.js
-function shrinkProportional(naturals, mins, budget) {
-  const count = naturals.length;
-  if (count === 0) return [];
-  const total = naturals.reduce((a, b) => a + b, 0);
-  if (total <= budget) return naturals.slice();
-  const frozen = new Array(count).fill(false);
-  let scale = 0;
-  for (let pass = 0; pass <= count; pass += 1) {
-    let frozenSum = 0;
-    let activeSum = 0;
-    for (let i = 0; i < count; i += 1) {
-      if (frozen[i]) frozenSum += mins[i];
-      else activeSum += naturals[i];
-    }
-    scale = activeSum > 0 ? Math.max(0, (budget - frozenSum) / activeSum) : 0;
-    let changed = false;
-    for (let i = 0; i < count; i += 1) {
-      if (!frozen[i] && naturals[i] * scale < mins[i]) {
-        frozen[i] = true;
-        changed = true;
-      }
-    }
-    if (!changed) break;
-  }
-  return naturals.map((n, i) => frozen[i] ? mins[i] : Math.min(n, n * scale));
+// client/src/dock/overflow-motion.js
+var smooth = (t) => t * t * (3 - 2 * t);
+function settle(from, to, time) {
+  const delta = to - from;
+  const peak = to + Math.sign(delta) * Math.min(4, Math.abs(delta) * 0.04);
+  if (time <= 0) return from;
+  if (time >= 1) return to;
+  return time < 0.76 ? from + (peak - from) * smooth(time / 0.76) : peak + (to - peak) * smooth((time - 0.76) / 0.24);
 }
-function planRow({ available, gap, naturals, minWidth }) {
-  const count = naturals.length;
-  if (count === 0) return { collapsed: false, fits: true, widths: [], base: [] };
-  const gaps = gap * (count - 1);
-  const budget = available - gaps;
-  const naturalSum = naturals.reduce((a, b) => a + b, 0);
-  if (naturalSum <= budget) {
-    const widths = naturals.map(Math.floor);
-    return { collapsed: false, fits: true, widths, base: widths };
-  }
-  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth));
-  const minSum = mins.reduce((a, b) => a + b, 0);
-  if (minSum > budget) return { collapsed: true, fits: false, widths: [], base: [] };
-  const base = shrinkProportional(naturals, mins, budget).map(Math.floor);
-  return { collapsed: false, fits: false, widths: base, base };
+function motionTrack(time, closing, position = closing ? 1 : 0, snapshot = []) {
+  let index = 0;
+  return (from, to, start = 0, end = 1, bounce = true) => {
+    const a = snapshot[index++] ?? (closing ? to : from);
+    const b = closing ? from : to;
+    const cursor = closing ? position * (1 - time) : position + (1 - position) * time;
+    const span = closing ? Math.min(position, end) - start : end - Math.max(position, start);
+    const elapsed = closing ? cursor - start : end - cursor;
+    const t = span <= 0 ? time : 1 - elapsed / span;
+    if (time <= 0 || t <= 0) return a;
+    if (time >= 1 || t >= 1) return b;
+    return bounce ? settle(a, b, t) : a + (b - a) * smooth(t);
+  };
 }
-function focusLayout({ naturals, minWidth, available, gap, index }) {
-  const base = planRow({ available, gap, naturals, minWidth });
-  if (base.collapsed || base.fits) return null;
-  const count = naturals.length;
-  if (index < 0 || index >= count) return null;
-  const budget = available - gap * (count - 1);
-  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth));
-  const others = naturals.map((_, i) => i).filter((i) => i !== index);
-  const othersMin = others.reduce((a, i) => a + mins[i], 0);
-  const own = Math.max(base.widths[index], Math.floor(Math.min(naturals[index], budget - othersMin)));
-  const rest = shrinkProportional(others.map((i) => naturals[i]), others.map((i) => mins[i]), budget - own);
-  const widths = new Array(count);
-  widths[index] = own;
-  others.forEach((i, k) => {
-    widths[i] = Math.max(mins[i], Math.floor(rest[k]));
-  });
-  return widths;
-}
-function onBody(widths, gap, index, x, actionWidth) {
-  const left = leftEdges(widths, gap)[index];
-  return x >= left && x < left + widths[index] - actionWidth;
-}
-function expandUnderPointer({ naturals, minWidth, available, gap, index, x, actionWidths }) {
-  const widths = focusLayout({ naturals, minWidth, available, gap, index });
-  if (!widths) return null;
-  if (x === null || x === void 0) return widths;
-  return onBody(widths, gap, index, x, actionWidths[index] ?? 0) ? widths : null;
-}
-function rowAlignment(plan) {
-  if (!plan) return "start";
-  return plan.collapsed || plan.fits ? "center" : "start";
-}
-function lockedRowOffset({ locked, contentWidth, available }) {
-  if (locked === null || locked === void 0 || !Number.isFinite(locked)) return null;
-  return Math.max(0, Math.min(locked, available - contentWidth));
-}
-function itemsShifted(prevIds, nextIds) {
-  if (!prevIds) return false;
-  return prevIds.length !== nextIds.length || prevIds.some((id2, i) => id2 !== nextIds[i]);
-}
-function hoverStep(prev, { index, onAction, shownIndex }) {
-  const valid = index !== null && index !== void 0 && !Number.isNaN(index);
-  const changedEntry = !valid || !prev || prev.index !== index;
-  if (!valid) return { state: null, decision: "none", changedEntry };
-  const touchedAction = !!onAction || !changedEntry && prev.touchedAction;
-  const state = { index, touchedAction };
-  const decision = touchedAction || index === shownIndex ? "none" : "expand";
-  return { state, decision, changedEntry };
-}
-function pointerTarget(el) {
-  const chip = el?.closest?.("[data-chip-index]");
-  if (!chip) return { index: null, part: "none" };
-  const index = Number(chip.getAttribute("data-chip-index"));
-  if (el.closest(".tdx-item-action")) return { index, part: "action" };
-  if (el.closest(".tdx-inline-link")) return { index, part: "link" };
-  return { index, part: "body" };
-}
-var RECHECK_DELAY_MS = 200;
-var RECHECK_MOVE_PX = 3;
-function expansionRecheck(expandedAt, now) {
-  if (!expandedAt || !now) return "skip";
-  return Math.hypot(now.x - expandedAt.x, now.y - expandedAt.y) > RECHECK_MOVE_PX ? "skip" : "verify";
-}
-function samePointerTarget(before, after) {
-  return !!before && !!after && before.index === after.index && before.part === after.part;
-}
-function actionZone(widths, gap, index, actionWidth) {
-  const left = leftEdges(widths, gap)[index];
-  const end = left + widths[index];
-  return { index, start: end - actionWidth, end };
-}
-function inDeadZone(zone, index, x) {
-  return !!zone && zone.index === index && x >= zone.start && x < zone.end;
-}
-function leftEdges(widths, gap) {
-  const out = [];
-  let x = 0;
-  for (const w of widths) {
-    out.push(x);
-    x += w + gap;
-  }
-  return out;
-}
-
-// client/src/dock/StackList.jsx
-var import_react12 = require("react");
 
 // client/src/dock/SuggestionItem.jsx
 var import_react10 = require("react");
@@ -4928,7 +4809,7 @@ function itemKind(item) {
 var import_react8 = require("react");
 
 // client/src/dock/inline-links.js
-var LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g;
+var LINK = /\[([^\]\n]+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g;
 function safeUrl(raw) {
   if (typeof raw !== "string" || !/^https?:\/\//i.test(raw)) return null;
   try {
@@ -4957,10 +4838,10 @@ function parseInlineLinks(title) {
     pushText(source.slice(index, match.index));
     const text = match[1].trim();
     const sessionId = sessionLinkId(match[2]);
-    const url = sessionId ? null : safeUrl(match[2]);
+    const url = sessionId || /\s/.test(match[2]) ? null : safeUrl(match[2]);
     if (text && sessionId) out.push({ type: "session", text, sessionId });
     else if (text && url) out.push({ type: "link", text, url });
-    else pushText(match[0]);
+    else pushText(text || match[0]);
     index = match.index + match[0].length;
   }
   pushText(source.slice(index));
@@ -5003,7 +4884,10 @@ function moreBelow(el) {
 }
 
 // client/src/dock/RichTitle.jsx
-var import_jsx_runtime5 = require("react/jsx-runtime");
+var import_jsx_runtime5 = (
+  // A native button stays atomic even with display:inline; allow ellipsis inside the label.
+  require("react/jsx-runtime")
+);
 function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText = true, openSession, onSessionFail }) {
   const segments = parseInlineLinks(title);
   const [opening, setOpening] = (0, import_react8.useState)(() => /* @__PURE__ */ new Set());
@@ -5047,9 +4931,9 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
     });
   };
   return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className, children: segments.map((segment, index) => segment.type === "session" && openSession ? /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)(
-    "button",
+    "span",
     {
-      type: "button",
+      role: "button",
       className: "tdx-inline-link",
       "data-kind": "session",
       "data-tip": "session",
@@ -5057,7 +4941,19 @@ function RichTitle({ title, t, className = "tdx-item-title", tabIndex, hideText 
       "aria-label": t("dock.openSession", { title: segment.text }),
       "aria-busy": opening.has(index) ? "true" : void 0,
       "data-opening": opening.has(index) ? "true" : void 0,
-      tabIndex,
+      tabIndex: tabIndex ?? 0,
+      onKeyDown: (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat && event.key === "Enter") event.currentTarget.click();
+      },
+      onKeyUp: (event) => {
+        if (event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.click();
+      },
       onClick: (event) => {
         event.stopPropagation();
         if (longTouch()) return;
@@ -5414,13 +5310,352 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
   );
 });
 
+// client/src/dock/OverflowRow.jsx
+var import_jsx_runtime8 = require("react/jsx-runtime");
+function MoreButton({ count, buttonRef, ...props }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("button", { ref: buttonRef, type: "button", className: "tdx-item tdx-chip tdx-more", ...props, children: [
+    count > 0 && /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("span", { children: [
+      "+",
+      count
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("svg", { className: "tdx-chevron", width: "12", height: "12", viewBox: "0 0 12 12", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("path", { d: "M2 4.5 6 8.5l4-4", stroke: "currentColor", strokeWidth: "1.5", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }) })
+  ] });
+}
+function unfold(list, button, ghost, plan, moreWidth, gap, reverse, finish) {
+  const { widths, hidden, fits } = plan;
+  const total = widths.reduce((sum, w) => sum + w + gap, moreWidth);
+  const rect = list.getBoundingClientRect();
+  let left = fits ? (rect.width - total) / 2 : 0;
+  const origin = left + total - moreWidth;
+  const foldedHeight = button.getBoundingClientRect().height;
+  const chips = [...list.children].map((chip) => {
+    const i = Number(chip.dataset.chipIndex);
+    const box = chip.getBoundingClientRect();
+    const visible = i < widths.length;
+    const x = visible ? left : origin;
+    const w = visible ? widths[i] : moreWidth;
+    if (visible) left += w + gap;
+    return {
+      chip,
+      visible,
+      x,
+      w,
+      width: box.width,
+      y: rect.bottom - box.bottom,
+      start: visible ? 0 : i === widths.length ? 0.06 : 0.49
+    };
+  });
+  ghost.style.left = `${origin}px`;
+  const duration = hidden === 2 ? 380 : 340;
+  const wrapper = list.parentElement;
+  const draw = (track) => {
+    const height = track(foldedHeight, rect.height);
+    wrapper.style.height = `${height}px`;
+    for (const { chip, visible, x, w, width, y, start } of chips) {
+      const middle = !visible && y > 0;
+      const end = middle ? 0.54 : 1;
+      const dx = track(x, 0, start, end);
+      const dy = y === 0 ? 0 : y * (rect.height - height) / (rect.height - foldedHeight);
+      const scale = track(w, width, start, end) / width;
+      chip.style.transform = `translate(${dx}px, ${middle ? track(y, 0, 0.4) : dy}px) scaleX(${scale})`;
+      if (!visible) chip.style.opacity = track(0, 1, start, start + 0.12, false);
+      for (const part of chip.children) {
+        part.style.transform = `scaleX(${1 / scale})`;
+        if (!visible) part.style.opacity = track(0, 1, start + 0.19, start + 0.38, false);
+      }
+    }
+    button.style.opacity = track(0, 1, 0.72, 1, false);
+    ghost.style.opacity = track(1, 0, 0, 0.2, false);
+    ghost.style.transform = `translateX(${track(0, -moreWidth, 0, 0.48)}px)`;
+  };
+  let frame, position = reverse ? 1 : 0, painted = [];
+  const run = (closing) => {
+    cancelAnimationFrame(frame);
+    const from = position;
+    const snapshot = painted;
+    const distance = closing ? from : 1 - from;
+    const start = performance.now();
+    const tick = (now) => {
+      const progress = Math.min(1, Math.max(0, now - start) / Math.max(100, duration * distance));
+      position = closing ? from * (1 - progress) : from + distance * progress;
+      const sample = motionTrack(progress, closing, from, snapshot);
+      painted = [];
+      draw((...args) => {
+        const value = sample(...args);
+        painted.push(value);
+        return value;
+      });
+      if (progress < 1) frame = requestAnimationFrame(tick);
+      else finish();
+    };
+    tick(start);
+  };
+  run(reverse);
+  return {
+    run,
+    clear() {
+      cancelAnimationFrame(frame);
+      wrapper.style.height = button.style.opacity = "";
+      for (const { chip } of chips) {
+        chip.style.transform = chip.style.opacity = "";
+        for (const part of chip.children) part.style.transform = part.style.opacity = "";
+      }
+    }
+  };
+}
+function OverflowRow({ items, env, plan, width, moreWidth, gap, roving, dismiss }) {
+  const listId = (0, import_react11.useId)();
+  const root = (0, import_react11.useRef)(null);
+  const list = (0, import_react11.useRef)(null);
+  const button = (0, import_react11.useRef)(null);
+  const ghost = (0, import_react11.useRef)(null);
+  const motion = (0, import_react11.useRef)(null);
+  const [open, setOpen] = (0, import_react11.useState)(false);
+  const layout = JSON.stringify([items.map((item) => item.id), width, moreWidth, plan.widths, plan.hidden, plan.fits]);
+  const [motionLayout, setMotionLayout] = (0, import_react11.useState)(null);
+  const moving = motionLayout === layout;
+  useIsoLayoutEffect(() => {
+    if (motionLayout !== null && !moving) setMotionLayout(null);
+  }, [motionLayout, moving]);
+  const stacked = open || moving;
+  const toggle = (next) => {
+    if (motion.current) {
+      motion.current.run(!next);
+      setOpen(next);
+      return;
+    }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setMotionLayout(layout);
+    setOpen(next);
+  };
+  useIsoLayoutEffect(() => {
+    if (!moving) return;
+    motion.current = unfold(list.current, button.current, ghost.current, plan, moreWidth, gap, !open, () => setMotionLayout(null));
+    return () => {
+      motion.current.clear();
+      motion.current = null;
+    };
+  }, [moving]);
+  (0, import_react11.useEffect)(() => {
+    if (!open) return;
+    const outside = (event) => {
+      if (!root.current?.contains(event.target) && !event.target.closest?.(".tdx-card")) toggle(false);
+    };
+    const escape = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      toggle(false);
+      button.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const label = open ? env.t("dock.more.collapse") : env.t(pluralKey("dock.more", plan.hidden, env.t), { count: plan.hidden });
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { ref: root, className: "tdx-overflow", "data-stacked": stacked, "data-center": plan.fits, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { id: listId, ref: list, className: "tdx-overflow-list", role: "list", "aria-label": env.t("dock.region"), inert: moving, children: items.slice(0, stacked ? items.length : plan.widths.length).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ErrorBoundary, { label: `suggestion ${item.id}`, resetKey: item.title, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      SuggestionItem,
+      {
+        ...env,
+        item,
+        index,
+        variant: "chip",
+        width: stacked ? void 0 : plan.widths[index],
+        ref: roving.refFor(item.id),
+        onUse: env.use,
+        onDismiss: dismiss
+      }
+    ) }, item.id)) }),
+    moving && /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { ref: ghost, className: "tdx-origin", "aria-hidden": "true", inert: true, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(MoreButton, { count: plan.hidden, tabIndex: -1 }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      MoreButton,
+      {
+        buttonRef: button,
+        count: stacked ? 0 : plan.hidden,
+        "aria-label": label,
+        "aria-controls": listId,
+        "aria-expanded": open,
+        onClick: () => toggle(!open)
+      }
+    )
+  ] });
+}
+
+// client/src/dock/hover-leave.js
+function openDetailCard(doc = globalThis.document) {
+  return doc?.querySelector?.(".tdx-card:not(.tdx-tip)") ?? null;
+}
+function hoverLeaveWatch({ row, card, onGone, doc = globalThis.document, pollMs = 120, setTimer = setInterval, clearTimer = clearInterval }) {
+  let done = false;
+  let overRow = false;
+  const check = () => {
+    if (done || overRow) return;
+    if (!card()) finish();
+  };
+  const onMove = (event) => {
+    overRow = !!row?.contains(event.target);
+    check();
+  };
+  const timer = setTimer(check, pollMs);
+  doc?.addEventListener?.("pointermove", onMove, true);
+  function stop() {
+    if (done) return;
+    done = true;
+    clearTimer(timer);
+    doc?.removeEventListener?.("pointermove", onMove, true);
+  }
+  function finish() {
+    stop();
+    onGone();
+  }
+  return { stop };
+}
+
+// client/src/dock/row-layout.js
+function shrinkProportional(naturals, mins, budget) {
+  const count = naturals.length;
+  if (count === 0) return [];
+  const total = naturals.reduce((a, b) => a + b, 0);
+  if (total <= budget) return naturals.slice();
+  const frozen = new Array(count).fill(false);
+  let scale = 0;
+  for (let pass = 0; pass <= count; pass += 1) {
+    let frozenSum = 0;
+    let activeSum = 0;
+    for (let i = 0; i < count; i += 1) {
+      if (frozen[i]) frozenSum += mins[i];
+      else activeSum += naturals[i];
+    }
+    scale = activeSum > 0 ? Math.max(0, (budget - frozenSum) / activeSum) : 0;
+    let changed = false;
+    for (let i = 0; i < count; i += 1) {
+      if (!frozen[i] && naturals[i] * scale < mins[i]) {
+        frozen[i] = true;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return naturals.map((n, i) => frozen[i] ? mins[i] : Math.min(n, n * scale));
+}
+function planRow({ available, gap, naturals, minWidth }) {
+  const count = naturals.length;
+  if (count === 0) return { collapsed: false, fits: true, widths: [], base: [] };
+  const gaps = gap * (count - 1);
+  const budget = available - gaps;
+  const naturalSum = naturals.reduce((a, b) => a + b, 0);
+  if (naturalSum <= budget) {
+    const widths = naturals.map(Math.floor);
+    return { collapsed: false, fits: true, widths, base: widths };
+  }
+  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth));
+  const minSum = mins.reduce((a, b) => a + b, 0);
+  if (minSum > budget) return { collapsed: true, fits: false, widths: [], base: [] };
+  const base = shrinkProportional(naturals, mins, budget).map(Math.floor);
+  return { collapsed: false, fits: false, widths: base, base };
+}
+function planStrip({ available, gap, naturals, minWidth, moreWidth }) {
+  for (let count = naturals.length; count > 0; count--) {
+    const hidden = naturals.length - count;
+    const room = hidden ? Math.max(0, available - moreWidth - gap) : available;
+    const plan = planRow({ available: room, gap, naturals: naturals.slice(0, count), minWidth: count === 1 ? 0 : minWidth });
+    if (!plan.collapsed) return { ...plan, hidden };
+  }
+  return { ...planRow({ available, gap, naturals: [], minWidth }), hidden: 0 };
+}
+function focusLayout({ naturals, minWidth, available, gap, index }) {
+  const base = planRow({ available, gap, naturals, minWidth });
+  if (base.collapsed || base.fits) return null;
+  const count = naturals.length;
+  if (index < 0 || index >= count) return null;
+  const budget = available - gap * (count - 1);
+  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth));
+  const others = naturals.map((_, i) => i).filter((i) => i !== index);
+  const othersMin = others.reduce((a, i) => a + mins[i], 0);
+  const own = Math.max(base.widths[index], Math.floor(Math.min(naturals[index], budget - othersMin)));
+  const rest = shrinkProportional(others.map((i) => naturals[i]), others.map((i) => mins[i]), budget - own);
+  const widths = new Array(count);
+  widths[index] = own;
+  others.forEach((i, k) => {
+    widths[i] = Math.max(mins[i], Math.floor(rest[k]));
+  });
+  return widths;
+}
+function onBody(widths, gap, index, x, actionWidth) {
+  const left = leftEdges(widths, gap)[index];
+  return x >= left && x < left + widths[index] - actionWidth;
+}
+function expandUnderPointer({ naturals, minWidth, available, gap, index, x, actionWidths }) {
+  const widths = focusLayout({ naturals, minWidth, available, gap, index });
+  if (!widths) return null;
+  if (x === null || x === void 0) return widths;
+  return onBody(widths, gap, index, x, actionWidths[index] ?? 0) ? widths : null;
+}
+function rowAlignment(plan) {
+  if (!plan) return "start";
+  return plan.collapsed || plan.fits ? "center" : "start";
+}
+function lockedRowOffset({ locked, contentWidth, available }) {
+  if (locked === null || locked === void 0 || !Number.isFinite(locked)) return null;
+  return Math.max(0, Math.min(locked, available - contentWidth));
+}
+function itemsShifted(prevIds, nextIds) {
+  if (!prevIds) return false;
+  return prevIds.length !== nextIds.length || prevIds.some((id2, i) => id2 !== nextIds[i]);
+}
+function hoverStep(prev, { index, onAction, shownIndex }) {
+  const valid = index !== null && index !== void 0 && !Number.isNaN(index);
+  const changedEntry = !valid || !prev || prev.index !== index;
+  if (!valid) return { state: null, decision: "none", changedEntry };
+  const touchedAction = !!onAction || !changedEntry && prev.touchedAction;
+  const state = { index, touchedAction };
+  const decision = touchedAction || index === shownIndex ? "none" : "expand";
+  return { state, decision, changedEntry };
+}
+function pointerTarget(el) {
+  const chip = el?.closest?.("[data-chip-index]");
+  if (!chip) return { index: null, part: "none" };
+  const index = Number(chip.getAttribute("data-chip-index"));
+  if (el.closest(".tdx-item-action")) return { index, part: "action" };
+  if (el.closest(".tdx-inline-link")) return { index, part: "link" };
+  return { index, part: "body" };
+}
+var RECHECK_DELAY_MS = 200;
+var RECHECK_MOVE_PX = 3;
+function expansionRecheck(expandedAt, now) {
+  if (!expandedAt || !now) return "skip";
+  return Math.hypot(now.x - expandedAt.x, now.y - expandedAt.y) > RECHECK_MOVE_PX ? "skip" : "verify";
+}
+function samePointerTarget(before, after) {
+  return !!before && !!after && before.index === after.index && before.part === after.part;
+}
+function actionZone(widths, gap, index, actionWidth) {
+  const left = leftEdges(widths, gap)[index];
+  const end = left + widths[index];
+  return { index, start: end - actionWidth, end };
+}
+function inDeadZone(zone, index, x) {
+  return !!zone && zone.index === index && x >= zone.start && x < zone.end;
+}
+function leftEdges(widths, gap) {
+  const out = [];
+  let x = 0;
+  for (const w of widths) {
+    out.push(x);
+    x += w + gap;
+  }
+  return out;
+}
+
 // client/src/dock/useRovingRemoval.js
-var import_react11 = require("react");
+var import_react12 = require("react");
 function useRovingRemoval(items, focusComposer) {
-  const nodes = (0, import_react11.useRef)(/* @__PURE__ */ new Map());
-  const pending = (0, import_react11.useRef)(null);
-  const callbacks = (0, import_react11.useRef)(/* @__PURE__ */ new Map());
-  const refFor = (0, import_react11.useCallback)((id2) => {
+  const nodes = (0, import_react12.useRef)(/* @__PURE__ */ new Map());
+  const pending = (0, import_react12.useRef)(null);
+  const callbacks = (0, import_react12.useRef)(/* @__PURE__ */ new Map());
+  const refFor = (0, import_react12.useCallback)((id2) => {
     let cb = callbacks.current.get(id2);
     if (!cb) {
       cb = (el) => {
@@ -5431,7 +5666,7 @@ function useRovingRemoval(items, focusComposer) {
     }
     return cb;
   }, []);
-  const noteRemoval = (0, import_react11.useCallback)((index, remaining) => {
+  const noteRemoval = (0, import_react12.useCallback)((index, remaining) => {
     const active = document.activeElement;
     const inside = [...nodes.current.values()].some((el) => (el.closest('[role="list"]') ?? el.parentElement)?.contains(active));
     if (!inside) {
@@ -5445,7 +5680,7 @@ function useRovingRemoval(items, focusComposer) {
     }
     pending.current = index;
   }, [focusComposer]);
-  (0, import_react11.useEffect)(() => {
+  (0, import_react12.useEffect)(() => {
     const index = pending.current;
     if (index === null) return;
     pending.current = null;
@@ -5530,89 +5765,10 @@ function rowTransitions(prevIds, nextIds) {
   };
 }
 
-// client/src/dock/StackList.jsx
-var import_jsx_runtime8 = require("react/jsx-runtime");
-var reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-function StackList({ items, env, id: id2, className = "tdx-stack" }) {
-  const roving = useRovingRemoval(items, env.focusComposer);
-  const [slots, setSlots] = (0, import_react12.useState)(() => reconcileSlots([], items, Date.now(), { initial: true }));
-  const first = (0, import_react12.useRef)(true);
-  (0, import_react12.useLayoutEffect)(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setSlots((prev) => reconcileSlots(prev, items, Date.now(), { reducedMotion: reducedMotion() }));
-  }, [items]);
-  (0, import_react12.useEffect)(() => {
-    const wait = nextSettleIn(slots, Date.now());
-    if (wait === null) return void 0;
-    const timer = setTimeout(() => setSlots((prev) => settleSlots(prev, Date.now())), wait + 10);
-    return () => clearTimeout(timer);
-  }, [slots]);
-  const listRef = (0, import_react12.useRef)(null);
-  const [fixedWidth, setFixedWidth] = (0, import_react12.useState)(null);
-  (0, import_react12.useLayoutEffect)(() => {
-    if (fixedWidth !== null) return;
-    const el = listRef.current;
-    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0;
-    const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 });
-    if (next !== fixedWidth) setFixedWidth(next);
-  }, [items, fixedWidth]);
-  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "tdx-stack-frame", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-    "div",
-    {
-      ref: listRef,
-      id: id2,
-      className,
-      role: "list",
-      "aria-label": env.t("dock.region"),
-      style: fixedWidth === null ? void 0 : { width: fixedWidth },
-      children: slots.map((slot) => {
-        const realIndex = items.findIndex((item) => item.id === slot.item.id);
-        const leaving = slot.phase === "leave";
-        return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-          "div",
-          {
-            className: "tdx-stack-slot",
-            "data-phase": slot.phase,
-            inert: leaving || void 0,
-            "aria-hidden": leaving ? "true" : void 0,
-            children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "tdx-stack-slot-inner", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ErrorBoundary, { label: `suggestion ${slot.item.id}`, resetKey: slot.item.title, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-              SuggestionItem,
-              {
-                ref: leaving ? void 0 : roving.refFor(slot.item.id),
-                item: slot.item,
-                index: realIndex,
-                variant: "stack",
-                leaving,
-                t: env.t,
-                localeId: env.localeId,
-                hoverCapable: env.hoverCapable,
-                Portal: env.Portal,
-                openSession: env.openSession,
-                onSessionFail: env.onSessionFail,
-                sessionTitle: env.sessionTitle,
-                onUse: leaving ? () => false : env.use,
-                onDismiss: (it, i, info) => {
-                  if (env.dismiss(it, i, info) === false) return false;
-                  roving.noteRemoval(i, items.length - 1);
-                  return true;
-                }
-              }
-            ) }) })
-          },
-          slot.item.id
-        );
-      })
-    }
-  ) });
-}
-
 // client/src/dock/RowStrip.jsx
 var import_jsx_runtime9 = require("react/jsx-runtime");
 var GAP_PX = 6;
-var MIN_PROBE = { id: "__probe__", title: "一二三四五六", prompt: "", detail: "", icon: "", channelName: "", verifiedAt: null };
+var MIN_PROBE = { id: "__probe__", title: "一二三四五六七八九十甲乙丙丁", prompt: "", detail: "", icon: "", channelName: "", verifiedAt: null };
 var noop = () => {
 };
 function useNaturalWidths(items, measureEl, containerWidth) {
@@ -5621,7 +5777,7 @@ function useNaturalWidths(items, measureEl, containerWidth) {
     const layer = measureEl.current;
     if (!layer) return;
     const nodes = [...layer.children];
-    if (nodes.length !== items.length + 1) return;
+    if (nodes.length !== items.length + 2) return;
     const read = (el) => Math.ceil(el.getBoundingClientRect().width);
     const probe = read(nodes[items.length]);
     const actionZone2 = (el) => {
@@ -5630,10 +5786,11 @@ function useNaturalWidths(items, measureEl, containerWidth) {
     };
     const next = {
       naturals: nodes.slice(0, items.length).map(read),
-      mins: items.map(() => probe),
+      minWidth: probe,
+      moreWidth: read(nodes[items.length + 1]),
       actions: nodes.slice(0, items.length).map(actionZone2)
     };
-    const same = (prev) => prev && prev.mins.join() === next.mins.join() && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join();
+    const same = (prev) => prev && prev.minWidth === next.minWidth && prev.moreWidth === next.moreWidth && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join();
     setWidths((prev) => same(prev) ? prev : next);
   }, [items, measureEl]);
   useIsoLayoutEffect(measure, [measure, containerWidth]);
@@ -5650,23 +5807,15 @@ function useNaturalWidths(items, measureEl, containerWidth) {
 }
 function RowStrip({ items, env }) {
   const [rootRef, width] = useElementWidth();
-  const rootEl = (0, import_react13.useRef)(null);
-  const setRoot = (0, import_react13.useCallback)((el) => {
-    rootEl.current = el;
-    rootRef(el);
-  }, [rootRef]);
   const measureRef = (0, import_react13.useRef)(null);
-  const [listOpen, setListOpen] = (0, import_react13.useState)(false);
-  const moreRef = (0, import_react13.useRef)(null);
-  const listId = (0, import_react13.useId)();
   const roving = useRovingRemoval(items, env.focusComposer);
   const natural = useNaturalWidths(items, measureRef, width);
-  const plan = natural && width > 0 ? planRow({ available: width, gap: GAP_PX, naturals: natural.naturals, minWidth: natural.mins }) : null;
+  const plan = natural && width > 0 ? planStrip({ available: width, gap: GAP_PX, ...natural }) : null;
   const [expanded, setExpanded] = (0, import_react13.useState)(null);
   const expandedIndex = expanded ? items.findIndex((item) => item.id === expanded.id) : -1;
-  const layoutInput = natural && width > 0 ? { naturals: natural.naturals, minWidth: natural.mins, available: width, gap: GAP_PX, actionWidths: natural.actions } : null;
+  const layoutInput = plan && !plan.hidden ? { naturals: natural.naturals, minWidth: natural.minWidth, available: width, gap: GAP_PX, actionWidths: natural.actions } : null;
   const expandedWidths = layoutInput && expandedIndex >= 0 ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x }) : null;
-  const widths = plan && !plan.fits && !plan.collapsed ? expandedWidths ?? plan.widths : null;
+  const widths = plan && !plan.fits && !plan.hidden ? expandedWidths ?? plan.widths : null;
   const chipLayout = (0, import_react13.useRef)(null);
   const [leavingChips, setLeavingChips] = (0, import_react13.useState)([]);
   const [enteringIds, setEnteringIds] = (0, import_react13.useState)(() => /* @__PURE__ */ new Set());
@@ -5718,7 +5867,7 @@ function RowStrip({ items, env }) {
     }, 200);
     motionTimers.current.add(timer);
     return void 0;
-  }, [items, widths]);
+  }, [items, widths, plan?.hidden]);
   const motionTimers = (0, import_react13.useRef)(/* @__PURE__ */ new Set());
   (0, import_react13.useEffect)(() => () => {
     for (const timer of motionTimers.current) clearTimeout(timer);
@@ -5729,7 +5878,7 @@ function RowStrip({ items, env }) {
   const lockPad = align === "center" ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null;
   const idsKey = items.map((item) => item.id).join("\n");
   const prevIds = (0, import_react13.useRef)(null);
-  (0, import_react13.useEffect)(() => {
+  useIsoLayoutEffect(() => {
     const next = idsKey ? idsKey.split("\n") : [];
     if (pointerInside.current && itemsShifted(prevIds.current, next)) env.noteShift?.();
     prevIds.current = next;
@@ -5785,8 +5934,6 @@ function RowStrip({ items, env }) {
   }, [expanded]);
   const onPointerMove = (event) => {
     if (!rowEl.current?.contains(event.target)) return;
-    stopLeaveWatch();
-    pointerInside.current = true;
     const rowLeft = event.currentTarget.getBoundingClientRect().left;
     lastX.current = event.clientX - rowLeft;
     lastPoint.current = { x: event.clientX, y: event.clientY };
@@ -5820,7 +5967,12 @@ function RowStrip({ items, env }) {
     if (event?.pointerType === "touch") return finishLeave();
     if (leaveWatch.current) return;
     if (!openDetailCard()) return finishLeave();
-    leaveWatch.current = hoverLeaveWatch({ row: rowEl.current, card: openDetailCard, onGone: finishLeave });
+    leaveWatch.current = hoverLeaveWatch({ row: event.currentTarget, card: openDetailCard, onGone: finishLeave });
+  };
+  const markInside = (event) => {
+    if (!event.currentTarget.contains(event.target)) return;
+    stopLeaveWatch();
+    pointerInside.current = true;
   };
   const onFocusExpand = (index, event) => {
     if (index === null) {
@@ -5862,17 +6014,26 @@ function RowStrip({ items, env }) {
     };
   }, [expanded, items]);
   const programmaticUntil = (0, import_react13.useRef)(0);
-  (0, import_react13.useEffect)(() => {
-    if (!listOpen) return void 0;
-    const onDown = (event) => {
-      if (!rootEl.current?.contains(event.target) && !event.target.closest?.(".tdx-card")) setListOpen(false);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [listOpen]);
-  (0, import_react13.useEffect)(() => {
-    if (plan && !plan.collapsed) setListOpen(false);
-  }, [plan?.collapsed]);
+  const focused = (0, import_react13.useRef)(null);
+  const rememberFocus = (event) => {
+    const node = event.target;
+    if (!event.currentTarget.contains(node)) return;
+    const chip = node.closest("[data-chip-index]");
+    const id2 = chip ? items[Number(chip.dataset.chipIndex)]?.id : items[plan?.widths.length]?.id;
+    focused.current = { node, id: id2, strip: event.currentTarget };
+  };
+  useIsoLayoutEffect(() => {
+    const saved = focused.current;
+    if (!saved || saved.node.isConnected) return;
+    focused.current = null;
+    if (document.activeElement !== document.body) return;
+    const index = items.findIndex((item) => item.id === saved.id);
+    if (index < 0) return;
+    const target = saved.strip.querySelector(`[data-chip-index="${index}"] .tdx-item-hit`) ?? saved.strip.querySelector(".tdx-overflow > .tdx-more");
+    programmaticUntil.current = Date.now() + 1e3;
+    target?.focus({ preventScroll: true });
+    if (focused.current?.node === target) focused.current.id = saved.id;
+  }, [plan?.hidden, idsKey]);
   const useChip = (item, index, info) => {
     if (info?.pointerType && Number.isFinite(info.clientX) && rowEl.current) {
       const x = info.clientX - rowEl.current.getBoundingClientRect().left;
@@ -5889,40 +6050,8 @@ function RowStrip({ items, env }) {
     return true;
   };
   let body = null;
-  if (plan?.collapsed) {
-    const label = listOpen ? env.t("dock.more.collapse") : env.t(pluralKey("dock.more", items.length, env.t), { count: items.length });
-    body = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-      "div",
-      {
-        className: "tdx-more-wrap",
-        onKeyDown: (event) => {
-          if (event.key === "Escape" && listOpen && !event.defaultPrevented) {
-            event.preventDefault();
-            setListOpen(false);
-            moreRef.current?.focus();
-          }
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
-            "button",
-            {
-              ref: moreRef,
-              type: "button",
-              className: "tdx-more",
-              "aria-expanded": listOpen,
-              "aria-controls": listOpen ? listId : void 0,
-              onClick: () => setListOpen((open) => !open),
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(Icon, { name: "sparkles", size: 14, className: "tdx-item-icon" }),
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-item-title", children: label }),
-                /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("svg", { className: "tdx-chevron", width: "10", height: "10", viewBox: "0 0 10 10", "aria-hidden": "true", focusable: "false", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("path", { d: "M2.5 6.5 5 4l2.5 2.5", stroke: "currentColor", strokeWidth: "1.4", fill: "none", strokeLinecap: "round", strokeLinejoin: "round" }) })
-              ]
-            }
-          ),
-          listOpen ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(StackList, { id: listId, items, env, className: "tdx-stack tdx-stack-popout" }) : null
-        ]
-      }
-    );
+  if (plan?.hidden) {
+    body = /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(OverflowRow, { items, env, plan, width, moreWidth: natural.moreWidth, gap: GAP_PX, roving, dismiss });
   } else {
     body = /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
       "div",
@@ -5936,7 +6065,6 @@ function RowStrip({ items, env }) {
         style: lockPad === null ? void 0 : { paddingInlineStart: lockPad },
         onPointerEnter: onRowPointerEnter,
         onPointerMove,
-        onPointerLeave,
         children: [
           items.map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ErrorBoundary, { label: `suggestion ${item.id}`, resetKey: item.title, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
             SuggestionItem,
@@ -5990,28 +6118,128 @@ function RowStrip({ items, env }) {
       }
     );
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: setRoot, className: "tdx-strip", children: [
-    body,
-    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { ref: measureRef, className: "tdx-measure", "aria-hidden": "true", children: [...items, MIN_PROBE].map((item, index) => (
-      // A failed copy still leaves one (empty) child, so the measurement count stays aligned.
-      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ErrorBoundary, { label: `suggestion ${item.id} (measure)`, resetKey: item.title, fallback: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-item tdx-chip", "data-failed": "true" }), children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
-        SuggestionItem,
-        {
-          item,
-          index,
-          variant: "chip",
-          measuring: true,
-          t: env.t,
-          localeId: env.localeId,
-          hoverCapable: env.hoverCapable,
-          Portal: null,
-          openSession: env.openSession,
-          onUse: noop,
-          onDismiss: noop
-        }
-      ) }, item.id)
-    )) })
-  ] });
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+    "div",
+    {
+      ref: rootRef,
+      className: "tdx-strip",
+      onPointerEnter: markInside,
+      onPointerMoveCapture: markInside,
+      onPointerLeave,
+      onFocusCapture: rememberFocus,
+      onBlurCapture: (event) => {
+        const node = event.target;
+        queueMicrotask(() => {
+          if (focused.current?.node === node && document.activeElement !== node) focused.current = null;
+        });
+      },
+      children: [
+        body,
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: measureRef, className: "tdx-measure", "aria-hidden": "true", inert: true, children: [
+          [...items, MIN_PROBE].map((item, index) => (
+            // A failed copy still leaves one (empty) child, so the measurement count stays aligned.
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ErrorBoundary, { label: `suggestion ${item.id} (measure)`, resetKey: item.title, fallback: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-item tdx-chip", "data-failed": "true" }), children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+              SuggestionItem,
+              {
+                item,
+                index,
+                variant: "chip",
+                measuring: true,
+                t: env.t,
+                localeId: env.localeId,
+                hoverCapable: env.hoverCapable,
+                Portal: null,
+                openSession: env.openSession,
+                onUse: noop,
+                onDismiss: noop
+              }
+            ) }, item.id)
+          )),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(MoreButton, { count: 2, tabIndex: -1 })
+        ] })
+      ]
+    }
+  );
+}
+
+// client/src/dock/StackList.jsx
+var import_react14 = require("react");
+var import_jsx_runtime10 = require("react/jsx-runtime");
+var reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function StackList({ items, env, id: id2, className = "tdx-stack" }) {
+  const roving = useRovingRemoval(items, env.focusComposer);
+  const [slots, setSlots] = (0, import_react14.useState)(() => reconcileSlots([], items, Date.now(), { initial: true }));
+  const first = (0, import_react14.useRef)(true);
+  (0, import_react14.useLayoutEffect)(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setSlots((prev) => reconcileSlots(prev, items, Date.now(), { reducedMotion: reducedMotion() }));
+  }, [items]);
+  (0, import_react14.useEffect)(() => {
+    const wait = nextSettleIn(slots, Date.now());
+    if (wait === null) return void 0;
+    const timer = setTimeout(() => setSlots((prev) => settleSlots(prev, Date.now())), wait + 10);
+    return () => clearTimeout(timer);
+  }, [slots]);
+  const listRef = (0, import_react14.useRef)(null);
+  const [fixedWidth, setFixedWidth] = (0, import_react14.useState)(null);
+  (0, import_react14.useLayoutEffect)(() => {
+    if (fixedWidth !== null) return;
+    const el = listRef.current;
+    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0;
+    const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 });
+    if (next !== fixedWidth) setFixedWidth(next);
+  }, [items, fixedWidth]);
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "tdx-stack-frame", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+    "div",
+    {
+      ref: listRef,
+      id: id2,
+      className,
+      role: "list",
+      "aria-label": env.t("dock.region"),
+      style: fixedWidth === null ? void 0 : { width: fixedWidth },
+      children: slots.map((slot) => {
+        const realIndex = items.findIndex((item) => item.id === slot.item.id);
+        const leaving = slot.phase === "leave";
+        return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          "div",
+          {
+            className: "tdx-stack-slot",
+            "data-phase": slot.phase,
+            inert: leaving || void 0,
+            "aria-hidden": leaving ? "true" : void 0,
+            children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "tdx-stack-slot-inner", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ErrorBoundary, { label: `suggestion ${slot.item.id}`, resetKey: slot.item.title, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+              SuggestionItem,
+              {
+                ref: leaving ? void 0 : roving.refFor(slot.item.id),
+                item: slot.item,
+                index: realIndex,
+                variant: "stack",
+                leaving,
+                t: env.t,
+                localeId: env.localeId,
+                hoverCapable: env.hoverCapable,
+                Portal: env.Portal,
+                openSession: env.openSession,
+                onSessionFail: env.onSessionFail,
+                sessionTitle: env.sessionTitle,
+                onUse: leaving ? () => false : env.use,
+                onDismiss: (it, i, info) => {
+                  if (env.dismiss(it, i, info) === false) return false;
+                  roving.noteRemoval(i, items.length - 1);
+                  return true;
+                }
+              }
+            ) }) })
+          },
+          slot.item.id
+        );
+      })
+    }
+  ) });
 }
 
 // client/src/dock/visibility.js
@@ -6065,8 +6293,8 @@ function presenceInitial(visible, reducedMotion2) {
 }
 
 // client/src/dock/Dock.jsx
-var import_jsx_runtime10 = require("react/jsx-runtime");
-var useLayoutEffectSafe = typeof document === "undefined" ? import_react14.useEffect : import_react14.useLayoutEffect;
+var import_jsx_runtime11 = require("react/jsx-runtime");
+var useLayoutEffectSafe = typeof document === "undefined" ? import_react15.useEffect : import_react15.useLayoutEffect;
 var prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 var selectFeed = (s) => s;
 var selectSubagent = (s) => s.subagent !== null && s.subagent !== void 0;
@@ -6079,18 +6307,18 @@ function Dock(props) {
   const realFeed = useFeed(selectFeed);
   const preview = typeof usePreview === "function" ? usePreview(selectLocale) : false;
   const sessionLinkId2 = preview ? actions.sampleSessionId?.(sessionId) ?? null : null;
-  const pool = (0, import_react14.useMemo)(() => preview ? samplePool(t, Date.now(), { sessionLinkId: sessionLinkId2 }) : [], [preview, t, sessionLinkId2]);
-  const [rotation, setRotation] = (0, import_react14.useState)(() => initialRotation(pool.length));
-  (0, import_react14.useEffect)(() => {
+  const pool = (0, import_react15.useMemo)(() => preview ? samplePool(t, Date.now(), { sessionLinkId: sessionLinkId2 }) : [], [preview, t, sessionLinkId2]);
+  const [rotation, setRotation] = (0, import_react15.useState)(() => initialRotation(pool.length));
+  (0, import_react15.useEffect)(() => {
     setRotation(initialRotation(pool.length));
   }, [pool.length, preview]);
-  const samples = (0, import_react14.useMemo)(() => rotationItems(pool, rotation), [pool, rotation]);
+  const samples = (0, import_react15.useMemo)(() => rotationItems(pool, rotation), [pool, rotation]);
   const feed = preview ? { status: "ready", data: { state: "ok", problems: [], rev: 0, max: 3, items: samples }, items: samples } : realFeed;
   const localeId = useLocaleId(selectLocale);
   const subagent = useSession(selectSubagent);
   const blank = useSession(selectBlank);
   const submissions = useSession(submissionIds);
-  const sentRef = (0, import_react14.useRef)(null);
+  const sentRef = (0, import_react15.useRef)(null);
   if (sentRef.current === null || sentRef.current.sessionId !== sessionId) {
     sentRef.current = { sessionId, baseline: submissions, sent: false };
   }
@@ -6100,16 +6328,16 @@ function Dock(props) {
   const draftEmpty = useInput(isDraftEmpty);
   const hoverCapable = useHoverCapable(useMediaQuery);
   const Portal = typeof useDocumentPortal === "function" ? useDocumentPortal() : null;
-  const focusComposer = (0, import_react14.useCallback)(() => actions.focusInput(sessionId), [actions, sessionId]);
-  const removal = (0, import_react14.useRef)({ at: null, moved: true });
-  (0, import_react14.useEffect)(() => {
+  const focusComposer = (0, import_react15.useCallback)(() => actions.focusInput(sessionId), [actions, sessionId]);
+  const removal = (0, import_react15.useRef)({ at: null, moved: true });
+  (0, import_react15.useEffect)(() => {
     const onMove = (event) => {
       if (event.pointerType === "mouse" || !event.pointerType) removal.current.moved = true;
     };
     document.addEventListener("pointermove", onMove, true);
     return () => document.removeEventListener("pointermove", onMove, true);
   }, []);
-  const use = (0, import_react14.useCallback)((item, _index, info) => {
+  const use = (0, import_react15.useCallback)((item, _index, info) => {
     if (item.sample) {
       inputActions.setDraft(item.prompt);
       requestAnimationFrame(() => actions.focusInput(sessionId));
@@ -6128,7 +6356,7 @@ function Dock(props) {
     inputActions.setDraft(item.prompt);
     requestAnimationFrame(() => actions.focusInput(sessionId));
   }, [actions, inputActions, sessionId]);
-  const dismiss = (0, import_react14.useCallback)((item, _index, info) => {
+  const dismiss = (0, import_react15.useCallback)((item, _index, info) => {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false;
     }
@@ -6141,19 +6369,19 @@ function Dock(props) {
     actions.markSkipped(item.id, sessionId, info?.reason === "not-interested" ? "not-interested" : "skip");
     return true;
   }, [actions, sessionId, pool.length]);
-  const liveSession = (0, import_react14.useRef)(sessionId);
+  const liveSession = (0, import_react15.useRef)(sessionId);
   liveSession.current = sessionId;
-  (0, import_react14.useEffect)(() => () => {
+  (0, import_react15.useEffect)(() => () => {
     liveSession.current = null;
   }, []);
-  const openSession = (0, import_react14.useCallback)((id2, options = {}) => actions.openSessionDetailed(id2, {
+  const openSession = (0, import_react15.useCallback)((id2, options = {}) => actions.openSessionDetailed(id2, {
     stillWanted: () => liveSession.current === sessionId && (options.stillWanted ? options.stillWanted() : true)
   }), [actions, sessionId]);
-  const onSessionFail = (0, import_react14.useCallback)((reason) => actions.notifyOpenFailed(sessionId, reason), [actions, sessionId]);
-  const noteShift = (0, import_react14.useCallback)(() => {
+  const onSessionFail = (0, import_react15.useCallback)((reason) => actions.notifyOpenFailed(sessionId, reason), [actions, sessionId]);
+  const noteShift = (0, import_react15.useCallback)(() => {
     removal.current = { at: Date.now(), moved: false };
   }, []);
-  const env = (0, import_react14.useMemo)(() => ({
+  const env = (0, import_react15.useMemo)(() => ({
     t,
     localeId,
     hoverCapable,
@@ -6177,16 +6405,16 @@ function Dock(props) {
   });
   const previewOnlyBadge = preview && mode === "hidden" && dockMode({ subagent, phase, draftEmpty, blank, status: "ready", state: "ok", itemCount: 1 }) !== "hidden";
   const visible = !sentHere && !(mode === "hidden" && !previewOnlyBadge);
-  const [presence, setPresence] = (0, import_react14.useState)(() => presenceInitial(visible, prefersReducedMotion()));
+  const [presence, setPresence] = (0, import_react15.useState)(() => presenceInitial(visible, prefersReducedMotion()));
   const nextPresence = presenceStep(presence, visible, prefersReducedMotion());
   if (nextPresence !== presence) setPresence(nextPresence);
-  (0, import_react14.useEffect)(() => {
+  (0, import_react15.useEffect)(() => {
     if (presence !== "enter" && presence !== "leave") return void 0;
     const timer = setTimeout(() => setPresence((prev) => presenceSettle(prev)), PRESENCE_MS);
     return () => clearTimeout(timer);
   }, [presence]);
-  const presenceRef = (0, import_react14.useRef)(null);
-  const [stackGap, setStackGap] = (0, import_react14.useState)(0);
+  const presenceRef = (0, import_react15.useRef)(null);
+  const [stackGap, setStackGap] = (0, import_react15.useState)(0);
   useLayoutEffectSafe(() => {
     const parent = presenceRef.current?.parentElement;
     if (!parent || typeof getComputedStyle !== "function") return;
@@ -6194,17 +6422,17 @@ function Dock(props) {
     const next = Number.isFinite(gap) ? gap : 0;
     if (next !== stackGap) setStackGap(next);
   });
-  const lastBody = (0, import_react14.useRef)(null);
+  const lastBody = (0, import_react15.useRef)(null);
   let body = null;
   if (visible) {
-    body = /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "tdx-dock", "data-layout": mode, "data-input": hoverCapable ? "hover" : "touch", "data-preview": preview ? "true" : void 0, children: [
-      preview ? /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)("div", { className: "tdx-preview-badge", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { className: "tdx-preview-tag", children: t("preview.badge") }),
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { children: t("preview.note") }),
-        /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("button", { type: "button", className: "tdx-hint-link tdx-preview-close", onClick: () => actions.setPreview(false), children: t("preview.close") })
+    body = /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "tdx-dock", "data-layout": mode, "data-input": hoverCapable ? "hover" : "touch", "data-preview": preview ? "true" : void 0, children: [
+      preview ? /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "tdx-preview-badge", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "tdx-preview-tag", children: t("preview.badge") }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { children: t("preview.note") }),
+        /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { type: "button", className: "tdx-hint-link tdx-preview-close", onClick: () => actions.setPreview(false), children: t("preview.close") })
       ] }) : null,
-      mode === "hidden" ? null : mode === "hint" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) : mode === "stack" ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(StackList, { items: feed.items, env }) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(RowStrip, { items: feed.items, env }),
-      !preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length }) ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "tdx-hint-below", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) }) : null
+      mode === "hidden" ? null : mode === "hint" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) : mode === "stack" ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(StackList, { items: feed.items, env }) : /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(RowStrip, { items: feed.items, env }),
+      !preview && hintBelowItems({ blank, state: feed.data?.state ?? null, itemCount: feed.items.length }) ? /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "tdx-hint-below", children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ConfigHint, { state: feed.data.state, problems: feed.data.problems, t, openConfig: actions.openConfig, rev: feed.data.rev }) }) : null
     ] });
     lastBody.current = body;
   } else if (nextPresence === "leave") {
@@ -6214,7 +6442,7 @@ function Dock(props) {
     lastBody.current = visible ? lastBody.current : null;
     return null;
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
     "div",
     {
       ref: presenceRef,
@@ -6223,13 +6451,13 @@ function Dock(props) {
       style: { "--tdx-stack-gap": `${stackGap}px` },
       inert: nextPresence === "leave" ? true : void 0,
       "aria-hidden": nextPresence === "leave" ? "true" : void 0,
-      children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { className: "tdx-presence-inner", children: body })
+      children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("div", { className: "tdx-presence-inner", children: body })
     }
   );
 }
 function SafeDock(props) {
   const rev = typeof props.useFeed === "function" ? props.useFeed(selectRev) : 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ErrorBoundary, { label: "suggestions dock", resetKey: `${props.sessionId}:${rev}`, children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(Dock, { ...props }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ErrorBoundary, { label: "suggestions dock", resetKey: `${props.sessionId}:${rev}`, children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(Dock, { ...props }) });
 }
 
 // client/src/admin/main-draft.js
@@ -6323,10 +6551,10 @@ function registerDock(ctx, shared2) {
 }
 
 // client/src/admin/controls/basic.jsx
-var import_react15 = require("react");
-var import_jsx_runtime11 = require("react/jsx-runtime");
+var import_react16 = require("react");
+var import_jsx_runtime12 = require("react/jsx-runtime");
 function Switch({ checked, onChange, disabled, label, labelledBy, describedBy }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
     "button",
     {
       type: "button",
@@ -6338,17 +6566,17 @@ function Switch({ checked, onChange, disabled, label, labelledBy, describedBy })
       "aria-describedby": describedBy,
       disabled,
       onClick: () => onChange(!checked),
-      children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "tda-switch-thumb" })
+      children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "tda-switch-thumb" })
     }
   );
 }
-var Button = (0, import_react15.forwardRef)(function Button2({ variant = "default", size = "md", className, children, ...rest }, ref) {
+var Button = (0, import_react16.forwardRef)(function Button2({ variant = "default", size = "md", className, children, ...rest }, ref) {
   const cls = ["tda-btn", `tda-btn-${variant}`, `tda-btn-${size}`, className].filter(Boolean).join(" ");
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("button", { ref, type: "button", className: cls, ...rest, children });
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("button", { ref, type: "button", className: cls, ...rest, children });
 });
 function Select({ value, onChange, options, disabled, id: id2, label, labelledBy, describedBy, className }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("span", { className: className ? `tda-select ${className}` : "tda-select", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("span", { className: className ? `tda-select ${className}` : "tda-select", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
       "select",
       {
         id: id2,
@@ -6358,25 +6586,25 @@ function Select({ value, onChange, options, disabled, id: id2, label, labelledBy
         "aria-labelledby": labelledBy,
         "aria-describedby": describedBy,
         onChange: (event) => onChange(event.target.value),
-        children: options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("option", { value: option.value, disabled: option.disabled, children: option.label }, option.value))
+        children: options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("option", { value: option.value, disabled: option.disabled, children: option.label }, option.value))
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(ChevronGlyph, { className: "tda-select-chevron" })
+    /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(ChevronGlyph, { className: "tda-select-chevron" })
   ] });
 }
 function Tag({ tone = "neutral", children, title }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: `tda-tag tda-tag-${tone}`, title, children });
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: `tda-tag tda-tag-${tone}`, title, children });
 }
 function SaveState({ state, t, errorText: errorText2 }) {
   let text = "";
   if (state.phase === "saving") text = t("common.saving");
   else if (state.phase === "saved") text = t("common.saved");
   else if (state.phase === "error") text = t("common.saveFailed", { message: errorText2(state.error, t) });
-  return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "tda-save", "data-phase": state.phase, role: "status", "aria-live": "polite", children: text });
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "tda-save", "data-phase": state.phase, role: "status", "aria-live": "polite", children: text });
 }
 
 // client/src/admin/AdminPage.jsx
-var import_react30 = require("react");
+var import_react31 = require("react");
 
 // client/src/admin/api.js
 var id = (value) => encodeURIComponent(value);
@@ -6411,25 +6639,25 @@ var adminApi = Object.freeze({
 });
 
 // client/src/admin/context.js
-var import_react16 = require("react");
-var AdminContext = (0, import_react16.createContext)(
+var import_react17 = require("react");
+var AdminContext = (0, import_react17.createContext)(
   /** @type {AdminEnv|null} */
   null
 );
 function useAdmin() {
-  const env = (0, import_react16.useContext)(AdminContext);
+  const env = (0, import_react17.useContext)(AdminContext);
   if (!env) throw new Error("dsh-task-discovery: admin section rendered outside AdminPage");
   return env;
 }
 
 // client/src/admin/hooks.js
-var import_react17 = require("react");
+var import_react18 = require("react");
 function useResource(load, { enabled = true, rev = 0, deps = [] } = {}) {
-  const [state, setState] = (0, import_react17.useState)({ status: "idle", data: null, error: null });
-  const seq = (0, import_react17.useRef)(0);
-  const loadRef = (0, import_react17.useRef)(load);
+  const [state, setState] = (0, import_react18.useState)({ status: "idle", data: null, error: null });
+  const seq = (0, import_react18.useRef)(0);
+  const loadRef = (0, import_react18.useRef)(load);
   loadRef.current = load;
-  const run = (0, import_react17.useCallback)((silent) => {
+  const run = (0, import_react18.useCallback)((silent) => {
     const mine = ++seq.current;
     setState((prev) => silent && prev.data !== null ? prev : { status: "loading", data: silent ? prev.data : null, error: null });
     loadRef.current().then(
@@ -6442,28 +6670,28 @@ function useResource(load, { enabled = true, rev = 0, deps = [] } = {}) {
       }
     );
   }, []);
-  (0, import_react17.useEffect)(() => {
+  (0, import_react18.useEffect)(() => {
     if (enabled) run(false);
   }, [enabled, run, ...deps]);
-  const lastRev = (0, import_react17.useRef)(rev);
-  (0, import_react17.useEffect)(() => {
+  const lastRev = (0, import_react18.useRef)(rev);
+  (0, import_react18.useEffect)(() => {
     if (rev === lastRev.current) return;
     lastRev.current = rev;
     if (enabled) run(true);
   }, [rev, enabled, run]);
-  (0, import_react17.useEffect)(() => () => {
+  (0, import_react18.useEffect)(() => () => {
     seq.current += 1;
   }, []);
-  const setData = (0, import_react17.useCallback)((fn) => {
+  const setData = (0, import_react18.useCallback)((fn) => {
     setState((prev) => ({ ...prev, status: "ready", data: typeof fn === "function" ? fn(prev.data) : fn }));
   }, []);
-  return { ...state, reload: (0, import_react17.useCallback)(() => run(true), [run]), setData };
+  return { ...state, reload: (0, import_react18.useCallback)(() => run(true), [run]), setData };
 }
 function useSaveState() {
-  const [state, setState] = (0, import_react17.useState)({ phase: "idle", error: null });
-  const timer = (0, import_react17.useRef)(null);
-  (0, import_react17.useEffect)(() => () => clearTimeout(timer.current), []);
-  const run = (0, import_react17.useCallback)(async (task) => {
+  const [state, setState] = (0, import_react18.useState)({ phase: "idle", error: null });
+  const timer = (0, import_react18.useRef)(null);
+  (0, import_react18.useEffect)(() => () => clearTimeout(timer.current), []);
+  const run = (0, import_react18.useCallback)(async (task) => {
     clearTimeout(timer.current);
     setState({ phase: "saving", error: null });
     try {
@@ -6479,16 +6707,16 @@ function useSaveState() {
   return [state, run];
 }
 function useDebounced(value, delay) {
-  const [current, setCurrent] = (0, import_react17.useState)(value);
-  (0, import_react17.useEffect)(() => {
+  const [current, setCurrent] = (0, import_react18.useState)(value);
+  (0, import_react18.useEffect)(() => {
     const t = setTimeout(() => setCurrent(value), delay);
     return () => clearTimeout(t);
   }, [value, delay]);
   return current;
 }
 function useNow(interval = 3e4) {
-  const [now, setNow] = (0, import_react17.useState)(() => Date.now());
-  (0, import_react17.useEffect)(() => {
+  const [now, setNow] = (0, import_react18.useState)(() => Date.now());
+  (0, import_react18.useEffect)(() => {
     const t = setInterval(() => setNow(Date.now()), interval);
     return () => clearInterval(t);
   }, [interval]);
@@ -6501,10 +6729,10 @@ function errorText(error, t) {
   return error.message || String(error);
 }
 function useExternalChange(valueKey, durationMs = 4e3) {
-  const previous = (0, import_react17.useRef)(valueKey);
-  const own = (0, import_react17.useRef)(/* @__PURE__ */ new Set());
-  const [flash, setFlash] = (0, import_react17.useState)(false);
-  (0, import_react17.useEffect)(() => {
+  const previous = (0, import_react18.useRef)(valueKey);
+  const own = (0, import_react18.useRef)(/* @__PURE__ */ new Set());
+  const [flash, setFlash] = (0, import_react18.useState)(false);
+  (0, import_react18.useEffect)(() => {
     if (previous.current === valueKey) return void 0;
     previous.current = valueKey;
     if (own.current.has(valueKey)) return void 0;
@@ -6512,7 +6740,7 @@ function useExternalChange(valueKey, durationMs = 4e3) {
     const timer = setTimeout(() => setFlash(false), durationMs);
     return () => clearTimeout(timer);
   }, [valueKey, durationMs]);
-  const expect = (0, import_react17.useCallback)((keys) => {
+  const expect = (0, import_react18.useCallback)((keys) => {
     own.current = new Set(keys);
     setTimeout(() => {
       own.current = /* @__PURE__ */ new Set();
@@ -6522,11 +6750,11 @@ function useExternalChange(valueKey, durationMs = 4e3) {
 }
 
 // client/src/admin/controls/ConfirmDialog.jsx
-var import_react18 = require("react");
-var import_jsx_runtime12 = require("react/jsx-runtime");
+var import_react19 = require("react");
+var import_jsx_runtime13 = require("react/jsx-runtime");
 function useConfirm(Portal) {
-  const [request, setRequest] = (0, import_react18.useState)(null);
-  const ask = (0, import_react18.useCallback)((options) => new Promise((resolve) => {
+  const [request, setRequest] = (0, import_react19.useState)(null);
+  const ask = (0, import_react19.useCallback)((options) => new Promise((resolve) => {
     setRequest({ ...options, resolve, opener: document.activeElement });
   }), []);
   const close = (result) => {
@@ -6536,15 +6764,15 @@ function useConfirm(Portal) {
     setRequest(null);
     if (opener && typeof opener.focus === "function") requestAnimationFrame(() => opener.focus());
   };
-  const element = request ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(ConfirmDialog, { Portal, request, onClose: close }) : null;
+  const element = request ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(ConfirmDialog, { Portal, request, onClose: close }) : null;
   return [element, ask];
 }
 function ConfirmDialog({ Portal, request, onClose }) {
-  const titleId = (0, import_react18.useId)();
-  const bodyId = (0, import_react18.useId)();
-  const dialogRef = (0, import_react18.useRef)(null);
-  const cancelRef = (0, import_react18.useRef)(null);
-  (0, import_react18.useEffect)(() => {
+  const titleId = (0, import_react19.useId)();
+  const bodyId = (0, import_react19.useId)();
+  const dialogRef = (0, import_react19.useRef)(null);
+  const cancelRef = (0, import_react19.useRef)(null);
+  (0, import_react19.useEffect)(() => {
     cancelRef.current?.focus();
   }, []);
   const onKeyDown = (event) => {
@@ -6566,9 +6794,9 @@ function ConfirmDialog({ Portal, request, onClose }) {
       first.focus();
     }
   };
-  const body = /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "tda-modal-backdrop", onMouseDown: (event) => {
+  const body = /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "tda-modal-backdrop", onMouseDown: (event) => {
     if (event.target === event.currentTarget) onClose(false);
-  }, children: /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+  }, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)(
     "div",
     {
       ref: dialogRef,
@@ -6579,23 +6807,23 @@ function ConfirmDialog({ Portal, request, onClose }) {
       "aria-describedby": request.body || request.list ? bodyId : void 0,
       onKeyDown,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("h2", { id: titleId, className: "tda-modal-title", children: request.title }),
-        request.body || request.list ? /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { id: bodyId, className: "tda-modal-body", children: [
-          request.body ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("p", { children: request.body }) : null,
-          request.list ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("ul", { className: "tda-modal-list", children: request.list.map((line) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("li", { children: line }, line)) }) : null
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("h2", { id: titleId, className: "tda-modal-title", children: request.title }),
+        request.body || request.list ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { id: bodyId, className: "tda-modal-body", children: [
+          request.body ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("p", { children: request.body }) : null,
+          request.list ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("ul", { className: "tda-modal-list", children: request.list.map((line) => /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("li", { children: line }, line)) }) : null
         ] }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "tda-modal-actions", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { ref: cancelRef, onClick: () => onClose(false), children: request.cancel }),
-          /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Button, { variant: request.danger ? "danger" : "primary", onClick: () => onClose(true), children: request.confirm })
+        /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-modal-actions", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { ref: cancelRef, onClick: () => onClose(false), children: request.cancel }),
+          /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { variant: request.danger ? "danger" : "primary", onClick: () => onClose(true), children: request.confirm })
         ] })
       ]
     }
   ) });
-  return Portal ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Portal, { children: body }) : body;
+  return Portal ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Portal, { children: body }) : body;
 }
 
 // client/src/admin/sections/Banner.jsx
-var import_react19 = require("react");
+var import_react20 = require("react");
 
 // client/src/admin/format.js
 var tagFor = (localeId) => localeId === "zh" ? "zh-CN" : localeId || "en";
@@ -6665,7 +6893,7 @@ function notStartedKey(prefix, reason, problems) {
 }
 
 // client/src/admin/sections/Banner.jsx
-var import_jsx_runtime13 = require("react/jsx-runtime");
+var import_jsx_runtime14 = require("react/jsx-runtime");
 var STATUS_POLL_MS = 6e4;
 function bannerKind(data) {
   if (!data) return null;
@@ -6679,28 +6907,28 @@ function bannerKind(data) {
 }
 var ICONS2 = { setup: "settings", error: "triangle-alert", frozen: "triangle-alert", budget: "clock", ok: "square-check" };
 function PowerGlyph() {
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("svg", { className: "tda-banner-icon", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", focusable: "false", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M12 3v9" }),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("path", { d: "M6.4 6.4a8 8 0 1 0 11.2 0" })
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("svg", { className: "tda-banner-icon", width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", focusable: "false", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("path", { d: "M12 3v9" }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("path", { d: "M6.4 6.4a8 8 0 1 0 11.2 0" })
   ] });
 }
 function Banner({ status, onRevealChannels }) {
   const { t, localeId, err, actions, rev, preview } = useAdmin();
-  const runHintId = (0, import_react19.useId)();
+  const runHintId = (0, import_react20.useId)();
   const usage = useResource(adminApi.usage, { rev });
   const channels = useResource(adminApi.channels, { rev });
   const now = useNow();
   const [openState, runOpen] = useSaveState();
   const [runState, runRound] = useSaveState();
-  (0, import_react19.useEffect)(() => {
+  (0, import_react20.useEffect)(() => {
     const timer = setInterval(status.reload, STATUS_POLL_MS);
     return () => clearInterval(timer);
   }, [status.reload]);
   if (status.status !== "ready" && status.data === null) {
-    return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("div", { className: "tda-banner", "data-kind": status.status === "error" ? "error" : "loading", role: "status", children: status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-inline-gap", children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "tda-banner", "data-kind": status.status === "error" ? "error" : "loading", role: "status", children: status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-inline-gap", children: [
       t("common.loadFailed", { message: err(status.error) }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link", onClick: status.reload, children: t("common.retry") })
-    ] }) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { children: t("common.loading") }) });
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-link", onClick: status.reload, children: t("common.retry") })
+    ] }) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: t("common.loading") }) });
   }
   const data = status.data;
   const kind = bannerKind(data);
@@ -6753,28 +6981,28 @@ function Banner({ status, onRevealChannels }) {
     }
     setTimeout(status.reload, 1500);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner", "data-kind": kind, role: "region", "aria-label": t("banner.label"), children: [
-    kind === "disabled" ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(PowerGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon, { name: ICONS2[kind], size: 18, className: "tda-banner-icon" }),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner-text", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("strong", { className: "tda-banner-title", children: t(`banner.${kind}.title`) }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-banner-body", children: body }),
-      (kind === "setup" || kind === "frozen") && extraSetupProblems ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-banner-body", children: extraSetupProblems }) : null,
-      kind !== "setup" && kind !== "frozen" && kind !== "error" && problems ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-banner-notice", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Icon, { name: "circle-help", size: 13 }),
+  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-banner", "data-kind": kind, role: "region", "aria-label": t("banner.label"), children: [
+    kind === "disabled" ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(PowerGlyph, {}) : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Icon, { name: ICONS2[kind], size: 18, className: "tda-banner-icon" }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-banner-text", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("strong", { className: "tda-banner-title", children: t(`banner.${kind}.title`) }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "tda-banner-body", children: body }),
+      (kind === "setup" || kind === "frozen") && extraSetupProblems ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "tda-banner-body", children: extraSetupProblems }) : null,
+      kind !== "setup" && kind !== "frozen" && kind !== "error" && problems ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-banner-notice", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Icon, { name: "circle-help", size: 13 }),
         problems
       ] }) : null,
-      preview ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-banner-notice tda-inline-gap", children: [
+      preview ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-banner-notice tda-inline-gap", children: [
         t("preview.bannerNote"),
-        /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link", onClick: () => actions.setPreview(false), children: t("preview.close") })
+        /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-link", onClick: () => actions.setPreview(false), children: t("preview.close") })
       ] }) : null,
-      today || failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("span", { className: "tda-banner-facts", children: [
-        today ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { "data-full": today.full ? "true" : void 0, children: t("banner.today", { calls: today.calls, limit: today.limit }) }) : null,
-        failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("button", { type: "button", className: "tda-link tda-banner-failing", onClick: onRevealChannels, children: tc(t, "banner.failing", failing) }) : null
+      today || failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-banner-facts", children: [
+        today ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { "data-full": today.full ? "true" : void 0, children: t("banner.today", { calls: today.calls, limit: today.limit }) }) : null,
+        failing > 0 ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-link tda-banner-failing", onClick: onRevealChannels, children: tc(t, "banner.failing", failing) }) : null
       ] }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime13.jsxs)("div", { className: "tda-banner-actions", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(Button, { size: "sm", onClick: openMain, disabled: openState.phase === "saving" || !mainOk, title: mainOk ? void 0 : t("main.openDisabled"), children: t("banner.openMain") }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-banner-actions", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", onClick: openMain, disabled: openState.phase === "saving" || !mainOk, title: mainOk ? void 0 : t("main.openDisabled"), children: t("banner.openMain") }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(
         Button,
         {
           size: "sm",
@@ -6785,14 +7013,14 @@ function Banner({ status, onRevealChannels }) {
           children: t("banner.runNow")
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": feedback.phase, children: feedback.text }),
-      /* @__PURE__ */ (0, import_jsx_runtime13.jsx)("span", { id: runHintId, className: "tda-banner-runhint", children: t("banner.runHint") })
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": feedback.phase, children: feedback.text }),
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: runHintId, className: "tda-banner-runhint", children: t("banner.runHint") })
     ] })
   ] });
 }
 
 // client/src/admin/sections/Settings.jsx
-var import_react22 = require("react");
+var import_react23 = require("react");
 
 // client/src/admin/presets.js
 var INTENSITY_KEYS = Object.freeze([
@@ -6942,24 +7170,24 @@ function takeoverCountOf(channels) {
 }
 
 // client/src/admin/controls/layout.jsx
-var import_react20 = require("react");
-var import_jsx_runtime14 = require("react/jsx-runtime");
+var import_react21 = require("react");
+var import_jsx_runtime15 = require("react/jsx-runtime");
 function Section({ title, description, count, defaultOpen = true, open: forcedOpen, actions, children, highlight = false, reveal = 0 }) {
-  const [openState, setOpen] = (0, import_react20.useState)(defaultOpen);
+  const [openState, setOpen] = (0, import_react21.useState)(defaultOpen);
   const open = forcedOpen ?? openState;
-  const bodyId = (0, import_react20.useId)();
-  const rootRef = (0, import_react20.useRef)(null);
-  const toggleRef = (0, import_react20.useRef)(null);
-  (0, import_react20.useEffect)(() => {
+  const bodyId = (0, import_react21.useId)();
+  const rootRef = (0, import_react21.useRef)(null);
+  const toggleRef = (0, import_react21.useRef)(null);
+  (0, import_react21.useEffect)(() => {
     if (!reveal) return;
     setOpen(true);
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     rootRef.current?.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block: "start" });
     toggleRef.current?.focus({ preventScroll: true });
   }, [reveal]);
-  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("section", { ref: rootRef, className: "tda-section", "data-open": open ? "true" : "false", "data-highlight": highlight ? "true" : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-section-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("h4", { className: "tda-section-title", children: /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("section", { ref: rootRef, className: "tda-section", "data-open": open ? "true" : "false", "data-highlight": highlight ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-section-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("h4", { className: "tda-section-title", children: /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
         "button",
         {
           ref: toggleRef,
@@ -6969,30 +7197,30 @@ function Section({ title, description, count, defaultOpen = true, open: forcedOp
           "aria-controls": bodyId,
           onClick: () => setOpen(!open),
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
-            /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: title }),
-            count === void 0 || count === null ? null : /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { className: "tda-section-count", children: count })
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
+            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { children: title }),
+            count === void 0 || count === null ? null : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "tda-section-count", children: count })
           ]
         }
       ) }),
-      open && actions ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("div", { className: "tda-section-actions", children: actions }) : null
+      open && actions ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "tda-section-actions", children: actions }) : null
     ] }),
-    open ? /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { id: bodyId, className: "tda-section-body", children: [
-      description ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "tda-section-desc", children: description }) : null,
+    open ? /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { id: bodyId, className: "tda-section-body", children: [
+      description ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: "tda-section-desc", children: description }) : null,
       children
     ] }) : null
   ] });
 }
 function FieldRow({ label, description, details, detailsLabel, render, aside, stacked = false }) {
-  const labelId = (0, import_react20.useId)();
-  const descId = (0, import_react20.useId)();
-  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row", "data-stacked": stacked ? "true" : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row-text", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: labelId, className: "tda-row-label", children: label }),
-      description ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: descId, className: "tda-row-desc", children: description }) : null,
-      details ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(MoreText, { label: detailsLabel, children: details }) : null
+  const labelId = (0, import_react21.useId)();
+  const descId = (0, import_react21.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-row", "data-stacked": stacked ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-row-text", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { id: labelId, className: "tda-row-label", children: label }),
+      description ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { id: descId, className: "tda-row-desc", children: description }) : null,
+      details ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(MoreText, { label: detailsLabel, children: details }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-row-control", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-row-control", children: [
       render({ labelId, descId: description ? descId : void 0 }),
       aside
     ] })
@@ -7000,29 +7228,29 @@ function FieldRow({ label, description, details, detailsLabel, render, aside, st
 }
 function AsyncBlock({ resource, isEmpty, empty, t, errorText: errorText2, children }) {
   if (resource.status === "idle" || resource.status === "loading" && resource.data === null) {
-    return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "tda-state", role: "status", children: t("common.loading") });
+    return /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: "tda-state", role: "status", children: t("common.loading") });
   }
   if (resource.status === "error" && resource.data === null) {
-    return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("div", { className: "tda-state tda-state-error", role: "alert", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { children: t("common.loadFailed", { message: errorText2(resource.error, t) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(Button, { size: "sm", onClick: resource.reload, children: t("common.retry") })
+    return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-state tda-state-error", role: "alert", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { children: t("common.loadFailed", { message: errorText2(resource.error, t) }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(Button, { size: "sm", onClick: resource.reload, children: t("common.retry") })
     ] });
   }
-  if (isEmpty && isEmpty(resource.data)) return /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("p", { className: "tda-state", children: empty });
+  if (isEmpty && isEmpty(resource.data)) return /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("p", { className: "tda-state", children: empty });
   return children(resource.data);
 }
 function MoreText({ label = "More", children }) {
-  const [open, setOpen] = (0, import_react20.useState)(false);
-  const id2 = (0, import_react20.useId)();
-  return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)("span", { className: "tda-more-text", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "tda-link tda-more-toggle", "aria-expanded": open, "aria-controls": id2, onClick: () => setOpen((v) => !v), children: label }),
-    open ? /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { id: id2, className: "tda-row-details", children }) : null
+  const [open, setOpen] = (0, import_react21.useState)(false);
+  const id2 = (0, import_react21.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("span", { className: "tda-more-text", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("button", { type: "button", className: "tda-link tda-more-toggle", "aria-expanded": open, "aria-controls": id2, onClick: () => setOpen((v) => !v), children: label }),
+    open ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { id: id2, className: "tda-row-details", children }) : null
   ] });
 }
 
 // client/src/admin/controls/TextField.jsx
-var import_react21 = require("react");
-var import_jsx_runtime15 = require("react/jsx-runtime");
+var import_react22 = require("react");
+var import_jsx_runtime16 = require("react/jsx-runtime");
 function TextField({
   value,
   parse,
@@ -7039,12 +7267,12 @@ function TextField({
   monospace = false,
   width
 }) {
-  const [draft, setDraft] = (0, import_react21.useState)(null);
-  const [error, setError] = (0, import_react21.useState)(null);
-  const [focused, setFocused] = (0, import_react21.useState)(false);
-  const committing = (0, import_react21.useRef)(false);
-  const errorId = (0, import_react21.useId)();
-  (0, import_react21.useEffect)(() => {
+  const [draft, setDraft] = (0, import_react22.useState)(null);
+  const [error, setError] = (0, import_react22.useState)(null);
+  const [focused, setFocused] = (0, import_react22.useState)(false);
+  const committing = (0, import_react22.useRef)(false);
+  const errorId = (0, import_react22.useId)();
+  (0, import_react22.useEffect)(() => {
     if (!focused && error === null && !committing.current) setDraft(null);
   }, [value, focused, error]);
   const shown = draft ?? value;
@@ -7100,22 +7328,22 @@ function TextField({
       }
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("span", { className: "tda-field-wrap", children: [
-    multiline ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("textarea", { rows, ...common }) : /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("input", { type: "text", inputMode, ...common }),
-    error ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { id: errorId, className: "tda-field-error", children: error }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("span", { className: "tda-field-wrap", children: [
+    multiline ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("textarea", { rows, ...common }) : /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("input", { type: "text", inputMode, ...common }),
+    error ? /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { id: errorId, className: "tda-field-error", children: error }) : null
   ] });
 }
 
 // client/src/admin/controls/NumberField.jsx
-var import_jsx_runtime16 = require("react/jsx-runtime");
+var import_jsx_runtime17 = require("react/jsx-runtime");
 function NumberField({ field, value, onCommit, t, disabled, labelledBy, describedBy }) {
   const parse = (text) => {
     const res = parseNumberField(text);
     if (res.ok) return res;
     return { ok: false, message: t(res.error === "not-integer" ? "validate.notInteger" : "validate.notNumber") };
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime16.jsxs)("span", { className: "tda-number", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime16.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("span", { className: "tda-number", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
       TextField,
       {
         value: value === void 0 || value === null ? "" : String(value),
@@ -7128,28 +7356,28 @@ function NumberField({ field, value, onCommit, t, disabled, labelledBy, describe
         width: 88
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime16.jsx)("span", { className: "tda-unit", "aria-hidden": "true", children: t(NUMBER_UNITS[field]) })
+    /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-unit", "aria-hidden": "true", children: t(NUMBER_UNITS[field]) })
   ] });
 }
 
 // client/src/admin/sections/ModelPicker.jsx
-var import_jsx_runtime17 = require("react/jsx-runtime");
+var import_jsx_runtime18 = require("react/jsx-runtime");
 function ModelPicker({ models, value, onChange, noneLabel, labelledBy, describedBy, disabled }) {
   const { t, err } = useAdmin();
   if (models.status === "error" && !models.data) {
-    return /* @__PURE__ */ (0, import_jsx_runtime17.jsxs)("span", { className: "tda-inline-error tda-inline-gap", role: "alert", children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("span", { className: "tda-inline-error tda-inline-gap", role: "alert", children: [
       t("common.loadFailed", { message: err(models.error) }),
-      /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("button", { type: "button", className: "tda-link", onClick: models.reload, children: t("common.retry") })
+      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("button", { type: "button", className: "tda-link", onClick: models.reload, children: t("common.retry") })
     ] });
   }
-  if (!models.data) return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("span", { className: "tda-muted", children: t("common.loading") });
+  if (!models.data) return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-muted", children: t("common.loading") });
   const list = Array.isArray(models.data.models) ? models.data.models : [];
   const options = [{ value: "", label: noneLabel ?? t("settings.model.none") }];
   for (const m of list) options.push({ value: modelKey(m), label: m.label || `${m.provider} / ${m.model}` });
   if (value && !list.some((m) => sameModel(m, value))) {
     options.push({ value: modelKey(value), label: t("settings.model.missing", { model: `${value.provider} / ${value.model}` }) });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
     Select,
     {
       className: "tda-select-wide",
@@ -7170,7 +7398,7 @@ function ModelPicker({ models, value, onChange, noneLabel, labelledBy, described
 }
 
 // client/src/admin/sections/Settings.jsx
-var import_jsx_runtime18 = require("react/jsx-runtime");
+var import_jsx_runtime19 = require("react/jsx-runtime");
 var OUTPUT_LANGUAGES = Object.freeze(["auto", "zh", "en", "de", "es", "fr", "ja", "pt", "ru"]);
 var LANGUAGE_NAMES = { zh: "中文", en: "English", de: "Deutsch", es: "Español", fr: "Français", ja: "日本語", pt: "Português", ru: "Русский" };
 var MORE_NUMBER_KEYS = [
@@ -7187,7 +7415,7 @@ var MORE_NUMBER_KEYS = [
 ];
 function useConfigWriter(config, onConfigChanged) {
   const { actions } = useAdmin();
-  return (0, import_react22.useCallback)(async (patch) => {
+  return (0, import_react23.useCallback)(async (patch) => {
     config.setData(await adminApi.putConfig(patch));
     onConfigChanged?.();
     actions.refreshDock();
@@ -7195,13 +7423,13 @@ function useConfigWriter(config, onConfigChanged) {
 }
 function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
   const { t, err, rev } = useAdmin();
-  const [othersOpen, setOthersOpen] = (0, import_react22.useState)(false);
+  const [othersOpen, setOthersOpen] = (0, import_react23.useState)(false);
   const config = useResource(adminApi.config, { rev });
   const models = useResource(adminApi.models);
   const write = useConfigWriter(config, onConfigChanged);
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Section, { title: t("settings.title"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(AsyncBlock, { resource: config, t, errorText: err, children: (cfg) => /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(import_jsx_runtime18.Fragment, { children: [
-    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step1") }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Section, { title: t("settings.title"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(AsyncBlock, { resource: config, t, errorText: err, children: (cfg) => /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(import_jsx_runtime19.Fragment, { children: [
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step1") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
       ModelsBlock,
       {
         cfg,
@@ -7211,42 +7439,42 @@ function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChange
         firstUse
       }
     ),
-    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step2") }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup || firstUse }),
-    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": othersOpen, onClick: () => setOthersOpen((v) => !v), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ChevronGlyph, { className: "tda-section-chevron" }),
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step2") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup || firstUse }),
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": othersOpen, onClick: () => setOthersOpen((v) => !v), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ChevronGlyph, { className: "tda-section-chevron" }),
       t("settings.firstUse.other")
     ] }) : null,
-    !firstUse || othersOpen ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)(import_jsx_runtime18.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-rows", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ToggleRow, { cfg, write }),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(IntensityRow, { cfg, write, foldValues: setup || firstUse }),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(BadgesRow, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(RemoteIconsRow, {}),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(PreviewRow, {})
+    !firstUse || othersOpen ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(import_jsx_runtime19.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-rows", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ToggleRow, { cfg, write }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(IntensityRow, { cfg, write, foldValues: setup || firstUse }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(BadgesRow, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(RemoteIconsRow, {}),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(PreviewRow, {})
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(MoreSettings, { cfg, write })
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(MoreSettings, { cfg, write })
     ] }) : null
   ] }) }) });
 }
 function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
   const { t } = useAdmin();
   const level = cfg.intensity;
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-models", "data-emphasize": emphasize ? "true" : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-subhead", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-subhead-title", children: t("settings.models.title") }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-subhead-desc", children: t(cfg.mainModel && cfg.channelModel ? "settings.models.descReady" : "settings.models.desc") })
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-models", "data-emphasize": emphasize ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-subhead", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-subhead-title", children: t("settings.models.title") }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-subhead-desc", children: t(cfg.mainModel && cfg.channelModel ? "settings.models.descReady" : "settings.models.desc") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-rows", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ModelRow, { cfg, models, write, field: "mainModel" }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ModelRow, { cfg, models, write, field: "channelModel" })
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-rows", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ModelRow, { cfg, models, write, field: "mainModel" }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ModelRow, { cfg, models, write, field: "channelModel" })
     ] }),
-    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-after", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-strong", children: t("settings.after.title") }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("ul", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("li", { children: t("settings.after.create") }),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("li", { children: t("settings.after.run", { level: t(`intensity.${level}`), budget: cfg.budgetDaily }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("li", { children: t("settings.after.conversations") })
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-after", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-strong", children: t("settings.after.title") }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("ul", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("li", { children: t("settings.after.create") }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("li", { children: t("settings.after.run", { level: t(`intensity.${level}`), budget: cfg.budgetDaily }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("li", { children: t("settings.after.conversations") })
       ] })
     ] }) : null
   ] });
@@ -7256,14 +7484,14 @@ function ModelRow({ cfg, models, write, field }) {
   const [save, run] = useSaveState();
   const value = cfg[field] ?? null;
   const [synced, expect] = useExternalChange(modelKey(value));
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t(`settings.${field}.label`),
       description: t(`settings.${field}.desc`),
       details: t(`settings.${field}.syncNote`),
       detailsLabel: t("common.more"),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         ModelPicker,
         {
           models,
@@ -7276,15 +7504,15 @@ function ModelRow({ cfg, models, write, field }) {
           describedBy: ids.descId
         }
       ),
-      aside: synced && save.phase === "idle" ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-save tda-synced", role: "status", children: t("settings.model.synced") }) : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(SaveState, { state: save, t, errorText: err })
+      aside: synced && save.phase === "idle" ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-save tda-synced", role: "status", children: t("settings.model.synced") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(SaveState, { state: save, t, errorText: err })
     }
   );
 }
 function MainBinding({ status, onChanged, emphasize }) {
   const { t, err, actions, rev } = useAdmin();
   const [save, run] = useSaveState();
-  const [lastAction, setLastAction] = (0, import_react22.useState)(null);
-  const [created, setCreated] = (0, import_react22.useState)(null);
+  const [lastAction, setLastAction] = (0, import_react23.useState)(null);
+  const [created, setCreated] = (0, import_react23.useState)(null);
   const channels = useResource(adminApi.channels, { rev });
   const state = status?.data?.main?.state;
   if (!state) return null;
@@ -7324,66 +7552,66 @@ function MainBinding({ status, onChanged, emphasize }) {
       text: lastAction === "create" ? e?.status === 409 && e?.code === "main-exists" ? t("main.exists") : t("main.createFailed", { message: err(e) }) : t("common.actionFailed", { message: err(e) })
     };
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-rows tda-main-binding", "data-state": state, "data-emphasize": emphasize && !ok ? "true" : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-rows tda-main-binding", "data-state": state, "data-emphasize": emphasize && !ok ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
       FieldRow,
       {
         label: t("main.title"),
-        description: lines.map((text, k) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: k === 1 && archived ? "tda-desc-line tda-strong" : "tda-desc-line", children: text }, k)),
-        render: () => ok ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Button, { size: "sm", onClick: open, disabled: save.phase === "saving", children: t("banner.openMain") }) : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Button, { size: "sm", variant: archived ? "default" : "primary", onClick: create, disabled: save.phase === "saving", children: save.phase === "saving" && lastAction === "create" ? t("main.creating") : t(state === "never-created" ? "main.create" : "main.recreate") }),
-        aside: feedback ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("span", { className: "tda-inline-gap", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": feedback.phase, children: feedback.text }),
-          feedback.canOpen && !ok ? /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("button", { type: "button", className: "tda-link", onClick: open, children: t("banner.openMain") }) : null
+        description: lines.map((text, k) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: k === 1 && archived ? "tda-desc-line tda-strong" : "tda-desc-line", children: text }, k)),
+        render: () => ok ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Button, { size: "sm", onClick: open, disabled: save.phase === "saving", children: t("banner.openMain") }) : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Button, { size: "sm", variant: archived ? "default" : "primary", onClick: create, disabled: save.phase === "saving", children: save.phase === "saving" && lastAction === "create" ? t("main.creating") : t(state === "never-created" ? "main.create" : "main.recreate") }),
+        aside: feedback ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("span", { className: "tda-inline-gap", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": feedback.phase, children: feedback.text }),
+          feedback.canOpen && !ok ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("button", { type: "button", className: "tda-link", onClick: open, children: t("banner.openMain") }) : null
         ] }) : null
       }
     ),
-    ok ? null : /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-effects", children: effects.join(" ") })
+    ok ? null : /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("p", { className: "tda-effects", children: effects.join(" ") })
   ] });
 }
 function PreviewRow() {
   const { t, actions, preview: on } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t("preview.label"),
       description: t("preview.desc"),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Switch, { checked: !!on, onChange: (value) => actions.setPreview(value), labelledBy: ids.labelId, describedBy: ids.descId })
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Switch, { checked: !!on, onChange: (value) => actions.setPreview(value), labelledBy: ids.labelId, describedBy: ids.descId })
     }
   );
 }
 function BadgesRow() {
   const { t, actions, badges: on } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t("badges.label"),
       description: t("badges.desc"),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Switch, { checked: !!on, onChange: (value) => actions.setBadges(value), labelledBy: ids.labelId, describedBy: ids.descId })
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Switch, { checked: !!on, onChange: (value) => actions.setBadges(value), labelledBy: ids.labelId, describedBy: ids.descId })
     }
   );
 }
 function RemoteIconsRow() {
   const { t } = useAdmin();
   const flag2 = remoteIconsFlag();
-  const on = (0, import_react22.useSyncExternalStore)(flag2.subscribe, flag2.getSnapshot, () => true);
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  const on = (0, import_react23.useSyncExternalStore)(flag2.subscribe, flag2.getSnapshot, () => true);
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t("remoteIcons.label"),
       description: t("remoteIcons.desc"),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(Switch, { checked: on, onChange: (value) => flag2.set(value), labelledBy: ids.labelId, describedBy: ids.descId })
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Switch, { checked: on, onChange: (value) => flag2.set(value), labelledBy: ids.labelId, describedBy: ids.descId })
     }
   );
 }
 function ToggleRow({ cfg, write }) {
   const { t, err } = useAdmin();
   const [save, run] = useSaveState();
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t("settings.enabled.label"),
       description: t("settings.enabled.desc"),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         Switch,
         {
           checked: cfg.enabled !== false,
@@ -7392,7 +7620,7 @@ function ToggleRow({ cfg, write }) {
           describedBy: ids.descId
         }
       ),
-      aside: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(SaveState, { state: save, t, errorText: err })
+      aside: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(SaveState, { state: save, t, errorText: err })
     }
   );
 }
@@ -7400,11 +7628,11 @@ function IntensityRow({ cfg, write, foldValues = false }) {
   const { t, err, confirm } = useAdmin();
   const [save, run] = useSaveState();
   const current = cfg.intensity;
-  const groupLabel = (0, import_react22.useId)();
-  const refs = (0, import_react22.useRef)([]);
-  const [focusIndex, setFocusIndex] = (0, import_react22.useState)(null);
-  const [valuesOpen, setValuesOpen] = (0, import_react22.useState)(!foldValues);
-  const valuesId = (0, import_react22.useId)();
+  const groupLabel = (0, import_react23.useId)();
+  const refs = (0, import_react23.useRef)([]);
+  const [focusIndex, setFocusIndex] = (0, import_react23.useState)(null);
+  const [valuesOpen, setValuesOpen] = (0, import_react23.useState)(!foldValues);
+  const valuesId = (0, import_react23.useId)();
   const tabStop = focusIndex ?? INTENSITIES.indexOf(current);
   const choose = async (name2) => {
     if (name2 === current) return;
@@ -7442,13 +7670,13 @@ function IntensityRow({ cfg, write, foldValues = false }) {
       refs.current[next]?.focus();
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-row", "data-stacked": "true", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-row-text", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { id: groupLabel, className: "tda-row-label", children: t("settings.intensity.label") }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("span", { className: "tda-row-desc", children: t("settings.intensity.desc") })
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-row", "data-stacked": "true", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-row-text", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { id: groupLabel, className: "tda-row-label", children: t("settings.intensity.label") }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("span", { className: "tda-row-desc", children: t("settings.intensity.desc") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-row-control tda-row-control-start", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-row-control tda-row-control-start", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         "div",
         {
           className: "tda-segmented",
@@ -7457,7 +7685,7 @@ function IntensityRow({ cfg, write, foldValues = false }) {
           onBlur: (event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setFocusIndex(null);
           },
-          children: INTENSITIES.map((name2, index) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+          children: INTENSITIES.map((name2, index) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
             "button",
             {
               ref: (el) => {
@@ -7480,27 +7708,27 @@ function IntensityRow({ cfg, write, foldValues = false }) {
           ))
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(SaveState, { state: save, t, errorText: err })
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(SaveState, { state: save, t, errorText: err })
     ] }),
-    foldValues ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": valuesOpen, "aria-controls": valuesId, onClick: () => setValuesOpen(!valuesOpen), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
+    foldValues ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": valuesOpen, "aria-controls": valuesId, onClick: () => setValuesOpen(!valuesOpen), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
       t("settings.intensity.showValues")
     ] }) : null,
-    valuesOpen ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { id: valuesId, className: "tda-preset-values", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("p", { className: "tda-muted tda-small", children: current === "custom" ? t("settings.intensity.customNote") : t("settings.intensity.presetNote", { name: t(`intensity.${current}`) }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { className: "tda-rows tda-rows-nested", children: PRESET_FIELDS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)) })
+    valuesOpen ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { id: valuesId, className: "tda-preset-values", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("p", { className: "tda-muted tda-small", children: current === "custom" ? t("settings.intensity.customNote") : t("settings.intensity.presetNote", { name: t(`intensity.${current}`) }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "tda-rows tda-rows-nested", children: PRESET_FIELDS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(NumberRow, { field: key, cfg, write }, key)) })
     ] }) : null
   ] });
 }
 function NumberRow({ field, cfg, write }) {
   const { t, err } = useAdmin();
   const [save, run] = useSaveState();
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
     FieldRow,
     {
       label: t(`field.${field}.label`),
       description: t(`field.${field}.desc`),
-      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+      render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         NumberField,
         {
           field,
@@ -7513,28 +7741,28 @@ function NumberRow({ field, cfg, write }) {
           })
         }
       ),
-      aside: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(SaveState, { state: save, t, errorText: err })
+      aside: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(SaveState, { state: save, t, errorText: err })
     }
   );
 }
 function MoreSettings({ cfg, write }) {
   const { t, err } = useAdmin();
-  const [open, setOpen] = (0, import_react22.useState)(false);
+  const [open, setOpen] = (0, import_react23.useState)(false);
   const [langSave, runLang] = useSaveState();
-  const bodyId = (0, import_react22.useId)();
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { className: "tda-more-settings", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": open, "aria-controls": bodyId, onClick: () => setOpen(!open), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
+  const bodyId = (0, import_react23.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-more-settings", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": open, "aria-controls": bodyId, onClick: () => setOpen(!open), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
       t("settings.more")
     ] }),
-    open ? /* @__PURE__ */ (0, import_jsx_runtime18.jsxs)("div", { id: bodyId, className: "tda-rows", children: [
-      MORE_NUMBER_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(NumberRow, { field: key, cfg, write }, key)),
-      /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+    open ? /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { id: bodyId, className: "tda-rows", children: [
+      MORE_NUMBER_KEYS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(NumberRow, { field: key, cfg, write }, key)),
+      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
         FieldRow,
         {
           label: t("field.outputLanguage.label"),
           description: t("field.outputLanguage.desc"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(
             Select,
             {
               value: cfg.outputLanguage ?? "auto",
@@ -7544,7 +7772,7 @@ function MoreSettings({ cfg, write }) {
               onChange: (value) => runLang(() => write({ outputLanguage: value }))
             }
           ),
-          aside: /* @__PURE__ */ (0, import_jsx_runtime18.jsx)(SaveState, { state: langSave, t, errorText: err })
+          aside: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(SaveState, { state: langSave, t, errorText: err })
         }
       )
     ] }) : null
@@ -7552,19 +7780,19 @@ function MoreSettings({ cfg, write }) {
 }
 
 // client/src/admin/sections/Channels.jsx
-var import_react25 = require("react");
+var import_react26 = require("react");
 
 // client/src/admin/controls/Dialog.jsx
-var import_react23 = require("react");
-var import_jsx_runtime19 = require("react/jsx-runtime");
+var import_react24 = require("react");
+var import_jsx_runtime20 = require("react/jsx-runtime");
 var TABBABLE2 = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 var EDITABLE = 'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])';
 function Dialog({ Portal, title, closeLabel, onClose, children, footer, returnFocus }) {
-  const titleId = (0, import_react23.useId)();
-  const ref = (0, import_react23.useRef)(null);
-  const returnRef = (0, import_react23.useRef)(returnFocus);
+  const titleId = (0, import_react24.useId)();
+  const ref = (0, import_react24.useRef)(null);
+  const returnRef = (0, import_react24.useRef)(returnFocus);
   returnRef.current = returnFocus;
-  (0, import_react23.useEffect)(() => {
+  (0, import_react24.useEffect)(() => {
     const root = ref.current;
     const first = root?.querySelector(`.tda-dialog-body ${EDITABLE.split(", ").join(", .tda-dialog-body ")}`) ?? [...root?.querySelectorAll(TABBABLE2) ?? []].find((el) => !el.classList.contains("tda-dialog-close")) ?? root?.querySelector(TABBABLE2);
     first?.focus();
@@ -7594,22 +7822,22 @@ function Dialog({ Portal, title, closeLabel, onClose, children, footer, returnFo
       first.focus();
     }
   };
-  const body = /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "tda-modal-backdrop", onMouseDown: (event) => {
+  const body = /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-modal-backdrop", onMouseDown: (event) => {
     if (event.target === event.currentTarget) onClose();
-  }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { ref, className: "tda-modal tda-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId, onKeyDown, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "tda-dialog-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("h2", { id: titleId, className: "tda-modal-title", children: title }),
-      /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("button", { type: "button", className: "tda-dialog-close", "aria-label": closeLabel, onClick: onClose, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(CloseGlyph, { size: 14 }) })
+  }, children: /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { ref, className: "tda-modal tda-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId, onKeyDown, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-dialog-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("h2", { id: titleId, className: "tda-modal-title", children: title }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("button", { type: "button", className: "tda-dialog-close", "aria-label": closeLabel, onClick: onClose, children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(CloseGlyph, { size: 14 }) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "tda-dialog-body", children }),
-    footer ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "tda-dialog-foot", children: footer }) : null
+    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-dialog-body", children }),
+    footer ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-dialog-foot", children: footer }) : null
   ] }) });
-  return Portal ? /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Portal, { children: body }) : body;
+  return Portal ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Portal, { children: body }) : body;
 }
 
 // client/src/admin/sections/ChannelEditor.jsx
-var import_react24 = require("react");
-var import_jsx_runtime20 = require("react/jsx-runtime");
+var import_react25 = require("react");
+var import_jsx_runtime21 = require("react/jsx-runtime");
 var FIELD_LABEL = {
   name: "ch.field.name",
   icon: "ch.field.icon",
@@ -7626,7 +7854,7 @@ var FIELD_LABEL = {
 function ChannelEditor({ channel, patchLocal, removeLocal }) {
   const { t, err, actions, confirm } = useAdmin();
   const [save, run] = useSaveState();
-  const [lastField, setLastField] = (0, import_react24.useState)(null);
+  const [lastField, setLastField] = (0, import_react25.useState)(null);
   const models = useResource(adminApi.models);
   const [modelSynced, expectModel] = useExternalChange(modelKey(channel.model ?? null));
   const builtin = channel.builtin === "conversation";
@@ -7660,78 +7888,78 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
     });
   };
   const required = (text) => text.trim() ? { ok: true, value: text.trim() } : { ok: false, message: t("validate.required") };
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-editor", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-rows", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-editor", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-rows", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           label: t("ch.field.name"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.name ?? "", parse: required, onCommit: (name2) => write({ name: name2 }), labelledBy: ids.labelId })
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: channel.name ?? "", parse: required, onCommit: (name2) => write({ name: name2 }), labelledBy: ids.labelId })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           label: t("ch.field.icon"),
           description: t("ch.field.iconHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-icon-input", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-icon-preview", children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Icon, { name: channel.icon, size: 16 }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.icon ?? "", parse: required, onCommit: (icon) => write({ icon }), labelledBy: ids.labelId, describedBy: ids.descId, width: 160 })
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "tda-icon-input", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-icon-preview", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Icon, { name: channel.icon, size: 16 }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: channel.icon ?? "", parse: required, onCommit: (icon) => write({ icon }), labelledBy: ids.labelId, describedBy: ids.descId, width: 160 })
           ] })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.instructions"),
           description: t("ch.field.instructionsHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.instructions ?? "", multiline: true, rows: 4, onCommit: (instructions) => write({ instructions }), labelledBy: ids.labelId, describedBy: ids.descId })
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: channel.instructions ?? "", multiline: true, rows: 4, onCommit: (instructions) => write({ instructions }), labelledBy: ids.labelId, describedBy: ids.descId })
         }
       ),
-      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.howToUse"),
           description: t("ch.field.howToUseHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: channel.howToUse ?? "", onCommit: (howToUse) => write({ howToUse }), labelledBy: ids.labelId, describedBy: ids.descId })
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: channel.howToUse ?? "", onCommit: (howToUse) => write({ howToUse }), labelledBy: ids.labelId, describedBy: ids.descId })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.scripts"),
           description: builtin ? t("ch.script.builtinNone") : t("ch.field.scriptsHint"),
-          render: () => builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ScriptsEditor, { channel, write })
+          render: () => builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ScriptsEditor, { channel, write })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.tools"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ToolsEditor, { channel, write, ids })
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ToolsEditor, { channel, write, ids })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           label: t("ch.field.shell"),
           description: t("ch.field.shellHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Switch, { checked: !!channel.shell, onChange: (shell) => {
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Switch, { checked: !!channel.shell, onChange: (shell) => {
             void setShell(shell);
           }, labelledBy: ids.labelId, describedBy: ids.descId })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.passEnv"),
           description: t("ch.field.passEnvHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
             TextField,
             {
               value: formatList(channel.passEnv),
@@ -7746,13 +7974,13 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
           )
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           stacked: true,
           label: t("ch.field.writablePaths"),
           description: t("ch.field.writablePathsHint"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
             TextField,
             {
               value: formatList(channel.writablePaths),
@@ -7767,16 +7995,16 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
           )
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           label: t("ch.field.model"),
-          description: /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
+          description: /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
             t("ch.field.modelHint"),
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-sync-note", children: t("ch.model.syncNote") })
+            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-sync-note", children: t("ch.model.syncNote") })
           ] }),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-inline-gap", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "tda-inline-gap", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
               ModelPicker,
               {
                 models,
@@ -7791,16 +8019,16 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
                 describedBy: ids.descId
               }
             ),
-            modelSynced ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-save tda-synced", role: "status", children: t("settings.model.synced") }) : null
+            modelSynced ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-save tda-synced", role: "status", children: t("settings.model.synced") }) : null
           ] })
         }
       ),
-      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
         FieldRow,
         {
           label: t("field.minWakeIntervalMin.label"),
           description: t("field.minWakeIntervalMin.desc"),
-          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+          render: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
             NumberField,
             {
               field: "minWakeIntervalMin",
@@ -7814,18 +8042,18 @@ function ChannelEditor({ channel, patchLocal, removeLocal }) {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChannelActions, { channel }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-editor-status", "data-phase": save.phase, children: save.phase === "idle" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-muted tda-small", children: t("ch.status.idle") }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-small", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ChannelActions, { channel }),
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { className: "tda-editor-status", "data-phase": save.phase, children: save.phase === "idle" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-muted tda-small", children: t("ch.status.idle") }) : /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "tda-small", children: [
       lastField && FIELD_LABEL[lastField] ? `${t(FIELD_LABEL[lastField])} · ` : "",
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(SaveState, { state: save, t, errorText: err })
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: save, t, errorText: err })
     ] }) })
   ] });
 }
 function ToolsEditor({ channel, write, ids }) {
   const { t } = useAdmin();
   const mode = toolsMode(channel.tools);
-  const [draftList, setDraftList] = (0, import_react24.useState)(() => mode === "list" ? formatList(channel.tools) : "");
-  const [pendingList, setPendingList] = (0, import_react24.useState)(false);
+  const [draftList, setDraftList] = (0, import_react25.useState)(() => mode === "list" ? formatList(channel.tools) : "");
+  const [pendingList, setPendingList] = (0, import_react25.useState)(false);
   const setMode = (next) => {
     if (next === "list") {
       if (mode !== "list" && parseList(draftList).length > 0) void write({ tools: toolsFor("list", draftList) }).catch(() => {
@@ -7838,10 +8066,10 @@ function ToolsEditor({ channel, write, ids }) {
     });
   };
   const shownMode = pendingList ? "list" : mode;
-  const hintId = (0, import_react24.useId)();
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "tda-tools", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { id: hintId, className: "tda-row-desc", children: t(`ch.tools.${shownMode}Hint`) }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+  const hintId = (0, import_react25.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "tda-tools", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { id: hintId, className: "tda-row-desc", children: t(`ch.tools.${shownMode}Hint`) }),
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
       Select,
       {
         value: shownMode,
@@ -7851,7 +8079,7 @@ function ToolsEditor({ channel, write, ids }) {
         onChange: setMode
       }
     ),
-    shownMode === "list" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+    shownMode === "list" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
       TextField,
       {
         value: mode === "list" ? formatList(channel.tools) : draftList,
@@ -7891,18 +8119,18 @@ function ScriptsEditor({ channel, write }) {
     const argv = parseArgv(text);
     return argv.length ? { ok: true, value: argv } : { ok: false, message: t("validate.argv") };
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-scripts", children: [
-    scripts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-muted tda-small", children: t("ch.script.none") }) : null,
-    scripts.map((script, index) => /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("fieldset", { className: "tda-script", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("legend", { className: "tda-small tda-muted", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-scripts", children: [
+    scripts.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-muted tda-small", children: t("ch.script.none") }) : null,
+    scripts.map((script, index) => /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("fieldset", { className: "tda-script", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("legend", { className: "tda-small tda-muted", children: [
         t("ch.script.legend", { index: index + 1 }),
         script.lastRunAt ? ` · ${t("ch.script.lastRun", { time: formatRelative(script.lastRunAt, now, localeId) })}` : ""
       ] }),
-      script.lastError ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-inline-error tda-small", children: t("ch.script.error", { error: script.lastError }) }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-script-grid", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ScriptField, { label: t("ch.script.argv"), hint: t("ch.script.argvHint"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: formatArgv(script.argv), multiline: true, rows: 3, monospace: true, parse: argvParse, onCommit: (argv) => update(index, { argv }), labelledBy: ids.labelId, describedBy: ids.descId }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ScriptField, { label: t("ch.script.description"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(TextField, { value: script.description ?? "", onCommit: (description) => update(index, { description }), labelledBy: ids.labelId }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ScriptField, { label: t("ch.script.mode"), hint: t(`ch.script.mode.${script.mode === "snapshot" ? "snapshot" : "json"}Hint`), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
+      script.lastError ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-inline-error tda-small", children: t("ch.script.error", { error: script.lastError }) }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-script-grid", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ScriptField, { label: t("ch.script.argv"), hint: t("ch.script.argvHint"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: formatArgv(script.argv), multiline: true, rows: 3, monospace: true, parse: argvParse, onCommit: (argv) => update(index, { argv }), labelledBy: ids.labelId, describedBy: ids.descId }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ScriptField, { label: t("ch.script.description"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(TextField, { value: script.description ?? "", onCommit: (description) => update(index, { description }), labelledBy: ids.labelId }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ScriptField, { label: t("ch.script.mode"), hint: t(`ch.script.mode.${script.mode === "snapshot" ? "snapshot" : "json"}Hint`), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
           Select,
           {
             value: script.mode === "snapshot" ? "snapshot" : "json",
@@ -7914,20 +8142,20 @@ function ScriptsEditor({ channel, write }) {
             }
           }
         ) }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ScriptField, { label: t("ch.script.timeout"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(NumberField, { field: "timeoutSec", value: script.timeoutSec ?? 60, t, labelledBy: ids.labelId, onCommit: (timeoutSec) => update(index, { timeoutSec }) }) })
+        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ScriptField, { label: t("ch.script.timeout"), children: (ids) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(NumberField, { field: "timeoutSec", value: script.timeoutSec ?? 60, t, labelledBy: ids.labelId, onCommit: (timeoutSec) => update(index, { timeoutSec }) }) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => remove(index), children: t("ch.script.remove") })
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => remove(index), children: t("ch.script.remove") })
     ] }, script.id)),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", onClick: add, children: t("ch.script.add") })
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", onClick: add, children: t("ch.script.add") })
   ] });
 }
 function ScriptField({ label, hint, children }) {
-  const labelId = (0, import_react24.useId)();
-  const descId = (0, import_react24.useId)();
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-script-field", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { id: labelId, className: "tda-small tda-strong", children: label }),
+  const labelId = (0, import_react25.useId)();
+  const descId = (0, import_react25.useId)();
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-script-field", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { id: labelId, className: "tda-small tda-strong", children: label }),
     children({ labelId, descId: hint ? descId : void 0 }),
-    hint ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { id: descId, className: "tda-small tda-muted", children: hint }) : null
+    hint ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { id: descId, className: "tda-small tda-muted", children: hint }) : null
   ] });
 }
 function ChannelActions({ channel }) {
@@ -7935,9 +8163,9 @@ function ChannelActions({ channel }) {
   const [runState, runScripts] = useSaveState();
   const [openState, runOpen] = useSaveState();
   const [wakeState, runWake] = useSaveState();
-  const [wakeNote, setWakeNote] = (0, import_react24.useState)(null);
-  const wakeHintId = (0, import_react24.useId)();
-  const [results, setResults] = (0, import_react24.useState)(null);
+  const [wakeNote, setWakeNote] = (0, import_react25.useState)(null);
+  const wakeHintId = (0, import_react25.useId)();
+  const [results, setResults] = (0, import_react25.useState)(null);
   const builtin = channel.builtin === "conversation";
   const hasScripts = (channel.scripts?.length ?? 0) > 0;
   const runNow = () => runScripts(async () => {
@@ -7963,29 +8191,29 @@ function ChannelActions({ channel }) {
   const sessionState = channel?.session?.state;
   const scriptName = (id2) => channel.scripts?.find((s) => s.id === id2)?.description || id2;
   const feedback = [runState, openState].find((s) => s.phase === "error");
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-editor-actions", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-btn-row", children: [
-      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", onClick: runNow, disabled: !hasScripts || runState.phase === "saving", title: hasScripts ? void 0 : t("ch.runNoScripts"), children: runState.phase === "saving" ? t("ch.running") : t("ch.run") }),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", onClick: wake, disabled: wakeState.phase === "saving" || !channel.enabled || frozen, "aria-describedby": wakeHintId, children: wakeState.phase === "saving" ? t("ch.waking") : t("ch.wake") }),
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Button, { size: "sm", onClick: open, disabled: openState.phase === "saving", children: t("ch.open") })
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-editor-actions", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-btn-row", children: [
+      builtin ? null : /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", onClick: runNow, disabled: !hasScripts || runState.phase === "saving", title: hasScripts ? void 0 : t("ch.runNoScripts"), children: runState.phase === "saving" ? t("ch.running") : t("ch.run") }),
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", onClick: wake, disabled: wakeState.phase === "saving" || !channel.enabled || frozen, "aria-describedby": wakeHintId, children: wakeState.phase === "saving" ? t("ch.waking") : t("ch.wake") }),
+      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Button, { size: "sm", onClick: open, disabled: openState.phase === "saving", children: t("ch.open") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { id: wakeHintId, className: "tda-muted tda-small", children: frozen ? t("ch.wakeFrozen") : channel.enabled ? t("ch.wakeHint") : t("ch.wakeDisabled") }),
-    wakeState.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: wakeState.error?.notStarted ? t("banner.runFailed", { message: wakeState.error.message }) : t("common.actionFailed", { message: err(wakeState.error) }) }) : wakeNote ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-small tda-ok-text", role: "status", children: wakeNote }) : null,
-    sessionState && sessionState !== "ok" ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-muted tda-small", children: knownText(t, `ch.session.${sessionState}`, "") }) : null,
-    !builtin && !hasScripts ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-muted tda-small", children: t("ch.runNoScripts") }) : null,
-    feedback ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(feedback.error) }) }) : null,
-    results ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("ul", { className: "tda-run-results", "aria-live": "polite", children: [
-      results.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("li", { className: "tda-muted tda-small", children: t("ch.runNoScripts") }) : null,
-      results.map((r) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("li", { "data-ok": r.ok ? "true" : "false", children: r.ok ? tc(t, "ch.runResult.ok", r.itemCount ?? 0, { script: scriptName(r.scriptId), ms: r.durationMs ?? 0 }) : t("ch.runResult.err", { script: scriptName(r.scriptId), error: r.error || "?" }) }, r.scriptId))
+    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { id: wakeHintId, className: "tda-muted tda-small", children: frozen ? t("ch.wakeFrozen") : channel.enabled ? t("ch.wakeHint") : t("ch.wakeDisabled") }),
+    wakeState.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: wakeState.error?.notStarted ? t("banner.runFailed", { message: wakeState.error.message }) : t("common.actionFailed", { message: err(wakeState.error) }) }) : wakeNote ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-small tda-ok-text", role: "status", children: wakeNote }) : null,
+    sessionState && sessionState !== "ok" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-muted tda-small", children: knownText(t, `ch.session.${sessionState}`, "") }) : null,
+    !builtin && !hasScripts ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-muted tda-small", children: t("ch.runNoScripts") }) : null,
+    feedback ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(feedback.error) }) }) : null,
+    results ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("ul", { className: "tda-run-results", "aria-live": "polite", children: [
+      results.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("li", { className: "tda-muted tda-small", children: t("ch.runNoScripts") }) : null,
+      results.map((r) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("li", { "data-ok": r.ok ? "true" : "false", children: r.ok ? tc(t, "ch.runResult.ok", r.itemCount ?? 0, { script: scriptName(r.scriptId), ms: r.durationMs ?? 0 }) : t("ch.runResult.err", { script: scriptName(r.scriptId), error: r.error || "?" }) }, r.scriptId))
     ] }) : null
   ] });
 }
 
 // client/src/admin/sections/Channels.jsx
-var import_jsx_runtime21 = require("react/jsx-runtime");
+var import_jsx_runtime22 = require("react/jsx-runtime");
 function Channels({ defaultOpen, reveal }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Section, { title: t("ch.title"), description: t("ch.desc"), defaultOpen, reveal, count: null, children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ChannelList, {}) });
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Section, { title: t("ch.title"), description: t("ch.desc"), defaultOpen, reveal, count: null, children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ChannelList, {}) });
 }
 function lastRun(channel) {
   let latest = null;
@@ -7997,11 +8225,11 @@ function lastRun(channel) {
 function ChannelList() {
   const { t, err, rev, Portal } = useAdmin();
   const resource = useResource(adminApi.channels, { rev });
-  const [editing, setEditing] = (0, import_react25.useState)(null);
-  const [notice, setNotice] = (0, import_react25.useState)(null);
-  const cardButtons = (0, import_react25.useRef)(/* @__PURE__ */ new Map());
-  const newButton = (0, import_react25.useRef)(null);
-  const focusAfter2 = (0, import_react25.useRef)(null);
+  const [editing, setEditing] = (0, import_react26.useState)(null);
+  const [notice, setNotice] = (0, import_react26.useState)(null);
+  const cardButtons = (0, import_react26.useRef)(/* @__PURE__ */ new Map());
+  const newButton = (0, import_react26.useRef)(null);
+  const focusAfter2 = (0, import_react26.useRef)(null);
   const patchLocal = (id2, next) => resource.setData((d) => ({ ...d, channels: d.channels.map((c) => c.id === id2 ? { ...c, ...next } : c) }));
   const removeLocal = (id2) => {
     const ids = (resource.data?.channels ?? []).map((c) => c.id);
@@ -8010,7 +8238,7 @@ function ChannelList() {
     if (shouldRefocusAfterDelete(document.activeElement, card)) focusAfter2.current = ids[at + 1] ?? ids[at - 1] ?? "__new__";
     resource.setData((d) => ({ ...d, channels: d.channels.filter((c) => c.id !== id2) }));
   };
-  (0, import_react25.useEffect)(() => {
+  (0, import_react26.useEffect)(() => {
     const target = focusAfter2.current;
     if (!target) return;
     focusAfter2.current = null;
@@ -8019,12 +8247,12 @@ function ChannelList() {
   });
   const current = editing ? resource.data?.channels?.find((c) => c.id === editing) : null;
   const clearNotice = () => setNotice(null);
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(import_jsx_runtime21.Fragment, { children: [
-    notice ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("p", { className: "tda-inline-warn tda-small tda-inline-gap", role: "status", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: notice }),
-      /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("button", { type: "button", className: "tda-link", onClick: clearNotice, children: t("common.dismissNotice") })
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
+    notice ? /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("p", { className: "tda-inline-warn tda-small tda-inline-gap", role: "status", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: notice }),
+      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "tda-link", onClick: clearNotice, children: t("common.dismissNotice") })
     ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
       AsyncBlock,
       {
         resource,
@@ -8032,7 +8260,7 @@ function ChannelList() {
         errorText: err,
         isEmpty: (data) => !data?.channels?.length,
         empty: t("ch.empty"),
-        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("ul", { className: "tda-card-grid", children: data.channels.map((channel) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("ul", { className: "tda-card-grid", children: data.channels.map((channel) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
           ChannelCard,
           {
             channel,
@@ -8052,8 +8280,8 @@ function ChannelList() {
         )) })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(NewChannel, { buttonRef: newButton, onStart: clearNotice }),
-    current ? /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(NewChannel, { buttonRef: newButton, onStart: clearNotice }),
+    current ? /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
       Dialog,
       {
         Portal,
@@ -8062,8 +8290,8 @@ function ChannelList() {
         onClose: () => setEditing(null),
         returnFocus: () => cardButtons.current.get(current.id) ?? newButton.current,
         children: [
-          channelCard(current).manual ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("p", { className: "tda-manual-note", children: t("ch.manualNote") }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(ChannelEditor, { channel: current, patchLocal, removeLocal, resource })
+          channelCard(current).manual ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: "tda-manual-note", children: t("ch.manualNote") }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(ChannelEditor, { channel: current, patchLocal, removeLocal, resource })
         ]
       }
     ) : null
@@ -8118,14 +8346,14 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   else if (latest.lastError) runText = tc(t, "ch.scriptsLastError", scriptCount, { error: latest.lastError });
   else runText = tc(t, "ch.scriptsLastOk", scriptCount, { time: formatRelative(latest.lastRunAt, now, localeId) });
   const session = sessionText(t, card.sessionState);
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
     "li",
     {
       className: "tda-ch-card",
       "data-enabled": card.enabled ? "true" : "false",
       "data-failing": card.failing === "streak" ? "true" : void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
           "button",
           {
             ref: buttonRef,
@@ -8139,27 +8367,27 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
             ].filter(Boolean).join(t("common.listSep"))
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-ch-card-head", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-ch-card-icon", children: /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Icon, { name: channel.icon, size: 18 }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-ch-card-name", children: card.title }),
-          card.builtin ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Tag, { tone: "info", children: t("ch.builtin") }) : null,
-          !card.enabled ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Tag, { children: t("ch.disabledTag") }) : null
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-ch-card-head", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-ch-card-icon", children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Icon, { name: channel.icon, size: 18 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-ch-card-name", children: card.title }),
+          card.builtin ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Tag, { tone: "info", children: t("ch.builtin") }) : null,
+          !card.enabled ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Tag, { children: t("ch.disabledTag") }) : null
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-ch-card-meta", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { "data-error": latest?.lastError ? "true" : void 0, children: runText }),
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("span", { className: "tda-ch-card-tags", children: [
-            card.failing === "streak" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Tag, { tone: "error", children: t("ch.failStreak", { count: channel.failStreak }) }) : card.failing === "once" ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Tag, { tone: "warn", children: t("ch.failedOnce") }) : null,
-            channel.pendingCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: tc(t, "ch.pending", channel.pendingCount) }) : null,
-            /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { children: channel.lastWakeAt ? t("ch.lastWake", { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t("ch.neverWoken") })
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-ch-card-meta", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { "data-error": latest?.lastError ? "true" : void 0, children: runText }),
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("span", { className: "tda-ch-card-tags", children: [
+            card.failing === "streak" ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Tag, { tone: "error", children: t("ch.failStreak", { count: channel.failStreak }) }) : card.failing === "once" ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Tag, { tone: "warn", children: t("ch.failedOnce") }) : null,
+            channel.pendingCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: tc(t, "ch.pending", channel.pendingCount) }) : null,
+            /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: channel.lastWakeAt ? t("ch.lastWake", { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t("ch.neverWoken") })
           ] }),
-          session ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { "data-session": card.sessionState, children: session }) : null,
-          Array.isArray(channel.warnings) && channel.warnings.length > 0 ? channel.warnings.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-ch-card-warn", children: knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? "")) }, `${w?.code}-${i}`)) : null
+          session ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { "data-session": card.sessionState, children: session }) : null,
+          Array.isArray(channel.warnings) && channel.warnings.length > 0 ? channel.warnings.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-ch-card-warn", children: knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? "")) }, `${w?.code}-${i}`)) : null
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-ch-card-foot", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(Switch, { checked: card.enabled, onChange: setEnabled, label: t("ch.enabledLabel", { name: card.title }) }),
-          card.manual ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-manual-mark", title: t("ch.manualHint"), children: t("ch.manual") }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: save.phase === "error" ? save : removing.phase === "error" ? removing : save, t, errorText: err }),
-          card.canDelete ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-ch-card-foot", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Switch, { checked: card.enabled, onChange: setEnabled, label: t("ch.enabledLabel", { name: card.title }) }),
+          card.manual ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-manual-mark", title: t("ch.manualHint"), children: t("ch.manual") }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SaveState, { state: save.phase === "error" ? save : removing.phase === "error" ? removing : save, t, errorText: err }),
+          card.canDelete ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
             Button,
             {
               size: "sm",
@@ -8194,8 +8422,8 @@ function NewChannel({ onStart, buttonRef }) {
       }
     });
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsxs)("div", { className: "tda-after-list", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-after-list", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
       Button,
       {
         ref: buttonRef,
@@ -8206,13 +8434,13 @@ function NewChannel({ onStart, buttonRef }) {
         children: t("ch.new")
       }
     ),
-    frozen ? /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("span", { className: "tda-small tda-muted", children: t("main.openDisabled") }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime21.jsx)(SaveState, { state: asking, t, errorText: err })
+    frozen ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-small tda-muted", children: t("main.openDisabled") }) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SaveState, { state: asking, t, errorText: err })
   ] });
 }
 
 // client/src/admin/sections/CliRules.jsx
-var import_react26 = require("react");
+var import_react27 = require("react");
 
 // client/src/admin/cli-rules.js
 var CLI_SOURCES = Object.freeze(["agent", "user", "builtin"]);
@@ -8260,24 +8488,24 @@ function cliErrorKey(error) {
 }
 
 // client/src/admin/sections/CliRules.jsx
-var import_jsx_runtime22 = require("react/jsx-runtime");
+var import_jsx_runtime23 = require("react/jsx-runtime");
 var FILTERS = ["all", "agent", "user", "builtin"];
 var TONE = { agent: "info", user: "neutral", builtin: "neutral" };
 function CliRules({ defaultOpen }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Section, { title: t("cli.title"), description: t("cli.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(CliRuleList, {}) });
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Section, { title: t("cli.title"), description: t("cli.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(CliRuleList, {}) });
 }
 function CliRuleList() {
   const { t, err, rev } = useAdmin();
   const resource = useResource(adminApi.cliRules, { rev });
-  const [filter, setFilter] = (0, import_react26.useState)("all");
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.rules?.length, empty: t("cli.empty"), children: (data) => {
+  const [filter, setFilter] = (0, import_react27.useState)("all");
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.rules?.length, empty: t("cli.empty"), children: (data) => {
       const groups = groupCliRules(data.rules);
       const counts = cliCounts(data.rules);
       const shown = filterCliGroups(groups, filter);
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(import_jsx_runtime22.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "tda-cli-filter", role: "group", "aria-label": t("cli.filterLabel"), children: FILTERS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "tda-cli-filter", role: "group", "aria-label": t("cli.filterLabel"), children: FILTERS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
           "button",
           {
             type: "button",
@@ -8287,31 +8515,31 @@ function CliRuleList() {
             onClick: () => setFilter(f),
             children: [
               t(`cli.filter.${f}`),
-              /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-chip-count", children: counts[f] })
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-chip-count", children: counts[f] })
             ]
           },
           f
         )) }),
-        shown.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: "tda-state", children: t("cli.emptyFilter") }) : shown.map((group) => /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-cli-group", "data-source": group.source, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("h4", { className: "tda-cli-group-title", children: [
+        shown.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-state", children: t("cli.emptyFilter") }) : shown.map((group) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-cli-group", "data-source": group.source, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("h4", { className: "tda-cli-group-title", children: [
             t(`cli.group.${group.source}`),
-            /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("span", { className: "tda-muted", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "tda-muted", children: [
               " · ",
               tc(t, "cli.count", group.rules.length)
             ] })
           ] }),
-          group.source === "agent" ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: "tda-cli-group-note", children: t("cli.agentNote") }) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("ul", { className: "tda-cli-list", children: group.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(CliRuleRow, { rule, resource }, rule.id)) })
+          group.source === "agent" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-cli-group-note", children: t("cli.agentNote") }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("ul", { className: "tda-cli-list", children: group.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(CliRuleRow, { rule, resource }, rule.id)) })
         ] }, group.source))
       ] });
     } }),
-    resource.status === "error" && resource.data === null ? null : /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AddCliRule, { resource })
+    resource.status === "error" && resource.data === null ? null : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AddCliRule, { resource })
   ] });
 }
 function CliRuleRow({ rule, resource }) {
   const { t, err, confirm, localeId } = useAdmin();
   const [save, run] = useSaveState();
-  const [expanded, setExpanded] = (0, import_react26.useState)(false);
+  const [expanded, setExpanded] = (0, import_react27.useState)(false);
   const long = rule.pattern.length > LONG_PATTERN;
   const source = ["agent", "user", "builtin"].includes(rule.source) ? rule.source : "user";
   const remove = async () => {
@@ -8328,32 +8556,32 @@ function CliRuleRow({ rule, resource }) {
       resource.setData((d) => ({ ...d, rules: d.rules.filter((r) => r.id !== rule.id) }));
     });
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("li", { className: "tda-cli-rule", "data-source": source, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-cli-rule-main", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("code", { className: "tda-cli-pattern", "data-folded": long && !expanded ? "true" : void 0, title: long && !expanded ? rule.pattern : void 0, children: rule.pattern }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-cli-meta", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Tag, { tone: TONE[source], children: t(`cli.source.${source}`) }),
-        Number.isFinite(rule.addedAt) ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { children: t("cli.addedAt", { time: formatDateTime(rule.addedAt, localeId) }) }) : null,
-        long ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("button", { type: "button", className: "tda-link", "aria-expanded": expanded, onClick: () => setExpanded((v) => !v), children: t(expanded ? "cli.collapse" : "cli.expand") }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("li", { className: "tda-cli-rule", "data-source": source, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-cli-rule-main", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("code", { className: "tda-cli-pattern", "data-folded": long && !expanded ? "true" : void 0, title: long && !expanded ? rule.pattern : void 0, children: rule.pattern }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-cli-meta", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Tag, { tone: TONE[source], children: t(`cli.source.${source}`) }),
+        Number.isFinite(rule.addedAt) ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("cli.addedAt", { time: formatDateTime(rule.addedAt, localeId) }) }) : null,
+        long ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("button", { type: "button", className: "tda-link", "aria-expanded": expanded, onClick: () => setExpanded((v) => !v), children: t(expanded ? "cli.collapse" : "cli.expand") }) : null
       ] }),
-      rule.reason ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("p", { className: "tda-cli-reason", children: rule.reason }) : null
+      rule.reason ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-cli-reason", children: rule.reason }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-cli-actions", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Button, { size: "sm", variant: "ghost", onClick: remove, disabled: save.phase === "saving", "aria-label": t("cli.deleteLabel", { pattern: rule.pattern.slice(0, 60) }), children: t("common.delete") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(SaveState, { state: save, t, errorText: err })
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-cli-actions", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Button, { size: "sm", variant: "ghost", onClick: remove, disabled: save.phase === "saving", "aria-label": t("cli.deleteLabel", { pattern: rule.pattern.slice(0, 60) }), children: t("common.delete") }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(SaveState, { state: save, t, errorText: err })
     ] })
   ] });
 }
 function AddCliRule({ resource }) {
   const { t, err } = useAdmin();
-  const [open, setOpen] = (0, import_react26.useState)(false);
-  const [pattern, setPattern] = (0, import_react26.useState)("");
-  const [reason, setReason] = (0, import_react26.useState)("");
-  const [error, setError] = (0, import_react26.useState)(null);
+  const [open, setOpen] = (0, import_react27.useState)(false);
+  const [pattern, setPattern] = (0, import_react27.useState)("");
+  const [reason, setReason] = (0, import_react27.useState)("");
+  const [error, setError] = (0, import_react27.useState)(null);
   const [save, run] = useSaveState();
-  const patternId = (0, import_react26.useId)();
-  const reasonId = (0, import_react26.useId)();
-  const errorId = (0, import_react26.useId)();
+  const patternId = (0, import_react27.useId)();
+  const reasonId = (0, import_react27.useId)();
+  const errorId = (0, import_react27.useId)();
   const submit = async (event) => {
     event.preventDefault();
     const local = checkCliDraft({ pattern, reason });
@@ -8381,13 +8609,13 @@ function AddCliRule({ resource }) {
     });
   };
   if (!open) {
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "tda-after-list", children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Button, { size: "sm", onClick: () => setOpen(true), children: t("cli.add") }) });
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "tda-after-list", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Button, { size: "sm", onClick: () => setOpen(true), children: t("cli.add") }) });
   }
   const describedBy = error ? errorId : void 0;
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("form", { className: "tda-cli-form", onSubmit: submit, noValidate: true, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("label", { htmlFor: patternId, className: "tda-row-label", children: t("cli.field.pattern") }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-row-desc", children: t("cli.field.patternHint") }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("form", { className: "tda-cli-form", onSubmit: submit, noValidate: true, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("label", { htmlFor: patternId, className: "tda-row-label", children: t("cli.field.pattern") }),
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-row-desc", children: t("cli.field.patternHint") }),
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
       "input",
       {
         id: patternId,
@@ -8403,9 +8631,9 @@ function AddCliRule({ resource }) {
         onChange: (e) => setPattern(e.target.value)
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("label", { htmlFor: reasonId, className: "tda-row-label", children: t("cli.field.reason") }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-row-desc", children: t("cli.field.reasonHint") }),
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("label", { htmlFor: reasonId, className: "tda-row-label", children: t("cli.field.reason") }),
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-row-desc", children: t("cli.field.reasonHint") }),
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
       "input",
       {
         id: reasonId,
@@ -8417,23 +8645,23 @@ function AddCliRule({ resource }) {
         onChange: (e) => setReason(e.target.value)
       }
     ),
-    error ? /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("p", { id: errorId, className: error.key === "cli.exists" ? "tda-muted" : "tda-inline-error", role: "alert", children: [
+    error ? /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("p", { id: errorId, className: error.key === "cli.exists" ? "tda-muted" : "tda-inline-error", role: "alert", children: [
       error.key ? t(error.key) : t("cli.err.host", { message: error.detail }),
-      error.key && error.detail ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-cli-detail", children: error.detail }) : null
+      error.key && error.detail ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-cli-detail", children: error.detail }) : null
     ] }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "tda-inline-gap", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Button, { size: "sm", variant: "primary", type: "submit", disabled: save.phase === "saving", children: t("cli.addSubmit") }),
-      /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Button, { size: "sm", variant: "ghost", type: "button", onClick: () => {
+    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-inline-gap", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Button, { size: "sm", variant: "primary", type: "submit", disabled: save.phase === "saving", children: t("cli.addSubmit") }),
+      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Button, { size: "sm", variant: "ghost", type: "button", onClick: () => {
         setOpen(false);
         setError(null);
       }, children: t("common.cancel") }),
-      save.phase === "saving" ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "tda-save", role: "status", children: t("common.saving") }) : null
+      save.phase === "saving" ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-save", role: "status", children: t("common.saving") }) : null
     ] })
   ] });
 }
 
 // client/src/admin/sections/Usage.jsx
-var import_react27 = require("react");
+var import_react28 = require("react");
 
 // client/src/admin/usage-chart.js
 var INPUT_INCLUDES_CACHE = false;
@@ -8490,21 +8718,21 @@ function usageRatio(calls, limit) {
 }
 
 // client/src/admin/sections/Usage.jsx
-var import_jsx_runtime23 = require("react/jsx-runtime");
+var import_jsx_runtime24 = require("react/jsx-runtime");
 var CHART_HEIGHT = 120;
 var BAR_STEP = 14;
 var BAR_WIDTH = 10;
 var AXIS_WIDTH = 40;
 function Usage({ defaultOpen }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Section, { title: t("usage.title"), description: t("usage.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(UsageBody, {}) });
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Section, { title: t("usage.title"), description: t("usage.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(UsageBody, {}) });
 }
 function UsageBody() {
   const { t, err, rev } = useAdmin();
   const usage = useResource(adminApi.usage, { rev });
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AsyncBlock, { resource: usage, t, errorText: err, children: (data) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(import_jsx_runtime23.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Today, { today: data.today }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Chart, { days: Array.isArray(data.days) ? data.days : [] })
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(AsyncBlock, { resource: usage, t, errorText: err, children: (data) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Today, { today: data.today }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Chart, { days: Array.isArray(data.days) ? data.days : [] })
   ] }) });
 }
 function Today({ today }) {
@@ -8513,12 +8741,12 @@ function Today({ today }) {
   const limit = Number(today?.limit) || 0;
   const ratio = usageRatio(calls, limit);
   const exhausted = limit > 0 && calls >= limit;
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-today", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-today-line", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { children: t("usage.today", { calls, limit }) }),
-      exhausted ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-error-text", children: t("usage.exhausted") }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-today", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-today-line", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t("usage.today", { calls, limit }) }),
+      exhausted ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-error-text", children: t("usage.exhausted") }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
       "div",
       {
         className: "tda-progress",
@@ -8528,17 +8756,17 @@ function Today({ today }) {
         "aria-valuemax": limit,
         "aria-valuenow": Math.min(calls, limit),
         "data-level": ratio >= 1 ? "full" : ratio >= 0.8 ? "high" : "normal",
-        children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-progress-fill", style: { width: `${ratio * 100}%` } })
+        children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-progress-fill", style: { width: `${ratio * 100}%` } })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-muted tda-small", children: t("usage.todayHint") })
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "tda-muted tda-small", children: t("usage.todayHint") })
   ] });
 }
 function Chart({ days }) {
   const { t } = useAdmin();
-  const [active, setActive] = (0, import_react27.useState)(null);
+  const [active, setActive] = (0, import_react28.useState)(null);
   const chart = usageBars(days, CHART_HEIGHT);
-  if (days.length === 0 || chart.empty) return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-state", children: t("usage.empty") });
+  if (days.length === 0 || chart.empty) return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "tda-state", children: t("usage.empty") });
   const width = AXIS_WIDTH + days.length * BAR_STEP;
   const bar = active === null ? null : chart.bars[active];
   const tip = bar ? tc(t, "usage.tip", bar.calls, {
@@ -8553,16 +8781,16 @@ function Chart({ days }) {
     const last = chart.bars.length - 1;
     setActive((prev) => prev === null ? last : Math.max(0, Math.min(last, prev + (event.key === "ArrowRight" ? 1 : -1))));
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-chart", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "tda-chart-head", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-subhead-title", children: t("usage.chartTitle") }),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "tda-legend", children: SERIES.map((key) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "tda-legend-item", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: `tda-swatch tda-series-${key}` }),
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-chart", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-chart-head", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-subhead-title", children: t("usage.chartTitle") }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-legend", children: SERIES.map((key) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "tda-legend-item", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: `tda-swatch tda-series-${key}` }),
         t(`usage.${key}`)
       ] }, key)) })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { className: "tda-chart-tip tda-small", "aria-live": "polite", children: tip }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "tda-chart-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("p", { className: "tda-chart-tip tda-small", "aria-live": "polite", children: tip }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "tda-chart-scroll", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
       "svg",
       {
         className: "tda-chart-svg",
@@ -8576,38 +8804,38 @@ function Chart({ days }) {
         onBlur: () => setActive(null),
         onPointerLeave: () => setActive(null),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("line", { className: "tda-axis", x1: AXIS_WIDTH, x2: width, y1: CHART_HEIGHT + 0.5, y2: CHART_HEIGHT + 0.5 }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("line", { className: "tda-grid", x1: AXIS_WIDTH, x2: width, y1: 0.5, y2: 0.5 }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("line", { className: "tda-grid", x1: AXIS_WIDTH, x2: width, y1: CHART_HEIGHT / 2, y2: CHART_HEIGHT / 2 }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: 9, textAnchor: "end", children: formatTokens(chart.max) }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: CHART_HEIGHT / 2 + 4, textAnchor: "end", children: formatTokens(chart.max / 2) }),
-          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: CHART_HEIGHT, textAnchor: "end", children: "0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("line", { className: "tda-axis", x1: AXIS_WIDTH, x2: width, y1: CHART_HEIGHT + 0.5, y2: CHART_HEIGHT + 0.5 }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("line", { className: "tda-grid", x1: AXIS_WIDTH, x2: width, y1: 0.5, y2: 0.5 }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("line", { className: "tda-grid", x1: AXIS_WIDTH, x2: width, y1: CHART_HEIGHT / 2, y2: CHART_HEIGHT / 2 }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: 9, textAnchor: "end", children: formatTokens(chart.max) }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: CHART_HEIGHT / 2 + 4, textAnchor: "end", children: formatTokens(chart.max / 2) }),
+          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("text", { className: "tda-axis-label", x: AXIS_WIDTH - 6, y: CHART_HEIGHT, textAnchor: "end", children: "0" }),
           chart.bars.map((b, i) => {
             const x = AXIS_WIDTH + i * BAR_STEP + (BAR_STEP - BAR_WIDTH) / 2;
-            return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("g", { "data-active": active === i ? "true" : void 0, children: [
-              b.segments.map((seg) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("rect", { className: `tda-series-${seg.key}`, x, y: seg.y, width: BAR_WIDTH, height: Math.max(seg.h, 0.5), rx: 1 }, seg.key)),
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("rect", { className: "tda-hit", x: AXIS_WIDTH + i * BAR_STEP, y: 0, width: BAR_STEP, height: CHART_HEIGHT, onPointerEnter: () => setActive(i) }),
-              i % 5 === 0 || i === chart.bars.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("text", { className: "tda-axis-label", x: x + BAR_WIDTH / 2, y: CHART_HEIGHT + 14, textAnchor: "middle", children: shortDay(b.date) }) : null
+            return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("g", { "data-active": active === i ? "true" : void 0, children: [
+              b.segments.map((seg) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("rect", { className: `tda-series-${seg.key}`, x, y: seg.y, width: BAR_WIDTH, height: Math.max(seg.h, 0.5), rx: 1 }, seg.key)),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("rect", { className: "tda-hit", x: AXIS_WIDTH + i * BAR_STEP, y: 0, width: BAR_STEP, height: CHART_HEIGHT, onPointerEnter: () => setActive(i) }),
+              i % 5 === 0 || i === chart.bars.length - 1 ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("text", { className: "tda-axis-label", x: x + BAR_WIDTH / 2, y: CHART_HEIGHT + 14, textAnchor: "middle", children: shortDay(b.date) }) : null
             ] }, b.date);
           })
         ]
       }
     ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("table", { className: "tda-sr-only", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("caption", { children: t("usage.chartTitle") }),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("tr", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "col", children: t("usage.date") }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "col", children: t("usage.input") }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "col", children: t("usage.output") }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "col", children: t("usage.cache") }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "col", children: t("usage.callsCol") })
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("table", { className: "tda-sr-only", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("caption", { children: t("usage.chartTitle") }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "col", children: t("usage.date") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "col", children: t("usage.input") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "col", children: t("usage.output") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "col", children: t("usage.cache") }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "col", children: t("usage.callsCol") })
       ] }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("tbody", { children: chart.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("tr", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("th", { scope: "row", children: b.date }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("td", { children: b.values.input }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("td", { children: b.values.output }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("td", { children: b.values.cache }),
-        /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("td", { children: b.calls })
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("tbody", { children: chart.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("tr", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("th", { scope: "row", children: b.date }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("td", { children: b.values.input }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("td", { children: b.values.output }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("td", { children: b.values.cache }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("td", { children: b.calls })
       ] }, b.date)) })
     ] })
   ] });
@@ -8643,24 +8871,24 @@ function queueScopes(queue, workspaces) {
 }
 
 // client/src/admin/sections/Tombstones.jsx
-var import_react28 = require("react");
-var import_jsx_runtime24 = require("react/jsx-runtime");
+var import_react29 = require("react");
+var import_jsx_runtime25 = require("react/jsx-runtime");
 var PAGE_SIZE = 20;
 var STATUS_TONE = { clicked: "success", skipped: "neutral", invalid: "warn" };
 function Tombstones() {
   const { t, err, rev, localeId, confirm } = useAdmin();
-  const [query, setQuery] = (0, import_react28.useState)("");
-  const [page, setPage] = (0, import_react28.useState)(0);
+  const [query, setQuery] = (0, import_react29.useState)("");
+  const [page, setPage] = (0, import_react29.useState)(0);
   const q = useDebounced(query.trim(), 300);
   const resource = useResource(
     () => adminApi.tombstones({ q, offset: page * PAGE_SIZE, limit: PAGE_SIZE }),
     { rev, deps: [q, page] }
   );
-  const [purgeDate, setPurgeDate] = (0, import_react28.useState)("");
+  const [purgeDate, setPurgeDate] = (0, import_react29.useState)("");
   const [purgeState, runPurge] = useSaveState();
-  const [purged, setPurged] = (0, import_react28.useState)(null);
-  const searchId = (0, import_react28.useId)();
-  const dateId = (0, import_react28.useId)();
+  const [purged, setPurged] = (0, import_react29.useState)(null);
+  const searchId = (0, import_react29.useId)();
+  const dateId = (0, import_react29.useId)();
   const total = Number.isFinite(resource.data?.total) ? resource.data.total : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const purge = async () => {
@@ -8682,14 +8910,14 @@ function Tombstones() {
       resource.reload();
     });
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-tombstones", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-subhead", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-subhead-title", children: t("tomb.title") }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-subhead-desc", children: t("tomb.desc") })
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-tombstones", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-subhead", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-subhead-title", children: t("tomb.title") }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-subhead-desc", children: t("tomb.desc") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-inline-form", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("label", { htmlFor: searchId, className: "tda-sr-only", children: t("tomb.search") }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-inline-form", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("label", { htmlFor: searchId, className: "tda-sr-only", children: t("tomb.search") }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
         "input",
         {
           id: searchId,
@@ -8704,7 +8932,7 @@ function Tombstones() {
         }
       )
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
       AsyncBlock,
       {
         resource,
@@ -8712,39 +8940,39 @@ function Tombstones() {
         errorText: err,
         isEmpty: (data) => !data?.items?.length,
         empty: q ? t("tomb.noMatch") : t("tomb.empty"),
-        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("ul", { className: "tda-list", children: data.items.map((ev) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-item-main", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-item-title-text", children: ev.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "tda-item-meta", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Tag, { tone: STATUS_TONE[ev.status] ?? "neutral", children: t(tombLabel(ev)) }),
-              ev.statusReason && ev.status !== "skipped" ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: t(`reason.${ev.statusReason}`) }) : null,
-              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: formatDateTime(ev.statusAt ?? ev.createdAt, localeId) })
+        children: (data) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(import_jsx_runtime25.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("ul", { className: "tda-list", children: data.items.map((ev) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-item-main", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-title-text", children: ev.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: "tda-item-meta", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Tag, { tone: STATUS_TONE[ev.status] ?? "neutral", children: t(tombLabel(ev)) }),
+              ev.statusReason && ev.status !== "skipped" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t(`reason.${ev.statusReason}`) }) : null,
+              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: formatDateTime(ev.statusAt ?? ev.createdAt, localeId) })
             ] })
           ] }) }, ev.id)) }),
-          /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("nav", { className: "tda-pager", "aria-label": t("tomb.pager"), children: [
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Button, { size: "sm", variant: "ghost", disabled: page === 0, onClick: () => setPage(page - 1), children: t("tomb.prev") }),
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-small tda-muted", children: t("tomb.page", { page: page + 1, pages, count: total }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Button, { size: "sm", variant: "ghost", disabled: page + 1 >= pages, onClick: () => setPage(page + 1), children: t("tomb.next") })
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("nav", { className: "tda-pager", "aria-label": t("tomb.pager"), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: page === 0, onClick: () => setPage(page - 1), children: t("tomb.prev") }),
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-small tda-muted", children: t("tomb.page", { page: page + 1, pages, count: total }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: page + 1 >= pages, onClick: () => setPage(page + 1), children: t("tomb.next") })
           ] })
         ] })
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "tda-inline-form tda-purge", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("label", { htmlFor: dateId, className: "tda-small", children: t("tomb.purgeBefore") }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("input", { id: dateId, type: "date", className: "tda-input", value: purgeDate, max: todayInputValue(), onChange: (e) => setPurgeDate(e.target.value) }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Button, { size: "sm", variant: "danger", disabled: !purgeDate || purgeState.phase === "saving", onClick: purge, children: t("tomb.purge") }),
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": purgeState.phase, children: purgeState.phase === "error" ? t("common.actionFailed", { message: err(purgeState.error) }) : purged !== null ? tc(t, "tomb.purged", purged) : "" })
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-inline-form tda-purge", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("label", { htmlFor: dateId, className: "tda-small", children: t("tomb.purgeBefore") }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("input", { id: dateId, type: "date", className: "tda-input", value: purgeDate, max: todayInputValue(), onChange: (e) => setPurgeDate(e.target.value) }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "danger", disabled: !purgeDate || purgeState.phase === "saving", onClick: purge, children: t("tomb.purge") }),
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-save", role: "status", "aria-live": "polite", "data-phase": purgeState.phase, children: purgeState.phase === "error" ? t("common.actionFailed", { message: err(purgeState.error) }) : purged !== null ? tc(t, "tomb.purged", purged) : "" })
     ] })
   ] });
 }
 
 // client/src/admin/sections/Queue.jsx
-var import_jsx_runtime25 = require("react/jsx-runtime");
+var import_jsx_runtime26 = require("react/jsx-runtime");
 function Queue({ defaultOpen }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(Section, { title: t("q.title"), description: t("q.desc"), defaultOpen, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(QueueLists, {}),
-    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Tombstones, {})
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(Section, { title: t("q.title"), description: t("q.desc"), defaultOpen, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(QueueLists, {}),
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tombstones, {})
   ] });
 }
 function QueueLists() {
@@ -8778,11 +9006,11 @@ function QueueLists() {
       throw error;
     }
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(AsyncBlock, { resource: queue, t, errorText: err, children: (data) => {
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(AsyncBlock, { resource: queue, t, errorText: err, children: (data) => {
     const scopes = queueScopes(data, workspaces.data?.workspaces ?? []);
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-queue", children: [
-      save.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(save.error) }) }) : null,
-      scopes.map((scope) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-queue", children: [
+      save.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(save.error) }) }) : null,
+      scopes.map((scope) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
         QueueList,
         {
           scope,
@@ -8822,28 +9050,28 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
       actions.refreshDock();
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-queue-list", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-subhead", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-subhead-title", children: title }),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-section-count", children: t("q.count", { count: ids.length, cap: listCap }) })
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-queue-list", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-subhead", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-subhead-title", children: title }),
+      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-section-count", children: t("q.count", { count: ids.length, cap: listCap }) })
     ] }),
-    closeState.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(closeState.error) }) }) : null,
-    ids.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "tda-state", children: t("q.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("ol", { className: "tda-list", children: scope.events.map((event, index) => {
+    closeState.phase === "error" ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { className: "tda-inline-error tda-small", role: "alert", children: t("common.actionFailed", { message: err(closeState.error) }) }) : null,
+    ids.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { className: "tda-state", children: t("q.empty") }) : /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("ol", { className: "tda-list", children: scope.events.map((event, index) => {
       const targets = scopes.filter((s) => s.scope !== scope.scope);
-      return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-item-line", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-icon", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { name: event.icon, fallback: channelIcons.get(event.channelId), size: 16 }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-item-main", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "tda-item-title-text", children: event.title }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: "tda-item-meta", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t("q.created", { time: formatRelative(event.createdAt, now, localeId) }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: t("q.verified", { time: formatRelative(event.verifiedAt, now, localeId) }) }),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: event.shownDays > 0 ? tc(t, "q.shownDays", event.shownDays) : t("q.neverShown") })
+      return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-item-line", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-item-icon", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Icon, { name: event.icon, fallback: channelIcons.get(event.channelId), size: 16 }) }),
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-item-main", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-item-title-text", children: event.title }),
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("span", { className: "tda-item-meta", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("q.created", { time: formatRelative(event.createdAt, now, localeId) }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: t("q.verified", { time: formatRelative(event.verifiedAt, now, localeId) }) }),
+            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: event.shownDays > 0 ? tc(t, "q.shownDays", event.shownDays) : t("q.neverShown") })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "tda-btn-row", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === 0, onClick: () => reorder(index, index - 1), "aria-label": t("q.up", { title: event.title }), children: "↑" }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === ids.length - 1, onClick: () => reorder(index, index + 1), "aria-label": t("q.down", { title: event.title }), children: "↓" }),
-          targets.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "tda-btn-row", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === 0, onClick: () => reorder(index, index - 1), "aria-label": t("q.up", { title: event.title }), children: "↑" }),
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Button, { size: "sm", variant: "ghost", disabled: index === ids.length - 1, onClick: () => reorder(index, index + 1), "aria-label": t("q.down", { title: event.title }), children: "↓" }),
+          targets.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
             Select,
             {
               value: "",
@@ -8861,7 +9089,7 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
               }
             }
           ) : null,
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => close(event), children: t("q.close") })
+          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Button, { size: "sm", variant: "ghost", onClick: () => close(event), children: t("q.close") })
         ] })
       ] }) }, event.id);
     }) })
@@ -8869,16 +9097,16 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
 }
 
 // client/src/admin/sections/Workspaces.jsx
-var import_jsx_runtime26 = require("react/jsx-runtime");
+var import_jsx_runtime27 = require("react/jsx-runtime");
 var TYPES = ["dedicated", "general", "excluded"];
 function Workspaces({ defaultOpen }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Section, { title: t("ws.title"), description: t("ws.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(WorkspaceTable, {}) });
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Section, { title: t("ws.title"), description: t("ws.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(WorkspaceTable, {}) });
 }
 function WorkspaceTable() {
   const { t, err, rev } = useAdmin();
   const resource = useResource(adminApi.workspaces, { rev });
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
     AsyncBlock,
     {
       resource,
@@ -8886,14 +9114,14 @@ function WorkspaceTable() {
       errorText: err,
       isEmpty: (data) => !data?.workspaces?.length,
       empty: t("ws.empty"),
-      children: (data) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "tda-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("table", { className: "tda-table", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("tr", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.name") }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.type") }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.desc") }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("th", { scope: "col", children: t("ws.col.classified") })
+      children: (data) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "tda-table-wrap", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("table", { className: "tda-table", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("tr", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("th", { scope: "col", children: t("ws.col.name") }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("th", { scope: "col", children: t("ws.col.type") }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("th", { scope: "col", children: t("ws.col.desc") }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("th", { scope: "col", children: t("ws.col.classified") })
         ] }) }),
-        /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("tbody", { children: data.workspaces.map((ws) => /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(WorkspaceRow, { ws, resource }, ws.id)) })
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("tbody", { children: data.workspaces.map((ws) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(WorkspaceRow, { ws, resource }, ws.id)) })
       ] }) })
     }
   );
@@ -8914,13 +9142,13 @@ function WorkspaceRow({ ws, resource }) {
     }
   });
   const name2 = ws.title || ws.path || ws.id;
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("tr", { "data-internal": ws.internal ? "true" : void 0, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("td", { className: "tda-cell-name", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-strong", children: name2 }),
-      ws.path ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "tda-mono tda-muted tda-small tda-break", children: ws.path }) : null,
-      ws.internal ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "info", title: t("ws.internalHint"), children: t("ws.internal") }) : null
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("tr", { "data-internal": ws.internal ? "true" : void 0, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("td", { className: "tda-cell-name", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-strong", children: name2 }),
+      ws.path ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-mono tda-muted tda-small tda-break", children: ws.path }) : null,
+      ws.internal ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { tone: "info", title: t("ws.internalHint"), children: t("ws.internal") }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       Select,
       {
         value: ws.type,
@@ -8930,8 +9158,8 @@ function WorkspaceRow({ ws, resource }) {
         onChange: (type) => update({ type })
       }
     ) }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("td", { className: "tda-cell-grow", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("td", { className: "tda-cell-grow", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
         TextField,
         {
           value: ws.description ?? "",
@@ -8945,51 +9173,51 @@ function WorkspaceRow({ ws, resource }) {
           })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(SaveState, { state: save, t, errorText: err })
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SaveState, { state: save, t, errorText: err })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("td", { children: ws.classified ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { tone: "success", children: t("ws.classified.yes") }) : /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Tag, { children: t("ws.classified.no") }) })
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("td", { children: ws.classified ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { tone: "success", children: t("ws.classified.yes") }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { children: t("ws.classified.no") }) })
   ] });
 }
 
 // client/src/admin/sections/ChangeLog.jsx
-var import_react29 = require("react");
-var import_jsx_runtime27 = require("react/jsx-runtime");
+var import_react30 = require("react");
+var import_jsx_runtime28 = require("react/jsx-runtime");
 var PAGE_SIZE2 = 20;
 function ChangeLog({ defaultOpen }) {
   const { t } = useAdmin();
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Section, { title: t("log.title"), description: t("log.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(LogBody, {}) });
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Section, { title: t("log.title"), description: t("log.desc"), defaultOpen, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(LogBody, {}) });
 }
 function LogBody() {
   const { t, err, rev, localeId } = useAdmin();
-  const [page, setPage] = (0, import_react29.useState)(0);
+  const [page, setPage] = (0, import_react30.useState)(0);
   const resource = useResource(() => adminApi.log({ offset: page * PAGE_SIZE2, limit: PAGE_SIZE2 }), { rev, deps: [page] });
   const total = Number.isFinite(resource.data?.total) ? resource.data.total : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE2));
   const label = (prefix, value) => knownText(t, `${prefix}.${value}`, String(value ?? ""));
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.items?.length, empty: t("log.empty"), children: (data) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("ul", { className: "tda-list", children: data.items.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "tda-item-main", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-item-title-text", children: entry.summary || "—" }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { className: "tda-item-meta", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: formatDateTime(entry.at, localeId) }),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Tag, { children: label("actor", entry.actor) }),
-        entry.actor === "main-agent" && entry.turnSource ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: label("turn", entry.turnSource) }) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AsyncBlock, { resource, t, errorText: err, isEmpty: (data) => !data?.items?.length, empty: t("log.empty"), children: (data) => /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("ul", { className: "tda-list", children: data.items.map((entry, index) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("li", { className: "tda-item", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "tda-item-main", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "tda-item-title-text", children: entry.summary || "—" }),
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "tda-item-meta", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: formatDateTime(entry.at, localeId) }),
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Tag, { children: label("actor", entry.actor) }),
+        entry.actor === "main-agent" && entry.turnSource ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: label("turn", entry.turnSource) }) : null,
+        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { children: [
           label("target", entry.target),
           " · ",
           entry.action
         ] })
       ] })
     ] }) }, `${entry.at}-${index}`)) }),
-    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("nav", { className: "tda-pager", "aria-label": t("log.pager"), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", variant: "ghost", disabled: page === 0, onClick: () => setPage(page - 1), children: t("tomb.prev") }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "tda-small tda-muted", children: t("tomb.page", { page: page + 1, pages, count: total }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Button, { size: "sm", variant: "ghost", disabled: page + 1 >= pages, onClick: () => setPage(page + 1), children: t("tomb.next") })
+    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("nav", { className: "tda-pager", "aria-label": t("log.pager"), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Button, { size: "sm", variant: "ghost", disabled: page === 0, onClick: () => setPage(page - 1), children: t("tomb.prev") }),
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "tda-small tda-muted", children: t("tomb.page", { page: page + 1, pages, count: total }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Button, { size: "sm", variant: "ghost", disabled: page + 1 >= pages, onClick: () => setPage(page + 1), children: t("tomb.next") })
     ] })
   ] }) });
 }
 
 // client/src/admin/AdminPage.jsx
-var import_jsx_runtime28 = require("react/jsx-runtime");
+var import_jsx_runtime29 = require("react/jsx-runtime");
 var selectSelf = (s) => s;
 function AdminPage(props) {
   const { t, view, useRev, useLocaleId, usePreview, useBadges, useDocumentPortal, actions } = props;
@@ -8999,32 +9227,32 @@ function AdminPage(props) {
   const badges = typeof useBadges === "function" ? !!useBadges(selectSelf) : true;
   const Portal = typeof useDocumentPortal === "function" ? useDocumentPortal() : null;
   const [confirmElement, confirm] = useConfirm(Portal);
-  const err = (0, import_react30.useCallback)((error) => errorText(error, t), [t]);
+  const err = (0, import_react31.useCallback)((error) => errorText(error, t), [t]);
   const status = useResource(adminApi.status, { rev });
-  const [revealChannels, setRevealChannels] = (0, import_react30.useState)(0);
+  const [revealChannels, setRevealChannels] = (0, import_react31.useState)(0);
   const problems = status.data?.problems;
   const frozen = status.data?.frozen === true || status.data?.main?.state !== void 0 && status.data.main.state !== "ok";
-  const env = (0, import_react30.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
-  if (view === "summary") return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: t("admin.summary") });
+  const env = (0, import_react31.useMemo)(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen]);
+  if (view === "summary") return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: t("admin.summary") });
   const state = status.data?.state;
   const setup = state === "unconfigured";
   const firstUse = status.data?.main ? status.data.main.state === "never-created" : setup;
   const needsSettings = setup || firstUse || state === "error";
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(AdminContext.Provider, { value: env, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "tda-page", "data-setup": setup ? "true" : void 0, "data-first-use": firstUse ? "true" : void 0, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Banner, { status, onRevealChannels: () => setRevealChannels((n) => n + 1) }),
-      status.data || status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Settings, { setup, firstUse, status, defaultOpen: needsSettings || status.status === "error", onConfigChanged: status.reload }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Channels, { defaultOpen: !setup && !firstUse, reveal: revealChannels }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(CliRules, { defaultOpen: false }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Usage, { defaultOpen: !setup && !firstUse }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Queue, { defaultOpen: false }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Workspaces, { defaultOpen: false }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ChangeLog, { defaultOpen: false })
+  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(AdminContext.Provider, { value: env, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "tda-page", "data-setup": setup ? "true" : void 0, "data-first-use": firstUse ? "true" : void 0, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Banner, { status, onRevealChannels: () => setRevealChannels((n) => n + 1) }),
+      status.data || status.status === "error" ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Settings, { setup, firstUse, status, defaultOpen: needsSettings || status.status === "error", onConfigChanged: status.reload }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Channels, { defaultOpen: !setup && !firstUse, reveal: revealChannels }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(CliRules, { defaultOpen: false }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Usage, { defaultOpen: !setup && !firstUse }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Queue, { defaultOpen: false }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Workspaces, { defaultOpen: false }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(ChangeLog, { defaultOpen: false })
       ] }) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "tda-credits", children: t("admin.credits").split(/(\{\w+\})/).map((part, k) => {
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "tda-credits", children: t("admin.credits").split(/(\{\w+\})/).map((part, k) => {
         const link = CREDIT_LINKS[part.slice(1, -1)];
-        return link ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("a", { href: link[1], target: "_blank", rel: "noreferrer", children: link[0] }, k) : part;
+        return link ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("a", { href: link[1], target: "_blank", rel: "noreferrer", children: link[0] }, k) : part;
       }) })
     ] }),
     confirmElement
@@ -9036,15 +9264,15 @@ var CREDIT_LINKS = {
   simpleicons: ["Simple Icons", "https://simpleicons.org"]
 };
 function SafeAdminPage(props) {
-  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
     ErrorBoundary,
     {
       label: "management page",
-      fallback: (retry) => /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "tda-page-failed", role: "alert", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "tda-inline-error", children: props.t?.("common.pageFailed") ?? "Something went wrong." }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Button, { size: "sm", onClick: retry, children: props.t?.("common.retry") ?? "Retry" })
+      fallback: (retry) => /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "tda-page-failed", role: "alert", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "tda-inline-error", children: props.t?.("common.pageFailed") ?? "Something went wrong." }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Button, { size: "sm", onClick: retry, children: props.t?.("common.retry") ?? "Retry" })
       ] }),
-      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(AdminPage, { ...props })
+      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(AdminPage, { ...props })
     }
   );
 }

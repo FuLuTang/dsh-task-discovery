@@ -120,9 +120,7 @@
 .tdx-inline-link {
   position: relative;
   z-index: 2;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
+  display: inline;
   color: inherit;
   text-decoration: underline dashed;
   text-decoration-color: var(--dsw-alias-label-secondary);
@@ -144,11 +142,16 @@
 
 .tdx-inline-link[data-opening='true'] { cursor: progress; opacity: 0.7; }
 
+.tdx-inline-link svg, .tdx-link-spinner {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 3px;
+}
+
 .tdx-link-spinner {
-  flex: none;
-  align-self: center;
-  width: 9px;
-  height: 9px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
@@ -166,7 +169,7 @@
   white-space: nowrap;
 }
 
-.tdx-inline-link svg { flex: none; align-self: center; color: var(--dsw-alias-label-secondary); }
+.tdx-inline-link svg { color: var(--dsw-alias-label-secondary); }
 .tdx-inline-link:hover { text-decoration-color: currentColor; }
 .tdx-inline-link:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 4px; }
 
@@ -307,10 +310,6 @@
   to { opacity: 1; transform: none; }
 }
 
-.tdx-stack-popout {
-  margin-top: 6px;
-}
-
 /* ---------- existing conversation: single row ---------- */
 
 .tdx-strip {
@@ -354,16 +353,32 @@
   justify-content: center;
 }
 
-/* Collapsed "N suggestions": the button (and its list) centred as well. */
-.tdx-more-wrap {
+.tdx-overflow, .tdx-overflow-list {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-.tdx-more-wrap > .tdx-stack-frame {
-  align-self: stretch;
+.tdx-overflow[data-center='true'] { justify-content: center; }
+.tdx-overflow .tdx-chip { transition: none; }
+.tdx-overflow-list > .tdx-chip,
+.tdx-overflow-list .tdx-item-body { transform-origin: left center; }
+.tdx-overflow-list .tdx-item-action { transform-origin: right center; }
+/* Keep the full-height list anchored to the composer as its wrapper grows upwards. */
+.tdx-overflow[data-stacked='true'] { position: relative; align-items: flex-end; }
+.tdx-overflow[data-stacked='true'] .tdx-overflow-list {
+  width: 100%;
+  flex-direction: column;
+}
+.tdx-overflow[data-stacked='true'] .tdx-overflow-list > :last-child {
+  margin-inline-end: 40px; /* 34px collapse toggle + 6px gap */
+}
+.tdx-origin { position: absolute; bottom: 0; }
+.tdx-overflow[data-stacked='true'] > .tdx-more {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 34px;
 }
 
 .tdx-row[data-measured='false'] {
@@ -433,21 +448,24 @@
   transition: none;
 }
 
-.tdx-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 14px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
+.tdx-dock .tdx-chip.tdx-more {
+  justify-content: center;
+  gap: 4px;
+  padding: 0 9px;
   font: inherit;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
+.tdx-dock .tdx-more:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--dsw-alias-border-l1);
+}
+.tdx-dock .tdx-more:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary);
+}
 .tdx-more:hover {
   border-color: var(--dsw-alias-border-l2);
 }
@@ -455,12 +473,10 @@
 .tdx-chevron {
   flex: none;
   color: var(--dsw-alias-label-secondary);
-  transform: rotate(180deg);
-  transition: transform 120ms ease;
 }
 
 .tdx-more[aria-expanded='true'] .tdx-chevron {
-  transform: none;
+  transform: rotate(180deg);
 }
 
 /* ---------- unconfigured / error notice bar ---------- */
@@ -606,8 +622,6 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-
-.tdx-card-title .tdx-inline-link { display: inline; }
 
 .tdx-card-prompt {
   position: relative;

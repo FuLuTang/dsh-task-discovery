@@ -5,7 +5,9 @@
 // Conversation links open a DSH conversation (ui-workspace openSession). DSH exposes no public
 // "jump to a turn" API, so they stop at the conversation level.
 
-const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/g
+// Angle-delimited paths may contain spaces and parentheses. Consume a balanced
+// pair in bare destinations too, so e.g. javascript:alert(1) leaves no stray ')'.
+const LINK = /\[([^\]\n]+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g
 
 /** Only absolute http(s) URLs become links; anything else stays literal text. */
 export function safeUrl(raw) {
@@ -45,10 +47,10 @@ export function parseInlineLinks(title) {
     pushText(source.slice(index, match.index))
     const text = match[1].trim()
     const sessionId = sessionLinkId(match[2])
-    const url = sessionId ? null : safeUrl(match[2])
+    const url = sessionId || /\s/.test(match[2]) ? null : safeUrl(match[2])
     if (text && sessionId) out.push({ type: 'session', text, sessionId })
     else if (text && url) out.push({ type: 'link', text, url })
-    else pushText(match[0])
+    else pushText(text || match[0])
     index = match.index + match[0].length
   }
   pushText(source.slice(index))

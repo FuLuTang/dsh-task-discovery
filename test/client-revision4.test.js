@@ -11,7 +11,7 @@ import { DICTIONARIES, withAppName } from '../client/src/i18n/index.js'
 import en from '../client/src/i18n/en.js'
 import zh from '../client/src/i18n/zh.js'
 
-test('inline links: several per title, http(s) only, everything else literal', () => {
+test('inline links: unsupported destinations become plain labels, empty labels stay literal', () => {
   assert.deepEqual(parseInlineLinks('Reply to [Alice](https://mail.test/1) about [PR 4](http://gh.test/pr/4).'), [
     { type: 'text', text: 'Reply to ' },
     { type: 'link', text: 'Alice', url: 'https://mail.test/1' },
@@ -19,9 +19,8 @@ test('inline links: several per title, http(s) only, everything else literal', (
     { type: 'link', text: 'PR 4', url: 'http://gh.test/pr/4' },
     { type: 'text', text: '.' },
   ])
-  // Non-http schemes, relative URLs and empty texts stay as typed.
   assert.deepEqual(parseInlineLinks('[x](javascript:alert(1)) [y](/rel) [ ](https://a.test)'), [
-    { type: 'text', text: '[x](javascript:alert(1)) [y](/rel) [ ](https://a.test)' },
+    { type: 'text', text: 'x y [ ](https://a.test)' },
   ])
   assert.deepEqual(parseInlineLinks('no links'), [{ type: 'text', text: 'no links' }])
   assert.deepEqual(parseInlineLinks(null), [])
@@ -137,13 +136,21 @@ test('conversation links: dsh://session/<id> with a safe id, mixed with web link
   assert.equal(hasLinks(`[a](dsh://session/${id})`), true)
 })
 
-test('conversation links with bad ids or other dsh paths stay literal text', () => {
+test('local file paths disappear from both displayed titles and accessible names', () => {
+  const title = '12 月 23 日核对：[每日预算 150 次](</home/user/my docs (old)/README.md#L42-L46>)不限制整轮评测'
+  const text = '12 月 23 日核对：每日预算 150 次不限制整轮评测'
+  assert.deepEqual(parseInlineLinks(title), [{ type: 'text', text }])
+  assert.equal(plainTitle(title), text)
+  assert.equal(plainTitle('[文件](/tmp/test.md)与[网页](https://a.test)'), '文件与网页')
+})
+
+test('conversation links with bad ids or other dsh paths retain just the label', () => {
   for (const target of [
     'dsh://session/bad id', 'dsh://session/a.b', 'dsh://session/../x', 'dsh://session/', `dsh://session/${'a'.repeat(129)}`,
     'dsh://turn/session-1', 'dsh://session/x/turn/3', 'dsh:session/x', 'dshx://session/x',
   ]) {
     const title = `[t](${target})`
-    assert.deepEqual(parseInlineLinks(title), [{ type: 'text', text: title }], target)
+    assert.deepEqual(parseInlineLinks(title), [{ type: 'text', text: 't' }], target)
   }
   assert.equal(sessionLinkId(`dsh://session/${'a'.repeat(128)}`), 'a'.repeat(128))
 })

@@ -1,8 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planRow, shrinkProportional } from '../client/src/dock/row-layout.js'
+import { planRow, planStrip, shrinkProportional } from '../client/src/dock/row-layout.js'
 
 const sum = a => a.reduce((x, y) => x + y, 0)
+
+test('strip keeps the longest readable prefix and charges +N only on overflow', () => {
+  const strip = available => planStrip({ available, gap: 6, naturals: [300, 330, 350], minWidth: [233, 233, 233], moreWidth: 50 })
+  for (const [available, hidden, widths] of [
+    [711, 0, [233, 233, 233]], [710, 1, [300, 330]],
+    [528, 1, [233, 233]], [527, 2, [300]], [240, 2, [184]],
+  ]) {
+    const plan = strip(available)
+    assert.equal(plan.hidden, hidden)
+    assert.deepEqual(plan.widths, widths)
+  }
+})
+
+test('strip respects short titles and rank; a lone suggestion never gets a toggle', () => {
+  const strip = naturals => planStrip({ available: 361, gap: 6, naturals, minWidth: 233, moreWidth: 50 })
+  assert.deepEqual(strip([100, 110, 125]).widths, [100, 110, 125])
+  assert.deepEqual(strip([300, 300, 80]).widths, [300])
+  assert.equal(strip([300, 300]).hidden, 1)
+  assert.deepEqual(strip([500]).widths, [361])
+  assert.equal(strip([]).hidden, 0)
+})
 
 test('everything fits at natural width', () => {
   const plan = planRow({ available: 600, gap: 6, naturals: [150, 200, 180], minWidth: 120 })

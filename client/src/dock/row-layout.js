@@ -2,10 +2,10 @@
 // Pure: covered by test/client-row-layout.test.js.
 //
 // Rules (the user's wording: titles in full when they fit; otherwise the hovered one in full;
-// the others keep at least icon + five or six characters):
+// the others keep at least the measured readable width):
 //  - Everything fits at natural width: show it all (planRow).
 //  - Otherwise shrink every entry in proportion to its natural width, never below its minimum.
-//  - When even the minimums do not fit, collapse into one "N suggestions" button.
+//  - When the minimums do not fit, keep the longest ranked prefix plus a +N chip.
 //  - The entry under the pointer (immediately) or keyboard focus takes its full width and all others shrink
 //    towards their minimums on both sides (focusLayout). For a pointer the layout is accepted
 //    only if the pointer still lies on that entry's main body afterwards (expandUnderPointer);
@@ -74,6 +74,18 @@ export function planRow({ available, gap, naturals, minWidth }) {
 
   const base = shrinkProportional(naturals, mins, budget).map(Math.floor)
   return { collapsed: false, fits: false, widths: base, base }
+}
+
+/** Reserve the measured toggle and its gap only when something is actually hidden.
+ * Even below one readable title, keep the first suggestion rather than just a button. */
+export function planStrip({ available, gap, naturals, minWidth, moreWidth }) {
+  for (let count = naturals.length; count > 0; count--) {
+    const hidden = naturals.length - count
+    const room = hidden ? Math.max(0, available - moreWidth - gap) : available
+    const plan = planRow({ available: room, gap, naturals: naturals.slice(0, count), minWidth: count === 1 ? 0 : minWidth })
+    if (!plan.collapsed) return { ...plan, hidden }
+  }
+  return { ...planRow({ available, gap, naturals: [], minWidth }), hidden: 0 }
 }
 
 /**
