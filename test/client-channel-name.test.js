@@ -9,6 +9,15 @@ import en from '../client/src/i18n/en.js'
 const tZh = k => zh[k] ?? k
 const tEn = k => en[k] ?? k
 
+test('machine channel is localized, respects renames and offers no delete action', () => {
+  const machine = { id: 'machine', name: 'Local environment', builtin: 'machine' }
+  assert.equal(channelCard(machine, tZh).title, '本机环境')
+  assert.equal(channelCard(machine, tEn).title, machine.name)
+  assert.equal(itemChannelName(machine.name, tZh), '本机环境')
+  assert.equal(channelDisplayName({ ...machine, name: '机器' }, tZh), '机器')
+  assert.equal(channelCard(machine).canDelete, false)
+})
+
 test('built-in conversation channel: 「对话」 in Chinese, Conversations in English', () => {
   assert.equal(zh[CONVERSATION_NAME_KEY], '对话')
   assert.equal(en[CONVERSATION_NAME_KEY], 'Conversations')

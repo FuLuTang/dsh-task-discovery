@@ -97,7 +97,7 @@ export function ChannelEditor({ channel, patchLocal, removeLocal }) {
             <TextField value={channel.instructions ?? ''} multiline rows={4} onCommit={instructions => write({ instructions })} labelledBy={ids.labelId} describedBy={ids.descId} />
           )}
         />
-        {builtin ? null : (
+        {channel.builtin ? null : (
           <FieldRow
             stacked
             label={t('ch.field.howToUse')}

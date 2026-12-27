@@ -159,7 +159,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
   }
 
   let runText
-  if (card.builtin) runText = t('ch.builtinProbe')
+  if (channel.builtin === 'conversation') runText = t('ch.builtinProbe')
   else if (scriptCount === 0) runText = t('ch.noScripts')
   else if (!latest) runText = tc(t, 'ch.scriptsNeverRun', scriptCount)
   else if (latest.lastError) runText = tc(t, 'ch.scriptsLastError', scriptCount, { error: latest.lastError })

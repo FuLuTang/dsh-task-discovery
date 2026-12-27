@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { createStore, createMemoryBackend, createJsonFileBackend, StoreError, STORE_VERSION, monthBucket } from '../host/store.js'
 import { createConfigService, storeConfigBackend, ConfigValidationError } from '../host/config.js'
 import * as ops from '../host/ops.js'
+import { builtinConversationChannel } from '../host/core/channels.js'
 import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
 
 const T0 = Date.UTC(2026, 10, 20)
@@ -254,6 +255,33 @@ test('load fills missing state keys with defaults', async () => {
   await store.load()
   assert.deepEqual(store.getState().feedbackQueue, [])
   assert.equal(store.getState().mainLastWakeAt, null)
+})
+
+test('a fresh install has a scriptable machine channel that can be disabled but not deleted', async () => {
+  const store = createStore({ backend: createMemoryBackend(), now: () => T0 })
+  await store.load()
+  await ops.ensureBuiltinChannelsOp(store)
+  const machine = store.getChannel('machine')
+  assert.equal(machine.builtin, 'machine')
+  assert.equal(machine.enabled, true)
+  assert.deepEqual(machine.scripts, [])
+  assert.equal((await ops.deleteChannelOp(store, { id: 'machine' })).code, 'builtin-channel')
+  const body = { enabled: false, scripts: [{ argv: ['node', 'probe.js'], mode: 'json' }] }
+  const result = await ops.updateChannelOp(store, { id: 'machine', body })
+  assert.ok(result.ok)
+  assert.equal(result.channel.enabled, false)
+  assert.equal(result.channel.scripts.length, 1)
+})
+
+test('upgrade adds machine without resetting the conversation channel', async () => {
+  const store = createStore({ backend: createMemoryBackend(), now: () => T0 })
+  await store.load()
+  const old = { ...builtinConversationChannel(T0 - 1), name: 'My chats', enabled: false }
+  await store.transact(tx => tx.putChannel(old))
+  assert.equal(await ops.ensureBuiltinChannelsOp(store), true)
+  assert.deepEqual(store.getChannel('conversation'), old)
+  assert.equal(store.getChannel('machine').builtin, 'machine')
+  assert.equal(await ops.ensureBuiltinChannelsOp(store), false)
 })
 
 test('ops: create/update by anchor, feedback, workspace removal, purge, builtin channel', async () => {

@@ -17,6 +17,7 @@ import { copyFile, mkdir, realpath, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import * as ops from './ops.js'
+import { MACHINE_CHANNEL_ID } from './core/channels.js'
 import { dailyStatus, systemTzOffset } from './core/budget.js'
 import { buildMainWakeContext, renderStandingContext } from './core/wake.js'
 import { createPresetManager, MAIN_PRESET_ID, CHANNEL_PRESET_ID } from './presets.js'
@@ -893,9 +894,10 @@ export function createAgentRuntime(deps) {
       if (!idleNow(agent)) return busyResult(now())
       armMain(agent)
       await refreshStanding()
+      const machine = store.getChannel(MACHINE_CHANNEL_ID)
       const text = input.source === 'review'
         ? renderReviewWakeMessage({ ...input.review, now: now(), tz })
-        : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, lang: language(), tz })
+        : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, needsMachineScript: machine?.enabled && machine.scripts.length === 0, lang: language(), tz })
       const session = agent.session
       const prev = approvalOf(session)
       const needSwitch = prev !== 'never'

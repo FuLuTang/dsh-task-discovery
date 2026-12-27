@@ -37,6 +37,7 @@ export default {
   'card.other.open': 'Open {title}',
   'dock.newSessionFailed': "Could not open a new conversation in this suggestion's workspace.",
   'channel.builtin.conversation': 'Conversations',
+  'channel.builtin.machine': 'Local environment',
   'tip.link': 'Go to {site}',
   'tip.linkNoSite': 'Open link',
   'tip.session': 'Open conversation “{title}”',

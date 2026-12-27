@@ -484,6 +484,7 @@
   "card.other.open": "{title} を開く",
   "dock.newSessionFailed": "提案元のワークスペースで新しい会話を開けませんでした。",
   "channel.builtin.conversation": "会話",
+  "channel.builtin.machine": "ローカル環境",
   "tip.link": "{site}へ移動",
   "tip.linkNoSite": "リンクを開く",
   "tip.session": "「{title}」の会話を開く",

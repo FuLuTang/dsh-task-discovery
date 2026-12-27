@@ -210,11 +210,13 @@ async function setup(t, { config = {}, bind = true, withChannel = true } = {}) {
   const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config } }) })
   await store.load()
   await ops.ensureBuiltinChannelsOp(store)
-  // the built-in channel already has its conversation in these tests
+  // Both built-ins already have conversations, so startup does not create one in the background.
   await ops.patchChannelRuntimeOp(store, { id: 'conversation', patch: { sessionId: 's_conv', sessionTitle: '渠道 · Conversations' } })
+  await ops.patchChannelRuntimeOp(store, { id: 'machine', patch: { sessionId: 's_machine', sessionTitle: '渠道 · Local environment' } })
   const f = fakeDsh()
   const main = bind ? f.env.agent('s_main') : null
   f.env.agent('s_conv')
+  f.env.agent('s_machine')
   if (bind) await ops.patchStateRuntimeOp(store, { mainSessionId: 's_main', mainWorkspaceId: 'w' })
   let chId = null
   let child = null
@@ -839,6 +841,19 @@ test('a retry turn is the user\'s; a user turn already open before a reload is r
   assert.equal(f.env.approval.get('s_main'), undefined)
 })
 
+test('discovery does not request a script for a disabled machine channel', async (t) => {
+  const { store, rt, f, main } = await setup(t)
+  await ops.updateChannelOp(store, { id: 'machine', body: { enabled: false }, actor: 'ui' })
+  const p = rt.deliverToMain({ source: 'discovery', wakeContext: ctxOf(store), firstDiscovery: false })
+  await waitFor(() => f.env.followups.length)
+  const msg = f.env.followups[0].msg
+  assert.match(msg.content[0].text, /Discovery request/)
+  assert.doesNotMatch(msg.content[0].text, /id: machine/)
+  const n = f.env.startTurn(main, msg)
+  f.env.endTurn(main, n, 'completed')
+  await p
+})
+
 test('the configuration turn is not cut by the daily cap; the runaway guard applies; queued channel reports go with it', async (t) => {
   const { store, rt, f, main } = await setup(t, { config: { budgetDaily: 1, guardCalls: 3 } })
   let sent = false
@@ -848,6 +863,7 @@ test('the configuration turn is not cut by the daily cap; the runaway guard appl
   assert.equal(sent, true)
   const text = f.env.followups[0].msg.content[0].text
   assert.match(text, /the plugin has no channels yet/)
+  assert.match(text, /Write a script for the built-in channel \(id: machine\)/)
   assert.match(text, /queued report/)
   const n = f.env.startTurn(main, f.env.followups[0].msg)
   assert.equal(rt.currentTurnSourceForTest(), 'discovery')

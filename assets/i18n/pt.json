@@ -484,6 +484,7 @@
   "card.other.open": "Abrir {title}",
   "dock.newSessionFailed": "Não foi possível abrir uma conversa nova no espaço de trabalho da sugestão.",
   "channel.builtin.conversation": "Conversas",
+  "channel.builtin.machine": "Ambiente local",
   "tip.link": "Ir para {site}",
   "tip.linkNoSite": "Abrir link",
   "tip.session": "Abrir conversa “{title}”",

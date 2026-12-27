@@ -12,8 +12,7 @@ export const REMINDERS_NOTE = 'Saved as written; these are reminders, not errors
 export const HOW_TO_USE_REMINDER = '提醒：该渠道未填充[howToUse]字段'
 
 /**
- * Whether a channel still needs its howToUse line (the built-in conversation
- * channel's source is the conversations themselves, so it has none).
+ * Only external sources need a howToUse line for other conversations.
  * @param {{builtin?:string|null, howToUse?:string}} channel
  */
 export function missingHowToUse(channel) {

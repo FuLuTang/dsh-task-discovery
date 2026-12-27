@@ -46,7 +46,7 @@ async function setup({ userTurn = false, dir = '/ws' } = {}) {
 test('writing rules live on the suggestion tools and their fields; the role section does not repeat them', async () => {
   const { spec } = await setup()
   const c = spec('td_event_create')
-  for (const rule of [/One suggestion per task/, /name the date or weekday rather than today, tonight, tomorrow or yesterday/, /rewrite the title and detail from scratch/, /check what it found against the original item/]) {
+  for (const rule of [/One suggestion per task/, /a weekday is enough within a week; use a date beyond it/, /Avoid relative dates/, /rewrite the title and detail from scratch/, /check what it found against the original item/]) {
     assert.match(c.description, rule)
   }
   assert.doesNotMatch(c.parameters.title.description, /200 visible characters/)
@@ -147,6 +147,7 @@ test('channel upsert reminds of tools null and of a missing howToUse', async () 
   assert.equal(JSON.parse(await tool('td_channel_list')({ id })).reminder, undefined)
   // The built-in conversation channel has no source of its own to describe.
   assert.deepEqual(channelReminders({ tools: [], builtin: 'conversation', howToUse: '' }), [])
+  assert.deepEqual(channelReminders({ tools: [], builtin: 'machine', howToUse: '' }), [])
 })
 
 test('run-scripts and notes carry no reminders; a broad allowlist rule does', async () => {
@@ -165,8 +166,8 @@ test('run-scripts and notes carry no reminders; a broad allowlist rule does', as
 })
 
 test('every main wake and every relay with a channel report ends with the short suggestion reminder', () => {
-  for (const rule of [/card for someone deciding whether to act/, /the prompt for the agent who will help/, /name the date or weekday rather than today, tonight, tomorrow or yesterday/]) assert.match(SUGGESTION_REMINDER, rule)
-  assert.ok(SUGGESTION_REMINDER.length <= 300)
+  for (const rule of [/card for someone deciding whether to act/, /the prompt for the agent who will help/, /Avoid relative dates/]) assert.match(SUGGESTION_REMINDER, rule)
+  assert.ok(SUGGESTION_REMINDER.length <= 370)
   const wakeContext = { trigger: 'feedback', now: NOW, feedback: [], workspaceLists: {}, dropped: {} }
   for (const args of [{ source: 'feedback' }, { source: 'discovery', firstDiscovery: true }, { source: 'report', kickoff: { mode: 'init', channels: [] } }]) {
     const msg = renderMainWakeMessage({ wakeContext, firstDiscovery: false, tz: 0, ...args })

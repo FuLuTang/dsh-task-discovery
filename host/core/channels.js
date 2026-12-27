@@ -10,6 +10,7 @@ import { isValidIcon } from './events.js'
 /** @typedef {import('./types.js').TdScript} TdScript */
 
 export const CONVERSATION_CHANNEL_ID = 'conversation'
+export const MACHINE_CHANNEL_ID = 'machine'
 export const EDITABLE_CHANNEL_FIELDS = /** @type {const} */ ([
   'name', 'icon', 'instructions', 'howToUse', 'scripts', 'tools', 'shell', 'passEnv', 'writablePaths', 'model', 'minWakeIntervalMin', 'enabled',
 ])
@@ -225,6 +226,14 @@ export function builtinConversationChannel(now) {
     // Empty whitelist: only the plugin's own tools (the conversation readers).
     ...newChannel({ id: CONVERSATION_CHANNEL_ID, fields: { name: 'Conversations', icon: 'messages-square', tools: [] }, now }),
     builtin: 'conversation',
+  }
+}
+
+/** @param {number} now @returns {TdChannel} */
+export function builtinMachineChannel(now) {
+  return {
+    ...newChannel({ id: MACHINE_CHANNEL_ID, fields: { name: 'Local environment', icon: 'square-terminal' }, now }),
+    builtin: 'machine',
   }
 }
 

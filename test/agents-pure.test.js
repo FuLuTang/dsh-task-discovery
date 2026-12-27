@@ -44,7 +44,7 @@ test('plugin wake message: feedback only (state lives in the standing context); 
   const disc = renderMainWakeMessage({ source: 'discovery', wakeContext, firstDiscovery: true, tz: 0 })
   assert.match(disc, /first run/)
   assert.notEqual(discoveryRequest(true), discoveryRequest(false))
-  assert.doesNotMatch(discoveryRequest(false), /Change nothing/)
+  assert.ok(discoveryRequest(false).includes(DISCOVERY_REACH))
   const ctx = renderMainContext({ notes: 'n', language: 'zh', maxItems: 3, listCap: 6 })
   assert.match(ctx, /Simplified Chinese/)
   assert.match(ctx, /at most 3 events; each list holds at most 6/)
@@ -243,9 +243,22 @@ test('relay message: fenced channel text, who started the turn, how it ended, th
   assert.equal(relaySummary([{ name: 'A' }, { name: 'B' }], 'en'), 'Reports from 2 channels')
 })
 
-test('configuration request wording: built-in channel named, approval fact instead of "nobody is watching", frozen period only when there was one', () => {
+test('only a missing machine script prompts the main agent during configuration and discovery', () => {
+  for (const request of [
+    missing => discoveryRequest(true, missing),
+    missing => discoveryRequest(false, missing),
+    missing => kickoffRequest({ mode: 'init', channels: [] }, missing),
+    missing => kickoffRequest({ mode: 'existing', channels: [] }, missing),
+  ]) {
+    assert.match(request(true), /Write a script for the built-in channel \(id: machine\)/)
+    assert.doesNotMatch(request(false), /id: machine/)
+  }
+  assert.match(renderChannelInstructions({ builtin: 'machine', name: 'Local environment' }), /main agent can decide which sources need a channel/)
+})
+
+test('configuration request wording: built-in channels, approval fact instead of "nobody is watching", frozen period only when there was one', () => {
   const init = kickoffRequest({ mode: 'init', channels: [] })
-  assert.match(init, /no channels yet besides the built-in conversation channel/)
+  assert.match(init, /no channels yet besides the built-in channels/)
   assert.match(init, /Operations that need approval are denied in this turn; record them in your notes\./)
   assert.doesNotMatch(init, /Nobody is watching/)
   const plain = kickoffRequest({ mode: 'existing', channels: [] })

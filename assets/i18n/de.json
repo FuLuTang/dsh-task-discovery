@@ -484,6 +484,7 @@
   "card.other.open": "{title} öffnen",
   "dock.newSessionFailed": "Im Arbeitsbereich der Empfehlung konnte keine neue Unterhaltung geöffnet werden.",
   "channel.builtin.conversation": "Gespräche",
+  "channel.builtin.machine": "Lokale Umgebung",
   "tip.link": "Zu {site} gehen",
   "tip.linkNoSite": "Link öffnen",
   "tip.session": "Gespräch „{title}“ öffnen",

@@ -4,7 +4,7 @@
 import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
-import { builtinConversationChannel, channelTombstone, CONVERSATION_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
+import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId } from './core/util.js'
 import { NOTES_MAX, replaceSection } from './core/notes.js'
 import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
@@ -168,14 +168,17 @@ export function syncWorkspacesOp(store, { workspaces, internalIds = [] }) {
 }
 
 /**
- * Ensure the built-in conversation channel exists.
+ * Add missing built-in channels on install or upgrade.
  * @param {Store} store
  */
 export function ensureBuiltinChannelsOp(store) {
-  if (store.getChannel(CONVERSATION_CHANNEL_ID)) return Promise.resolve(false)
+  if (store.getChannel(CONVERSATION_CHANNEL_ID) && store.getChannel(MACHINE_CHANNEL_ID)) return Promise.resolve(false)
   return store.transact((tx) => {
-    tx.putChannel(builtinConversationChannel(tx.now))
-    tx.log({ target: 'channel', targetId: CONVERSATION_CHANNEL_ID, action: 'create', summary: 'built-in conversation channel' })
+    for (const channel of [builtinConversationChannel(tx.now), builtinMachineChannel(tx.now)]) {
+      if (tx.getChannel(channel.id)) continue
+      tx.putChannel(channel)
+      tx.log({ target: 'channel', targetId: channel.id, action: 'create', summary: `built-in ${channel.builtin} channel` })
+    }
     return true
   })
 }

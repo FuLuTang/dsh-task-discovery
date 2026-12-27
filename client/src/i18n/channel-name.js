@@ -1,5 +1,5 @@
-// Display name of the built-in conversation channel. The Host creates it with the English name
-// 'Conversations' (host/core/channels.js) and records no "renamed" flag, so the name is
+// The Host creates built-in channels with English names (host/core/channels.js)
+// and records no "renamed" flag, so the name is
 // translated only while it is still that default; a name the user changed is shown as is.
 // Pure: covered by test/client-channel-name.test.js.
 
@@ -7,7 +7,9 @@ export const CONVERSATION_CHANNEL_ID = 'conversation'
 export const DEFAULT_CONVERSATION_NAME = 'Conversations'
 export const CONVERSATION_NAME_KEY = 'channel.builtin.conversation'
 
-const isDefault = name => typeof name !== 'string' || name.trim() === '' || name.trim() === DEFAULT_CONVERSATION_NAME
+const DEFAULT_MACHINE_NAME = 'Local environment'
+const MACHINE_NAME_KEY = 'channel.builtin.machine'
+const isDefault = (name, original) => typeof name !== 'string' || name.trim() === '' || name.trim() === original
 
 /**
  * A channel's name for display (GET /channels view: {id, name, builtin}).
@@ -16,8 +18,9 @@ const isDefault = name => typeof name !== 'string' || name.trim() === '' || name
  * @returns {string}
  */
 export function channelDisplayName(channel, t) {
-  const builtin = channel?.builtin === 'conversation' || channel?.id === CONVERSATION_CHANNEL_ID
-  if (builtin && isDefault(channel?.name)) return t(CONVERSATION_NAME_KEY)
+  const kind = channel?.builtin || channel?.id
+  if (kind === CONVERSATION_CHANNEL_ID && isDefault(channel?.name, DEFAULT_CONVERSATION_NAME)) return t(CONVERSATION_NAME_KEY)
+  if (kind === 'machine' && isDefault(channel?.name, DEFAULT_MACHINE_NAME)) return t(MACHINE_NAME_KEY)
   return typeof channel?.name === 'string' ? channel.name : ''
 }
 
@@ -29,5 +32,6 @@ export function channelDisplayName(channel, t) {
  */
 export function itemChannelName(name, t) {
   if (typeof name !== 'string' || name === '') return ''
+  if (name.trim() === DEFAULT_MACHINE_NAME) return t(MACHINE_NAME_KEY)
   return name.trim() === DEFAULT_CONVERSATION_NAME ? t(CONVERSATION_NAME_KEY) : name
 }

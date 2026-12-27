@@ -314,7 +314,7 @@ test('channels CRUD', async (t) => {
     },
   })
   const list0 = await call('GET', '/channels')
-  assert.equal(list0.body.channels.length, 1)
+  assert.deepEqual(list0.body.channels.map(c => c.builtin), ['conversation', 'machine'])
   assert.equal(list0.body.channels[0].pendingCount, 0)
   assert.ok(!('pending' in list0.body.channels[0]))
   const created = await call('POST', '/channels', { name: 'GitHub', icon: 'github', scripts: [{ argv: ['gh', 'pr', 'list'] }], tools: ['web_fetch'] })
@@ -338,7 +338,7 @@ test('channels CRUD', async (t) => {
   assert.deepEqual((await call('DELETE', '/channels/ch_2')).body, { ok: true, archived: true, filesRemoved: true })
   assert.deepEqual(deleted, [['conversation', 'ui'], ['ch_2', 'ui']], 'the built-in channel is refused by the delete itself')
   assert.equal((await call('DELETE', '/channels/ch_2')).status, 404)
-  assert.equal((await call('GET', '/channels')).body.channels.length, 1)
+  assert.equal((await call('GET', '/channels')).body.channels.length, 2)
   const log = (await call('GET', '/log?limit=2')).body
   assert.equal(log.items[0].action, 'delete')
   assert.equal(log.items[0].actor, 'ui')

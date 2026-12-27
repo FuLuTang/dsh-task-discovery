@@ -37,6 +37,7 @@ export default {
   'card.other.open': '打开 {title}',
   'dock.newSessionFailed': '没能在这条推荐所在的工作区新开对话。',
   'channel.builtin.conversation': '对话',
+  'channel.builtin.machine': '本机环境',
   'tip.link': '跳转至 {site}',
   'tip.linkNoSite': '打开链接',
   'tip.session': '打开对话「{title}」',

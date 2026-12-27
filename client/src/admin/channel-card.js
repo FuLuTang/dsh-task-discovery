@@ -17,7 +17,7 @@ export function channelCard(channel, t = null) {
   const raw = channel?.session?.state
   const sessionState = SESSION_STATES.has(raw) ? raw : 'unknown'
   const streak = Number(channel?.failStreak) || 0
-  const builtin = channel?.builtin === 'conversation'
+  const builtin = Boolean(channel?.builtin)
   return {
     enabled: channel?.enabled !== false,
     // "Manual" marks a switch the user flipped in this page; the main agent sees the same mark.
@@ -26,7 +26,7 @@ export function channelCard(channel, t = null) {
     builtin,
     sessionState,
     failing: streak >= 2 ? 'streak' : streak === 1 ? 'once' : 'none',
-    // The built-in conversation channel's default English name follows the interface language.
+    // Built-in channels' default names follow the interface language.
     title: String((t ? channelDisplayName(channel, t) : channel?.name) || channel?.title || channel?.id || ''),
   }
 }

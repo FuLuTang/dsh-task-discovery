@@ -156,6 +156,30 @@ async function beat(h) {
   await h.settle()
 }
 
+test('machine skips first, quiet and resume wakes without findings', async (t) => {
+  const h = await setup(t, { config: { quietWakeHours: 2 } })
+  assert.equal(h.store.getChannel('machine').enabled, true)
+  assert.deepEqual(h.store.getChannel('machine').scripts, [])
+  h.agents.channelSessionState = () => 'none'
+  for (const hours of [0, 3, 26]) {
+    h.clock.t += hours * HOUR
+    await beat(h)
+    assert.equal(h.store.getState().lastScriptRoundAt, h.clock.t)
+    assert.ok(!h.agents.calls.wake.some(w => w.id === 'machine'))
+  }
+})
+
+test('machine scripts send new sources through a pending wake, never an overview', async (t) => {
+  const h = await setup(t)
+  h.agents.channelSessionState = () => 'none'
+  await ops.updateChannelOp(h.store, { id: 'machine', body: { scripts: [script('probe')] } })
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'new', text: 'New source' }] }) })
+  await beat(h)
+  const wake = h.agents.calls.wake.find(w => w.id === 'machine')
+  assert.equal(wake.input.reason, 'pending')
+  assert.equal(wake.input.pending[0].externalId, 'new')
+})
+
 test('createLimiter: lowest priority number first, FIFO for ties and unprioritized jobs, no preemption', async () => {
   const limiter = createLimiter(() => 1)
   const order = []
@@ -604,7 +628,7 @@ test('kickoff: delivered at once without waiting for the turn; flag cleared and 
   const input = h.agents.calls.deliver[0]
   assert.equal(input.source, 'discovery')
   assert.equal(input.kickoff.mode, 'init')
-  assert.deepEqual(input.kickoff.channels.map((c) => c.id), ['conversation'])
+  assert.deepEqual(input.kickoff.channels.map((c) => c.id), ['conversation', 'machine'])
   assert.deepEqual(input.kickoff.relays, [])
   assert.equal(input.ignoreDailyCap, true)
   assert.ok(h.store.getState().kickoffPending, 'still pending while the turn runs')

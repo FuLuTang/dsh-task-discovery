@@ -94,7 +94,7 @@
  * @property {number} minWakeIntervalMin
  * @property {boolean} enabled
  * @property {boolean} deleted
- * @property {'conversation'|null} builtin
+ * @property {'conversation'|'machine'|null} builtin
  * @property {'user'|'agent'|null} [enabledBy] who last switched it on or off; a user switch is changed by the main agent only in a turn the user started
  * @property {string|null} sessionId     the channel's conversation: an ordinary session in the plugin workspace
  * @property {string|null} [sessionTitle] title the conversation was created with

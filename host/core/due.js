@@ -68,6 +68,7 @@ export const RESUME_BRIEF_MS = DAY
  */
 export function channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now, briefOwed = false }) {
   if (!ch.enabled || ch.deleted) return null
+  if (ch.builtin === 'machine' && !ch.pending.length) return null
   // A conversation that has not given the main agent its picture of the source yet (see briefOwed).
   if (briefOwed) return 'overview'
   const sinceWake = ch.lastWakeAt === null ? Infinity : now - ch.lastWakeAt

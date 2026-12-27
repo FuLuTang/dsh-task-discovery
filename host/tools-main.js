@@ -12,7 +12,7 @@ import { brandSlugs } from './icon-assets.js'
 import { compact, fitList, leadAddTool, sessionReadTools } from './tools-channel.js'
 import { localDateKey } from './core/budget.js'
 import { LEAD_OUTCOMES, leadNotYet } from './core/leads.js'
-import { clip } from './prompts.js'
+import { CARD_DATES, clip, TITLE_TIMING } from './prompts.js'
 import { isPlainObject } from './core/util.js'
 import { NOTES_MAX } from './core/notes.js'
 import { activeRules } from './core/cli-allow.js'
@@ -109,8 +109,8 @@ const KIND_HELP = 'reminder (default): something to do or follow up. discovery: 
 /** Field help shared by td_event_create and td_event_update: who reads each field. */
 const PROMPT_HELP = 'Pasted into the chat input when the user clicks; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
 const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or two plain sentences why this matters now: what the title leaves out — what is at stake, or what stays stuck until it is done — including any uncertainty that affects their choice. The card already shows the source channel and the verification date.'
-const TITLE_HELP = 'One short line the user recognizes at a glance: the task, or the fact you found and what to do about it; when the point of doing it is not obvious, what doing it brings. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin\'s conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.'
-const EVENT_WRITING = 'One suggestion per task. Cards stay up for days: in the title and detail, name the date or weekday rather than today, tonight, tomorrow or yesterday. When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.'
+const TITLE_HELP = `${TITLE_TIMING} Give the user one short line they recognize at a glance. When it is not obvious, say what you found or what the user gains by acting. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin's conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.`
+const EVENT_WRITING = `One suggestion per task. ${CARD_DATES} When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.`
 
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
@@ -407,14 +407,14 @@ Setting up a channel:
 - Instructions ask for the content of changes (what a message says, what a document now says, what a change contains), not only that something changed or whether the user must act; a channel that reports only status gives you nothing to compare.
 - Instructions also say what the channel needs to know about the user to judge what matters to them in this source; update them when that changes.
 - Scripts notice when an item changes, not only that it exists: at least modification time, size, version or revision id, better what was added; no full copies needed.
-- Fill howToUse: every other conversation on this machine sees it, so a task there that needs this source knows where to look instead of searching elsewhere.
+- For non-built-in channels, fill howToUse so other conversations know where to find this source.
 - After changing scripts, instructions or tools, try it: td_channel_run_scripts with wake, then read the report.`,
       parameters: {
         id: { type: 'string', description: 'Channel to change; omit to create one.' },
         name: { type: 'string', description: 'Display name; required when creating.' },
         icon: { type: 'string', description: `Icon for the channel and its events. ${iconHelp()}` },
         instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
-        howToUse: { type: 'string', description: 'One line (at most 300 characters) for every other conversation: what the source holds and how to reach it — the command, tool or path, with what it needs (for example "work mail, unread and recent: `mailtool list --unread`, `mailtool read <id>`"). Shown with the channel name in their context while the channel is enabled.' },
+        howToUse: { type: 'string', description: 'For non-built-in channels, one line (at most 300 characters) for every other conversation: what the source holds and how to reach it. Shown with the channel name in their context while the channel is enabled.' },
         scripts: {
           type: 'array',
           description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell. A script is a node or Python program (argv[0] "node" means the host Node; "python3" or "python") or a single allowed command; other interpreters (bash, sh, ruby, perl…) are refused, because the runtime protection fully covers only Node and Python. Working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
@@ -477,7 +477,7 @@ Setting up a channel:
     },
     {
       name: 'td_channel_delete',
-      description: "Delete a channel for good: its conversation is stopped and archived, its scripts and files are removed. Do it only when the user asks for it (merging channels included). With mergeInto, its active events (and their anchors) move to that channel first; move scripts worth keeping beforehand with td_channel_scripts_move. The built-in conversation channel cannot be deleted, only switched off.",
+      description: "Delete a channel for good: its conversation is stopped and archived, its scripts and files are removed. Do it only when the user asks for it (merging channels included). With mergeInto, its active events (and their anchors) move to that channel first; move scripts worth keeping beforehand with td_channel_scripts_move. Built-in channels cannot be deleted, only switched off.",
       parameters: {
         id: { type: 'string', required: true, description: 'Channel to delete.' },
         mergeInto: { type: 'string', description: 'Channel that takes over its active events.' },

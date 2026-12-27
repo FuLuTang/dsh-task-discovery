@@ -529,10 +529,10 @@ export function createScheduler(deps) {
   }
 
   /** @param {TdChannel} ch */
-  const owesBrief = (ch) => briefOwed(ch, agents.channelSessionState(ch.id))
+  const owesBrief = (ch) => ch.builtin !== 'machine' && briefOwed(ch, agents.channelSessionState(ch.id))
 
   /**
-   * A fresh start (new main conversation, resume after a pause): every channel
+   * A fresh start (new main conversation, resume after a pause): every source channel
    * owes the main agent its picture of the source, and a review follows once
    * those reports are in.
    * @param {any} tx

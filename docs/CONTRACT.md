@@ -88,7 +88,7 @@ test/*.test.js              node --test
  */
 
 /** @typedef {object} TdChannel
- * @property {string} id                 'ch_' + 随机串；内置对话渠道固定为 'conversation'
+ * @property {string} id                 'ch_' + 随机串；内置渠道固定为 'conversation' 或 'machine'
  * @property {string} name
  * @property {string} icon               内置图标名或任意 emoji
  * @property {string} instructions       每次唤醒注入的说明
@@ -102,7 +102,7 @@ test/*.test.js              node --test
  * @property {number} minWakeIntervalMin 普通渠道 0；内置对话渠道忽略此值，取配置 conversationWakeHours
  * @property {boolean} enabled
  * @property {boolean} deleted
- * @property {'conversation'|null} builtin
+ * @property {'conversation'|'machine'|null} builtin
  * @property {string|null} sessionId
  * @property {number|null} lastWakeAt              最近一次轮到的时间，失败计时规则见 §7、§28
  * @property {number|null} [lastNewReportAt]
@@ -404,6 +404,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `POST /run` 返回 `{ started: true }` 或 `{ started: false, reason }`。
 - 脚本 `timeoutSec` 上限 600。
 - 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具、`td_lead_add` 与 `td_nothing_new`）。`tools: null` 表示不限制。
+- 新装和升级都会补齐内置渠道，可停用、不可删除。内置「本机环境」（`machine`）初始无脚本，只有脚本发现待处理变化时才自动唤醒，向主对话报告新增的工具与信息来源，由主对话判断是否建渠道。它不交初次或恢复后的全貌，不做静默自查，仍可手动唤醒。配置和渠道发现请求都带 `DISCOVERY_REACH`，仅在本机环境已启用且没有脚本时提醒主对话为它写脚本。
 - 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`investigationsPerDay`、`debug`。
 - 插件回合期间，由该会话派生的子会话（逐层）的模型调用计入该回合的用量和失控保护；渠道会话的后代沿用该渠道的工具限制。
 - 开发令牌：只对来自回环地址、不带转发头的请求生效；`/dev/*` 只在 `debug` 打开时存在，会话类动作只能操作插件自己的会话。
@@ -503,7 +504,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ## 11. 第五轮修订（规格见 `docs/REVISION-5.md`）
 
-- 主预设 `task-discovery-main` 增加插件 `@deepseek-ai/dsh-tool-schedule`，提供 `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` 四个工具；渠道预设不加。`package.json` 增加对应的可选 peer 依赖 （当前与 `engines.dsh` 同为 `^0.2.3-alpha.3 || ^0.3.0-rc.2 || ^0.4.0-alpha.1`）。
+- 主预设 `task-discovery-main` 增加插件 `@deepseek-ai/dsh-tool-schedule`，提供 `schedule_create`、`schedule_list`、`schedule_view`、`schedule_edit` 四个工具；渠道预设不加。`package.json` 中对应的可选 peer 依赖使用 `*`，由 `engines.dsh`（`>=0.2.3-alpha.3 <1.0.0-0`）统一声明支持从 0.2.3-alpha.3 起的所有 DSH 0.x 版本，包括预发布版。
 - `td_tools_list` 和 `unknownTools` 的可用工具集都排除主对话独有的 `td_*` 与 `schedule_*`（`MAIN_ONLY_TOOL_RE`）。
 - 定时任务投递到主对话的回合（消息来源 kind 为 `schedule`，不是用户本人发的消息），由 `onMainPreStep` 按无人值守回合接管：计量、失控保护、审批临时改为 never，结束后恢复。变更日志里这类回合的 `turnSource` 记为 `'schedule'`（取值新增 `'schedule'`，界面可加文案 `turn.schedule`，没有文案时显示原值）。
 - 提示词要点：
@@ -664,20 +665,20 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
   - 渠道 agent：「回答要引用来源并说明读取时间」移到提问消息（renderChannelAskMessage）里；「被拒的命令可以在报告里请主 agent 放行」本来就写在拒绝提示里，所以从渠道 role 段删掉。
   - 字符数（实测）：主 role 9,290 → 5,727；渠道 role 3,151 → 2,826；td_ 工具定义合计 19,619 → 20,266。净减约 3,200 字符。
 - **宿主检查**（`host/core/reminders.js`）：不拦截，只在检查触发时，往工具结果里加 `reminders`（字符串数组）和 `remindersNote`（"Saved as written; these are reminders, not errors. Change it if you agree."），不触发就没有这两个字段。只剩两条：
-  - `td_channel_upsert`：tools 为 null；howToUse 为空（内置对话渠道除外）。
+  - `td_channel_upsert`：tools 为 null；howToUse 为空（内置渠道除外）。
   - `td_cli_allow`：规则能匹配 `STATE_CHANGING_SAMPLES` 里任一会改状态的样例命令（git push、rm、curl -X POST、gh pr merge 等）。
   - 2026-12-10 删掉的检查（规则已写在工具说明里，只靠提示词管）：建议的相对日期词（8 种语言逐词匹配，误判「说明日期」「明日方舟」、德法 hier 互撞）、标题没链接或链接全指向插件自己的对话、prompt 没有来源或日期、标题不是输出语言的文字；渠道新建没有 instructions、脚本文件不存在、改完提醒试跑；run_scripts 条目没带 url；notes 接近上限或大幅缩水。`td_notes_write` 只返回 `saved (N chars)`，超过 20000 字符照旧报错。
 - **按轮次来源硬拒绝**（`deps.isUserTurn()`：当前轮次里有用户亲自发的消息）：
   - `td_channel_upsert` 要改一个 enabledBy 为 user 的渠道的开关（新值和当前值不同）时：在插件发起的轮次里直接报错，什么都不改；在用户发起的轮次里照做。
   - `td_channel_delete`：在插件发起的轮次里直接报错，什么都不删；在用户发起的轮次里照做。参数只认 `id`（不再接受 `channelId` 别名；`td_channel_ask` 同样）。
 - **`td_tools_list` 的来源**：改成合并全局注册表（`tools.getAll()`）和主对话自身视图（`tools.getAll(mainAgent)`），按名字去重。这样以后收窄主对话的工具集时，它仍能列出渠道可以用的全部工具；没有主对话时也能列。
-- **唤醒时的短提醒**（`SUGGESTION_REMINDER`）：反馈、找新渠道、配置、回顾以及带渠道报告的通知末尾，提醒卡片写给做决定的人、提示词写给助手，标题和说明用日期或星期代替相对时间。只有 script-blocked 的通知不加。
+- **唤醒时的短提醒**（`SUGGESTION_REMINDER`）：反馈、找新渠道、配置、回顾以及带渠道报告的通知末尾，提醒卡片写给做决定的人、提示词写给助手，以及标题和时间写法（§20）。只有 script-blocked 的通知不加。
 
 ## 18. 其他对话也知道接了哪些来源：howToUse（2026-12-10）
 
-- 渠道新增字段 `howToUse`（一行，≤300 字符）：这个来源有什么、用什么命令、工具或路径去取。主对话在 `td_channel_upsert` 里写（参数说明和「Setting up a channel」清单各有一句），管理页的渠道编辑器也能改（内置对话渠道不显示）。
+- 渠道新增字段 `howToUse`（一行，≤300 字符）：这个来源有什么、用什么命令、工具或路径去取。主对话在 `td_channel_upsert` 里写（参数说明和「Setting up a channel」清单各有一句），管理页的渠道编辑器也能改（内置渠道不显示）。
 - 全局上下文 `task-discovery:sources`（order 230，`interpolate: false`，`required: true`：部署关掉可选运行时上下文时也保留）：注册在插件自己的 ctx 上，所以每个对话都有；内容是启用中、未删除、非内置且 howToUse 不为空的渠道，一行一个 `- 名字: howToUse`，前面一句说明。插件自己的主对话和渠道对话里为空（它们用 td_channel_list）。没有任何一条时为空，不占位置。渠道少变，文本稳定，不会频繁重发。
-- 没填 howToUse 的提醒用用户原话 `提醒：该渠道未填充[howToUse]字段`（`HOW_TO_USE_REMINDER`），出现在：`td_channel_list` 的每行末尾、`td_channel_list` 带 id 时的 `reminder` 字段、`td_channel_upsert` 的 `reminders`、渠道报告回传里该渠道的第一份报告之后（每条通知每个渠道一次）。内置对话渠道不提醒。
+- 没填 howToUse 的提醒用用户原话 `提醒：该渠道未填充[howToUse]字段`（`HOW_TO_USE_REMINDER`），出现在：`td_channel_list` 的每行末尾、`td_channel_list` 带 id 时的 `reminder` 字段、`td_channel_upsert` 的 `reminders`、渠道报告回传里该渠道的第一份报告之后（每条通知每个渠道一次）。内置渠道不提醒。
 - `systemPrompt` 加入启动时检查的必需服务。
 
 ## 19. 推送到所有工作区：pushGlobal（2026-12-11）
@@ -692,7 +693,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 ## 20. 条目三个文字字段：title、detail、prompt（2026-12-11）
 
-- `title`：列表和卡片共用的一行标题，让用户认出任务，或看懂查到了什么、建议做什么；必要时说清做了有什么用。提示词建议中文 8–25 字或其他语言相近宽度，已有的词可链接到事实出处。硬上限为可见 200 字符、含链接 2000 字符。
+- `title`：列表和卡片共用的一行标题，开头写要做的事，必要时说清查到了什么或做了有什么用。时间尽量放到详情，只有时间本身是关键时才放在标题末尾。卡片上一周以内写星期几，更远写具体日期，不用今天、明天、昨天等相对说法。提示词建议中文 8–25 字或其他语言相近宽度，已有的词可链接到事实出处。硬上限为可见 200 字符、含链接 2000 字符。
 - `detail`（可为 null）：给人看的卡片说明，用一两句补充标题没说的事：为何现在值得做、有什么影响或不做会卡在哪、哪些不确定性会影响选择。来源渠道和核实日期由界面显示。上限 2000 字符。
 - `prompt`（可为 null）：以用户口吻写给没看过上下文的 Agent，写清诉求、必要事实、精确出处、id、路径、时间、核实日期和操作限制。上限 8000 字符，点击才填进输入框。
 - 两者至少一个不为空（空白算空）；存储按原样，不互相写回。只在 `toItemView`（`GET /items`）里互相补位：`prompt = prompt ?? detail`，`detail = detail ?? prompt`。客户端卡片显示 `detail`，点击用 `prompt`。旧条目没有 detail，卡片照旧显示 prompt。
