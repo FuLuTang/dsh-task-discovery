@@ -665,12 +665,12 @@ Setting up a channel:
     },
     {
       name: 'td_config',
-      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay (how many review wakes you get a day) and debug are the user\'s limits: they can be changed only in a turn the user started.',
+      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay and debug are the user\'s limits: they can be changed only in a turn the user started.',
       parameters: {
         patch: {
           type: 'object',
           additionalProperties: true,
-          description: 'Keys to change, e.g. {"budgetDaily":200}. intensity frugal/balanced/active rewrites scriptIntervalMin, quietWakeHours, conversationWakeHours, feedbackWakeHours, discoveryIntervalDays, budgetDaily and investigationsPerDay; changing one of those sets intensity to custom.',
+          description: 'intensity frugal/balanced/active selects a preset for check intervals and investigationsPerDay.',
         },
       },
       async execute(a) {

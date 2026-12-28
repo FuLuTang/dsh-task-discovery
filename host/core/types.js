@@ -149,6 +149,13 @@
  * @property {string|null} mainSessionId
  * @property {string|null} mainWorkspaceId
  * @property {number|null} lastScriptRoundAt
+ * @property {number} [lastUserSeenAt]
+ * @property {number} [lastChannelBatchAt]
+ * @property {{since:number, at:number, roundDone:boolean, retry?:string[]}|null} [catchUp]
+ * @property {{channelId:string, name:string, at:number, text:string}[]} [awayReports]
+ * @property {{at:number, channels:Record<string,any>, changes?:object, reports?:object}} [paceRates]
+ * @property {string} [changeDay]
+ * @property {string[]} [changedIds]
  * @property {number|null} lastDiscoveryAt
  * @property {boolean} firstDiscoveryDone
  * @property {{mainSessionId:string, mode:'init'|'existing', at:number, afterFreeze?:boolean}|null} [kickoffPending] configuration request owed to a just-created main conversation
@@ -202,7 +209,7 @@
  * @property {boolean} enabled
  * @property {TdModelRef|null} mainModel
  * @property {TdModelRef|null} channelModel
- * @property {'frugal'|'balanced'|'active'|'custom'} intensity
+ * @property {'frugal'|'balanced'|'active'} intensity
  * @property {number} scriptIntervalMin
  * @property {number} quietWakeHours
  * @property {number} conversationWakeHours

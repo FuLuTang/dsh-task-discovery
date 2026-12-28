@@ -202,7 +202,8 @@ test('status fields and facts', async (t) => {
   assert.equal(st.body.roundRunning, true)
   assert.equal(st.body.budgetExhausted, false)
   assert.equal(st.body.mainSessionId, null)
-  assert.deepEqual(Object.keys(st.body).sort(), ['budgetExhausted', 'frozen', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainSessionId', 'nextScriptRoundAt', 'problems', 'roundRunning', 'state', 'version'])
+  assert.deepEqual(Object.keys(st.body).sort(), ['budgetExhausted', 'frozen', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainSessionId', 'nextScriptRoundAt', 'pace', 'problems', 'roundRunning', 'state', 'version'])
+  assert.deepEqual(st.body.pace, { k: 0.7, level: 3, reason: 'steady', awayDays: 0, effective: { scriptIntervalMin: 72, channelCheckHours: 6 / 0.7, reviewEveryDays: 1, discoveryEveryDays: 4 } })
   assert.equal(st.body.frozen, true, 'no main conversation: frozen')
   // models unavailable with a main conversation: scripts still run, so the next round is a real time
   const down = await setup(t, { config: { mainModel: { provider: 'p', model: 'm' }, channelModel: { provider: 'p', model: 'm' } }, deps: { facts: () => ({ modelAvailable: () => false, mainState: 'ok' }) } })
@@ -235,6 +236,22 @@ test('POST /main/create refuses while the main conversation is valid', async (t)
   assert.equal(r.body.error.code, 'main-exists')
 })
 
+test('presence queues one catch-up without rewriting state in the same hour', async t => {
+  const { call, store } = await setup(t)
+  await store.transact(tx => { tx.state.lastUserSeenAt = NOW - 86_400_000 })
+  assert.deepEqual((await call('POST', '/presence')).body, { ok: true })
+  const before = store.getState()
+  assert.equal(before.lastUserSeenAt, NOW)
+  assert.equal(before.catchUp.since, NOW - 86_400_000)
+  store.now = () => NOW + 1
+  assert.equal((await call('POST', '/presence')).status, 200)
+  assert.equal(store.getState(), before)
+  store.now = () => NOW + 3_600_000
+  await call('POST', '/presence')
+  assert.equal(store.getState().lastUserSeenAt, NOW + 3_600_000)
+  assert.deepEqual(store.getState().catchUp, before.catchUp)
+})
+
 test('config get/put with validation', async (t) => {
   const { call } = await setup(t)
   const g = await call('GET', '/config')
@@ -244,9 +261,10 @@ test('config get/put with validation', async (t) => {
   assert.equal(g.body.listCap, 6)
   assert.equal(g.body.intensity, 'balanced')
   const preset = await call('PUT', '/config', { intensity: 'frugal' })
-  assert.deepEqual([preset.body.intensity, preset.body.budgetDaily, preset.body.scriptIntervalMin], ['frugal', 120, 120])
+  assert.deepEqual([preset.body.intensity, preset.body.budgetDaily, preset.body.scriptIntervalMin], ['frugal', 300, 120])
   const custom = await call('PUT', '/config', { budgetDaily: 200 })
-  assert.equal(custom.body.intensity, 'custom')
+  assert.equal(custom.body.intensity, 'frugal')
+  assert.equal((await call('PUT', '/config', { intensity: 'active' })).body.budgetDaily, 200)
   const p = await call('PUT', '/config', { maxItems: 2, outputLanguage: 'zh' })
   assert.equal(p.status, 200)
   assert.equal(p.body.maxItems, 2)

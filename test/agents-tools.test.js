@@ -150,7 +150,7 @@ test('channel upsert creates dirs, updates, deletes; run scripts and ask delegat
 })
 
 test('workspaces, notes, config', async () => {
-  const { tool, store } = await setup({ conversation: { workspaceActivity: async () => ({ w1: NOW }) } })
+  const { tool, store, config, specs } = await setup({ conversation: { workspaceActivity: async () => ({ w1: NOW }) } })
   const ws = JSON.parse(await tool('td_workspace_list')({}))
   assert.equal(ws[0].lastUserMessage, '2026-12-04 12:00')
   assert.equal(ws[1].type, 'general')
@@ -161,6 +161,10 @@ test('workspaces, notes, config', async () => {
   assert.equal(store.getState().notes, 'prefers short titles')
   const cfg = JSON.parse(await tool('td_config')({}))
   assert.equal(cfg.listCap, 2)
+  assert.equal(cfg.intensity, 'balanced')
+  const configSpec = specs.find((x) => x.name === 'td_config')
+  assert.match(configSpec.description, /investigationsPerDay/)
+  assert.doesNotMatch(configSpec.parameters.patch.description, /e\.g\.|budgetDaily.*200/)
   await assert.rejects(tool('td_config')({ patch: { budgetDaily: 50 } }), /only in a turn the user started/)
   const ch = JSON.parse(await tool('td_config')({ patch: { maxItems: 2 } }))
   assert.deepEqual(ch.changed, ['maxItems'])
@@ -174,7 +178,7 @@ test('user-turn tool calls are logged with turnSource user; user-only config key
   await tool('td_event_create')({ scope: 'global', title: 'U', prompt: 'p', channelId: 'conversation' })
   assert.equal(store.listLog({ limit: 1 }).items[0].turnSource, 'user')
   const ch = JSON.parse(await tool('td_config')({ patch: { budgetDaily: 50 } }))
-  assert.deepEqual(ch.changed.sort(), ['budgetDaily', 'intensity'])
+  assert.deepEqual(ch.changed, ['budgetDaily'])
   await assert.rejects(tool('td_config')({ patch: { budgetDaily: -1 } }), /budgetDaily/)
 })
 

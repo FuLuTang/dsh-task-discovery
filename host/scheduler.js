@@ -6,10 +6,11 @@
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational, runsScriptRounds } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, reviewQuota, reviewIntervalDays, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS } from './core/due.js'
-import { canStartWake, systemTzOffset } from './core/budget.js'
+import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS } from './core/due.js'
+import { canStartWake, systemTzOffset, dailyStatus } from './core/budget.js'
+import { HOUR } from './core/util.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
-import { activeAnchors, applyAnchorStates, discoverySkipStreak, kindStats, KIND_STATS_DAYS } from './core/events.js'
+import { activeAnchors, applyAnchorStates, kindStats, KIND_STATS_DAYS } from './core/events.js'
 import { buildMainWakeContext } from './core/wake.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
@@ -153,6 +154,11 @@ export function createScheduler(deps) {
   } = deps
   const setIv = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms))
   const clearIv = deps.clearInterval ?? ((h) => clearInterval(h))
+  const pace = () => ops.currentPace(store, config.get(), now(), tz)
+  const reserveBudget = () => {
+    const limit = config.get().budgetDaily
+    return dailyStatus(store.getState().usage, limit, now(), tz).calls >= limit * 0.75
+  }
   /**
    * Runtime guard of channel scripts: the allowlist and the PATH shims are
    * written before each run; the environment makes Node, Python and shimmed
@@ -335,7 +341,12 @@ export function createScheduler(deps) {
       if (!ch || ch.deleted) return
       let next = ch
       for (const r of results) next = foldRunResult(next, r.scriptId, r.evaluation, r.at)
-      tx.putChannel(applyRoundOutcome(next, { anyFailed: results.some((r) => !r.evaluation.ok) }))
+      const outcome = applyRoundOutcome(next, { anyFailed: results.some((r) => !r.evaluation.ok) })
+      tx.putChannel(outcome)
+      if (ch.failStreak && !outcome.failStreak) {
+        const local = tx.state.paceRates.channels[channelId]
+        if (local) local.quiet = 0
+      }
       const anchors = mergeAnchorStates(results.filter((r) => r.evaluation.ok).map((r) => r.evaluation.anchors))
       if (Object.keys(anchors).length) {
         const res = applyAnchorStates({ events: tx.events(), channelId, anchors, lists: tx.state.lists, now: tx.now })
@@ -397,16 +408,16 @@ export function createScheduler(deps) {
    * in at the next step (revision 4).
    * @param {string} channelId
    * @param {'pending'|'self-check'|'no-script'|'overview'} reason
-   * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts
+   * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean, batch?:boolean}} opts
    */
-  async function wakeChannel(channelId, reason, { signal, manual, duringKickoff = false }) {
+  async function wakeChannel(channelId, reason, { signal, manual, duringKickoff = false, batch = false }) {
     // A wake of this channel already running (a trial wake from the configuration turn): wait for it, do not start another.
     const running = wakesInFlight.get(channelId)
     if (running) {
-      await running.catch(() => {})
-      return { skipped: 'in-flight' }
+      const result = await running.catch(() => null)
+      return { skipped: 'in-flight', result }
     }
-    const job = wakeChannelNow(channelId, reason, { signal, manual, duringKickoff })
+    const job = wakeChannelNow(channelId, reason, { signal, manual, duringKickoff, batch })
     wakesInFlight.set(channelId, job)
     try {
       return await job
@@ -415,8 +426,8 @@ export function createScheduler(deps) {
     }
   }
 
-  /** @param {string} channelId @param {'pending'|'self-check'|'no-script'|'overview'} reason @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean}} opts */
-  async function wakeChannelNow(channelId, reason, { signal, manual, duringKickoff = false }) {
+  /** @param {string} channelId @param {'pending'|'self-check'|'no-script'|'overview'} reason @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean, batch?:boolean}} opts */
+  async function wakeChannelNow(channelId, reason, { signal, manual, duringKickoff = false, batch = false }) {
     if (signal.aborted || !wakeAllowed(manual)) {
       if (reason === 'overview') briefRoundOwed = true
       return { skipped: 'budget' }
@@ -436,7 +447,7 @@ export function createScheduler(deps) {
       .map((e) => ({ externalId: /** @type {any} */ (e.anchor).externalId, url: /** @type {any} */ (e.anchor).url, title: e.title }))
     let res
     try {
-      res = await agents.wakeChannel(channelId, { reason: reason === 'self-check' ? 'quiet' : reason, pending, anchors, signal })
+      res = await agents.wakeChannel(channelId, { reason: reason === 'self-check' ? 'quiet' : reason, pending, anchors, signal, batch })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
@@ -462,27 +473,44 @@ export function createScheduler(deps) {
   async function runRound({ manual }) {
     const signal = lifetime.signal
     const cfg = config.get()
-    await store.transact((tx) => {
+    const catchUp = store.getState().catchUp
+    const returning = catchUp && !catchUp.roundDone && cfg.investigationsPerDay > 0
+    const retry = !manual && returning && catchUp.retry
+    if (!retry) await store.transact((tx) => {
       tx.state.lastScriptRoundAt = tx.now
     }, { silent: true })
     const channels = store.listChannels().filter((c) => c.enabled && !c.deleted)
-    const withScripts = channels.filter((c) => c.scripts.length > 0)
+    const withScripts = retry ? [] : channels.filter((c) => c.scripts.length > 0)
     const sandboxOk = withScripts.length > 0 && await runScript.available()
     // Rank the whole round together so a fast or scriptless channel cannot spend
     // the daily cap before the other channels even enter the queue.
     const [scriptResults] = await Promise.all([
       runPool(withScripts, cfg.scriptConcurrency, (c) => runChannelScriptsInternal(c.id, { signal, sandboxOk })),
-      probeConversation().catch((err) => log('warn', 'conversation probe failed', err)),
+      !retry && probeConversation().catch((err) => log('warn', 'conversation probe failed', err)),
     ])
     for (const r of scriptResults) if (!r.ok) log('warn', 'channel script job failed', r.error)
     if (signal.aborted || !operational()) return
-    const roundReason = (/** @type {TdChannel} */ ch, at = now()) => {
-      const { quietWakeHours, conversationWakeHours } = config.get()
-      return channelWakeReason(ch, { quietWakeHours, conversationWakeHours, now: at, briefOwed: owesBrief(ch) })
-    }
     const t = now()
+    const p = pace()
+    const batch = !manual && Boolean(returning || p.windowHours > 0)
+    const last = store.getState().lastChannelBatchAt
+    const waiting = batch && !returning && last != null && t - last < p.windowHours * HOUR
+    const roundReason = (/** @type {TdChannel} */ ch, at = now()) => {
+      const local = manual ? { ...cfg, minWakeIntervalMin: ch.minWakeIntervalMin } : p.localPace(ch)
+      const reason = channelWakeReason({ ...ch, minWakeIntervalMin: local.minWakeIntervalMin }, { ...local, now: at, briefOwed: owesBrief(ch) })
+      if (reason === 'overview' || manual || !reason) return reason
+      if (reason === 'pending') {
+        const since = ch.lastWakeAt ?? ch.pending[0].at
+        return waiting && at - since < 48 * HOUR ? null : reason
+      }
+      if (reserveBudget()) return null
+      // Share a window, but never postpone a quiet check past its two-day ceiling.
+      if (waiting && at - (ch.lastWakeAt ?? ch.createdAt) < 48 * HOUR) return null
+      return reason
+    }
     const due = []
     for (const { id } of channels) {
+      if (retry && !retry.includes(id)) continue
       const ch = store.getChannel(id)
       if (!ch) continue
       const reason = roundReason(ch, t)
@@ -490,13 +518,36 @@ export function createScheduler(deps) {
     }
     // Owed overviews first; within each group never woken first, then oldest wake.
     due.sort((a, b) => Number(b.reason === 'overview') - Number(a.reason === 'overview') || a.lastWakeAt - b.lastWakeAt)
-    await Promise.allSettled(due.map(({ id }, rank) =>
-      wakeLimiter.run(async () => {
-        // A trial may have handled this channel while it was queued.
-        const ch = store.getChannel(id)
-        const reason = ch && roundReason(ch)
-        if (reason) return wakeChannel(id, reason, { signal, manual })
-      }, rank).catch((err) => log('warn', `channel ${id} wake job failed`, err))))
+    if (batch && due.length) agents.beginRelayBatch()
+    const deferred = []
+    let ran = false
+    try {
+      await Promise.allSettled(due.map(({ id }, rank) =>
+        wakeLimiter.run(async () => {
+          // A trial may have handled this channel while it was queued.
+          const ch = store.getChannel(id)
+          const reason = ch && roundReason(ch)
+          if (!reason) return
+          const outcome = await wakeChannel(id, reason, { signal, manual, batch })
+          const joined = outcome?.skipped === 'in-flight'
+          const result = joined ? outcome.result : outcome
+          if (result?.ok || result?.stopped === 'guard' || result?.calls > 0) {
+            if (!joined) ran = true
+          } else if (result?.skipped !== 'gone' && result?.skipped !== 'done') deferred.push(id)
+        }, rank).catch((err) => {
+          deferred.push(id)
+          log('warn', `channel ${id} wake job failed`, err)
+        })))
+    } finally {
+      if (batch && due.length) await agents.endRelayBatch()
+    }
+    if (!signal.aborted && (ran || returning)) await store.transact(tx => {
+      if (!waiting && ran) tx.state.lastChannelBatchAt = t
+      if (returning && tx.state.catchUp?.at === catchUp.at && !tx.state.kickoffPending) {
+        tx.state.catchUp.roundDone = !deferred.length
+        tx.state.catchUp.retry = deferred
+      }
+    }, { silent: true })
   }
 
   /** A round was asked for while one was running: run one more right after it. */
@@ -551,7 +602,7 @@ export function createScheduler(deps) {
   async function noteResume() {
     const prev = store.getState().lastScriptRoundAt
     // Missed by more than a day beyond the schedule (a daily round interval is not a pause).
-    if (prev === null || now() - prev < config.get().scriptIntervalMin * 60_000 + RESUME_BRIEF_MS) return
+    if (prev === null || now() - prev < pace().status.effective.scriptIntervalMin * 60_000 + RESUME_BRIEF_MS) return
     await store.transact((tx) => askForPictures(tx), { silent: true })
   }
 
@@ -577,12 +628,13 @@ export function createScheduler(deps) {
     const t = now()
     if (t < deliveryRetryAt) return false
     const s = store.getState()
+    if (!s.feedbackQueue.length) return false
     const cfg = config.get()
     const main = mainBlocked()
     const d = deliveryDecision({
       feedbackCount: s.feedbackQueue.length,
       mainLastWakeAt: s.mainLastWakeAt,
-      feedbackWakeHours: cfg.feedbackWakeHours,
+      feedbackWakeHours: pace().feedbackWakeHours,
       mainBusy: main.busy,
       mainLastUserMessageAt: main.lastUserMessageAt,
       userActiveWindowMin: cfg.userActiveWindowMin,
@@ -618,7 +670,8 @@ export function createScheduler(deps) {
     if (t < discoveryRetryAt) return false
     const s = store.getState()
     const cfg = config.get()
-    const d = discoveryDecision({ firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: cfg.discoveryIntervalDays, now: t })
+    if (s.firstDiscoveryDone && (!cfg.discoveryIntervalDays || reserveBudget())) return false
+    const d = discoveryDecision({ firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: pace().status.effective.discoveryEveryDays, now: t })
     if (!d.due || !wakeAllowed(false)) return false
     const main = mainBlocked()
     if (main.busy) return false
@@ -656,11 +709,14 @@ export function createScheduler(deps) {
     if (t < reviewRetryAt || !wakeAllowed(false)) return false
     const s = store.getState()
     const cfg = config.get()
+    if (!cfg.investigationsPerDay) return false
     const reviewAts = Array.isArray(s.reviewAts) ? s.reviewAts.filter((x) => typeof x === 'number') : []
     const main = mainBlocked()
-    const quota = reviewQuota(cfg)
+    const { quota, days } = pace().review
+    const catchUp = quota && s.catchUp
+    if (catchUp && !catchUp.roundDone) return false
     // Opening review of a fresh start; switched off with the reviews themselves.
-    const opening = Boolean(s.openingReviewOwed) && quota > 0
+    const opening = Boolean(s.openingReviewOwed || catchUp) && quota > 0
     const d = reviewDecision({
       quota,
       reviewAts,
@@ -669,7 +725,7 @@ export function createScheduler(deps) {
       userActiveWindowMin: cfg.userActiveWindowMin,
       now: t,
       tz,
-      intervalDays: reviewIntervalDays(discoverySkipStreak(store.listEvents())),
+      intervalDays: days,
       opening,
       reportsComing: roundJob !== null || briefRoundOwed || (s.pendingRelays ?? []).length > 0 || Boolean(s.kickoffPending),
     })
@@ -681,10 +737,17 @@ export function createScheduler(deps) {
       kindStats: kindStats(store.listEvents(), t),
       kindStatsDays: KIND_STATS_DAYS,
       opening,
+      ...(catchUp && { catchUp: {
+        since: catchUp.since,
+        reports: (s.awayReports ?? []).filter(r => r.at >= catchUp.since),
+        active: store.listEvents().filter(e => e.status === 'active'),
+        closed: store.listEvents().filter(e => e.status === 'invalid' && e.statusReason !== 'closed-by-user' && e.statusAt >= catchUp.since),
+      } }),
     }
+    const feedback = catchUp ? [...s.feedbackQueue] : []
     let res
     try {
-      res = await agents.deliverToMain({ source: 'review', review, wakeContext: wakeContextFor([]), signal: lifetime.signal })
+      res = await agents.deliverToMain({ source: 'review', review, wakeContext: wakeContextFor(feedback), signal: lifetime.signal })
     } catch (err) {
       res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
     }
@@ -694,6 +757,11 @@ export function createScheduler(deps) {
       await store.transact((tx) => {
         tx.state.reviewAts = [...(Array.isArray(tx.state.reviewAts) ? tx.state.reviewAts : []), at].slice(-REVIEW_TIMES_KEEP)
         if (opening) tx.state.openingReviewOwed = false
+        if (res.ok && feedback.length) tx.state.feedbackQueue = removeDelivered(tx.state.feedbackQueue, feedback)
+        if (catchUp && tx.state.catchUp?.at === catchUp.at) {
+          tx.state.catchUp = null
+          tx.state.awayReports = []
+        }
         tx.state.mainLastWakeAt = at
         tx.state.mainLastActivityAt = at
       })
@@ -792,6 +860,7 @@ export function createScheduler(deps) {
         if (now() >= kickoffRetryAt) await runKickoff()
         return
       }
+      if (store.getState().catchUp && config.get().investigationsPerDay > 0) return maybeReview()
       if (await maybeDeliver()) return
       if (await maybeDiscover()) return
       await maybeReview()
@@ -892,7 +961,8 @@ export function createScheduler(deps) {
       if (!runsScriptRounds(/** @type {any} */ (st.state), st.problems)) return
       const s = store.getState()
       const cfg = config.get()
-      if (!roundJob && isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: cfg.scriptIntervalMin, now: now() })) {
+      const returning = s.catchUp && !s.catchUp.roundDone && cfg.investigationsPerDay > 0 && !s.kickoffPending && isOperational(st.state) && wakeAllowed(false)
+      if (!roundJob && (returning || isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace().status.effective.scriptIntervalMin, now: now() }))) {
         await noteResume()
         startRound({ manual: false })
       } else if (!roundJob && briefRoundOwed && isOperational(/** @type {any} */ (st.state)) && wakeAllowed(false)) {
@@ -1046,7 +1116,7 @@ export function createScheduler(deps) {
     nextScriptRoundAt() {
       const s = store.getState()
       const st = pluginStatus()
-      return nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: config.get().scriptIntervalMin, now: now(), operational: runsScriptRounds(/** @type {any} */ (st.state), st.problems) })
+      return nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace().status.effective.scriptIntervalMin, now: now(), operational: runsScriptRounds(/** @type {any} */ (st.state), st.problems) })
     },
 
     /** Exposed for tests and diagnostics. */

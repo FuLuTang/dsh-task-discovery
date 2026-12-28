@@ -80,10 +80,10 @@ export function stoppedByGuard(reason) {
 /**
  * @param {object} deps
  * @param {(sid:string)=>{id:string, name:string}|undefined} deps.channelOf channel whose conversation this is
- * @param {(sid:string, turn:number)=>{skip:boolean, origin:'plugin'|'user'|'other'}} deps.turnInfo read before the turn's end is processed elsewhere
+ * @param {(sid:string, turn:number)=>{skip:boolean, origin:'plugin'|'user'|'other', batch?:boolean}} deps.turnInfo read before the turn's end is processed elsewhere
  * @param {(sid:string, turn:number)=>string[]|null} [deps.readTurnTexts] texts of a turn from the session log (turns that started before this instance)
  * @param {(content:any)=>string} deps.extractText text blocks of an assistant message
- * @param {(relay:TdRelay, ctx:{guardStopped:boolean, nothingNew:boolean})=>void} deps.onRelay
+ * @param {(relay:TdRelay, ctx:{guardStopped:boolean, nothingNew:boolean, batch?:boolean})=>void} deps.onRelay
  * @param {()=>number} deps.now
  * @param {()=>string} deps.newId
  */
@@ -148,7 +148,7 @@ export function createRelayCollector(deps) {
     }
     // td_nothing_new holds only for a turn that ended normally.
     const nothingNew = Boolean(buf?.nothingNew && buf.turn === data.turn && !error)
-    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason), nothingNew })
+    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason), nothingNew, ...(info.batch ? { batch: true } : {}) })
   }
 
   return {

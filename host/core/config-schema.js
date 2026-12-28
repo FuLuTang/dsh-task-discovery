@@ -35,22 +35,21 @@ export const DEFAULT_CONFIG = Object.freeze({
   debug: false,
 })
 
-/** Keys owned by the intensity presets (CONTRACT section 2). */
+/** Interval keys owned by intensity presets. */
 export const INTENSITY_KEYS = /** @type {const} */ ([
-  'scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily',
+  'scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays',
 ])
 
 /** @type {Readonly<Record<'frugal'|'balanced'|'active', Readonly<Pick<TdConfig, typeof INTENSITY_KEYS[number]>>>>} */
 export const INTENSITY_PRESETS = Object.freeze({
-  frugal: Object.freeze({ scriptIntervalMin: 120, quietWakeHours: 12, conversationWakeHours: 12, feedbackWakeHours: 12, discoveryIntervalDays: 7, budgetDaily: 120 }),
-  balanced: Object.freeze({ scriptIntervalMin: 60, quietWakeHours: 6, conversationWakeHours: 6, feedbackWakeHours: 6, discoveryIntervalDays: 3, budgetDaily: 300 }),
-  active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1, budgetDaily: 800 }),
+  frugal: Object.freeze({ scriptIntervalMin: 120, quietWakeHours: 12, conversationWakeHours: 12, feedbackWakeHours: 12, discoveryIntervalDays: 7 }),
+  balanced: Object.freeze({ scriptIntervalMin: 60, quietWakeHours: 6, conversationWakeHours: 6, feedbackWakeHours: 6, discoveryIntervalDays: 3 }),
+  active: Object.freeze({ scriptIntervalMin: 30, quietWakeHours: 3, conversationWakeHours: 2, feedbackWakeHours: 2, discoveryIntervalDays: 1 }),
 })
 
 /**
  * Keys that also follow the intensity presets but are kept out of
- * INTENSITY_KEYS (the admin page mirrors that list and its six fields). A
- * preset writes them; changing one of them sets 'custom', like the six.
+ * INTENSITY_KEYS. A preset writes them.
  */
 export const INTENSITY_EXTRA_KEYS = /** @type {const} */ (['investigationsPerDay'])
 
@@ -76,7 +75,7 @@ export const CONFIG_SPEC = Object.freeze({
   enabled: { kind: 'boolean' },
   mainModel: { kind: 'model' },
   channelModel: { kind: 'model' },
-  intensity: { kind: 'enum', values: ['frugal', 'balanced', 'active', 'custom'] },
+  intensity: { kind: 'enum', values: ['frugal', 'balanced', 'active'] },
   scriptIntervalMin: num(5, 24 * 60),
   quietWakeHours: num(1, 24 * 7),
   conversationWakeHours: num(0, 24 * 7),
@@ -143,10 +142,8 @@ export function validateConfigValue(key, value) {
  * Validate a partial update against the current config. Any invalid or
  * unknown key rejects the whole patch.
  *
- * Intensity rules (CONTRACT section 2): a patch whose `intensity` is a preset
- * writes that preset's six values and ignores the six keys if also given; a
- * patch without `intensity` that changes any of the six keys sets 'custom'.
- * INTENSITY_EXTRA_KEYS follow the same two rules.
+ * Intensity rules (CONTRACT section 2): switching a preset writes its interval
+ * values and investigationsPerDay, while preserving the separately chosen budget.
  * @param {unknown} patch
  * @param {TdConfig} current
  * @returns {{ok:true, config:TdConfig, changed:(keyof TdConfig)[]} | {ok:false, errors:{key:string, reason:string}[]}}
@@ -165,7 +162,7 @@ export function applyConfigPatch(patch, current) {
   if (errors.length) return { ok: false, errors }
 
   const presetName = /** @type {string|undefined} */ (values.intensity)
-  const preset = presetName && presetName !== 'custom' ? INTENSITY_PRESETS[/** @type {'frugal'|'balanced'|'active'} */ (presetName)] : null
+  const preset = presetName ? INTENSITY_PRESETS[/** @type {'frugal'|'balanced'|'active'} */ (presetName)] : null
   if (preset) Object.assign(values, preset, INTENSITY_EXTRA_PRESETS[/** @type {'frugal'|'balanced'|'active'} */ (presetName)])
 
   /** @type {any} */
@@ -179,8 +176,6 @@ export function applyConfigPatch(patch, current) {
     }
   }
   for (const [key, value] of Object.entries(values)) set(key, value)
-  const followers = /** @type {readonly string[]} */ ([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS])
-  if (!Object.hasOwn(values, 'intensity') && changed.some((k) => followers.includes(k))) set('intensity', 'custom')
   return { ok: true, config: next, changed }
 }
 
@@ -197,7 +192,9 @@ export function normalizeConfig(raw) {
   const dropped = []
   if (isPlainObject(raw)) {
     for (const [key, value] of Object.entries(raw)) {
-      const res = validateConfigValue(key, value)
+      const res = key === 'intensity' && value === 'custom'
+        ? { ok: true, value: 'balanced' }
+        : validateConfigValue(key, value)
       if (res.ok) config[key] = res.value
       else dropped.push({ key, reason: res.reason })
     }

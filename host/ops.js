@@ -5,7 +5,8 @@ import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordSho
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
-import { makeId } from './core/util.js'
+import { makeId, HOUR } from './core/util.js'
+import { computePace, markPresent, recordChange, recordSignal, sameContent } from './core/pace.js'
 import { NOTES_MAX, replaceSection } from './core/notes.js'
 import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
 import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
@@ -17,6 +18,38 @@ export const FEEDBACK_QUEUE_MAX = 100
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
+
+export function currentPace(store, cfg, now, tz) {
+  return computePace({ state: store.getState(), cfg, events: store.listEvents(), channels: store.listChannels(), leads: store.listLeads(), now, tz })
+}
+
+export function presenceOp(store, hourly = false) {
+  const sameHour = (last, now) => hourly && Math.floor(last / HOUR) === Math.floor(now / HOUR)
+  if (sameHour(store.getState().lastUserSeenAt, store.now())) return Promise.resolve()
+  return store.transact(tx => {
+    if (!sameHour(tx.state.lastUserSeenAt, tx.now)) markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
+  }, { silent: true })
+}
+
+export function recordReportOp(store, relay, nothingNew) {
+  return store.transact(tx => {
+    const ch = tx.getChannel(relay.channelId)
+    if (!ch || ch.deleted) return
+    const state = tx.state
+    const local = state.paceRates.channels[ch.id] ??= { at: tx.now }
+    if (nothingNew || !relay.text.trim()) {
+      local.quiet = Math.min(2, (local.quiet ?? 0) + 1)
+      return
+    }
+    local.quiet = 0
+    recordSignal(state, ch.id, 'reports', tx.now)
+    tx.putChannel({ ...ch, lastNewReportAt: relay.at })
+    // Keep a bounded digest, not a second copy of the conversation history.
+    if (tx.getConfig()?.investigationsPerDay === 0) return
+    const report = { channelId: ch.id, name: ch.name, at: relay.at, text: relay.text.slice(0, 480) }
+    state.awayReports = [...(state.awayReports ?? []), report].slice(-40)
+  }, { silent: true })
+}
 /** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} Actor */
 
 /**
@@ -30,6 +63,8 @@ export function createEventOp(store, { input, scope, config, position, newId = m
     const state = tx.state
     const res = createEvent({ input, scope, lists: state.lists, events: tx.events(), config, now: tx.now, id: newId('ev'), position })
     if (!res.ok) return res
+    const restored = !res.updated && res.relatedTombstones.some(ref => sameContent(res.event, tx.getEvent(ref.id)))
+    if (!restored) recordChange(state, res.event, tx.getEvent(res.event.id), tx.now)
     tx.putEvent(res.event)
     state.lists = res.lists
     tx.log({ actor, turnSource, target: 'event', targetId: res.event.id, action: res.updated ? 'update' : 'create', summary: `${res.updated ? 'same anchor' : scope}: ${res.event.title}` })
@@ -50,6 +85,7 @@ export function updateEventOp(store, { id, patch, actor = 'system', turnSource =
     if (!ev) return /** @type {const} */ ({ ok: false, code: 'not-found' })
     const res = updateEvent(ev, patch, tx.now)
     if (!res.ok) return res
+    recordChange(tx.state, res.event, ev, tx.now)
     tx.putEvent(res.event)
     tx.log({ actor, turnSource, target: 'event', targetId: id, action: 'update', summary: res.event.title })
     return /** @type {const} */ ({ ok: true, event: res.event })
@@ -70,6 +106,7 @@ export function transitionEventOp(store, { id, to, reason = null, workspaceId = 
     const state = tx.state
     const res = transitionEvent({ event: ev, to, reason, lists: state.lists, now: tx.now })
     if (!res.ok) return res
+    if (to !== 'invalid') markPresent(state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
     if (res.changed) {
       tx.putEvent(res.event)
       state.lists = res.lists
@@ -247,6 +284,7 @@ export function deleteChannelOp(store, { id, mergeInto = null, actor = 'system',
       }
     }
     tx.putChannel(channelTombstone(existing, tx.now))
+    if (tx.state.awayReports) tx.state.awayReports = tx.state.awayReports.filter(r => r.channelId !== id)
     tx.log({ actor, turnSource, target: 'channel', targetId: id, action: 'delete', summary: mergeInto ? `${existing.name} (merged into ${mergeInto}; ${moved} events moved)` : existing.name })
     return /** @type {const} */ ({ ok: true, channel: existing, moved })
   })

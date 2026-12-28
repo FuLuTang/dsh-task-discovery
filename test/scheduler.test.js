@@ -5,6 +5,7 @@ import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
 import { localDateKey } from '../host/core/budget.js'
+import { renderReviewWakeMessage } from '../host/prompts.js'
 
 const T0 = Date.UTC(2026, 11, 4, 10)
 const MIN = 60_000
@@ -27,6 +28,8 @@ function fakeAgents(over = {}) {
     channelStatus: (id) => a.channel[id] ?? { sessionId: null, live: false, idle: true },
     channelSessionState: () => 'ok',
     async flushPendingRelays() {},
+    beginRelayBatch() {},
+    async endRelayBatch() {},
     async notifyScriptBlocked() {},
     async wakeChannel(id, input) {
       a.calls.wake.push({ id, input })
@@ -287,7 +290,7 @@ test('script round: stdin, env, dirs, progress, pending, anchors, round timestam
   assert.equal(h.store.getState().lastScriptRoundAt, T0 + 5 * MIN)
   assert.equal(h.conversation.detects, 1, 'conversation probe runs in the same round')
   // not due again until the interval passes
-  h.clock.t += 59 * MIN
+  h.clock.t = h.sched.nextScriptRoundAt() - MIN
   await beat(h)
   assert.equal(h.runner.calls.length, 1)
   h.clock.t += MIN
@@ -297,7 +300,7 @@ test('script round: stdin, env, dirs, progress, pending, anchors, round timestam
 })
 
 test('failures do not advance progress and count failStreak; sandbox unavailable marks channels', async (t) => {
-  const h = await setup(t)
+  const h = await setup(t, { config: { scriptIntervalMin: 30 } })
   const ch = await h.addChannel({ scripts: [script('s1'), script('s2')] })
   await h.store.transact((tx) => {
     const c = tx.getChannel(ch.id)
@@ -350,7 +353,7 @@ test('script concurrency and per-channel serial execution', async (t) => {
 })
 
 test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', async (t) => {
-  const h = await setup(t, { config: { agentConcurrency: 1 } })
+  const h = await setup(t, { config: { agentConcurrency: 1, scriptIntervalMin: 30 } })
   const a = await h.addChannel({ name: 'A', scripts: [script('s')] })
   const b = await h.addChannel({ name: 'B' }) // no scripts, never woken -> due after quietWakeHours from createdAt
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'x', text: 'new' }] }) })
@@ -417,7 +420,7 @@ test('channel wake stopped by the runaway guard counts as delivered and is not r
   let f = h.store.getChannel(failing.id)
   assert.equal(f.pending.length, 1, 'an ordinary error keeps the batch')
   assert.equal(f.lastWakeAt, null)
-  h.clock.t += HOUR
+  h.clock.t += 75 * MIN
   await beat(h)
   assert.deepEqual([wakes(guarded.id), wakes(failing.id)], [1, 2], 'only the failed one is woken again')
   g = h.store.getChannel(guarded.id)
@@ -566,7 +569,7 @@ test('delivery to main: feedback only, user active, busy, failure back-off, feed
   h.clock.t += 5 * HOUR
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 2)
-  h.clock.t += HOUR
+  h.clock.t += 4 * HOUR
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 3)
 })
@@ -700,7 +703,8 @@ test('discovery: first run, interval, failure back-off', async (t) => {
   h.clock.t += 23 * HOUR
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 1)
-  h.clock.t += HOUR
+  h.clock.t += 25 * HOUR
+  await ops.presenceOp(h.store)
   h.agents.deliverResult = () => ({ ok: false, stopped: 'error' })
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 2)
@@ -758,7 +762,7 @@ test('restart catch-up, re-entrancy and conversation pending', async (t) => {
   for (let i = 0; i < 100 && h.sched.isRoundRunning(); i++) await new Promise((r) => setTimeout(r, 5))
   assert.equal(h.runner.calls.length, 1, 'one round despite repeated ticks')
   assert.deepEqual(h.store.getChannel('conversation').pending.map((p) => p.externalId), ['s1'])
-  assert.equal(h.sched.nextScriptRoundAt(), T0 + HOUR)
+  assert.equal(h.sched.nextScriptRoundAt(), T0 + 72 * MIN)
 })
 
 test('stop() cancels running scripts and waits; aborted runs are not recorded', async (t) => {
@@ -1165,7 +1169,7 @@ test('fresh start fixes: a round waits for a trial overview in flight instead of
   }
   // Cap used: the overview is skipped and owed.
   await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
-  h.clock.t += 61 * MIN
+  h.clock.t += 75 * MIN
   await beat(h)
   assert.equal(h.agents.calls.wake.length, 0)
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'no opening review without the reports')
@@ -1193,4 +1197,145 @@ test('a once-a-day round interval is not taken for a pause', async (t) => {
   h.clock.t += 49 * HOUR
   await beat(h)
   assert.ok(h.agents.calls.wake.some((w) => w.input.reason === 'overview'), 'missed by more than a day: pictures again')
+})
+
+test('absence: scripts keep polling, zero-minimum channels share one window and never trigger a resume', async t => {
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastUserSeenAt: T0 - 14 * 24 * HOUR, lastScriptRoundAt: T0, lastChannelBatchAt: T0 } })
+  const a = await h.addChannel({ scripts: [script('s')] })
+  const b = await h.addChannel({ scripts: [script('t')] })
+  const batches = []
+  h.agents.beginRelayBatch = () => batches.push([])
+  h.agents.endRelayBatch = async () => {}
+  h.agents.wakeResult = (id, input) => {
+    assert.equal(input.batch, true)
+    batches.at(-1).push(id)
+    return { ok: true, calls: 1 }
+  }
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'x', text: 'change' }] }) })
+  for (let hour = 1; hour <= 44; hour++) {
+    h.clock.t += HOUR
+    await beat(h)
+    if (hour === 12) {
+      assert.ok(h.runner.calls.length >= 6)
+      assert.ok(h.store.getChannel(a.id).pending.length)
+      assert.equal(h.agents.calls.wake.length, 0)
+    }
+  }
+  assert.deepEqual(batches.filter(x => x.length), [[a.id, b.id]])
+  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
+  assert.equal(h.store.getState().openingReviewOwed, false)
+  assert.equal(h.store.getChannel('machine').lastWakeAt, null)
+})
+
+test('returning by visibility alone runs one catch-up review with reports and active/closed items', async t => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, lastUserSeenAt: T0 - 24 * HOUR, reviewAts: [T0 - HOUR] } })
+  const ch = await h.addChannel({ scripts: [script('s')] })
+  const add = title => ops.createEventOp(h.store, { input: { title, prompt: 'Check', channelId: ch.id }, scope: 'global', config: h.cfg.get() })
+  const active = await add('Still active')
+  const closed = await add('Expired')
+  const before = h.store.getState().paceRates.changes
+  await ops.transitionEventOp(h.store, { id: closed.event.id, to: 'invalid', reason: 'anchor-closed' })
+  await ops.recordReportOp(h.store, { channelId: ch.id, at: T0 - HOUR, text: 'Earlier finding' })
+  await ops.presenceOp(h.store, true)
+  assert.equal(h.runner.calls.length, 0)
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'new', text: 'recent' }] }) })
+  await beat(h)
+  assert.equal(h.agents.calls.wake[0].input.batch, true)
+  await ops.presenceOp(h.store, true)
+  await beat(h)
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  const { source, review } = h.agents.calls.deliver[0]
+  assert.equal(source, 'review')
+  const text = renderReviewWakeMessage({ ...review, now: T0, tz: 0 })
+  for (const fact of ['Earlier finding', 'Still active', 'Expired', 'make a new suggestion']) assert.ok(text.includes(fact))
+  assert.doesNotMatch(text, /absent_long|budget|interval|coefficient/)
+  assert.equal(h.store.getEvent(closed.event.id).status, 'invalid')
+  assert.equal(h.store.getEvent(active.event.id).status, 'active')
+  assert.deepEqual(h.store.getState().feedbackQueue, [])
+  assert.deepEqual(h.store.getState().paceRates.changes, before)
+  assert.equal(h.store.getState().catchUp, null)
+})
+
+test('return waits for an in-flight trial, fences its report and delivers feedback only once', async t => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, lastUserSeenAt: T0 - 24 * HOUR } })
+  const ch = await h.addChannel({})
+  let release
+  h.agents.wakeResult = async () => {
+    await new Promise(resolve => { release = resolve })
+    await ops.recordReportOp(h.store, { channelId: ch.id, at: T0, text: 'Trial result' })
+    return { ok: true, calls: 1 }
+  }
+  assert.equal(h.sched.trialWake(ch.id).woken, true)
+  await h.settle()
+  const { event } = await ops.createEventOp(h.store, { input: { title: 'dismissed', prompt: 'Check', channelId: ch.id }, scope: 'global', config: h.cfg.get() })
+  await ops.transitionEventOp(h.store, { id: event.id, to: 'skipped', reason: 'not-interested' })
+  await h.sched.tick()
+  await h.settle()
+  assert.equal(h.store.getState().catchUp.roundDone, false)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  release()
+  await beat(h)
+  await beat(h)
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 1)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  const { review, wakeContext } = h.agents.calls.deliver[0]
+  const text = renderReviewWakeMessage({ ...review, wakeContext, now: T0, tz: 0 })
+  assert.match(text, /<channel-report[^>]*>[^]*Trial result[^]*<\/channel-report>/)
+  assert.match(text, /User feedback/)
+  assert.equal(wakeContext.feedback[0].reason, 'not-interested')
+  assert.deepEqual(h.store.getState().feedbackQueue, [])
+  assert.equal(h.store.getState().lastChannelBatchAt, undefined)
+})
+
+test('unstarted checks do not advance the batch; only deferred checks retry, not spent failures', async t => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastUserSeenAt: T0 - 24 * HOUR } })
+  const a = await h.addChannel({})
+  const b = await h.addChannel({})
+  await ops.presenceOp(h.store)
+  h.agents.wakeResult = id => ({ ok: false, stopped: id === a.id ? 'busy' : 'error', calls: 0 })
+  await beat(h)
+  assert.equal(h.store.getState().lastChannelBatchAt, undefined)
+  assert.equal(h.store.getState().catchUp.roundDone, false)
+  h.agents.wakeResult = id => ({ ok: false, stopped: id === a.id ? 'busy' : 'error', calls: id === a.id ? 0 : 1 })
+  await beat(h)
+  assert.deepEqual(h.store.getState().catchUp.retry, [a.id])
+  assert.equal(h.store.getState().lastChannelBatchAt, T0)
+  h.agents.wakeResult = () => ({ ok: true, calls: 1 })
+  await beat(h)
+  await beat(h)
+  assert.equal(h.agents.calls.wake.filter(w => w.id === b.id).length, 2)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  assert.equal(h.conversation.detects, 1)
+})
+
+test('deleting channels purges their digest, disabling reviews drops catch-up and stops new digests', async t => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { lastUserSeenAt: T0 - 24 * HOUR } })
+  const ch = await h.addChannel({})
+  const report = channelId => ops.recordReportOp(h.store, { channelId, at: T0, text: 'report' })
+  await report(ch.id)
+  await report('conversation')
+  await ops.deleteChannelOp(h.store, { id: ch.id })
+  assert.deepEqual(h.store.getState().awayReports.map(r => r.channelId), ['conversation'])
+  await ops.presenceOp(h.store)
+  assert.ok(h.store.getState().catchUp)
+  await h.cfg.update({ investigationsPerDay: 0 }, { actor: 'ui', turnSource: null })
+  await report('conversation')
+  h.clock.t += 48 * HOUR
+  await ops.presenceOp(h.store)
+  assert.equal(h.store.getState().catchUp, null)
+  assert.deepEqual(h.store.getState().awayReports, [])
+})
+
+test('75% reserve defers checks and periodic discovery but lets pending and review through', async t => {
+  const h = await setup(t, { config: { budgetDaily: 20, investigationsPerDay: 1 }, state: { firstDiscoveryDone: true } })
+  const quiet = await h.addChannel({})
+  const pending = await h.addChannel({ scripts: [script('s')] })
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'a', text: 'change' }] }) })
+  await ops.recordUsageOp(h.store, { delta: { calls: 15 }, tz: 0 })
+  await beat(h)
+  assert.deepEqual(h.agents.calls.wake.map(w => w.id), [pending.id])
+  assert.equal(h.store.getChannel(quiet.id).lastWakeAt, null)
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review'])
 })

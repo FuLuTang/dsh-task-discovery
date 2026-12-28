@@ -11,10 +11,10 @@ import { moveAcross, moveWithin, queueScopes } from '../client/src/admin/queue-o
 import { formatRelative, shortDay, todayInputValue } from '../client/src/admin/format.js'
 
 test('presets match the CONTRACT table and the Host', () => {
-  assert.deepEqual(INTENSITY_KEYS, ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily'])
-  assert.deepEqual(Object.values(PRESETS.frugal), [120, 12, 12, 12, 7, 120])
-  assert.deepEqual(Object.values(PRESETS.balanced), [60, 6, 6, 6, 3, 300])
-  assert.deepEqual(Object.values(PRESETS.active), [30, 3, 2, 2, 1, 800])
+  assert.deepEqual(INTENSITY_KEYS, ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays'])
+  assert.deepEqual(Object.values(PRESETS.frugal), [120, 12, 12, 12, 7])
+  assert.deepEqual(Object.values(PRESETS.balanced), [60, 6, 6, 6, 3])
+  assert.deepEqual(Object.values(PRESETS.active), [30, 3, 2, 2, 1])
   assert.deepEqual(INTENSITY_KEYS, HOST_INTENSITY_KEYS)
   assert.deepEqual(PRESETS, HOST_PRESETS)
   assert.deepEqual(INTENSITY_EXTRA_KEYS, HOST_EXTRA_KEYS)
@@ -119,10 +119,9 @@ test('presetChanges lists only the values a level would overwrite', () => {
   const cfg = { ...PRESETS.balanced, ...EXTRA_PRESETS.balanced, quietWakeHours: 9, budgetDaily: 500 }
   assert.deepEqual(presetChanges(cfg, 'balanced'), [
     { key: 'quietWakeHours', from: 9, to: 6 },
-    { key: 'budgetDaily', from: 500, to: 300 },
   ])
-  // Active also raises investigations per day (1 → 2): six run values plus that one.
-  assert.equal(presetChanges(cfg, 'active').length, 7)
+  assert.deepEqual(presetChanges({ ...cfg, quietWakeHours: 6 }, 'balanced'), [])
+  assert.equal(presetChanges(cfg, 'active').length, 6)
   assert.deepEqual(presetChanges(cfg, 'active').at(-1), { key: 'investigationsPerDay', from: 1, to: 2 })
   assert.deepEqual(presetChanges(cfg, 'custom'), [])
 })

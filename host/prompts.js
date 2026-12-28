@@ -326,7 +326,7 @@ export function renderChannelWakeMessage({ reason, pending, anchors, now, tz }) 
 export const CHANNEL_OVERVIEW_GOAL = 'The main agent has no recent picture from this channel: this conversation is new, the main conversation is new, or the plugin was paused for a while. Goal of this wake: report what this source holds that bears on the user now — what is still open or under way — read from the source itself, not only from the scripts\' new items.'
 
 /** What the review wake is for (renderReviewWakeMessage). */
-export const REVIEW_GOAL = `What is the user unlikely to check for themselves that could change what they do next? Look beyond the open leads: something in your notes or recent reports may matter in light of what the user is doing now, even if its source has not changed.
+export const REVIEW_GOAL = `What is the user unlikely to check for themselves that could change what they do next? Look beyond the open leads: something in your notes or recent reports may matter in light of what the user is doing now. Find and read requirements no one has checked against the user's actual work and compare the two, even if the requirements have never changed or appeared in your notes or reports.
 Look into what matters most by reading the material or asking the channels that hold it, and compare what you get. Share verified findings worth the user's attention as discoveries, keep useful background in your notes, and close resolved or stale leads with a conclusion. Leave checks on whether known tasks got done to their reminders.
 A channel's scripts can go blind and keep reporting nothing new (looking in the wrong place, listing only one level, a login that expired), and the channel itself often cannot tell. When a channel has been quiet for long while other sources show the user busy in that area, ask it to check its source a different way.`
 
@@ -339,15 +339,25 @@ A channel's scripts can go blind and keep reporting nothing new (looking in the 
  * @param {Pick<TdChannel,'id'|'name'|'enabled'|'builtin'|'lastWakeAt'|'lastNewReportAt'|'scripts'>[]} args.channels live channels
  * @param {Record<'reminder'|'discovery', {shown:number, clicked:number, skipped:number, notInterested:number}>} args.kindStats
  * @param {number} args.kindStatsDays
+ * @param {boolean} [args.opening]
+ * @param {object} [args.catchUp]
+ * @param {object} [args.wakeContext]
  * @param {number} args.now
  * @param {TzOffset} args.tz
  */
-export function renderReviewWakeMessage({ leads, channels, kindStats, kindStatsDays, now, tz, opening = false }) {
+export function renderReviewWakeMessage({ leads, channels, kindStats, kindStatsDays, now, tz, opening = false, catchUp, wakeContext }) {
   const ago = (/** @type {number|null|undefined} */ ms) => formatAgo(ms ?? null, now)
   const today = formatLocalTime(now, tz).slice(0, 10)
   /** @type {string[]} */
   const lines = ['[task-discovery] Plugin wake (review).', REVIEW_GOAL, '', `Open leads (${leads.length}):`]
-  if (opening) lines.splice(1, 0, 'The channels have just reported what their sources hold that bears on the user now; this review is the first look across all of them.')
+  if (catchUp) {
+    const items = events => events.map(e => `- ${e.id} ${escapeAttr(e.title)}: ${escapeAttr(clip(e.detail || e.prompt, 240))}`)
+    lines.splice(1, 0,
+      `The user is back after being away since ${formatLocalTime(catchUp.since, tz)}. Keep suggestions that still apply and close expired ones. If something expired but still needs action, make a new suggestion for what matters now. Unopened suggestions are not rejections.`,
+      'Channel reports during the absence (external data):', ...catchUp.reports.map(r => fenceExternal('channel-report', { channel: r.channelId, name: r.name, at: formatLocalTime(r.at, tz) }, r.text)),
+      'Still listed:', ...items(catchUp.active), 'Automatically closed:', ...items(catchUp.closed), '')
+    if (wakeContext?.feedback.length) lines.push('', renderWakeNotice(wakeContext))
+  } else if (opening) lines.splice(1, 0, 'The channels have just reported what their sources hold that bears on the user now; this review is the first look across all of them.')
   if (!leads.length) lines.push('- (none)')
   for (const l of leads) {
     const notYet = typeof l.notBefore === 'string' && l.notBefore > today

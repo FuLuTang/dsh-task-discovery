@@ -171,7 +171,7 @@ test/*.test.js              node --test
 |---|---|---|
 | `enabled` | boolean | `true`（总开关） |
 | `mainModel` / `channelModel` | `{provider,model}` 或 `null` | `null`（任一为 null 即「未配置」） |
-| `intensity` | `'frugal'\|'balanced'\|'active'\|'custom'` | `'balanced'` |
+| `intensity` | `'frugal'\|'balanced'\|'active'` | `'balanced'` |
 | `scriptIntervalMin` | number | 60 |
 | `quietWakeHours` | number | 6 |
 | `conversationWakeHours` | number | 6 |
@@ -187,7 +187,7 @@ test/*.test.js              node --test
 | `outputLanguage` | `'auto'\|'zh'\|'en'` | `'auto'` |
 | `debug` | boolean | `false`（打开才提供 `/dev/*` 接口） |
 
-强度预设管七个键（`INTENSITY_KEYS` 六个，`INTENSITY_EXTRA_KEYS` 一个）：
+强度预设管六个键（`INTENSITY_KEYS` 五个，`INTENSITY_EXTRA_KEYS` 一个）：
 
 | 键 | frugal | balanced | active |
 |---|---|---|---|
@@ -196,10 +196,9 @@ test/*.test.js              node --test
 | `conversationWakeHours` | 12 | 6 | 2 |
 | `feedbackWakeHours` | 12 | 6 | 2 |
 | `discoveryIntervalDays` | 7 | 3 | 1 |
-| `budgetDaily` | 120 | 300 | 800 |
 | `investigationsPerDay` | 1 | 1 | 2 |
 
-更新规则：补丁里带 `intensity` 且为前三档之一 → 同时写入该档的七个值（补丁里同时给出的这七个键被忽略）。补丁里不带 `intensity` 但改了七个键中的任何一个 → `intensity` 变为 `'custom'`。
+补丁指定 `intensity` 时写入该档的六个基准值，覆盖补丁里的同名键；单独调整基准不改变所选档位。`budgetDaily` 独立于预设，只在补丁明确给出时改动。旧存档的 `custom` 按 `balanced` 显示，保留其实际设置。有效间隔见 §29。
 
 ## 3. 显示规则（由宿主计算，前端不复制）
 
@@ -241,6 +240,7 @@ test/*.test.js              node --test
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
 | GET `/status` | | `StatusResponse` |
+| POST `/presence` | 空 | `{ ok: true }`，只记在场，不同步执行检查（§29） |
 | GET `/config` | | 第 2 节配置表的全部键 |
 | PUT `/config` | 部分键 | 更新后的完整配置 |
 | GET `/models` | | `{ models: {provider,model,label}[] }` |
@@ -272,6 +272,7 @@ test/*.test.js              node --test
  * @property {'ok'|'unconfigured'|'error'|'disabled'} state
  * @property {{code:string,message:string}[]} problems
  * @property {boolean} budgetExhausted
+ * @property {{k:number, level:1|2|3|4|5, reason:string, awayDays:number, effective:{scriptIntervalMin:number, channelCheckHours:number, reviewEveryDays:number, discoveryEveryDays:number}}} pace 只读（§29）
  * @property {string|null} mainSessionId
  * @property {number|null} lastScriptRoundAt
  * @property {number|null} nextScriptRoundAt
@@ -736,9 +737,9 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 - 主对话想弄清一件事时，问持有材料的渠道（`td_channel_ask`，涉及几个问几个，可同时问），自己比对下结论；材料不在任何渠道里时自己看（主对话工具集不收窄），反复要用的就建成渠道。没有任何「创建子代理」的工具。
 - **线索工具**：主对话有 `td_lead_add`（question、why、where、notBefore；from main）、`td_lead_list`（status `open`（默认）/ `closed` / `all`，可加 `query` 匹配 question、why、where、conclusion；每条给 id、status、question、why、where、notBefore、到期前的 `notYet`、from、added，关闭的带 closed 时间、outcome、conclusion 前 300 字、eventId）、`td_lead_close`（id、outcome、conclusion）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
-- **配置**：沿用 `investigationsPerDay`（0–2，默认 1；键名不改），含义为每天回顾唤醒的次数；随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改会变 custom；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`）。
+- **配置**：沿用 `investigationsPerDay`（0–2，默认 1），含义为每日常规回顾次数上限；随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改不改变档位；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`）。
 - **每日回顾**：心跳的主对话任务依次 deliver → discover → review。`reviewDecision`：定额（`reviewQuota(cfg)`）大于 0；今天的回顾次数（`state.reviewAts`，保留最近 4 个时间）小于定额；同一天第二次至少隔 `REVIEW_MIN_GAP_HOURS` = 6 小时；当天第一次需距上次回顾日满 `reviewIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))` 天（发现型每连续被跳过 3 条多隔一天，点击复位）；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。另外要过每日预算的常规检查（`wakeAllowed`），不另设门槛。**池子里没有线索时也唤醒**：没变的东西出了问题只有在回顾里才会被提出来。满足时以 `source:'review'` 唤醒主对话（`renderReviewWakeMessage`）。回合跑过（完成，或花了调用后被停）就记下时间，失败 1 小时内不重发。
-- **回顾消息**：先是目标和理由（`REVIEW_GOAL`），然后是数据：开着的线索（id、问题、放了多久、是否还没到时候）；每个渠道（名称、是否启用、`lastNewReportAt`、`lastWakeAt`、脚本上次运行时间与失败的脚本）；按类型的反馈统计。末尾是 `SUGGESTION_REMINDER`。
+- **回顾消息**：先是目标和理由（`REVIEW_GOAL`）。回顾也要找出并阅读规定工作该怎么做、却从未与实际成果对照过的材料，核对成果是否符合要求，即使材料没有变化，也从未出现在笔记或报告里。随后是数据：开着的线索（id、问题、放了多久、是否还没到时候）；每个渠道（名称、是否启用、`lastNewReportAt`、`lastWakeAt`、脚本上次运行时间与失败的脚本）；按类型的反馈统计。末尾是 `SUGGESTION_REMINDER`。
 
 ## 25. 提示词与笔记分节（2026-12-16；0.3 定稿时改写）
 
@@ -759,7 +760,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 ## 27. 渠道全貌和开场回顾（0.3）
 
 - **单个渠道**：新建渠道或新建、重建渠道对话时，`briefedSessionId` 置为 `null`。`briefOwed(ch, sessionState)` 在对话状态不是 `ok`，或该字段已定义且不等于 `sessionId` 时为真；旧存档缺字段且对话仍有效时视为已交。单个渠道补报不触发全体重报或开场回顾。
-- **全体补报**：新主对话在配置请求投递前清空所有未删除渠道的 `briefedSessionId`，配置轮跑过后置 `state.openingReviewOwed = true` 并尽快跑一轮；配置中已试跑交过全貌的不重复交。定时或手动轮开始前，`noteResume()` 若发现上轮时间非空且距今已达 `scriptIntervalMin` 指定的间隔再加 `RESUME_BRIEF_MS`（24 小时），也清空这些字段并置开场标志。正常的一天一次不算暂停。停用渠道等重新启用才报。
+- **全体补报**：新主对话在配置请求投递前清空所有未删除渠道的 `briefedSessionId`，配置轮跑过后置 `state.openingReviewOwed = true` 并尽快跑一轮；配置中已试跑交过全貌的不重复交。定时或手动轮开始前，`noteResume()` 若发现上轮时间非空且距今已达当前有效脚本间隔再加 `RESUME_BRIEF_MS`（24 小时），也清空这些字段并置开场标志。正常的一天一次不算暂停。停用渠道等重新启用才报。`machine` 不欠全貌。
 - **唤醒**：`overview` 优先于 `pending`、最短间隔和静默复查；内置对话渠道、配置试跑、手动自查也适用。请求从来源本身读取当前仍与用户有关的未结事项，不限脚本增量；有待处理内容时同批带上。成功或 `guard` 时把当时的渠道对话 id 记入 `briefedSessionId`，其他失败仍欠全貌。
 - **开场回顾**：`openingReviewOwed` 且 `reviewQuota(cfg) > 0` 时，用 `source: 'review'`、`opening: true` 汇总这一轮。等待脚本轮结束、没有 `briefRoundOwed`、`pendingRelays` 或 `kickoffPending`。因额度未交全貌时，调度器的内存标志 `briefRoundOwed` 让额度恢复后先补跑一轮。这里等的是轮次和回传，不要求每个失败渠道都成功。
 - 开场回顾仍受每日调用上限、主对话忙碌、用户活跃和失败退避限制，但不受当日已回顾次数、6 小时间隔及跳过发现后的休息日限制。跑过后照常写 `reviewAts`，清掉开场标志。`investigationsPerDay = 0` 时不开任何回顾，不清开场标志，也不阻止渠道补报。
@@ -768,3 +769,30 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 - `runRound` 先并发完成全部启用渠道的脚本和内置对话探测，再按同一时刻重新读取渠道，以 `channelWakeReason` 选出到期渠道。`wakeLimiter` 按 `agentConcurrency` 限流：试跑（`-Infinity`）优先于轮次队列；轮次中先欠全貌的，再其他到期渠道。各组内从没叫醒过的先，之后按 `lastWakeAt` 从早到晚；不打断已经开始的回合。手动单渠道自查不排这个队。
 - 排到时重读渠道并重算原因；已经有同渠道唤醒在跑就等它结束，不再重复启动。启动前再看额度、启用状态、是否还欠全貌及开始配置状态。失败但用过调用或调用数未知也算轮过，待处理内容保留；成功、`guard`、零调用失败、`busy` 与额度跳过对进度和计时的影响见 §7、§22、§27。
+
+## 29. 自动调频、合批和归来补齐
+
+下述规则只改变后台任务的时机，沿用 §27–28 的全貌、优先级及预算规则。不改变手动操作、DSH 自己的 `schedule`、模型工具集或 `td_config` 返回的基准值。没有夜间静默窗、紧急标记或按积压数量放行的分支。动态值、原因与剩余额度不写入模型上下文或工具返回。
+
+### 信号和只读状态
+
+- 旧档缺 `lastUserSeenAt` 从加载时开始。任意会话的 `isOwnerMessage` 真人消息、点击、跳过、不感兴趣刷新该时间；不看会话 `updatedAt`。页面加载以及切回可见时 `POST /presence`，同一整点小时内重复上报不写盘，无周期上报。`awayDays` 是从该时间起的实际天数，可带小数。
+- `k = clamp(0.70 × 在场 × 活跃 × 接受度, 0.10, 1)`。在场为 `0.18 + 0.82 × 2^(-max(0,awayDays-0.5)/2.5)`；活跃为 `clamp(sqrt((u快+0.5)/2),0.65,1.35)`。
+- `paceRates` 保存全局与逐渠道的新报告率 `a`、有效变化率 `u`（条/天）。快慢两窗半衰期分别 3/14 天，按实际时间衰减，每次加 `ln(2)/半衰期`；全局初始 1.5，逐渠道初始 0。`changeDay`、`changedIds` 按本地日去重：每项新建或标题、详情、执行提示有变化最多计一次。仅核验、重排、关闭、照抄相关墓碑不计。内容差异是新信息的近似，不做语义分类。
+- 接受度为 `clamp(反馈 × 滞留,0.45,1.35)`。只算明确操作，点击、跳过、不感兴趣权重分别为 1、0.5、1.5，自操作时刻按 14 天半衰期衰减。反馈为 `clamp(3 × (2 + 点击权重)/(6 + 总权重),0.55,1.35)`。全局列表占用至少 2/3 且已展示条目中有超过一半展示过至少 4 天时，滞留从 1 线性降到全数滞留时的 0.75，否则为 1。
+- `GET /status` 返回 `pace`。`channelCheckHours` 为启用的普通渠道实际自查阈值均值（无普通渠道时用全局阈值）；`level` 从快到慢按 ≤4、≤8、≤16、≤30、>30 小时对应 5、4、3、2、1。`reason` 取对数偏离绝对值最大的因子：`absent_long`（至少 7 天）、`absent_short`、`low_feedback`、`busy_engaged`、`quiet_sources`、`queue_stale`、`noisy_channels`；偏离不足 0.01 时 `steady`。
+
+### 分层间隔与合批
+
+所有封顶值均取它与用户基准的较大者。以下间隔为最早可运行时间，实际检查排在到期后的脚本轮，仍受忙碌、停用与每日额度影响。
+
+- 脚本按 `round(基准/√k)` 分钟，上限 240 分钟。`nextScriptRoundAt`、心跳、暂停判定共用该间隔。对话渠道按 `基准/k`，上限 48 小时；反馈按 `基准/k`，上限 24 小时，含不感兴趣时用原值。周期发现按 `round(基准/k)` 天，启用的 `machine` 有脚本时先将基准加倍，上限 30 天。周期关闭仍为 0，不影响首次发现。
+- `R=(a+2)/(u+2)`，`Δ=ln(R快/R慢)`。当全局 Δ>0.2 或渠道快窗 R>1.5 时，噪声系数 `n=1/clamp(1+max(0,Δ)+0.35×max(0,R-1.5),1,3)`，否则为 1。渠道因子为 `max(0.25,n × 2^-min(2,max(连续静默,连续失败)))`，有新报告或脚本恢复重置静默。自查按 `基准/(k × 渠道因子)`，普通待处理冷却按 `minWakeIntervalMin/n`，均上限 48 小时。
+- `k<0.5` 时，从 `lastChannelBatchAt` 起共用 `36 × (0.5-k)/0.4` 小时窗口，即使最短间隔为 0 也攒批。到期的渠道同轮检查；欠全貌不等窗口，自查满 48 小时不再等窗口。轮内自动报告暂存 `pendingRelays`，阻止中途冲刷；等入队完成后合并投递，超长分片也只唤醒一次，静默报告只注入。试跑、手动、主动问渠道和进行中的配置不参与。预算消耗达 75% 后暂停自动静默自查、无脚本自查和周期发现，硬上限不变。
+- §24 常规回顾使用发现型反馈单独计算 `k`（没有该类操作就用全局值）。`q=investigationsPerDay × k`，0 关闭；≥1.35 每天两次，≥0.60 每天一次，否则 `clamp(round(1/q),2,7)` 天一次，12 小时内在场且有到期线索时上限 4 天。与原发现型连续跳过间隔取较大值，不相乘。`reviewEveryDays` 在关闭时为 0。
+
+### 归来补齐
+
+启用回顾时，在场记录相隔至少 24 小时，持久化一次 `catchUp={since,at,roundDone:false}`。下一可用心跳优先跑一轮脚本和合批检查。若同渠道检查已在进行，等待它的结果；忙碌、未开始或零调用失败的渠道放进 `retry` 等待补查，已花过调用的失败不反复补查。没有实际启动任何检查的批次不推进 `lastChannelBatchAt`。
+
+检查完成后沿用开场回顾等待回传，再以 `source:'review'` 汇总。`awayReports` 按 `channelId` 记录最近 40 条有内容的报告摘要（每条最多 480 字符），删除渠道时一并移除该渠道的摘要。补齐附上离开以来的摘要（按外部内容包裹）、现存条目、期间自动关闭的条目和待处理的用户反馈；成功后只移除这批已送达的反馈。仍有效的保留，过期的关闭，有后果则另写新行动；未点击不算拒绝，墓碑不复活。回合实际运行后清除标志及摘要；重复在场上报不重复安排。`investigationsPerDay=0` 时清除归来标志和已积累的摘要，关闭期间不再积累。

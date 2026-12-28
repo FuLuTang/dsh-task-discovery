@@ -435,13 +435,22 @@ export function createApiHandler(deps) {
     })),
     { method: 'GET', path: /^\/stream$/, stream: true, handle: () => undefined },
     {
+      method: 'POST', path: /^\/presence$/,
+      async handle({ store }) {
+        await ops.presenceOp(store, true)
+        return { ok: true }
+      },
+    },
+    {
       method: 'GET',
       path: /^\/status$/,
       handle({ store, config }) {
         const st = status(store, config)
         const s = store.getState()
         const t = now()
+        const pace = ops.currentPace(store, st.cfg, t, tz).status
         return {
+          pace,
           state: st.state,
           problems: st.problems,
           budgetExhausted: dailyStatus(s.usage, st.cfg.budgetDaily, t, tz).exhausted,
@@ -449,7 +458,7 @@ export function createApiHandler(deps) {
           main: mainOf(s),
           frozen: mainOf(s).state !== 'ok',
           lastScriptRoundAt: s.lastScriptRoundAt,
-          nextScriptRoundAt: nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: st.cfg.scriptIntervalMin, now: t, operational: runsScriptRounds(st.state, st.problems) }),
+          nextScriptRoundAt: nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace.effective.scriptIntervalMin, now: t, operational: runsScriptRounds(st.state, st.problems) }),
           lastDiscoveryAt: s.lastDiscoveryAt,
           roundRunning: st.roundRunning,
           version,

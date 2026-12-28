@@ -10,6 +10,7 @@
 
 import { LOCALE_NS, PACKAGE_NAME } from './constants.js'
 import { createFeedStore } from './api/feed-store.js'
+import { watchPresence } from './api/watch-presence.js'
 import { localeIdSource, registerLocale } from './i18n/index.js'
 import { injectStyles } from './styles/inject.js'
 import { installModalityTracker } from './ui/input-guard.js'
@@ -33,6 +34,7 @@ const SURFACES = [registerDock, registerAdmin, registerSidebarBadges]
 
 export function apply(ctx) {
   injectStyles(ctx)
+  ctx.effect(() => watchPresence(), `${PACKAGE_NAME}: page presence`)
   ctx.effect(() => installModalityTracker(document), `${PACKAGE_NAME}: input modality`)
   registerLocale(ctx)
   const t = ctx.locale.bind(LOCALE_NS)

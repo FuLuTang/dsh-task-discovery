@@ -443,6 +443,63 @@ test('relay: while today\'s budget is used up a report waits in the queue (not i
   assert.deepEqual(store.getState().pendingRelays, [])
 })
 
+async function report({ rt, f, store }, id, text, { batch = true, quiet = false } = {}) {
+  const agent = f.env.live.get(store.getChannel(id).sessionId)
+  const start = f.env.followups.length
+  const wake = rt.wakeChannel(id, { ...wakeInput, batch })
+  await waitFor(() => f.env.followups.slice(start).some(x => x.id === agent.id))
+  const turn = f.env.startTurn(agent, f.env.followups.slice(start).find(x => x.id === agent.id).msg)
+  if (quiet) await agent.registered.find(x => x.name === 'td_nothing_new').execute({})
+  f.env.call(agent, turn, {}, text)
+  f.env.endTurn(agent, turn)
+  await wake
+}
+
+test('低频自动轮：多渠道先持久化再一次唤醒，静默只注入，手动不被积压挡住', async (t) => {
+  const env = await setup(t)
+  const { rt, f, store, chId } = env
+  rt.beginRelayBatch()
+  await report(env, chId, '第一条')
+  await waitFor(() => store.getState().pendingRelays.length)
+  assert.deepEqual(store.getState().pendingRelays.map(r => r.text), ['第一条'])
+  assert.equal(await rt.flushPendingRelays(), 'held')
+  await report(env, chId, '手动检查', { batch: false })
+  await waitFor(() => f.env.steers.length)
+  assert.match(steerText(f), /手动检查/)
+  assert.doesNotMatch(steerText(f), /第一条/)
+  await Promise.all([report(env, 'conversation', '第二条'), report(env, 'machine', '无更新', { quiet: true })])
+  assert.equal(f.env.steers.length, 1)
+  assert.equal(f.env.injects.length, 0)
+  assert.equal(await rt.endRelayBatch(), 'steered')
+  assert.equal(f.env.steers.length, 2)
+  assert.match(steerText(f, 1), /第一条[\s\S]*第二条/)
+  assert.doesNotMatch(steerText(f, 1), /无更新/)
+  assert.equal(f.env.injects.length, 1)
+  assert.match(f.env.injects[0].msg.content[0].text, /无更新/)
+  assert.deepEqual(store.getState().pendingRelays, [])
+  assert.equal(store.getState().paceRates.channels.machine.quiet, 1)
+  assert.equal(store.getState().awayReports.at(-1).text, '第二条')
+})
+
+test('低频自动轮：长报告分片仍只唤醒一次，预算用完则保留非静默报告', async (t) => {
+  const env = await setup(t)
+  const { rt, f, store, chId, cfg } = env
+  rt.beginRelayBatch()
+  await Promise.all([report(env, chId, '甲'.repeat(16000)), report(env, 'conversation', '乙'.repeat(16000))])
+  await rt.endRelayBatch()
+  assert.equal(f.env.steers.length, 1)
+  assert.equal(f.env.injects.length, 1)
+  assert.deepEqual(store.getState().pendingRelays, [])
+  rt.beginRelayBatch()
+  await report(env, chId, '等明天')
+  await report(env, 'conversation', '静默', { quiet: true })
+  await cfg.update({ budgetDaily: 1 }, { actor: 'ui', turnSource: null })
+  assert.equal(await rt.endRelayBatch(), 'injected')
+  assert.equal(f.env.steers.length, 1)
+  assert.equal(f.env.injects.length, 2)
+  assert.deepEqual(store.getState().pendingRelays.map(r => r.text), ['等明天'])
+})
+
 test('relay: td_nothing_new is registered in every channel and quiets only its own, normally ended turn', async (t) => {
   const { store, rt, f, child, chId } = await setup(t)
   const td = child.registered.find((x) => x.name === 'td_nothing_new')
@@ -996,13 +1053,34 @@ test('automatic compaction of a channel conversation is metered (not in the user
   assert.equal(calls(store), 1)
 })
 
+test('真人在场：普通会话和主对话均计入，非本人、插件和会话更新时间均不计入', async (t) => {
+  const { store, f, main } = await setup(t)
+  const ordinary = f.env.agent('ordinary')
+  ordinary.session.updatedAt = Date.now()
+  const reset = () => store.transact(tx => { tx.state.lastUserSeenAt = 1 })
+  await reset()
+  for (const source of [{ kind: 'user', principal: 'other' }, { kind: 'task-discovery' }, { kind: 'schedule' }]) {
+    f.env.emit(ordinary.session, 'user/message', { source })
+  }
+  await store.transact(() => {})
+  assert.equal(store.getState().lastUserSeenAt, 1)
+  for (const [agent, kind] of [[ordinary, 'user'], [main, 'retry']]) {
+    await reset()
+    f.env.emit(agent.session, 'user/message', { source: { kind } })
+    await store.transact(() => {})
+    assert.ok(store.getState().lastUserSeenAt > 1)
+  }
+})
+
 test('a reminder delivered by the DSH schedule opens an unattended main turn: metered, guarded, approval never and restored, logged as schedule', async (t) => {
   const { store, rt, f, main } = await setup(t)
+  await store.transact(tx => { tx.state.lastUserSeenAt = 1 })
   const reminder = { id: 'sch1', source: { kind: 'schedule' }, content: [{ type: 'text', text: 'Deadline check' }] }
   const n = f.env.startTurn(main, reminder)
   await f.env.preStep(main, [reminder], n)
   assert.equal(f.env.approval.get('s_main'), 'never')
   assert.equal(rt.currentTurnSourceForTest(), 'schedule')
+  assert.equal(store.getState().lastUserSeenAt, 1)
   f.env.call(main, n)
   f.env.endTurn(main, n)
   await waitFor(() => !store.getState().approvalRestore)

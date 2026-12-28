@@ -1,13 +1,14 @@
-// Settings: models (first, emphasized while unconfigured), master switch, run intensity with
-// its six values, and the rest under "More settings". Every change saves immediately with an
+// Settings: models (first, emphasized while unconfigured), master switch, check frequency,
+// daily limit, and the rest under "More settings". Every change saves immediately with an
 // optimistic update that rolls back on failure.
 
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useId, useState, useSyncExternalStore } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
-import { INTENSITIES, PRESET_FIELDS, presetChanges } from '../presets.js'
-import { NUMBER_UNITS, modelKey } from '../validate.js'
+import { PaceCard } from './PaceCard.jsx'
+import { BASE_FIELDS } from '../presets.js'
+import { modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
 import { knownText, tc } from '../format.js'
 import { createFeedback } from '../kickoff.js'
@@ -71,7 +72,8 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
               <>
                 <div className="tda-rows">
                   <ToggleRow cfg={cfg} write={write} />
-                  <IntensityRow cfg={cfg} write={write} foldValues={setup || firstUse} />
+                  <PaceCard cfg={cfg} write={write} pace={status?.data?.pace} />
+                  <NumberRow field="budgetDaily" cfg={cfg} write={write} />
                   <BadgesRow />
                   <RemoteIconsRow />
                   <PreviewRow />
@@ -279,107 +281,6 @@ function ToggleRow({ cfg, write }) {
   )
 }
 
-function IntensityRow({ cfg, write, foldValues = false }) {
-  const { t, err, confirm } = useAdmin()
-  const [save, run] = useSaveState()
-  const current = cfg.intensity
-  const groupLabel = useId()
-  const refs = useRef([])
-  // Roving focus: arrows move focus only; Enter, Space or a click selects (selecting writes six values).
-  const [focusIndex, setFocusIndex] = useState(null)
-  // While unconfigured the six numbers are noise: folded behind a disclosure.
-  const [valuesOpen, setValuesOpen] = useState(!foldValues)
-  const valuesId = useId()
-  const tabStop = focusIndex ?? INTENSITIES.indexOf(current)
-
-  const choose = async (name) => {
-    if (name === current) return
-    if (current === 'custom' && name !== 'custom') {
-      const changes = presetChanges(cfg, name)
-      if (changes.length > 0) {
-        const lines = changes.map(c => t('settings.intensity.change', {
-          label: t(`field.${c.key}.label`), from: c.from, to: c.to, unit: t(NUMBER_UNITS[c.key]),
-        }).trim())
-        const ok = await confirm({
-          title: t('settings.intensity.confirm.title', { name: t(`intensity.${name}`) }),
-          body: t('settings.intensity.confirm.body', { changes: lines.join('\n') }),
-          confirm: t('settings.intensity.confirm.ok'),
-          cancel: t('common.cancel'),
-        })
-        if (!ok) return
-      }
-    }
-    void run(() => write({ intensity: name }))
-  }
-  const onKeyDown = (event, index) => {
-    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
-    if (delta !== 0) {
-      event.preventDefault()
-      const next = (index + delta + INTENSITIES.length) % INTENSITIES.length
-      setFocusIndex(next)
-      refs.current[next]?.focus()
-    } else if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault()
-      const next = event.key === 'Home' ? 0 : INTENSITIES.length - 1
-      setFocusIndex(next)
-      refs.current[next]?.focus()
-    }
-    // Enter and Space activate the native button (click) — that is the only way to select.
-  }
-
-  return (
-    <div className="tda-row" data-stacked="true">
-      <div className="tda-row-text">
-        <span id={groupLabel} className="tda-row-label">{t('settings.intensity.label')}</span>
-        <span className="tda-row-desc">{t('settings.intensity.desc')}</span>
-      </div>
-      <div className="tda-row-control tda-row-control-start">
-        <div
-          className="tda-segmented"
-          role="radiogroup"
-          aria-labelledby={groupLabel}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusIndex(null) }}
-        >
-          {INTENSITIES.map((name, index) => (
-            <button
-              key={name}
-              ref={(el) => { refs.current[index] = el }}
-              type="button"
-              role="radio"
-              aria-checked={current === name}
-              tabIndex={tabStop === index ? 0 : -1}
-              className="tda-segment"
-              onFocus={() => setFocusIndex(index)}
-              onClick={() => { void choose(name) }}
-              onKeyDown={event => onKeyDown(event, index)}
-              title={name === 'custom' ? t('settings.intensity.customTip') : undefined}
-            >
-              {t(`intensity.${name}`)}
-            </button>
-          ))}
-        </div>
-        <SaveState state={save} t={t} errorText={err} />
-      </div>
-      {foldValues ? (
-        <button type="button" className="tda-disclosure" aria-expanded={valuesOpen} aria-controls={valuesId} onClick={() => setValuesOpen(!valuesOpen)}>
-          <ChevronGlyph className="tda-section-chevron" size={12} />
-          {t('settings.intensity.showValues')}
-        </button>
-      ) : null}
-      {valuesOpen ? (
-        <div id={valuesId} className="tda-preset-values">
-          <p className="tda-muted tda-small">
-            {current === 'custom' ? t('settings.intensity.customNote') : t('settings.intensity.presetNote', { name: t(`intensity.${current}`) })}
-          </p>
-          <div className="tda-rows tda-rows-nested">
-            {PRESET_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 function NumberRow({ field, cfg, write }) {
   const { t, err } = useAdmin()
   const [save, run] = useSaveState()
@@ -415,6 +316,13 @@ function MoreSettings({ cfg, write }) {
       </button>
       {open ? (
         <div id={bodyId} className="tda-rows">
+          <details className="tda-base-pace">
+            <summary>{t('pace.base')}</summary>
+            <div className="tda-rows tda-rows-nested">
+              <span className="tda-row-desc">{t('pace.baseHint')}</span>
+              {BASE_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
+            </div>
+          </details>
           {MORE_NUMBER_KEYS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
           <FieldRow
             label={t('field.outputLanguage.label')}

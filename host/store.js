@@ -294,6 +294,12 @@ class StoreImpl {
     this._leads = deepFreeze([...data.leads])
     this._config = deepFreeze(isPlainObject(data.config) ? data.config : {})
     const state = normalizeState(data.state)
+    state.lastUserSeenAt ??= this.now()
+    state.paceRates ??= { at: this.now(), channels: {} }
+    if (data.config?.investigationsPerDay === 0) {
+      state.catchUp = null
+      state.awayReports = []
+    }
     // A crash between writing events and state can leave active events in no list: they rejoin the global list while it has room.
     const repaired = repairLists(state.lists, this._events)
     let lists = repaired.lists

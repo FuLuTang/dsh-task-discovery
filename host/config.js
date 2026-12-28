@@ -35,6 +35,10 @@ export function storeConfigBackend(store) {
     write: (next, meta) =>
       store.transact((tx) => {
         tx.setConfig({ ...next })
+        if (next.investigationsPerDay === 0) {
+          tx.state.catchUp = null
+          tx.state.awayReports = []
+        }
         tx.log({ actor: meta.actor, turnSource: meta.turnSource, target: 'config', targetId: 'config', action: 'update', summary: `changed ${meta.changed.join(', ')}` })
       }),
     subscribe: (fn) => store.subscribe((change) => {

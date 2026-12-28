@@ -439,10 +439,11 @@ export function createAgentRuntime(deps) {
       if (!sid || !event) return
       const isMain = sid === mainId()
       const channel = isMain ? undefined : channelOfSession(sid)
-      if (isMain) {
-        if (event.type === 'user/message' && isOwnerMessage(event.data)) lastUserMessageAt = typeof event.time === 'number' ? event.time : now()
-        if (event.type === 'turn/end' && !store.failure) ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
+      if (event.type === 'user/message' && isOwnerMessage(event.data)) {
+        if (isMain) lastUserMessageAt = typeof event.time === 'number' ? event.time : now()
+        if (!store.failure) ops.presenceOp(store).catch(() => {})
       }
+      if (isMain && event.type === 'turn/end' && !store.failure) ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
       if (event.type === 'model/selection' && (isMain || channel)) onModelSelection(sid, event.data, channel)
       // A channel conversation's turn the plugin did not start: metered and
       // guarded like a plugin turn unless the user opened it personally.
@@ -896,7 +897,7 @@ export function createAgentRuntime(deps) {
       await refreshStanding()
       const machine = store.getChannel(MACHINE_CHANNEL_ID)
       const text = input.source === 'review'
-        ? renderReviewWakeMessage({ ...input.review, now: now(), tz })
+        ? renderReviewWakeMessage({ ...input.review, wakeContext: input.wakeContext, now: now(), tz })
         : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, needsMachineScript: machine?.enabled && machine.scripts.length === 0, lang: language(), tz })
       const session = agent.session
       const prev = approvalOf(session)
@@ -1363,7 +1364,8 @@ export function createAgentRuntime(deps) {
       now: now(),
       tz,
     })
-    const { text: _t, texts: _x, code: _c, endKind: _k, stillRunning: _r, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel' })
+    const meta = { batch: input?.batch ? relayBatch : null }
+    const { text: _t, texts: _x, code: _c, endKind: _k, stillRunning: _r, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel', meta })
     return out
   }
 
@@ -1589,6 +1591,20 @@ export function createAgentRuntime(deps) {
   /** The configuration turn's message is in the main conversation and the turn has not ended. */
   let kickoffTurnRunning = false
 
+  // turn/end starts delivery synchronously but the report and queue writes outlive the turn.
+  /** @type {Promise<unknown>[] | null} */
+  let relayBatch = null
+  function beginRelayBatch() {
+    relayBatch = flushing ? [flushing] : []
+  }
+
+  async function endRelayBatch() {
+    if (!relayBatch) return 'none'
+    for (const delivery of relayBatch) await delivery
+    relayBatch = null
+    return flushPendingRelays(true)
+  }
+
   /** Turns started by td_channel_ask, by `<session>#<turn>` -> the turn's meta (kept past the tracker record). @type {Map<string, any>} */
   const askTurns = new Map()
 
@@ -1602,7 +1618,7 @@ export function createAgentRuntime(deps) {
     const rec = tracker.record(sid)
     if (rec && rec.turn === turn) {
       if (rec.meta?.source === 'ask') return { skip: true, origin: /** @type {const} */ ('plugin') }
-      return { skip: false, origin: rec.meta?.unattended ? /** @type {const} */ ('other') : /** @type {const} */ ('plugin') }
+      return { skip: false, batch: Boolean(relayBatch && rec.meta?.batch === relayBatch), origin: rec.meta?.unattended ? /** @type {const} */ ('other') : /** @type {const} */ ('plugin') }
     }
     if (ask) return { skip: false, origin: /** @type {const} */ ('plugin') }
     const open = tracker.openTurn(sid)
@@ -1625,7 +1641,8 @@ export function createAgentRuntime(deps) {
     now,
     newId: () => `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
     onRelay: (r, info) => {
-      void deliverRelay(r, info)
+      const delivery = deliverRelay(r, info)
+      if (info.batch) relayBatch?.push(delivery)
     },
   })
 
@@ -1656,20 +1673,21 @@ export function createAgentRuntime(deps) {
    * (not held back by the user-activity yield), otherwise into the persistent
    * queue that the next main conversation's configuration request carries.
    * @param {import('./core/types.js').TdRelay} r
-   * @param {{guardStopped:boolean, nothingNew?:boolean}} info
+   * @param {{guardStopped:boolean, nothingNew?:boolean, batch?:boolean}} info
    */
   async function deliverRelay(r, info) {
     // Kept with the relay: a guard-stopped or td_nothing_new turn is delivered without waking, even later from the queue.
     const quiet = info.guardStopped || Boolean(info.nothingNew)
     const relayRec = quiet ? { ...r, quiet: true } : r
-    // For the review wake: when this channel last reported something (not a td_nothing_new turn).
-    if (!info.nothingNew && r.kind !== 'script-blocked' && r.text.trim()) await ops.patchChannelRuntimeOp(store, { id: r.channelId, patch: { lastNewReportAt: r.at } }).catch(() => {})
+    if (r.kind !== 'script-blocked') await ops.recordReportOp(store, r, info.nothingNew).catch(() => {})
     try {
       const st = /** @type {any} */ (store.getState())
       // While the configuration request is owed but not yet running, reports wait for it; once its turn runs they go straight in.
       const kickoffOwed = Boolean(st.kickoffPending) && !kickoffTurnRunning
       // A report that would wake the main conversation waits in the (persisted) queue while the budget is used up.
-      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || (st.pendingRelays ?? []).length || (!quiet && budgetSpent())) {
+      const defer = info.batch && !kickoffTurnRunning
+      const backlog = !relayBatch && !kickoffTurnRunning && (st.pendingRelays ?? []).length
+      if (defer || stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || backlog || (!quiet && budgetSpent())) {
         await ops.queueRelayOp(store, relayRec)
         if (!stopped && mainBinding().state === 'ok' && !st.kickoffPending && cfg().enabled) void flushPendingRelays()
         return
@@ -1728,15 +1746,24 @@ export function createAgentRuntime(deps) {
     return out
   }
 
-  let flushing = false
+  /** @type {Promise<'none'|'held'|'steered'|'injected'> | null} */
+  let flushing = null
+  async function flushPendingRelays(singleWake = false) {
+    if (relayBatch || flushing) return 'held'
+    flushing = flushQueue(singleWake)
+    try {
+      return await flushing
+    } finally {
+      flushing = null
+    }
+  }
   /**
    * Deliver the queued relays to the valid main conversation (not while a
    * configuration request is owed: that message carries them).
+   * @param {boolean} singleWake
    * @returns {Promise<'none'|'held'|'steered'|'injected'>}
    */
-  async function flushPendingRelays() {
-    if (flushing) return 'held'
-    flushing = true
+  async function flushQueue(singleWake) {
     try {
       const st = /** @type {any} */ (store.getState())
       const q = Array.isArray(st.pendingRelays) ? st.pendingRelays : []
@@ -1744,18 +1771,26 @@ export function createAgentRuntime(deps) {
       if (!q.length && !dropped) return 'none'
       if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || st.kickoffPending) return 'held'
       // While the budget is used up only quiet reports go in; the others stay queued.
-      const spent = budgetSpent()
+      let spent = budgetSpent()
       const batches = relayBatches(q)
       if (!batches.length) batches.push({ quiet: false, relays: [] })
+      if (spent && !batches.some(b => b.quiet)) return 'held'
+      const main = await liveMain()
+      if (singleWake && !spent && batches.some(b => !b.quiet)) {
+        await compactMainIfDue(main).catch(err => logger.warn?.(`[task-discovery] compaction before a relay failed: ${msg(err)}`))
+        spent = budgetSpent()
+      }
       const send = batches.filter((b) => b.quiet || !spent)
       if (!send.length) return 'held'
-      const main = await liveMain()
+      // Respect the message size limit without waking once per fragment.
+      const wakeIndex = send.filter((b) => !b.quiet).length - 1
       /** @type {'none'|'steered'|'injected'} */
       let how = 'none'
       for (const [i, b] of send.entries()) {
+        if (relayBatch) return 'held'
         // The dropped count goes with the first waking message (kept while the budget is used up).
         const told = i === 0 && !spent ? dropped : 0
-        const r = sendRelays(main, b.relays, { dropped: told, quiet: b.quiet })
+        const r = sendRelays(main, b.relays, { dropped: told, quiet: b.quiet || (singleWake && i !== wakeIndex) })
         if (how !== 'steered') how = r
         await ops.takeRelaysOp(store, { ids: b.relays.map((/** @type {any} */ x) => x.id), droppedTold: told })
       }
@@ -1763,8 +1798,6 @@ export function createAgentRuntime(deps) {
     } catch (err) {
       logger.warn?.(`[task-discovery] delivering queued channel reports failed: ${msg(err)}`)
       return 'held'
-    } finally {
-      flushing = false
     }
   }
 
@@ -2278,6 +2311,8 @@ export function createAgentRuntime(deps) {
     deleteChannel,
     moveScripts,
     askChannel,
+    beginRelayBatch,
+    endRelayBatch,
     flushPendingRelays,
     /** The scheduler's per-channel lock (scripts, wakes, moves and deletions do not overlap). @param {any} fn */
     setChannelLock: (/** @type {any} */ fn) => { if (typeof fn === 'function') channelLock = fn },
