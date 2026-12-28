@@ -52,6 +52,8 @@ export default {
   'banner.openUnsupported': 'This view cannot open the conversation',
 
   'settings.title': 'Settings',
+  'settings.operation': 'Activity and frequency',
+  'settings.display': 'Display',
   'settings.models.title': 'Models',
   'settings.models.desc': 'The plugin needs two models and starts once both are chosen.',
   'settings.mainModel.label': 'Model for suggestions',
@@ -88,9 +90,9 @@ export default {
   'pace.reason.noisy_channels': 'There’s plenty of news but little to act on, so updates are checked in batches.',
   'pace.reason.steady': 'Things are steady, so checks are running at their usual pace.',
   'settings.more': 'More settings',
-  'intensity.frugal': 'Frugal',
-  'intensity.balanced': 'Balanced',
-  'intensity.active': 'Active',
+  'intensity.frugal': 'Low',
+  'intensity.balanced': 'Medium',
+  'intensity.active': 'High',
   'intensity.custom': 'Custom',
 
   'field.scriptIntervalMin.label': 'Check script interval',

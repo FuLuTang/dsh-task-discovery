@@ -503,7 +503,7 @@ function watchPresence() {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "0a34d7054642", "es": "41ae3359528d", "fr": "266d2a76a570", "ja": "6fb8179f136c", "pt": "30df514c8d72", "ru": "8f79ea11fa05" };
+var REMOTE_I18N = { "de": "3e2c0eaba616", "es": "c0f8acf8c8c1", "fr": "105fe218049c", "ja": "2cafb90d4194", "pt": "7b4aa7bf1968", "ru": "ea15a6382f13" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -602,6 +602,8 @@ var admin_en_default = {
   "banner.runStarted": "Check started",
   "banner.openUnsupported": "This view cannot open the conversation",
   "settings.title": "Settings",
+  "settings.operation": "Activity and frequency",
+  "settings.display": "Display",
   "settings.models.title": "Models",
   "settings.models.desc": "The plugin needs two models and starts once both are chosen.",
   "settings.mainModel.label": "Model for suggestions",
@@ -638,9 +640,9 @@ var admin_en_default = {
   "pace.reason.noisy_channels": "There’s plenty of news but little to act on, so updates are checked in batches.",
   "pace.reason.steady": "Things are steady, so checks are running at their usual pace.",
   "settings.more": "More settings",
-  "intensity.frugal": "Frugal",
-  "intensity.balanced": "Balanced",
-  "intensity.active": "Active",
+  "intensity.frugal": "Low",
+  "intensity.balanced": "Medium",
+  "intensity.active": "High",
   "intensity.custom": "Custom",
   "field.scriptIntervalMin.label": "Check script interval",
   "field.scriptIntervalMin.desc": "How often check scripts run (no model calls).",
@@ -1138,6 +1140,8 @@ var admin_zh_default = {
   "banner.runStarted": "已开始一轮检查",
   "banner.openUnsupported": "当前界面无法跳转到会话",
   "settings.title": "设置",
+  "settings.operation": "运行与频率",
+  "settings.display": "显示",
   "settings.models.title": "模型",
   "settings.models.desc": "插件要用两个模型，两个都选好才会运行。",
   "settings.mainModel.label": "整理推荐用的模型",
@@ -1174,9 +1178,9 @@ var admin_zh_default = {
   "pace.reason.noisy_channels": "最近消息多，但需要你处理的事少，已改为攒到一起检查。",
   "pace.reason.steady": "最近没什么变化，按平常的节奏检查。",
   "settings.more": "更多设置",
-  "intensity.frugal": "节约",
-  "intensity.balanced": "均衡",
-  "intensity.active": "积极",
+  "intensity.frugal": "低",
+  "intensity.balanced": "中",
+  "intensity.active": "高",
   "intensity.custom": "自定义",
   "field.scriptIntervalMin.label": "检查脚本间隔",
   "field.scriptIntervalMin.desc": "多久运行一次检查脚本（不调用模型）。",
@@ -2932,7 +2936,35 @@ var admin_default = `/* dsh-task-discovery — management page (plugins.bundle.c
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 4px;
+}
+
+/* The management page can be an editor pane or a narrow sidebar. */
+.tda-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 36px;
+}
+.tda-settings-grid > * { min-width: 0; }
+.tda-settings-grid .tda-row-text { flex-basis: 185px; }
+.tda-settings-grid .tda-row-control { max-width: 100%; }
+.tda-models .tda-row { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.tda-models .tda-row-text { flex: 1 1 auto; }
+.tda-models .tda-select-wide, .tda-models .tda-select-wide select { width: 100%; }
+.tda-models .tda-row, .tda-display .tda-row:last-child { border-bottom: 0; }
+.tda-operation .tda-main-binding:not([data-emphasize]) { border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.tda-operation > .tda-rows { justify-content: space-between; }
+.tda-display .tda-row { align-items: flex-start; }
+.tda-more-settings { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 8px; }
+.tda-base-pace, .tda-base-pace .tda-row-desc:not(.tda-row .tda-row-desc) { grid-column: 1 / -1; }
+@container (min-width: 760px) {
+  .tda-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tda-display .tda-row { border-bottom: 0; }
+}
+@container (min-width: 1040px) {
+  .tda-display { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 1140px) {
+  .tda-more-settings .tda-settings-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .tda-models[data-emphasize='true'] {
@@ -3102,12 +3134,7 @@ textarea.tda-input {
 
 .tda-pace-card {
   --accent: var(--dsw-alias-brand-primary);
-  --dim: color-mix(in srgb, var(--dsw-alias-label-secondary) 24%, transparent);
-  margin: 12px 0 2px;
-  padding: 14px 16px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 60%, transparent);
+  padding: 10px 2px;
 }
 .tda-pace-line { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin-bottom: 2px; }
 .tda-tuned { margin-inline-start: auto; }
@@ -3120,50 +3147,12 @@ textarea.tda-input {
   font: inherit;
   cursor: pointer;
 }
-.tda-tuner { display: flex; align-items: center; gap: 16px; padding: 8px 0 10px; }
-.tda-radar { width: 80px; height: 80px; flex: none; }
-.tda-scale { flex: 1; min-width: 0; user-select: none; -webkit-user-select: none; }
-.tda-slider { padding: 18px 26px; border-radius: 8px; cursor: pointer; touch-action: pan-y; }
-.tda-rail { position: relative; height: 5px; background: var(--dim); border-radius: 6px; }
-.tda-fill { height: 100%; background: var(--accent); border-radius: inherit; }
-.tda-rail i, .tda-thumb {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dsw-alias-bg-base);
-  border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--dsw-alias-bg-base));
-  box-sizing: border-box;
-}
-.tda-thumb {
-  width: 20px;
-  height: 20px;
-  background: var(--accent);
-  border-color: var(--dsw-alias-bg-base);
-  box-shadow: 0 0 0 1px var(--dim), 0 1px 3px rgb(0 0 0 / 0.13);
-}
-.tda-slider:active .tda-thumb { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 14%, transparent); }
-.tda-stops { display: grid; grid-template-columns: 52px 1fr 52px; }
-.tda-stops button { color: var(--dsw-alias-label-secondary); min-height: 28px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
-.tda-scale[data-long='true'] .tda-slider { padding-inline: 16.6667%; }
-.tda-scale[data-long='true'] .tda-stops { grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.tda-stops button:hover { color: var(--dsw-alias-label-primary); }
-.tda-stops button[data-selected='true'] { color: var(--accent); font-weight: 600; }
 .tda-current-pace { padding-top: 10px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .tda-signal { display: inline-flex; gap: 3px; cursor: default; }
 .tda-signal i { height: 7px; width: 13px; border-radius: 4px; background: color-mix(in srgb, var(--dsw-alias-label-secondary) 48%, transparent); }
 .tda-signal i[data-lit='true'] { background: var(--accent); }
-@container (max-width: 360px) {
-  .tda-pace-card { padding: 12px 10px; }
-  .tda-tuner { gap: 4px; }
-  .tda-radar { width: 60px; height: 60px; }
-  .tda-stops button { font-size: 12px; }
-}
-@container (max-width: 270px) {
-  .tda-tuner { flex-direction: column; align-items: stretch; }
-  .tda-radar { align-self: center; }
+@container (max-width: 759px) {
+  .tda-pace-card { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 }
 
 .tda-tag {
@@ -7222,143 +7211,575 @@ function newScriptId(random = Math.random) {
   return "sc_" + Math.floor(random() * 36 ** 8).toString(36).padStart(8, "0");
 }
 
+// client/src/vendor/chatgpt-model-selector.js
+/*!
+ * Slider extracted from https://github.com/zanwei/chatgpt-model-selector/blob/134a9ec932b54de52f2923942d2893a8f753ec6a/JavaScript/chatgpt-model-selector.js
+ * MIT License — Copyright (c) 2026 Zanwei Guo. See THIRD_PARTY_NOTICES.md.
+ * Local changes: inline only, three localized stops, theme tokens, commit on
+ * release (not on preview), pause offscreen. Original Ultra is the last stop.
+ */
+var LAST = 2;
+function registerPaceSlider() {
+  if (customElements.get("tdx-pace-slider")) return;
+  customElements.define("tdx-pace-slider", createSliderClass());
+}
+function createSliderClass() {
+  return class extends HTMLElement {
+    #index = 1;
+    #preview = 1;
+    #dragPos = null;
+    // continuous 0–1 position while dragging, else null
+    #dragging = false;
+    #activePointer = null;
+    #dragGeom = null;
+    // cached track geometry for the active gesture
+    #particles = [];
+    #raf = 0;
+    #sparkLast = 0;
+    #sparkBox = null;
+    #confettiParts = [];
+    #confettiRaf = 0;
+    #confettiLast = 0;
+    #confettiBox = null;
+    #lastBurst = -Infinity;
+    #snapSettleCb = null;
+    #resizeObserver = null;
+    #snapTimer = 0;
+    #reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    #intersection;
+    #visible = false;
+    #onMotionPrefChange = () => {
+      if (this.#visible) this.#startSparkles();
+      if (this.#reducedMotion.matches) this.#stopConfetti();
+    };
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          overflow: clip;
+          overflow-clip-margin: 12px;
+          padding: 14px 4px 10px;
+          user-select: none;
+          -webkit-user-select: none;
+          --blue: var(--dsw-alias-brand-primary, #0371DD);
+          --ink-3: var(--dsw-alias-label-secondary);
+          --track: color-mix(in srgb, var(--ink-3) 21%, transparent);
+          --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+          /* gently overdamped spring: single ~4% overshoot, no secondary oscillation */
+          --spring: linear(0, 0.062 3.4%, 0.24 7.5%, 0.51 12.5%, 0.76 17.9%, 0.905 22.4%,
+            0.997 27.2%, 1.038 32.4%, 1.05 37.4%, 1.044 42.7%, 1.028 49.2%,
+            1.012 56.9%, 1.003 65.7%, 0.999 76%, 1);
+        }
+        .labels { position: relative; display: flex; justify-content: space-between; margin-top: 5px; }
+        button {
+          background: none; border: 0; padding: 0; min-height: 30px; min-width: 34px;
+          font: inherit; color: var(--ink-3); cursor: pointer;
+        }
+        button:nth-child(2) { position: absolute; left: 50%; translate: -50% 0; }
+        button.selected { color: var(--blue); font-weight: 600; }
+        button:hover { color: var(--dsw-alias-label-primary); }
+        /* ---- slider ---- */
+        .slider {
+          position: relative;
+          height: 38px;
+          touch-action: pan-y;
+          cursor: grab;
+          outline: none;
+        }
+        .slider.is-dragging { cursor: grabbing; }
+        .slider:focus-visible::after {
+          content: "";
+          position: absolute;
+          inset: -4px;
+          border-radius: 999px;
+          border: 2px solid var(--blue);
+          pointer-events: none;
+        }
+        .track {
+          position: absolute;
+          left: 0; right: 0;
+          top: 50%;
+          translate: 0 -50%;
+          height: 28px;
+          border-radius: 999px;
+          background: var(--track);
+          overflow: hidden;
+        }
+        .ticks {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+        }
+        .tick {
+          position: absolute;
+          top: 50%;
+          width: 5px;
+          height: 5px;
+          border-radius: 999px;
+          background: var(--ink-3);
+          translate: -50% -50%;
+        }
+        .fill {
+          position: absolute;
+          left: 0; top: 0; bottom: 0;
+          border-radius: 999px;
+          background: var(--blue);
+          overflow: hidden;
+          width: 50%;
+        }
+        .fill::after {
+          /* ultra gradient layer, crossfaded over the solid blue */
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(90deg, #2E61D4 0%, #A57BFD 65%, #8B73F3 100%);
+          opacity: 0;
+          transition: opacity 300ms var(--ease-out);
+        }
+        .slider.is-ultra .fill::after { opacity: 1; }
+        .sparkles {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          z-index: 1;
+        }
+        /* celebration burst when reaching Ultra — overlays the slider, never intercepts input */
+        .confetti {
+          position: absolute;
+          width: calc(100% + 64px);
+          height: calc(100% + 80px);
+          left: -32px;
+          top: -40px;
+          pointer-events: none;
+          z-index: 3;
+        }
+        .knob {
+          position: absolute;
+          top: 50%;
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          background: #fff;
+          translate: -50% -50%;
+          left: 50%;
+          box-shadow:
+            0 0 0 0.5px rgba(26, 29, 33, 0.03),
+            0 1px 2px rgba(26, 29, 33, 0.10),
+            0 2px 6px rgba(26, 29, 33, 0.14);
+          transition: scale 140ms var(--ease-out);
+        }
+        /* deeper drag shadow lives on a pseudo-element and crossfades via opacity —
+           animating box-shadow itself repaints every frame while dragging */
+        .knob::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: 999px;
+          box-shadow:
+            0 2px 3px rgba(26, 29, 33, 0.10),
+            0 4px 10px rgba(26, 29, 33, 0.14);
+          opacity: 0;
+          transition: opacity 140ms var(--ease-out);
+        }
+        .slider.is-snapping .fill { transition: width 380ms var(--spring); }
+        .slider.is-snapping .knob { transition: left 380ms var(--spring), scale 140ms var(--ease-out); }
+        .slider.is-dragging .knob { scale: 1.04; }
+        .slider.is-dragging .knob::after { opacity: 1; }
+
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+        }
+      </style>
+          <div class="slider" role="slider" tabindex="0"
+               aria-orientation="horizontal"
+               aria-valuemin="0" aria-valuemax="2">
+            <div class="track">
+              <div class="ticks"></div>
+              <div class="fill">
+                <canvas class="sparkles" aria-hidden="true"></canvas>
+              </div>
+            </div>
+            <div class="knob"></div>
+            <canvas class="confetti" aria-hidden="true"></canvas>
+          </div>
+          <div class="labels"></div>
+      `;
+      const find = (name2) => this.shadowRoot.querySelector("." + name2);
+      this.$slider = find("slider");
+      this.$track = find("track");
+      this.$knob = find("knob");
+      this.$fill = find("fill");
+      this.$ticks = find("ticks");
+      this.$canvas = find("sparkles");
+      this.$confetti = find("confetti");
+      this.$labels = find("labels").children;
+      for (let i = 0; i <= LAST; i++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.tabIndex = -1;
+        button.addEventListener("click", () => {
+          if (this.disabled || this.#dragging) return;
+          this.$slider.focus({ preventScroll: true });
+          this.#stopSnap();
+          this.#commit(i, { snap: true });
+        });
+        find("labels").appendChild(button);
+        const dot = document.createElement("div");
+        dot.className = "tick";
+        this.$ticks.appendChild(dot);
+      }
+      this.$slider.addEventListener("pointerdown", (e) => {
+        if (this.disabled || e.button !== 0 || this.#activePointer !== null) return;
+        this.#activePointer = e.pointerId;
+        e.preventDefault();
+        this.$slider.focus({ preventScroll: true });
+        try {
+          this.$slider.setPointerCapture(e.pointerId);
+        } catch {
+        }
+        this.#dragging = true;
+        this.#dragGeom = { rect: this.$track.getBoundingClientRect(), ...this.#metrics() };
+        this.$slider.classList.add("is-dragging");
+        this.#stopSnap();
+        this.#dragTo(e);
+      });
+      this.$slider.addEventListener("pointermove", (e) => {
+        if (this.#dragging && e.pointerId === this.#activePointer) this.#dragTo(e);
+      });
+      const release = (e) => {
+        if (!this.#dragging || e.pointerId !== this.#activePointer) return;
+        this.#dragging = false;
+        this.#activePointer = null;
+        this.#dragGeom = null;
+        this.$slider.classList.remove("is-dragging");
+        const pos = this.#dragPos ?? this.#index / LAST;
+        this.#dragPos = null;
+        if (e.type !== "pointerup") {
+          this.#renderState();
+          return;
+        }
+        const target = Math.round(pos * LAST);
+        const snap = Math.abs(pos - target / LAST) * this.#metrics().span > 2;
+        this.#commit(target, { snap });
+      };
+      this.$slider.addEventListener("pointerup", release);
+      this.$slider.addEventListener("pointercancel", release);
+      this.$slider.addEventListener("lostpointercapture", release);
+      this.$slider.addEventListener("keydown", (e) => {
+        if (this.disabled || this.#dragging) return;
+        const i = this.#index;
+        const next = { ArrowRight: i + 1, ArrowUp: i + 1, ArrowLeft: i - 1, ArrowDown: i - 1, Home: 0, End: LAST }[e.key];
+        if (!Number.isInteger(next)) return;
+        e.preventDefault();
+        this.#stopSnap();
+        this.#commit(Math.max(0, Math.min(LAST, next)), { snap: false });
+      });
+    }
+    connectedCallback() {
+      this.#resizeObserver = new ResizeObserver(() => {
+        this.#layoutSlider();
+        this.#sizeCanvas();
+        if (this.#reducedMotion.matches) this.#drawSparkles(performance.now(), true);
+      });
+      this.#resizeObserver.observe(this.$track);
+      this.#intersection = new IntersectionObserver(([entry]) => {
+        this.#visible = entry.isIntersecting && this.isConnected;
+        if (this.#visible) this.#startSparkles();
+        else cancelAnimationFrame(this.#raf);
+      });
+      this.#intersection.observe(this);
+      this.#reducedMotion.addEventListener("change", this.#onMotionPrefChange);
+    }
+    disconnectedCallback() {
+      this.#intersection.disconnect();
+      this.#resizeObserver.disconnect();
+      this.#reducedMotion.removeEventListener("change", this.#onMotionPrefChange);
+      cancelAnimationFrame(this.#raf);
+      this.#stopSnap();
+      this.#stopConfetti();
+      this.#dragging = false;
+      this.#dragGeom = this.#dragPos = this.#activePointer = null;
+      this.$slider.classList.remove("is-dragging");
+    }
+    configure({ index, labels, label, description, disabled }) {
+      this.disabled = disabled;
+      this.$slider.setAttribute("aria-disabled", String(disabled));
+      this.$slider.setAttribute("aria-label", label);
+      this.$slider.setAttribute("aria-description", description);
+      labels.forEach((text, i) => {
+        this.$labels[i].textContent = text;
+      });
+      const changed = index !== this.#index;
+      this.#index = index;
+      if (this.#dragging) return;
+      if (changed) {
+        this.#stopSnap();
+        this.#beginSnap();
+      }
+      this.#renderState();
+    }
+    #metrics() {
+      const w = this.$track.clientWidth;
+      const K = 34;
+      const min = K / 2;
+      const max = w - K / 2;
+      return { w, K, min, max, span: max - min };
+    }
+    #layoutSlider() {
+      const { min, span } = this.#metrics();
+      if (span <= 0) return;
+      const dots = this.$ticks.children;
+      for (let i = 0; i < dots.length; i++) {
+        dots[i].style.left = min + i / LAST * span + "px";
+      }
+      this.#positionKnob(this.#dragPos ?? this.#index / LAST);
+    }
+    #positionKnob(pos) {
+      const { min, span, K } = this.#metrics();
+      if (span <= 0) return;
+      const cx = min + pos * span;
+      this.$knob.style.left = cx + "px";
+      this.$fill.style.width = cx + K / 2 + "px";
+    }
+    // interrupt an in-flight snap without teleporting: freeze the knob/fill at
+    // their current animated position, then drop the transition class
+    #stopSnap() {
+      if (this.$slider.classList.contains("is-snapping")) {
+        this.$knob.style.left = getComputedStyle(this.$knob).left;
+        this.$fill.style.width = getComputedStyle(this.$fill).width;
+        this.$slider.classList.remove("is-snapping");
+      }
+      this.#snapSettleCb = null;
+      clearTimeout(this.#snapTimer);
+    }
+    #dragTo(e) {
+      if (this.$slider.classList.contains("is-snapping")) this.#stopSnap();
+      const { rect, w, K } = this.#dragGeom ?? { rect: this.$track.getBoundingClientRect(), ...this.#metrics() };
+      if (!rect.width || w <= K) return;
+      const frac = (e.clientX - rect.left) / rect.width;
+      const pos = Math.min(1, Math.max(0, (frac * w - K / 2) / (w - K)));
+      this.#dragPos = pos;
+      this.#positionKnob(pos);
+      const nearest = Math.round(pos * LAST);
+      if (nearest !== this.#preview) this.#renderState(nearest);
+    }
+    #beginSnap() {
+      const settle2 = this.#snapSettleCb;
+      this.#snapSettleCb = null;
+      if (this.#reducedMotion.matches) return;
+      if (this.#dragging) return;
+      this.$slider.classList.add("is-snapping");
+      const clear = () => {
+        this.$slider.classList.remove("is-snapping");
+        clearTimeout(this.#snapTimer);
+        settle2?.();
+      };
+      clearTimeout(this.#snapTimer);
+      this.#snapTimer = setTimeout(clear, 380);
+    }
+    #commit(i, { snap }) {
+      const changed = i !== this.#index;
+      this.#index = i;
+      if (snap) {
+        if (i === LAST) this.#snapSettleCb = () => this.#fireConfetti();
+        this.#beginSnap();
+      }
+      this.#renderState();
+      if (changed) this.dispatchEvent(new CustomEvent("change", { detail: { index: i } }));
+      if (!snap && i === LAST) this.#fireConfetti();
+    }
+    #renderState(i = this.#index) {
+      this.#preview = i;
+      if (!this.#dragging) this.#positionKnob(i / LAST);
+      this.$slider.classList.toggle("is-ultra", i === LAST);
+      this.$slider.setAttribute("aria-valuenow", String(i));
+      this.$slider.setAttribute("aria-valuetext", this.$labels[i].textContent);
+      for (let j = 0; j <= LAST; j++) this.$labels[j].classList.toggle("selected", i === j);
+    }
+    /* ======================= confetti burst (Ultra) ======================= */
+    #fireConfetti() {
+      if (this.#reducedMotion.matches || !this.isConnected) return;
+      const now = performance.now();
+      if (now - this.#lastBurst < 350) return;
+      this.#lastBurst = now;
+      const MX = 32, MY = 40;
+      const sw = this.$slider.offsetWidth, sh = this.$slider.offsetHeight;
+      if (!sw) return;
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const w = sw + MX * 2, h = sh + MY * 2;
+      if (!this.#confettiBox || this.#confettiBox.w !== w || this.#confettiBox.h !== h || this.#confettiBox.dpr !== dpr) {
+        this.$confetti.width = w * dpr;
+        this.$confetti.height = h * dpr;
+        this.#confettiBox = { w, h, dpr };
+      }
+      const cx = (parseFloat(getComputedStyle(this.$knob).left) || sw / 2) + MX;
+      const cy = sh / 2 + MY;
+      const COLORS = ["#C9B0F0", "#BFA5F2", "#D4C3F7", "#B79EF5"];
+      const R = 17;
+      const N = 14;
+      for (let i = 0; i < N; i++) {
+        const ang = i / N * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const sp = 105 + Math.random() * 45;
+        this.#confettiParts.push({
+          x: cx + Math.cos(ang) * R,
+          y: cy + Math.sin(ang) * R,
+          vx: Math.cos(ang) * sp,
+          vy: Math.sin(ang) * sp - 25,
+          size: 4.5 + Math.random() * 1,
+          life: 0,
+          ttl: 0.2 + Math.random() * 0.08,
+          color: COLORS[i % COLORS.length]
+        });
+      }
+      if (!this.#confettiRaf) {
+        this.#confettiLast = now;
+        this.#confettiRaf = requestAnimationFrame(this.#confettiTick);
+      }
+      if (!this.#dragging && this.$knob.animate) {
+        this.$knob.animate(
+          [{ scale: "1" }, { scale: "1.05" }, { scale: "1" }],
+          { duration: 180, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+        );
+      }
+    }
+    #confettiTick = (t) => {
+      const dt = Math.min(0.032, Math.max(0, (t - this.#confettiLast) / 1e3));
+      this.#confettiLast = t;
+      const box = this.#confettiBox;
+      const ctx = this.$confetti.getContext("2d");
+      if (!box) {
+        this.#confettiRaf = 0;
+        return;
+      }
+      ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
+      ctx.clearRect(0, 0, box.w, box.h);
+      this.#confettiParts = this.#confettiParts.filter((p) => {
+        p.life += dt;
+        if (p.life >= p.ttl) return false;
+        const damp = Math.exp(-6 * dt);
+        p.vx *= damp;
+        p.vy = p.vy * damp - 20 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        const k = p.life / p.ttl;
+        ctx.globalAlpha = Math.pow(1 - k, 1.5);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      });
+      ctx.globalAlpha = 1;
+      if (this.#confettiParts.length) {
+        this.#confettiRaf = requestAnimationFrame(this.#confettiTick);
+      } else {
+        this.#confettiRaf = 0;
+        ctx.clearRect(0, 0, box.w, box.h);
+      }
+    };
+    #stopConfetti() {
+      cancelAnimationFrame(this.#confettiRaf);
+      this.#confettiRaf = 0;
+      this.#confettiParts = [];
+      if (this.#confettiBox) {
+        const ctx = this.$confetti.getContext("2d");
+        ctx.setTransform(this.#confettiBox.dpr, 0, 0, this.#confettiBox.dpr, 0, 0);
+        ctx.clearRect(0, 0, this.#confettiBox.w, this.#confettiBox.h);
+      }
+    }
+    /* ======================= sparkles (Canvas 2D) ======================= */
+    #sizeCanvas() {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const w = this.$track.clientWidth;
+      const h = this.$track.clientHeight;
+      if (!w || !h) return;
+      const b = this.#sparkBox;
+      if (b && b.w === w && b.h === h && b.dpr === dpr) return;
+      this.$canvas.width = w * dpr;
+      this.$canvas.height = h * dpr;
+      this.$canvas.style.width = w + "px";
+      this.$canvas.style.height = h + "px";
+      this.#sparkBox = { w, h, dpr };
+      this.#seedParticles(w, h);
+    }
+    #seedParticles(w, h) {
+      const count = Math.max(6, Math.round(w / 24));
+      this.#particles = Array.from({ length: count }, () => ({
+        x: Math.random() * w,
+        y: 4 + Math.random() * (h - 8),
+        r: 0.8 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        twinkle: 2.5 + Math.random() * 4.5,
+        // several visible pops per bar transit
+        flow: 85 + Math.random() * 50
+        // leftward stream speed, px/s
+      }));
+    }
+    #startSparkles() {
+      cancelAnimationFrame(this.#raf);
+      this.#raf = 0;
+      if (this.#reducedMotion.matches) {
+        this.#drawSparkles(performance.now(), true);
+        return;
+      }
+      this.#sparkLast = performance.now();
+      const loop = (t) => {
+        this.#drawSparkles(t);
+        this.#raf = requestAnimationFrame(loop);
+      };
+      this.#raf = requestAnimationFrame(loop);
+    }
+    #drawSparkles(t, staticFrame = false) {
+      if (!this.#sparkBox) return;
+      const ctx = this.$canvas.getContext("2d");
+      const { w, h, dpr } = this.#sparkBox;
+      const dt = staticFrame ? 0 : Math.min(0.032, Math.max(0, (t - this.#sparkLast) / 1e3));
+      this.#sparkLast = t;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#fff";
+      const sec = t / 1e3;
+      for (const p of this.#particles) {
+        p.x -= p.flow * dt;
+        if (p.x < -3) p.x += w + 6;
+        const s = 0.5 + 0.5 * Math.sin(staticFrame ? p.phase * 3 : sec * p.twinkle + p.phase);
+        ctx.globalAlpha = 0.06 + 0.74 * s * s;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+}
+
 // client/src/admin/sections/PaceCard.jsx
 var import_jsx_runtime15 = require("react/jsx-runtime");
-var clamp = (n) => Math.max(0, Math.min(1, n));
-function Radar({ progress: p }) {
-  const beam = Math.PI * 2 / 3 * p;
-  const r = 30;
-  const x = r * Math.sin(beam), y = -r * Math.cos(beam);
-  const light = clamp(2 * p), stars = clamp(2 * p - 1);
-  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(
-    "svg",
-    {
-      className: "tda-radar",
-      viewBox: "-40 -40 80 80",
-      "aria-hidden": "true",
-      fill: "currentColor",
-      style: { color: `color-mix(in srgb, var(--dsw-alias-brand-primary) ${30 + light * 70}%, var(--dsw-alias-label-secondary))` },
-      children: [
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: r + 6, opacity: 0.05 + p * 0.04 }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("g", { fill: "none", stroke: "currentColor", strokeWidth: 1.4 + p * 0.1, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r, opacity: 0.95 - light * 0.35 - stars * 0.18, strokeDasharray: `${4 + light * 12} ${4 * (1 - light)}` }),
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: 15 + stars * 5, opacity: light * 0.65 }),
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: 8 + stars * 2, opacity: stars * 0.65 })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("g", { transform: `rotate(${-27 * p})`, opacity: light, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("path", { d: `M0 0 V${-r} A${r} ${r} 0 0 1 ${x} ${y} Z`, opacity: 0.16 + 0.2 * p }),
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("path", { d: `M0 0 L${x} ${y}`, stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round" })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: 8 + p, opacity: "0.16" }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: 3.5 + p }),
-        /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("g", { opacity: stars, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: "2.5", cx: "-18", cy: "10" }),
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("circle", { r: "2", cx: "12", cy: "-13" }),
-          /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("path", { d: "M24 -31 Q25 -25 30 -25 Q25 -24 24 -19 Q23 -24 18 -25 Q23 -25 24 -31" })
-        ] })
-      ]
-    }
-  );
-}
-function PaceSlider({ index, choose, disabled, labelId, hintId }) {
+function PaceSlider({ index, choose, disabled }) {
   const { t } = useAdmin();
-  const [position, setPosition] = (0, import_react21.useState)(index / 2);
-  const drag = (0, import_react21.useRef)(null);
-  const track = (0, import_react21.useRef)(null);
-  const frame = (0, import_react21.useRef)(null);
-  const snap = (target) => {
-    cancelAnimationFrame(frame.current);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || target === position) {
-      setPosition(target);
-      return;
-    }
-    const start = performance.now();
-    const tick = (now) => {
-      const u = clamp((now - start) / 320);
-      const eased = 1 - (1 - u) ** 2 * (1 - 2.4 * u);
-      setPosition(position + (target - position) * eased);
-      if (u < 1) frame.current = requestAnimationFrame(tick);
+  const ref = (0, import_react21.useRef)(null);
+  (0, import_react21.useLayoutEffect)(() => {
+    registerPaceSlider();
+    const slider = ref.current;
+    slider.configure({
+      index,
+      disabled,
+      labels: INTENSITIES.map((name2) => t(`intensity.${name2}`)),
+      label: t("settings.intensity.label"),
+      description: t("settings.intensity.desc")
+    });
+    const onChange = (event) => {
+      const next = event.detail?.index;
+      if (!disabled && Number.isInteger(next) && INTENSITIES[next] && next !== index) choose(next);
     };
-    frame.current = requestAnimationFrame(tick);
-  };
-  (0, import_react21.useEffect)(() => {
-    if (drag.current === null) snap(index / 2);
-    return () => cancelAnimationFrame(frame.current);
-  }, [index]);
-  const read = (e) => {
-    const { left, width } = track.current.getBoundingClientRect();
-    return clamp((e.clientX - left) / width);
-  };
-  const down = (e) => {
-    if (disabled || e.button !== 0 || !e.isPrimary) return;
-    e.currentTarget.focus({ preventScroll: true });
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = e.pointerId;
-    cancelAnimationFrame(frame.current);
-    setPosition(read(e));
-  };
-  const finish = (e) => {
-    if (drag.current !== e.pointerId) return;
-    drag.current = null;
-    const next = e.type === "pointerup" && !disabled ? Math.round(read(e) * 2) : index;
-    if (next === index) snap(index / 2);
-    else choose(next);
-  };
-  const keyDown = (e) => {
-    const next = { ArrowRight: index + 1, ArrowUp: index + 1, ArrowLeft: index - 1, ArrowDown: index - 1, Home: 0, End: 2 }[e.key];
-    if (next === void 0) return;
-    e.preventDefault();
-    if (!disabled && drag.current === null && next >= 0 && next <= 2 && next !== index) choose(next);
-  };
-  const selected = Math.round(clamp(position) * 2);
-  const labels = INTENSITIES.map((name2) => t(`intensity.${name2}`));
-  return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-tuner", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(Radar, { progress: clamp(position) }),
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-scale", dir: "ltr", "data-long": labels.some((label) => label.length > 8), children: [
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
-        "div",
-        {
-          className: "tda-slider",
-          role: "slider",
-          tabIndex: 0,
-          "aria-labelledby": labelId,
-          "aria-describedby": hintId,
-          "aria-valuemin": 1,
-          "aria-valuemax": 3,
-          "aria-valuenow": selected + 1,
-          "aria-valuetext": t(`intensity.${INTENSITIES[selected]}`),
-          "aria-disabled": disabled,
-          onKeyDown: keyDown,
-          onPointerDown: down,
-          onPointerMove: (e) => {
-            if (drag.current === e.pointerId) setPosition(read(e));
-          },
-          onPointerUp: finish,
-          onPointerCancel: finish,
-          onLostPointerCapture: finish,
-          children: /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-rail", ref: track, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "tda-fill", style: { width: `${clamp(position) * 100}%` } }),
-            [0, 50, 100].map((stop) => /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("i", { style: { left: `${stop}%` } }, stop)),
-            /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "tda-thumb", style: { left: `${position * 100}%` } })
-          ] })
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "tda-stops", children: INTENSITIES.map((name2, i) => /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(
-        "button",
-        {
-          type: "button",
-          tabIndex: -1,
-          "data-selected": selected === i,
-          "aria-disabled": disabled,
-          onClick: () => {
-            if (!disabled && i !== index) choose(i);
-          },
-          children: labels[i]
-        },
-        name2
-      )) })
-    ] })
-  ] });
+    slider.addEventListener("change", onChange);
+    return () => slider.removeEventListener("change", onChange);
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("tdx-pace-slider", { ref, dir: "ltr" });
 }
 function CurrentPace({ pace }) {
   const { t } = useAdmin();
@@ -7375,7 +7796,6 @@ function CurrentPace({ pace }) {
 }
 function PaceCard({ cfg, pace, write }) {
   const { t, err, confirm } = useAdmin();
-  const labelId = (0, import_react21.useId)(), hintId = (0, import_react21.useId)();
   const [save, run] = useSaveState();
   const [pending, setPending] = (0, import_react21.useState)(null);
   const current = INTENSITIES.includes(cfg.intensity) ? cfg.intensity : "balanced";
@@ -7405,7 +7825,7 @@ function PaceCard({ cfg, pace, write }) {
   };
   return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-pace-card", children: [
     /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("div", { className: "tda-pace-line", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { id: labelId, className: "tda-row-label", children: t("settings.intensity.label") }),
+      /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "tda-row-label", children: t("settings.intensity.label") }),
       /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(SaveState, { state: save, t, errorText: err }),
       tuned ? /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("span", { className: "tda-tuned tda-row-desc", children: [
         t("pace.tuned"),
@@ -7421,8 +7841,8 @@ function PaceCard({ cfg, pace, write }) {
         )
       ] }) : null
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { id: hintId, className: "tda-row-desc", children: t("settings.intensity.desc") }),
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(PaceSlider, { index: pending ?? INTENSITIES.indexOf(current), choose, disabled: pending !== null, labelId, hintId }),
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "tda-row-desc", children: t("settings.intensity.desc") }),
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(PaceSlider, { index: pending ?? INTENSITIES.indexOf(current), choose, disabled: pending !== null }),
     cfg.enabled !== false ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(CurrentPace, { pace }) : null
   ] });
 }
@@ -7745,16 +8165,23 @@ function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChange
       }
     ),
     firstUse ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("p", { className: "tda-step", children: t("settings.firstUse.step2") }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup || firstUse }),
+    firstUse ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: true }) : null,
     firstUse ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("button", { type: "button", className: "tda-disclosure", "aria-expanded": othersOpen, onClick: () => setOthersOpen((v) => !v), children: [
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChevronGlyph, { className: "tda-section-chevron" }),
       t("settings.firstUse.other")
     ] }) : null,
     !firstUse || othersOpen ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-rows", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ToggleRow, { cfg, write }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(PaceCard, { cfg, write, pace: status?.data?.pace }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(NumberRow, { field: "budgetDaily", cfg, write }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-subhead tda-subhead-title", children: t("settings.operation") }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-settings-grid tda-operation", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-rows", children: [
+          !firstUse ? /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(MainBinding, { status, onChanged: onConfigChanged, emphasize: setup }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ToggleRow, { cfg, write }),
+          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(NumberRow, { field: "budgetDaily", cfg, write })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(PaceCard, { cfg, write, pace: status?.data?.pace })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "tda-subhead tda-subhead-title", children: t("settings.display") }),
+      /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-settings-grid tda-display", children: [
         /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(BadgesRow, {}),
         /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(RemoteIconsRow, {}),
         /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(PreviewRow, {})
@@ -7771,7 +8198,7 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-subhead-title", children: t("settings.models.title") }),
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-subhead-desc", children: t(cfg.mainModel && cfg.channelModel ? "settings.models.descReady" : "settings.models.desc") })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-rows", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-settings-grid", children: [
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ModelRow, { cfg, models, write, field: "mainModel" }),
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ModelRow, { cfg, models, write, field: "channelModel" })
     ] }),
@@ -7965,10 +8392,10 @@ function MoreSettings({ cfg, write }) {
       /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(ChevronGlyph, { className: "tda-section-chevron", size: 12 }),
       t("settings.more")
     ] }),
-    open ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { id: bodyId, className: "tda-rows", children: [
+    open ? /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { id: bodyId, className: "tda-settings-grid", children: [
       /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("details", { className: "tda-base-pace", children: [
         /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("summary", { children: t("pace.base") }),
-        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-rows tda-rows-nested", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "tda-settings-grid tda-rows-nested", children: [
           /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "tda-row-desc", children: t("pace.baseHint") }),
           BASE_FIELDS.map((key) => /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(NumberRow, { field: key, cfg, write }, key))
         ] })

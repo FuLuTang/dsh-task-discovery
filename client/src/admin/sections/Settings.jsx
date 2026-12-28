@@ -61,7 +61,7 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
               firstUse={firstUse}
             />
             {firstUse ? <p className="tda-step">{t('settings.firstUse.step2')}</p> : null}
-            <MainBinding status={status} onChanged={onConfigChanged} emphasize={setup || firstUse} />
+            {firstUse ? <MainBinding status={status} onChanged={onConfigChanged} emphasize /> : null}
             {firstUse ? (
               <button type="button" className="tda-disclosure" aria-expanded={othersOpen} onClick={() => setOthersOpen(v => !v)}>
                 <ChevronGlyph className="tda-section-chevron" />
@@ -70,10 +70,17 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
             ) : null}
             {!firstUse || othersOpen ? (
               <>
-                <div className="tda-rows">
-                  <ToggleRow cfg={cfg} write={write} />
+                <div className="tda-subhead tda-subhead-title">{t('settings.operation')}</div>
+                <div className="tda-settings-grid tda-operation">
+                  <div className="tda-rows">
+                    {!firstUse ? <MainBinding status={status} onChanged={onConfigChanged} emphasize={setup} /> : null}
+                    <ToggleRow cfg={cfg} write={write} />
+                    <NumberRow field="budgetDaily" cfg={cfg} write={write} />
+                  </div>
                   <PaceCard cfg={cfg} write={write} pace={status?.data?.pace} />
-                  <NumberRow field="budgetDaily" cfg={cfg} write={write} />
+                </div>
+                <div className="tda-subhead tda-subhead-title">{t('settings.display')}</div>
+                <div className="tda-settings-grid tda-display">
                   <BadgesRow />
                   <RemoteIconsRow />
                   <PreviewRow />
@@ -97,7 +104,7 @@ function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
         <span className="tda-subhead-title">{t('settings.models.title')}</span>
         <span className="tda-subhead-desc">{t(cfg.mainModel && cfg.channelModel ? 'settings.models.descReady' : 'settings.models.desc')}</span>
       </div>
-      <div className="tda-rows">
+      <div className="tda-settings-grid">
         <ModelRow cfg={cfg} models={models} write={write} field="mainModel" />
         <ModelRow cfg={cfg} models={models} write={write} field="channelModel" />
       </div>
@@ -315,10 +322,10 @@ function MoreSettings({ cfg, write }) {
         {t('settings.more')}
       </button>
       {open ? (
-        <div id={bodyId} className="tda-rows">
+        <div id={bodyId} className="tda-settings-grid">
           <details className="tda-base-pace">
             <summary>{t('pace.base')}</summary>
-            <div className="tda-rows tda-rows-nested">
+            <div className="tda-settings-grid tda-rows-nested">
               <span className="tda-row-desc">{t('pace.baseHint')}</span>
               {BASE_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
             </div>

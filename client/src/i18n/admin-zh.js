@@ -52,6 +52,8 @@ export default {
   'banner.openUnsupported': '当前界面无法跳转到会话',
 
   'settings.title': '设置',
+  'settings.operation': '运行与频率',
+  'settings.display': '显示',
   'settings.models.title': '模型',
   'settings.models.desc': '插件要用两个模型，两个都选好才会运行。',
   'settings.mainModel.label': '整理推荐用的模型',
@@ -88,9 +90,9 @@ export default {
   'pace.reason.noisy_channels': '最近消息多，但需要你处理的事少，已改为攒到一起检查。',
   'pace.reason.steady': '最近没什么变化，按平常的节奏检查。',
   'settings.more': '更多设置',
-  'intensity.frugal': '节约',
-  'intensity.balanced': '均衡',
-  'intensity.active': '积极',
+  'intensity.frugal': '低',
+  'intensity.balanced': '中',
+  'intensity.active': '高',
   'intensity.custom': '自定义',
 
   'field.scriptIntervalMin.label': '检查脚本间隔',

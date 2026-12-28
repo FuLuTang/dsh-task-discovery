@@ -18,7 +18,8 @@ export const ALLOWED_REQUIRES = Object.freeze(['react', 'react/jsx-runtime', 're
 // Unminified on purpose (readable HMR artifact); ~320 KiB with the management page (revision 4).
 // 448 KiB (was 400): the build is deliberately unminified (readable in DevTools and reviews);
 // colour icons, link / × tips and the card's "Not interested" took it past 400 KiB (2026-12-05).
-export const MAX_BYTES = 448 * 1024
+// 512 KiB (was 448): the vendored ChatGPT-style effort slider (MIT) took it past 448 KiB (2026-12-28).
+export const MAX_BYTES = 512 * 1024
 
 /**
  * @param {string} source - client.js text.

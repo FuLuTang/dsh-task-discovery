@@ -29,3 +29,32 @@ This package redistributes the following third-party artwork in `assets/`, gener
 - Shipped in `icon.svg` (the plugin icon): the Gmail, GitHub and Google Drive logos, from https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/gmail/default.svg, `github/light.svg` and `google-drive/default.svg`. Changes: scaled down; in Gmail the dark red corner takes the main red; in Google Drive the six pieces are merged into three colours (green, yellow, blue); behind the GitHub mark a light grey disc is added so it stays visible on dark backgrounds. The paths themselves are unchanged.
 - Source: https://github.com/glincker/thesvg — the icon library is under the MIT License (Copyright (c) 2025 thesvg.org); the repository's site and UI icons have their own licences. theSVG's catalogue (https://thesvg.org/api/icons-full.json) lists these three entries as CC0-1.0. theSVG's README adds: "Individual brand icons remain the intellectual property of their respective trademark holders."
 - Trademarks: Gmail and Google Drive are trademarks of Google LLC; GitHub is a trademark of GitHub, Inc. All brand names and logos belong to their owners. They are used only to show which services suggestions can come from; this plugin is not affiliated with or endorsed by them.
+
+## ChatGPT Model Selector
+
+- [Upstream JavaScript component](https://github.com/zanwei/chatgpt-model-selector/blob/134a9ec932b54de52f2923942d2893a8f753ec6a/JavaScript/chatgpt-model-selector.js), bundled into `client.js`.
+- Changes: extracted the inline slider, mapped Ultra to the third stop, localized labels and adapted change handling and theme colours.
+
+```text
+MIT License
+
+Copyright (c) 2026 Zanwei Guo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
