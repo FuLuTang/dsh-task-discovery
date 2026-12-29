@@ -473,6 +473,8 @@
   "status.skippedForNow": "Reportée",
   "status.notInterested": "Pas intéressé",
   "app.name": "Découverte de tâches & suggestions",
+  "dock.star.title": "Le projet vous plaît ? Laissez une étoile sur GitHub",
+  "dock.star.detail": "Un clic ouvre le projet sur GitHub dans un nouvel onglet. Ce message ne s’affichera plus.",
   "dock.region": "Prochaines étapes suggérées",
   "dock.dismiss": "Ignorer la suggestion : {title}",
   "dock.openLink": "Ouvrir le lien : {title}",

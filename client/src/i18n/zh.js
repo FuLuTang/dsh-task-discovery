@@ -5,6 +5,8 @@ export default {
   ...admin,
   // The product name; other entries say {app} and get it at registration (i18n/index.js).
   'app.name': '任务发现&推荐',
+  'dock.star.title': '觉得好用？给项目点个 Star',
+  'dock.star.detail': '点击后会在新标签页打开 GitHub 项目页，这条提示不会再出现。',
   'dock.region': '推荐的下一步',
   'dock.dismiss': '不再显示这条推荐：{title}',
   'dock.openLink': '打开链接：{title}',

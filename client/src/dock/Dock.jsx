@@ -22,6 +22,7 @@ import { StackList } from './StackList.jsx'
 import { dockMode, hintBelowItems, isDraftEmpty, sentSince, submissionIds } from './visibility.js'
 import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
 import { otherWorkspaceDraft } from './other-workspace.js'
+import { withStar } from './star.js'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -37,6 +38,7 @@ export function Dock(props) {
   const { t, sessionId, useSession, useInput, inputActions, useFeed, useLocaleId, usePreview, useDocumentPortal, useMediaQuery, actions } = props
 
   const realFeed = useFeed(selectFeed)
+  const due = props.useStar(selectFeed)
   const preview = typeof usePreview === 'function' ? usePreview(selectLocale) : false
   // The conversation link sample points at this conversation; on the new-conversation page (not
   // in the Host list yet) at another existing one, or the sample is left out.
@@ -45,10 +47,11 @@ export function Dock(props) {
   const [rotation, setRotation] = useState(() => initialRotation(pool.length))
   useEffect(() => { setRotation(initialRotation(pool.length)) }, [pool.length, preview])
   const samples = useMemo(() => rotationItems(pool, rotation), [pool, rotation])
+  const localeId = useLocaleId(selectLocale)
+  const displayFeed = useMemo(() => withStar(realFeed, due && !preview, t), [realFeed, due, preview, t, localeId])
   const feed = preview
     ? { status: 'ready', data: { state: 'ok', problems: [], rev: 0, max: 3, items: samples }, items: samples }
-    : realFeed
-  const localeId = useLocaleId(selectLocale)
+    : displayFeed
   const subagent = useSession(selectSubagent)
   const blank = useSession(selectBlank)
   // Hide for the rest of this front-end visit once the user sends a message here (REVISION-4).
@@ -86,6 +89,10 @@ export function Dock(props) {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false
     }
+    if (item.projectStar) {
+      actions.finishStar(true)
+      return true
+    }
     // Where the prompt goes (CONTRACT §19): the detail card of a pushed item may name this
     // conversation (`here`) or a conversation linked in the title; a plain click on a pushed item
     // opens a new conversation in its own workspace.
@@ -113,6 +120,10 @@ export function Dock(props) {
       return false
     }
     removal.current = { at: Date.now(), moved: false }
+    if (item.projectStar) {
+      actions.finishStar(false)
+      return true
+    }
     if (item.sample) {
       // Removal demo: the next sample from the reserve slides in (cycling).
       const key = item.id.slice(item.id.indexOf('#') + 1)

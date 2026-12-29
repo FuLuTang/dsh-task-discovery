@@ -473,6 +473,8 @@
   "status.skippedForNow": "Omitida",
   "status.notInterested": "No me interesa",
   "app.name": "Búsqueda de tareas y sugerencias",
+  "dock.star.title": "¿Te resulta útil? Dale una estrella en GitHub",
+  "dock.star.detail": "Haz clic para abrir el proyecto en GitHub en otra pestaña. Este aviso no volverá a aparecer.",
   "dock.region": "Próximos pasos sugeridos",
   "dock.dismiss": "Descartar sugerencia: {title}",
   "dock.openLink": "Abrir enlace: {title}",

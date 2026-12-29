@@ -129,7 +129,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
           onClick={handleUse}
           onPointerDown={(event) => { pressRef.current = { type: event.pointerType || 'mouse', at: Date.now() } }}
           tabIndex={measuring || leaving ? -1 : undefined}
-          aria-label={t('dock.use', { title: plain })}
+          aria-label={t(item.projectStar ? 'dock.openLink' : 'dock.use', { title: plain })}
           aria-describedby={measuring ? undefined : card.describedBy}
         />
         <span className="tdx-item-face">

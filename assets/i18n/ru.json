@@ -473,6 +473,8 @@
   "status.skippedForNow": "Пропущено",
   "status.notInterested": "Не интересно",
   "app.name": "Поиск задач и подсказки",
+  "dock.star.title": "Нравится проект? Поставьте звезду на GitHub",
+  "dock.star.detail": "По нажатию проект откроется на GitHub в новой вкладке. Эта подсказка больше не появится.",
   "dock.region": "Предлагаемые следующие шаги",
   "dock.dismiss": "Скрыть подсказку: {title}",
   "dock.openLink": "Открыть ссылку: {title}",

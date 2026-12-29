@@ -503,7 +503,7 @@ function watchPresence() {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "3e2c0eaba616", "es": "c0f8acf8c8c1", "fr": "105fe218049c", "ja": "2cafb90d4194", "pt": "7b4aa7bf1968", "ru": "ea15a6382f13" };
+var REMOTE_I18N = { "de": "50cb9145ff06", "es": "01256a48fbb9", "fr": "97c2cef6af42", "ja": "1e5df44e0aeb", "pt": "0793876a4f92", "ru": "f3c97e43859d" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -1044,6 +1044,8 @@ var en_default = {
   ...admin_en_default,
   // The product name; other entries say {app} and get it at registration (i18n/index.js).
   "app.name": "Task Discovery & Suggestions",
+  "dock.star.title": "Enjoying it? Star the project on GitHub",
+  "dock.star.detail": "Click to open the project on GitHub in a new tab. You won’t see this message again.",
   "dock.region": "Suggested next steps",
   "dock.dismiss": "Dismiss suggestion: {title}",
   "dock.openLink": "Open link: {title}",
@@ -1582,6 +1584,8 @@ var zh_default = {
   ...admin_zh_default,
   // The product name; other entries say {app} and get it at registration (i18n/index.js).
   "app.name": "任务发现&推荐",
+  "dock.star.title": "觉得好用？给项目点个 Star",
+  "dock.star.detail": "点击后会在新标签页打开 GitHub 项目页，这条提示不会再出现。",
   "dock.region": "推荐的下一步",
   "dock.dismiss": "不再显示这条推荐：{title}",
   "dock.openLink": "打开链接：{title}",
@@ -1683,6 +1687,7 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
    centred new-conversation stack glides instead of jumping when the wrapper finally leaves. */
 .tdx-presence {
   display: grid;
+  container-type: inline-size;
   grid-template-rows: 1fr;
   min-width: 0;
   transition: grid-template-rows 180ms ease, opacity 180ms ease, margin-top 180ms ease;
@@ -1718,6 +1723,17 @@ var dock_default = `/* dsh-task-discovery — suggestions dock and detail card.
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* Match GoalBar.module.css and TodoPanel.module.css: two dock insets on
+   each side of the composer. Use the same wide-panel threshold as admin.css
+   so compact panes keep the original width for chip folding. */
+@container (min-width: 760px) {
+  .tdx-dock {
+    --tdx-dock-trim: calc(4 * var(--dsh-composer-dock-inset, 8px));
+    width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px) - var(--tdx-dock-trim));
+    max-width: calc(var(--dsh-composer-card-max-width, 912px) - var(--tdx-dock-trim));
+  }
 }
 
 .tdx-dock :focus-visible {
@@ -5354,7 +5370,7 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
                 pressRef.current = { type: event.pointerType || "mouse", at: Date.now() };
               },
               tabIndex: measuring || leaving ? -1 : void 0,
-              "aria-label": t("dock.use", { title: plain }),
+              "aria-label": t(item.projectStar ? "dock.openLink" : "dock.use", { title: plain }),
               "aria-describedby": measuring ? void 0 : card.describedBy
             }
           ),
@@ -6379,6 +6395,92 @@ function presenceInitial(visible, reducedMotion2) {
   return presenceStep("gone", visible, reducedMotion2);
 }
 
+// client/src/dock/star.js
+var STAR_DELAY_MS = 3 * 24 * 60 * 60 * 1e3;
+var KEY = "dsh-task-discovery:star";
+var PROJECT = "https://github.com/FuLuTang/dsh-task-discovery";
+function starDue(firstSeen, now) {
+  return Number.isSafeInteger(firstSeen) && firstSeen >= 0 && now - firstSeen >= STAR_DELAY_MS;
+}
+function withStar(feed, due, t) {
+  const { items, data } = feed;
+  if (!due || feed.status !== "ready" || data?.state !== "ok" || !items.length || !(items.length < data.max)) return feed;
+  const star = {
+    id: "local:project-star",
+    projectStar: true,
+    scope: "global",
+    icon: "brand:github",
+    title: t("dock.star.title"),
+    detail: t("dock.star.detail"),
+    channelName: "GitHub"
+  };
+  return { ...feed, items: [...items, star] };
+}
+function createStarSource(browser = globalThis, now = Date.now) {
+  const listeners = /* @__PURE__ */ new Set();
+  let due = false;
+  let done = false;
+  let timer;
+  const update = (value) => {
+    if (due === value) return;
+    due = value;
+    for (const listener of listeners) listener();
+  };
+  function refresh() {
+    clearTimeout(timer);
+    if (done) return;
+    try {
+      const store = browser.localStorage;
+      const raw = store.getItem(KEY);
+      const time = now();
+      const firstSeen = raw === null ? time : Number(raw);
+      if (raw === null) store.setItem(KEY, String(time));
+      if (starDue(firstSeen, time)) return update(true);
+      if (listeners.size && Number.isSafeInteger(firstSeen) && firstSeen >= 0 && firstSeen <= time) {
+        timer = setTimeout(refresh, firstSeen + STAR_DELAY_MS - time);
+      }
+    } catch {
+    }
+    update(false);
+  }
+  const onStorage = (event) => {
+    if (event.key === KEY || event.key === null) refresh();
+  };
+  refresh();
+  return {
+    getSnapshot: () => due,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (listeners.size === 1) {
+        browser.addEventListener("storage", onStorage);
+        refresh();
+      }
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) {
+          clearTimeout(timer);
+          browser.removeEventListener("storage", onStorage);
+        }
+      };
+    },
+    finish(open) {
+      if (!due) return;
+      done = true;
+      try {
+        browser.localStorage.setItem(KEY, "done");
+      } catch {
+      }
+      update(false);
+      if (open) {
+        try {
+          browser.open(PROJECT, "_blank", "noopener,noreferrer");
+        } catch {
+        }
+      }
+    }
+  };
+}
+
 // client/src/dock/Dock.jsx
 var import_jsx_runtime11 = require("react/jsx-runtime");
 var useLayoutEffectSafe = typeof document === "undefined" ? import_react15.useEffect : import_react15.useLayoutEffect;
@@ -6392,6 +6494,7 @@ var selectRev = (s) => s?.data?.rev ?? 0;
 function Dock(props) {
   const { t, sessionId, useSession, useInput, inputActions, useFeed, useLocaleId, usePreview, useDocumentPortal, useMediaQuery, actions } = props;
   const realFeed = useFeed(selectFeed);
+  const due = props.useStar(selectFeed);
   const preview = typeof usePreview === "function" ? usePreview(selectLocale) : false;
   const sessionLinkId2 = preview ? actions.sampleSessionId?.(sessionId) ?? null : null;
   const pool = (0, import_react15.useMemo)(() => preview ? samplePool(t, Date.now(), { sessionLinkId: sessionLinkId2 }) : [], [preview, t, sessionLinkId2]);
@@ -6400,8 +6503,9 @@ function Dock(props) {
     setRotation(initialRotation(pool.length));
   }, [pool.length, preview]);
   const samples = (0, import_react15.useMemo)(() => rotationItems(pool, rotation), [pool, rotation]);
-  const feed = preview ? { status: "ready", data: { state: "ok", problems: [], rev: 0, max: 3, items: samples }, items: samples } : realFeed;
   const localeId = useLocaleId(selectLocale);
+  const displayFeed = (0, import_react15.useMemo)(() => withStar(realFeed, due && !preview, t), [realFeed, due, preview, t, localeId]);
+  const feed = preview ? { status: "ready", data: { state: "ok", problems: [], rev: 0, max: 3, items: samples }, items: samples } : displayFeed;
   const subagent = useSession(selectSubagent);
   const blank = useSession(selectBlank);
   const submissions = useSession(submissionIds);
@@ -6433,6 +6537,10 @@ function Dock(props) {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false;
     }
+    if (item.projectStar) {
+      actions.finishStar(true);
+      return true;
+    }
     const target = info?.target ?? (item.scope === "other" ? "home" : "here");
     if (target !== "here") {
       const work = target === "home" ? () => actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title)) : () => actions.openWithDraft(sessionId, target.sessionId, item.prompt);
@@ -6448,6 +6556,10 @@ function Dock(props) {
       return false;
     }
     removal.current = { at: Date.now(), moved: false };
+    if (item.projectStar) {
+      actions.finishStar(false);
+      return true;
+    }
     if (item.sample) {
       const key = item.id.slice(item.id.indexOf("#") + 1);
       setRotation((prev) => rotateAfterDismiss(prev, key, pool.length));
@@ -6579,6 +6691,7 @@ async function openWithDraft({ sessionId, text, references = [], openSession, in
 
 // client/src/dock/register.js
 function registerDock(ctx, shared2) {
+  const star = createStarSource();
   const { store, localeIdSource: localeIdSource2, previewSource, conversationInput, openConfig, openSessionDetailed, openSession, sessionTitle: sessionTitle2, sampleSessionId, t } = shared2;
   const notify = (sessionId, text) => {
     const input = sessionId ? conversationInput(sessionId) : void 0;
@@ -6591,6 +6704,7 @@ function registerDock(ctx, shared2) {
     return false;
   };
   const actions = Object.freeze({
+    finishStar: star.finish,
     markClicked: (id2, sessionId) => {
       void store.markClicked(id2, sessionId);
     },
@@ -6631,7 +6745,7 @@ function registerDock(ctx, shared2) {
     label: () => t("dock.region"),
     locale: LOCALE_NS,
     inject: (sessionId) => ({
-      hooks: { feed: store.sourceFor(sessionId), localeId: localeIdSource2, preview: previewSource },
+      hooks: { feed: store.sourceFor(sessionId), localeId: localeIdSource2, preview: previewSource, star },
       actions
     })
   }, SafeDock));

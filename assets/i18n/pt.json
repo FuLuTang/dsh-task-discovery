@@ -473,6 +473,8 @@
   "status.skippedForNow": "Adiada",
   "status.notInterested": "Sem interesse",
   "app.name": "Descoberta de tarefas e sugestões",
+  "dock.star.title": "Gostou? Dê uma estrela ao projeto no GitHub",
+  "dock.star.detail": "Clique para abrir o projeto no GitHub em outra aba. Este aviso não aparecerá novamente.",
   "dock.region": "Próximos passos sugeridos",
   "dock.dismiss": "Dispensar sugestão: {title}",
   "dock.openLink": "Abrir link: {title}",

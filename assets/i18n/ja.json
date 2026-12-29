@@ -1,5 +1,7 @@
 {
   "app.name": "タスクの発見と提案",
+  "dock.star.title": "気に入ったら GitHub でスターを付けませんか？",
+  "dock.star.detail": "クリックすると新しいタブで GitHub のプロジェクトページが開き、この案内は再表示されません。",
   "dock.region": "次のおすすめ操作",
   "dock.dismiss": "「{title}」のおすすめを閉じる",
   "dock.openLink": "リンクを開く：{title}",

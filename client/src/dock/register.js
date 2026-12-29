@@ -2,6 +2,7 @@
 
 import { DOCK_ENTRY_ID, DOCK_ORDER, DOCK_SLOT, LOCALE_NS } from '../constants.js'
 import { SafeDock as Dock } from './Dock.jsx'
+import { createStarSource } from './star.js'
 import { apiRequest } from '../api/http.js'
 import { openWithDraft } from '../admin/main-draft.js'
 
@@ -10,6 +11,7 @@ import { openWithDraft } from '../admin/main-draft.js'
  * @param {object} shared - surfaces' shared services, see index.jsx.
  */
 export function registerDock(ctx, shared) {
+  const star = createStarSource()
   const { store, localeIdSource, previewSource, conversationInput, openConfig, openSessionDetailed, openSession, sessionTitle, sampleSessionId, t } = shared
 
   /** Notice under the composer of the conversation the user is in. */
@@ -28,6 +30,7 @@ export function registerDock(ctx, shared) {
   // One stable actions object: the inject factory may run per binding, and identity
   // churn would defeat the component's memoization.
   const actions = Object.freeze({
+    finishStar: star.finish,
     markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
     markSkipped: (id, sessionId, reason) => { void store.markSkipped(id, sessionId, reason) },
     /** Mark clicked only when `work` (resolves true) got the prompt into a composer. */
@@ -63,7 +66,7 @@ export function registerDock(ctx, shared) {
     label: () => t('dock.region'),
     locale: LOCALE_NS,
     inject: sessionId => ({
-      hooks: { feed: store.sourceFor(sessionId), localeId: localeIdSource, preview: previewSource },
+      hooks: { feed: store.sourceFor(sessionId), localeId: localeIdSource, preview: previewSource, star },
       actions,
     }),
   }, Dock))

@@ -15,6 +15,7 @@
    centred new-conversation stack glides instead of jumping when the wrapper finally leaves. */
 .tdx-presence {
   display: grid;
+  container-type: inline-size;
   grid-template-rows: 1fr;
   min-width: 0;
   transition: grid-template-rows 180ms ease, opacity 180ms ease, margin-top 180ms ease;
@@ -50,6 +51,17 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
+}
+
+/* Match GoalBar.module.css and TodoPanel.module.css: two dock insets on
+   each side of the composer. Use the same wide-panel threshold as admin.css
+   so compact panes keep the original width for chip folding. */
+@container (min-width: 760px) {
+  .tdx-dock {
+    --tdx-dock-trim: calc(4 * var(--dsh-composer-dock-inset, 8px));
+    width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px) - var(--tdx-dock-trim));
+    max-width: calc(var(--dsh-composer-card-max-width, 912px) - var(--tdx-dock-trim));
+  }
 }
 
 .tdx-dock :focus-visible {
