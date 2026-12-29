@@ -20,7 +20,7 @@ import { plainTitle } from './inline-links.js'
 import { RichTitle } from './RichTitle.jsx'
 import { tipFor } from './tips.js'
 import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
-import { reportOfferShown } from '../api/feed-store.js'
+import { watchOfferShown } from './offer-visibility.js'
 
 export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef) {
   const {
@@ -43,29 +43,8 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   const [tipTarget, setTipTarget] = useState(null)
   const [tipShown, setTipShown] = useState(null)
   const active = !measuring && !leaving
-  useEffect(() => {
-    const node = card.anchorRef.current
-    if (!active || !item.offerId || !node || typeof IntersectionObserver === 'undefined') return
-    const doc = node.ownerDocument
-    let visible = false
-    const check = () => {
-      if (!visible || doc.hidden || !node.isConnected || node.closest('[inert]')) return
-      reportOfferShown(item.offerId)
-      stop()
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.intersectionRatio > 0
-      check()
-    }, { threshold: 0.01 })
-    const stop = () => {
-      visible = false
-      observer.disconnect()
-      doc.removeEventListener('visibilitychange', check)
-    }
-    observer.observe(node)
-    doc.addEventListener('visibilitychange', check)
-    return stop
-  }, [active, item.offerId, card.anchorRef])
+  useEffect(() => watchOfferShown(card.anchorRef.current, item.offerId, measuring, leaving),
+    [measuring, leaving, item.offerId, card.anchorRef])
   const pickTip = (event) => {
     const el = event.target?.closest?.('[data-tip]')
     setTipTarget(active && el && event.currentTarget.contains(el) ? el : null)

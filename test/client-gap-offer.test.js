@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createFeedStore, reportOfferShown } from '../client/src/api/feed-store.js'
 import { withDockExtra } from '../client/src/dock/star.js'
 import { planSuggestionStrip } from '../client/src/dock/row-layout.js'
+import { watchOfferShown } from '../client/src/dock/offer-visibility.js'
 
 const offer = { id: 'tool/a', title: 'Connect?', detail: 'Details', prompt: 'Help me connect' }
 const items = [{ id: 'a' }, { id: 'b' }]
@@ -18,6 +19,10 @@ test('gap: takes the spare slot before Star and never forces real suggestions to
     assert.equal(row.at(-1).scope, 'global')
     const measured = { naturals: [270, 270, 280], actions: [20, 20, 20], minWidth: 240, moreWidth: 65 }
     assert.deepEqual(planSuggestionStrip(row, measured, 560, 8).items, items)
+    const tight = planSuggestionStrip(row, measured, 750, 8)
+    assert.deepEqual(tight.items, items)
+    assert.deepEqual(tight.plan.widths, [270, 270])
+    assert.equal(tight.plan.hidden, 0)
     assert.equal(planSuggestionStrip(row, measured, 870, 8).items, row)
   }
   for (const patch of [{ items: [] }, { data: { ...data, max: 2 } }, { data: { ...data, state: 'disabled' } }, { status: 'loading' }, { offer: undefined }]) {
@@ -54,14 +59,18 @@ async function setup(ctx, fail) {
 }
 
 for (const action of ['open', 'dismiss', 'not-interested']) {
-  test(`gap: ${action} hides immediately, reports once and never uses event feedback`, async ctx => {
+  test(`gap: ${action} reports once and never uses event feedback`, async ctx => {
     const { store, source, calls } = await setup(ctx)
     assert.deepEqual(source.getSnapshot().offer, offer)
     const drafts = []
-    const open = text => { drafts.push(text); throw Error('navigation failed') }
+    const open = text => { drafts.push(text); return true }
     const pending = store.finishOffer(offer.id, action, open)
-    assert.equal(source.getSnapshot().offer, undefined)
+    if (action === 'open') {
+      assert.equal(calls.length, 1, 'no acceptance before draft confirmation')
+      void store.finishOffer(offer.id, action, open)
+    } else assert.equal(source.getSnapshot().offer, undefined)
     await pending
+    assert.equal(source.getSnapshot().offer, undefined)
     await store.finishOffer(offer.id, action, open)
     assert.deepEqual(calls.slice(1), [['POST', '/task-discovery/api/gap-offer/tool%2Fa', { action }]])
     assert.deepEqual(drafts, action === 'open' ? [offer.prompt] : [])
@@ -72,6 +81,42 @@ for (const action of ['open', 'dismiss', 'not-interested']) {
     assert.deepEqual(source.getSnapshot().items, items)
   })
 }
+
+test('gap: failed navigation or draft keeps the card available without acceptance', async ctx => {
+  const { store, source, calls } = await setup(ctx)
+  for (const open of [async () => false, async () => { throw Error('navigation failed') }]) {
+    await store.finishOffer(offer.id, 'open', open)
+    assert.deepEqual(source.getSnapshot().offer, offer)
+    assert.equal(calls.length, 1)
+  }
+  await store.finishOffer(offer.id, 'open', async () => true)
+  assert.equal(calls[1][2].action, 'open')
+})
+
+test('gap: measurement copies and offscreen cards do not report shown', async ctx => {
+  const { calls } = await setup(ctx)
+  let intersect
+  class Observer {
+    constructor(cb) { intersect = ratio => cb([{ intersectionRatio: ratio }]) }
+    observe() {}
+    disconnect() {}
+    takeRecords() { return [] }
+  }
+  const doc = Object.assign(new EventTarget(), { defaultView: { IntersectionObserver: Observer } })
+  const node = { ownerDocument: doc, isConnected: true, closest: () => null }
+  watchOfferShown(node, 'measured', true, false)
+  assert.equal(intersect, undefined)
+  assert.equal(calls.length, 1)
+  watchOfferShown(node, 'measured', false, false)
+  intersect(0)
+  assert.equal(calls.length, 1)
+  doc.hidden = true
+  intersect(1)
+  assert.equal(calls.length, 1)
+  doc.hidden = false
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(calls.slice(1), [['POST', '/task-discovery/api/gap-offer/measured', { action: 'shown' }]])
+})
 
 test('gap: GET failure leaves real suggestions intact', async ctx => {
   const { source } = await setup(ctx, 'GET')
@@ -84,7 +129,7 @@ test('gap: shown is explicit and once per id; failed POSTs are silent', async ct
   reportOfferShown(offer.id)
   reportOfferShown(offer.id)
   let opened = false
-  await store.finishOffer(offer.id, 'open', () => { opened = true })
-  assert.equal(opened, false)
+  await store.finishOffer(offer.id, 'open', () => { opened = true; return true })
+  assert.equal(opened, true)
   assert.deepEqual(calls.slice(1), ['shown', 'open'].map(action => ['POST', '/task-discovery/api/gap-offer/tool%2Fa', { action }]))
 })

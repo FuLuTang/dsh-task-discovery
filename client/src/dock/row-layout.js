@@ -94,11 +94,16 @@ export function planSuggestionStrip(items, measured, available, gap) {
   const ready = available > 0 && measured?.naturals.length === items.length
   const plan = ready ? planStrip({ ...measured, available, gap }) : null
   const last = items.at(-1)
-  if (!(last?.projectStar || last?.offerId) || plan?.hidden === 0) return { items, natural: measured, plan }
+  if (!(last?.projectStar || last?.offerId) || (plan?.fits && !plan.hidden)) return { items, natural: measured, plan }
   const real = items.slice(0, -1)
   if (!ready) return { items: real, natural: null, plan: null }
   const natural = { ...measured, naturals: measured.naturals.slice(0, -1), actions: measured.actions.slice(0, -1) }
-  return { items: real, natural, plan: planStrip({ ...natural, available, gap }) }
+  const baseline = planStrip({ ...natural, available, gap })
+  // Only the extra may shrink. A +N toggle or even one pixel lost by a real chip disqualifies it.
+  if (!plan.hidden && !baseline.hidden && baseline.widths.every((w, i) => w === plan.widths[i])) {
+    return { items, natural: measured, plan }
+  }
+  return { items: real, natural, plan: baseline }
 }
 
 /**

@@ -31,6 +31,7 @@ export function createFeedStore(options = {}) {
   const sources = new Map()
   const hidden = new Set()
   const handledOffers = new Set()
+  const openingOffers = new Set()
   // Global across panes. Undefined reserves the optional slot while loading
   // or after an action, so Star doesn't flash in or replace a dismissed card.
   let offer
@@ -237,15 +238,22 @@ export function createFeedStore(options = {}) {
     revSource,
     async finishOffer(id, action, openDraft) {
       if (!offer || offer.id !== id || handledOffers.has(id)) return
-      const { prompt } = offer
+      if (action === 'open') {
+        if (openingOffers.has(id)) return
+        openingOffers.add(id)
+        try {
+          if (!(await openDraft(offer.prompt))) return
+        } catch { return } finally { openingOffers.delete(id) }
+        // A dismissal while switching sessions wins. Never clear a newer offer.
+        if (handledOffers.has(id)) return
+      }
       handledOffers.add(id)
-      offerRequest++
-      offer = undefined
-      publishAll()
-      try {
-        const result = await postOffer(id, action)
-        if (result?.ok && action === 'open') await openDraft(prompt)
-      } catch { /* No retry, even if opening the main conversation failed. */ }
+      if (offer?.id === id) {
+        offerRequest++
+        offer = undefined
+        publishAll()
+      }
+      await postOffer(id, action).catch(() => {})
     },
     /** Re-read every watched session now (e.g. after the management page changed what they show). */
     refreshAll: () => refreshWatched(false),

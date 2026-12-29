@@ -275,6 +275,7 @@ function createFeedStore(options = {}) {
   const sources = /* @__PURE__ */ new Map();
   const hidden = /* @__PURE__ */ new Set();
   const handledOffers = /* @__PURE__ */ new Set();
+  const openingOffers = /* @__PURE__ */ new Set();
   let offer;
   let offerRequest = 0;
   let knownRev = 0;
@@ -456,16 +457,26 @@ function createFeedStore(options = {}) {
     revSource,
     async finishOffer(id2, action, openDraft) {
       if (!offer || offer.id !== id2 || handledOffers.has(id2)) return;
-      const { prompt } = offer;
-      handledOffers.add(id2);
-      offerRequest++;
-      offer = void 0;
-      publishAll();
-      try {
-        const result = await postOffer(id2, action);
-        if (result?.ok && action === "open") await openDraft(prompt);
-      } catch {
+      if (action === "open") {
+        if (openingOffers.has(id2)) return;
+        openingOffers.add(id2);
+        try {
+          if (!await openDraft(offer.prompt)) return;
+        } catch {
+          return;
+        } finally {
+          openingOffers.delete(id2);
+        }
+        if (handledOffers.has(id2)) return;
       }
+      handledOffers.add(id2);
+      if (offer?.id === id2) {
+        offerRequest++;
+        offer = void 0;
+        publishAll();
+      }
+      await postOffer(id2, action).catch(() => {
+      });
     },
     /** Re-read every watched session now (e.g. after the management page changed what they show). */
     refreshAll: () => refreshWatched(false),
@@ -5278,6 +5289,32 @@ function ItemDetails({ item, t, localeId, openSession, onSessionFail, onNotInter
   ] });
 }
 
+// client/src/dock/offer-visibility.js
+function watchOfferShown(node, id2, measuring, leaving) {
+  if (measuring || leaving || !id2 || !node) return;
+  const doc = node.ownerDocument;
+  const Observer = doc.defaultView?.IntersectionObserver;
+  if (!Observer) return;
+  let visible = false;
+  const check = () => {
+    if (!visible || doc.hidden || !node.isConnected || node.closest("[inert]")) return;
+    reportOfferShown(id2);
+    stop();
+  };
+  const observer = new Observer(([entry]) => {
+    visible = entry.intersectionRatio > 0;
+    check();
+  }, { threshold: 0.01 });
+  const stop = () => {
+    observer.disconnect();
+    observer.takeRecords();
+    doc.removeEventListener("visibilitychange", check);
+  };
+  observer.observe(node);
+  doc.addEventListener("visibilitychange", check);
+  return stop;
+}
+
 // client/src/dock/SuggestionItem.jsx
 var import_jsx_runtime7 = require("react/jsx-runtime");
 var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(props, mainRef) {
@@ -5317,29 +5354,10 @@ var SuggestionItem = (0, import_react10.forwardRef)(function SuggestionItem2(pro
   const [tipTarget, setTipTarget] = (0, import_react10.useState)(null);
   const [tipShown, setTipShown] = (0, import_react10.useState)(null);
   const active = !measuring && !leaving;
-  (0, import_react10.useEffect)(() => {
-    const node = card.anchorRef.current;
-    if (!active || !item.offerId || !node || typeof IntersectionObserver === "undefined") return;
-    const doc = node.ownerDocument;
-    let visible = false;
-    const check = () => {
-      if (!visible || doc.hidden || !node.isConnected || node.closest("[inert]")) return;
-      reportOfferShown(item.offerId);
-      stop();
-    };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.intersectionRatio > 0;
-      check();
-    }, { threshold: 0.01 });
-    const stop = () => {
-      visible = false;
-      observer.disconnect();
-      doc.removeEventListener("visibilitychange", check);
-    };
-    observer.observe(node);
-    doc.addEventListener("visibilitychange", check);
-    return stop;
-  }, [active, item.offerId, card.anchorRef]);
+  (0, import_react10.useEffect)(
+    () => watchOfferShown(card.anchorRef.current, item.offerId, measuring, leaving),
+    [measuring, leaving, item.offerId, card.anchorRef]
+  );
   const pickTip = (event) => {
     const el = event.target?.closest?.("[data-tip]");
     setTipTarget(active && el && event.currentTarget.contains(el) ? el : null);
@@ -5734,11 +5752,15 @@ function planSuggestionStrip(items, measured, available, gap) {
   const ready = available > 0 && measured?.naturals.length === items.length;
   const plan = ready ? planStrip({ ...measured, available, gap }) : null;
   const last = items.at(-1);
-  if (!(last?.projectStar || last?.offerId) || plan?.hidden === 0) return { items, natural: measured, plan };
+  if (!(last?.projectStar || last?.offerId) || plan?.fits && !plan.hidden) return { items, natural: measured, plan };
   const real = items.slice(0, -1);
   if (!ready) return { items: real, natural: null, plan: null };
   const natural = { ...measured, naturals: measured.naturals.slice(0, -1), actions: measured.actions.slice(0, -1) };
-  return { items: real, natural, plan: planStrip({ ...natural, available, gap }) };
+  const baseline = planStrip({ ...natural, available, gap });
+  if (!plan.hidden && !baseline.hidden && baseline.widths.every((w, i) => w === plan.widths[i])) {
+    return { items, natural: measured, plan };
+  }
+  return { items: real, natural, plan: baseline };
 }
 function focusLayout({ naturals, minWidth, available, gap, index }) {
   const base = planRow({ available, gap, naturals, minWidth });

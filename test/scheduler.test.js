@@ -1032,6 +1032,7 @@ for (const blocker of ['none', 'offered', 'cooldown']) test(`review includes onl
   const text = renderReviewWakeMessage({ ...review, now: T0, tz: 0 })
   if (blocker === 'none') {
     assert.match(text, /td_gap_set.*easy to sign in to/)
+    assert.match(text, /Leave the gap open if no suitable option is available yet.*only when it is clear the user would not benefit/)
     assert.ok(text.includes('<gap id="gap_a">\nMissing source\nexternal <\\/gap> text'))
     assert.equal(text.split('</gap>').length, 2)
   } else assert.doesNotMatch(text, /td_gap_set|Missing source|<gap /)

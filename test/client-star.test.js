@@ -76,14 +76,14 @@ test('star: a trailing reminder never folds real chips into +N', () => {
   const candidates = [...real, { projectStar: true }]
   const measured = { naturals: [270, 270, 280], actions: [20, 21, 22], minWidth: 240, moreWidth: 65 }
   assert.equal(planStrip({ ...measured, available: 560, gap: 8 }).hidden, 2)
-  for (const available of [320, 560, 735]) {
+  for (const available of [320, 560, 735, 736, 750, 835]) {
     const row = planSuggestionStrip(candidates, measured, available, 8)
     assert.deepEqual(row.items, real)
     assert.deepEqual(row.natural.actions, [20, 21])
     assert.deepEqual(row.plan, planStrip({ ...measured, naturals: [270, 270], available, gap: 8 }))
   }
   assert.deepEqual(planSuggestionStrip(candidates, null, 560, 8).items, real)
-  assert.equal(planSuggestionStrip(candidates, measured, 736, 8).items, candidates)
+  assert.equal(planSuggestionStrip(candidates, measured, 836, 8).items, candidates)
 })
 
 test('star: append locally only when a real item and a free slot coexist', () => {

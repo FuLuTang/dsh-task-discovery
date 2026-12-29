@@ -4,7 +4,7 @@
 // are plain objects {name, description, parameters, execute}; agents.js wraps
 // them with DSH defineTool. Results are compact text for the model.
 
-import { clip } from './prompts.js'
+import { clip, GAP_NOTE_RULE } from './prompts.js'
 import { noteGapOp } from './ops.js'
 
 /**
@@ -200,7 +200,7 @@ export function gapTools(store) {
     },
     {
       name: 'td_gap_note',
-      description: 'Record when the user wanted something from a source this machine could not read, or when an existing tool kept failing and needs a replacement. Name only the source or tool, without private details.',
+      description: `Record when the user wanted something from a source this machine could not read, or when an existing tool kept failing and needs a replacement. Name only the source or tool, without private details. ${GAP_NOTE_RULE}`,
       parameters: {
         what: { type: 'string', required: true, description: 'The inaccessible source or unreliable tool.' },
         gapId: { type: 'string', description: 'Existing entry for the same need in td_gap_list.' },
