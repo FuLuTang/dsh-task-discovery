@@ -1,0 +1,90 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createFeedStore, reportOfferShown } from '../client/src/api/feed-store.js'
+import { withDockExtra } from '../client/src/dock/star.js'
+import { planSuggestionStrip } from '../client/src/dock/row-layout.js'
+
+const offer = { id: 'tool/a', title: 'Connect?', detail: 'Details', prompt: 'Help me connect' }
+const items = [{ id: 'a' }, { id: 'b' }]
+const data = { state: 'ok', rev: 1, max: 3, items }
+const feed = { status: 'ready', data, items, offer }
+const t = key => key
+
+test('gap: takes the spare slot before Star and never forces real suggestions to fold', () => {
+  for (const due of [true, false]) {
+    const row = withDockExtra(feed, due, t).items
+    assert.deepEqual(row.slice(0, -1), items)
+    assert.equal(row.at(-1).offerId, offer.id)
+    assert.equal(row.at(-1).scope, 'global')
+    const measured = { naturals: [270, 270, 280], actions: [20, 20, 20], minWidth: 240, moreWidth: 65 }
+    assert.deepEqual(planSuggestionStrip(row, measured, 560, 8).items, items)
+    assert.equal(planSuggestionStrip(row, measured, 870, 8).items, row)
+  }
+  for (const patch of [{ items: [] }, { data: { ...data, max: 2 } }, { data: { ...data, state: 'disabled' } }, { status: 'loading' }, { offer: undefined }]) {
+    const input = { ...feed, ...patch }
+    assert.equal(withDockExtra(input, true, t), input)
+  }
+  assert.ok(withDockExtra({ ...feed, offer: null }, true, t).items.at(-1).projectStar)
+})
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+async function setup(ctx, fail) {
+  const { fetch, document } = globalThis
+  const calls = []
+  globalThis.document = { baseURI: 'http://host.test/', visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
+  globalThis.fetch = async (url, init) => {
+    const path = url.pathname
+    if (!path.endsWith('/items')) {
+      calls.push([init.method, path, init.body && JSON.parse(init.body)])
+      if (init.method === fail) throw Error('offline')
+    }
+    return new Response(JSON.stringify(path.endsWith('/items') ? data : init.method === 'GET' ? { offer } : { ok: true }))
+  }
+  const store = createFeedStore()
+  const source = store.sourceFor('session')
+  const unsubscribe = source.subscribe(() => {})
+  ctx.after(() => {
+    unsubscribe()
+    store.dispose()
+    Object.assign(globalThis, { fetch, document })
+  })
+  await tick()
+  assert.deepEqual(calls, [['GET', '/task-discovery/api/gap-offer', undefined]])
+  return { store, source, calls }
+}
+
+for (const action of ['open', 'dismiss', 'not-interested']) {
+  test(`gap: ${action} hides immediately, reports once and never uses event feedback`, async ctx => {
+    const { store, source, calls } = await setup(ctx)
+    assert.deepEqual(source.getSnapshot().offer, offer)
+    const drafts = []
+    const open = text => { drafts.push(text); throw Error('navigation failed') }
+    const pending = store.finishOffer(offer.id, action, open)
+    assert.equal(source.getSnapshot().offer, undefined)
+    await pending
+    await store.finishOffer(offer.id, action, open)
+    assert.deepEqual(calls.slice(1), [['POST', '/task-discovery/api/gap-offer/tool%2Fa', { action }]])
+    assert.deepEqual(drafts, action === 'open' ? [offer.prompt] : [])
+    store.refreshAll()
+    await tick()
+    assert.equal(calls.length, 3)
+    assert.equal(source.getSnapshot().offer, null)
+    assert.deepEqual(source.getSnapshot().items, items)
+  })
+}
+
+test('gap: GET failure leaves real suggestions intact', async ctx => {
+  const { source } = await setup(ctx, 'GET')
+  assert.equal(source.getSnapshot().offer, null)
+  assert.deepEqual(source.getSnapshot().items, items)
+})
+
+test('gap: shown is explicit and once per id; failed POSTs are silent', async ctx => {
+  const { calls, store } = await setup(ctx, 'POST')
+  reportOfferShown(offer.id)
+  reportOfferShown(offer.id)
+  let opened = false
+  await store.finishOffer(offer.id, 'open', () => { opened = true })
+  assert.equal(opened, false)
+  assert.deepEqual(calls.slice(1), ['shown', 'open'].map(action => ['POST', '/task-discovery/api/gap-offer/tool%2Fa', { action }]))
+})

@@ -12,6 +12,15 @@ const STREAM_LINGER_MS = 30_000
 
 const EMPTY_SNAPSHOT = Object.freeze({ status: 'loading', data: null, items: Object.freeze([]) })
 
+const shownOffers = new Set()
+const postOffer = (id, action) => apiRequest('POST', `gap-offer/${encodeURIComponent(id)}`, { body: { action } })
+
+export function reportOfferShown(id) {
+  if (shownOffers.has(id)) return
+  shownOffers.add(id)
+  void postOffer(id, 'shown').catch(() => {})
+}
+
 /**
  * @param {object} [options]
  * @param {(kind:'click'|'skip', sessionId:string|undefined) => void} [options.onMarkFailed]
@@ -21,6 +30,11 @@ export function createFeedStore(options = {}) {
   const entries = new Map()
   const sources = new Map()
   const hidden = new Set()
+  const handledOffers = new Set()
+  // Global across panes. Undefined reserves the optional slot while loading
+  // or after an action, so Star doesn't flash in or replace a dismissed card.
+  let offer
+  let offerRequest = 0
   let knownRev = 0
   const revListeners = new Set()
   const bumpRev = (rev) => {
@@ -47,11 +61,21 @@ export function createFeedStore(options = {}) {
     const items = visibleItems(entry.data, hidden)
     const prev = entry.snapshot
     const sameItems = prev.items.length === items.length && prev.items.every((it, i) => it === items[i])
-    if (prev.status === entry.status && prev.data === entry.data && sameItems) return
-    entry.snapshot = Object.freeze({ status: entry.status, data: entry.data, items: sameItems ? prev.items : Object.freeze(items) })
+    if (prev.status === entry.status && prev.data === entry.data && sameItems && prev.offer === offer) return
+    entry.snapshot = Object.freeze({ status: entry.status, data: entry.data, offer, items: sameItems ? prev.items : Object.freeze(items) })
     for (const listener of entry.listeners) listener()
   }
   const publishAll = () => { for (const entry of entries.values()) publish(entry) }
+
+  const refreshOffer = async () => {
+    const request = ++offerRequest
+    const result = await apiRequest('GET', 'gap-offer').catch(() => null)
+    if (disposed || request !== offerRequest) return
+    const next = result?.offer
+    const valid = next && [next.id, next.title, next.detail, next.prompt].every(s => typeof s === 'string' && s.trim())
+    offer = valid && !handledOffers.has(next.id) ? next : null
+    publishAll()
+  }
 
   const refresh = (key) => {
     const entry = entryFor(key)
@@ -59,6 +83,7 @@ export function createFeedStore(options = {}) {
       entry.again = true
       return entry.inflight
     }
+    void refreshOffer() // Never delay real suggestions on this optional request.
     entry.inflight = (async () => {
       try {
         const data = await apiRequest('GET', 'items', { query: { sessionId: key || undefined } })
@@ -210,6 +235,18 @@ export function createFeedStore(options = {}) {
   return {
     sourceFor,
     revSource,
+    async finishOffer(id, action, openDraft) {
+      if (!offer || offer.id !== id || handledOffers.has(id)) return
+      const { prompt } = offer
+      handledOffers.add(id)
+      offerRequest++
+      offer = undefined
+      publishAll()
+      try {
+        const result = await postOffer(id, action)
+        if (result?.ok && action === 'open') await openDraft(prompt)
+      } catch { /* No retry, even if opening the main conversation failed. */ }
+    },
     /** Re-read every watched session now (e.g. after the management page changed what they show). */
     refreshAll: () => refreshWatched(false),
 

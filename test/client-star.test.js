@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createStarSource, starDue, STAR_DELAY_MS, withStar } from '../client/src/dock/star.js'
+import { createStarSource, starDue, STAR_DELAY_MS, withDockExtra } from '../client/src/dock/star.js'
 import { planStrip, planSuggestionStrip } from '../client/src/dock/row-layout.js'
 
 const start = 1_800_000_000_000
@@ -89,16 +89,16 @@ test('star: a trailing reminder never folds real chips into +N', () => {
 test('star: append locally only when a real item and a free slot coexist', () => {
   const items = Object.freeze([{ id: 'real', scope: 'workspace' }, { id: 'global', scope: 'global' }])
   const data = { state: 'ok', max: 3, items }
-  const feed = { status: 'ready', data, items }
+  const feed = { status: 'ready', data, items, offer: null }
   const t = key => key
-  const shown = withStar(feed, true, t)
+  const shown = withDockExtra(feed, true, t)
   assert.equal(shown.data, data)
   assert.deepEqual(shown.items.slice(0, -1), items)
   assert.equal(shown.items.at(-1).scope, 'global')
   assert.equal(shown.items.at(-1).projectStar, true)
-  assert.equal(withStar(feed, false, t), feed)
+  assert.equal(withDockExtra(feed, false, t), feed)
   for (const skip of [{ items: [] }, { status: 'loading' }, { data: { ...data, max: 2 } }, { data: { ...data, state: 'disabled' } }]) {
     const input = { ...feed, ...skip }
-    assert.equal(withStar(input, true, t), input)
+    assert.equal(withDockExtra(input, true, t), input)
   }
 })

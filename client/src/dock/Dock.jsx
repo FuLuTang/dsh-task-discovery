@@ -22,7 +22,7 @@ import { StackList } from './StackList.jsx'
 import { dockMode, hintBelowItems, isDraftEmpty, sentSince, submissionIds } from './visibility.js'
 import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
 import { otherWorkspaceDraft } from './other-workspace.js'
-import { withStar } from './star.js'
+import { withDockExtra } from './star.js'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -48,7 +48,7 @@ export function Dock(props) {
   useEffect(() => { setRotation(initialRotation(pool.length)) }, [pool.length, preview])
   const samples = useMemo(() => rotationItems(pool, rotation), [pool, rotation])
   const localeId = useLocaleId(selectLocale)
-  const displayFeed = useMemo(() => withStar(realFeed, due && !preview, t), [realFeed, due, preview, t, localeId])
+  const displayFeed = useMemo(() => preview ? realFeed : withDockExtra(realFeed, due, t), [realFeed, due, preview, t, localeId])
   const feed = preview
     ? { status: 'ready', data: { state: 'ok', problems: [], rev: 0, max: 3, items: samples }, items: samples }
     : displayFeed
@@ -89,6 +89,10 @@ export function Dock(props) {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false
     }
+    if (item.offerId) {
+      void actions.finishOffer(item.offerId, 'open')
+      return true
+    }
     if (item.projectStar) {
       actions.finishStar(true)
       return true
@@ -120,6 +124,10 @@ export function Dock(props) {
       return false
     }
     removal.current = { at: Date.now(), moved: false }
+    if (item.offerId) {
+      void actions.finishOffer(item.offerId, info?.reason === 'not-interested' ? 'not-interested' : 'dismiss')
+      return true
+    }
     if (item.projectStar) {
       actions.finishStar(false)
       return true

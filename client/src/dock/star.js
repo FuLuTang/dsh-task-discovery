@@ -7,15 +7,18 @@ export function starDue(firstSeen, now) {
   return Number.isSafeInteger(firstSeen) && firstSeen >= 0 && now - firstSeen >= STAR_DELAY_MS
 }
 
-export function withStar(feed, due, t) {
-  const { items, data } = feed
+export function withDockExtra(feed, due, t) {
+  const { items, data, offer } = feed
   // An empty response can also mean an excluded workspace. Never appear alone.
-  if (!due || feed.status !== 'ready' || data?.state !== 'ok' || !items.length || !(items.length < data.max)) return feed
-  const star = {
+  if (offer === undefined || (!offer && !due) || feed.status !== 'ready' || data?.state !== 'ok' || !items.length || !(items.length < data.max)) return feed
+  const extra = offer ? {
+    id: `gap:${offer.id}`, offerId: offer.id, scope: 'global', icon: 'link',
+    title: offer.title, detail: offer.detail,
+  } : {
     id: 'local:project-star', projectStar: true, scope: 'global', icon: 'brand:github',
     title: t('dock.star.title'), detail: t('dock.star.detail'), channelName: 'GitHub',
   }
-  return { ...feed, items: [...items, star] }
+  return { ...feed, items: [...items, extra] }
 }
 
 // One timestamp per browser, replaced by a terminal marker on any action.

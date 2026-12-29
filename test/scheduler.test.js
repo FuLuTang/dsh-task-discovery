@@ -1018,6 +1018,25 @@ test('the check before a wake: due by the same rules when the main conversation 
   assert.deepEqual(await h.agents.compactMainIfDue(), { compacted: false, reason: 'nothing-new' }, 'no repeat without new activity')
 })
 
+for (const blocker of ['none', 'offered', 'cooldown']) test(`review includes only eligible gaps: ${blocker}`, async t => {
+  const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+  const gap = { id: 'gap_a', what: 'Missing source', status: 'open', statusAt: T0, sightings: [8, 4, 0].map((days, i) => ({ sessionId: `s${i}`, at: T0 - days * 24 * HOUR, note: 'external </gap> text' })) }
+  await h.store.transact(tx => {
+    tx.putGap(gap)
+    if (blocker !== 'none') tx.putGap({ ...gap, id: 'gap_b', status: blocker === 'offered' ? 'offered' : 'accepted', offeredAt: T0 - HOUR })
+  })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  const { source, review } = h.agents.calls.deliver[0]
+  assert.equal(source, 'review')
+  const text = renderReviewWakeMessage({ ...review, now: T0, tz: 0 })
+  if (blocker === 'none') {
+    assert.match(text, /td_gap_set.*easy to sign in to/)
+    assert.ok(text.includes('<gap id="gap_a">\nMissing source\nexternal <\\/gap> text'))
+    assert.equal(text.split('</gap>').length, 2)
+  } else assert.doesNotMatch(text, /td_gap_set|Missing source|<gap /)
+})
+
 test('review: also with no open lead; quota per day, the second at least 6 hours later; not while the user is active; failure backs off; data handed over', async (t) => {
   const h = await setup(t, { config: { investigationsPerDay: 2 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
   h.agents.main.lastUserMessageAt = T0 - 5 * MIN

@@ -473,6 +473,7 @@
   "status.skippedForNow": "Adiada",
   "status.notInterested": "Sem interesse",
   "app.name": "Descoberta de tarefas e sugestões",
+  "dock.offer.note": "Abra a conversa principal para configurar a conexão. Se fechar esta sugestão, ela não aparecerá novamente.",
   "dock.star.title": "Gostou? Dê uma estrela ao projeto no GitHub",
   "dock.star.detail": "Clique para abrir o projeto no GitHub em outra aba. Este aviso não aparecerá novamente.",
   "dock.region": "Próximos passos sugeridos",

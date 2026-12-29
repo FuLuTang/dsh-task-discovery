@@ -732,6 +732,7 @@ export function createScheduler(deps) {
     if (!d.due) return false
     await compactMain({ load: true })
     const review = {
+      gaps: await ops.reviewGapsOp(store),
       leads: store.listLeads().filter((l) => l.status === 'open'),
       channels: store.listChannels().filter((c) => !c.deleted),
       kindStats: kindStats(store.listEvents(), t),

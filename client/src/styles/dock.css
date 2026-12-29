@@ -617,6 +617,8 @@
   min-height: 0;
 }
 
+.tdx-offer-note { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+
 .tdx-card-head {
   display: flex;
   flex: none;

@@ -236,6 +236,50 @@ test('POST /main/create refuses while the main conversation is valid', async (t)
   assert.equal(r.body.error.code, 'main-exists')
 })
 
+const gapCard = { title: 'Connect', detail: 'Reads shared files', prompt: 'Show me this source' }
+const offered = { id: 'gap_one', what: 'Files', sightings: [], status: 'offered', statusAt: NOW, offeredAt: NOW, offer: gapCard }
+
+test('gap offer: fetch never starts the clock; shown is idempotent and a week of display ends the offer', async t => {
+  const { call, store } = await setup(t)
+  const day = 86_400_000
+  assert.deepEqual((await call('GET', '/gap-offer')).body, { offer: null })
+  await store.transact(tx => tx.putGap(offered))
+  const before = store.getState()
+  let time = NOW + 28 * day
+  store.now = () => time
+  const get = async () => (await call('GET', '/gap-offer')).body.offer
+  const shown = async () => (await call('POST', '/gap-offer/gap_one', { action: 'shown' })).body
+  assert.deepEqual(await get(), { id: offered.id, ...gapCard })
+  assert.equal(store.getGap(offered.id).firstShownAt, undefined)
+  assert.deepEqual(await shown(), { ok: true })
+  time += 7 * day - 1
+  assert.deepEqual(await shown(), { ok: true })
+  assert.equal(store.getGap(offered.id).firstShownAt, NOW + 28 * day)
+  assert.ok(await get())
+  assert.equal(store.getState(), before)
+  time++
+  assert.equal(await get(), null)
+  assert.equal(store.getGap(offered.id).statusReason, '无人理会')
+  assert.equal(store.getGap(offered.id).status, 'declined')
+  assert.equal(store.getState().lastUserSeenAt, NOW)
+  assert.equal((await call('POST', '/gap-offer/gap_one', { action: 'open' })).status, 404)
+})
+
+for (const action of ['open', 'dismiss', 'not-interested']) test(`gap offer: ${action} records presence but not event feedback`, async t => {
+  const { call, store } = await setup(t)
+  await store.transact(tx => tx.putGap(offered))
+  const before = store.getState()
+  store.now = () => NOW + 1234
+  assert.equal((await call('POST', '/gap-offer/gap_one', { action: 'other' })).status, 400)
+  assert.deepEqual((await call('POST', '/gap-offer/gap_one', { action })).body, { ok: true })
+  assert.deepEqual((await call('GET', '/gap-offer')).body, { offer: null })
+  assert.equal(store.getGap(offered.id).status, action === 'open' ? 'accepted' : 'declined')
+  assert.equal(store.getState().lastUserSeenAt, NOW + 1234)
+  assert.deepEqual(store.getState().paceRates, before.paceRates)
+  assert.deepEqual(store.getState().feedbackQueue, [])
+  assert.deepEqual(store.listEvents(), [])
+})
+
 test('presence queues one catch-up without rewriting state in the same hour', async t => {
   const { call, store } = await setup(t)
   await store.transact(tx => { tx.state.lastUserSeenAt = NOW - 86_400_000 })

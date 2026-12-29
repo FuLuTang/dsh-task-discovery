@@ -3,6 +3,7 @@
 
 import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
+import { expireOffer, reviewGaps } from './core/gaps.js'
 import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId, HOUR } from './core/util.js'
@@ -29,6 +30,87 @@ export function presenceOp(store, hourly = false) {
   return store.transact(tx => {
     if (!sameHour(tx.state.lastUserSeenAt, tx.now)) markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
   }, { silent: true })
+}
+
+const hasText = value => typeof value === 'string' && value.trim().length > 0
+
+export function noteGapOp(store, { what, kind, gapId, sessionId, note }) {
+  return store.transact(tx => {
+    if (![what, sessionId, note].every(hasText) || (kind != null && !hasText(kind))) return { ok: false, code: 'invalid-input' }
+    const gap = gapId == null ? {
+      id: makeId('gap'), what: what.trim(), ...(kind && { kind: kind.trim() }), sightings: [], status: 'open', statusAt: tx.now,
+    } : tx.getGap(gapId)
+    if (!gap) return { ok: false, code: 'not-found' }
+    if (gap.status !== 'open') return { ok: false, code: 'not-open' }
+    gap.sightings.push({ at: tx.now, sessionId: sessionId.trim(), note: note.trim() })
+    tx.putGap(gap)
+    return { ok: true, gap }
+  })
+}
+
+// Run in the same transaction as the read or decision; no extra timer or wake.
+function currentOffer(tx) {
+  const offered = tx.gaps().find(g => g.status === 'offered')
+  if (!offered) return null
+  const current = expireOffer(offered, tx.now)
+  if (current === offered) return offered
+  tx.putGap(current)
+  tx.bumpRev()
+  return null
+}
+
+export function reviewGapsOp(store) {
+  return store.transact(tx => currentOffer(tx) ? [] : reviewGaps(tx.gaps(), tx.now))
+}
+
+export function setGapOp(store, { gapId, offer, status, reason }) {
+  return store.transact(tx => {
+    currentOffer(tx)
+    const gap = tx.getGap(gapId)
+    if (!gap) return { ok: false, code: 'not-found' }
+    const visible = gap.status === 'offered'
+    if (!visible && gap.status !== 'open') return { ok: false, code: 'not-open' }
+    if (offer != null) {
+      const { title, detail, prompt } = offer
+      if (status != null || ![title, detail, prompt].every(hasText)) return { ok: false, code: 'invalid-input' }
+      if (!reviewGaps(tx.gaps(), tx.now).some(g => g.id === gapId)) return { ok: false, code: 'offer-unavailable' }
+      gap.offer = { title: title.trim(), detail: detail.trim(), prompt: prompt.trim() }
+      gap.offeredAt = tx.now
+      gap.status = 'offered'
+    } else {
+      if (!['resolved', 'dropped'].includes(status) || !hasText(reason)) return { ok: false, code: 'invalid-input' }
+      gap.status = status
+      gap.statusReason = reason.trim()
+    }
+    gap.statusAt = tx.now
+    tx.putGap(gap)
+    if (visible || offer) tx.bumpRev()
+    return { ok: true, gap }
+  })
+}
+
+export function gapOfferOp(store) {
+  return store.transact(tx => {
+    const gap = currentOffer(tx)
+    if (!gap) return { offer: null }
+    return { offer: { id: gap.id, ...gap.offer } }
+  }, { silent: true })
+}
+
+export function respondGapOp(store, id, action) {
+  return store.transact(tx => {
+    if (!['shown', 'open', 'dismiss', 'not-interested'].includes(action)) return { ok: false, code: 'invalid-input' }
+    const gap = currentOffer(tx)
+    if (gap?.id !== id) return { ok: false, code: 'not-found' }
+    if (action === 'shown') {
+      if (gap.firstShownAt == null) tx.putGap({ ...gap, firstShownAt: tx.now })
+      return { ok: true }
+    }
+    tx.putGap({ ...gap, status: action === 'open' ? 'accepted' : 'declined', statusAt: tx.now, statusReason: action })
+    markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
+    tx.bumpRev()
+    return { ok: true }
+  })
 }
 
 export function recordReportOp(store, relay, nothingNew) {

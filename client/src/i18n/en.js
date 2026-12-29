@@ -5,6 +5,7 @@ export default {
   ...admin,
   // The product name; other entries say {app} and get it at registration (i18n/index.js).
   'app.name': 'Task Discovery & Suggestions',
+  'dock.offer.note': 'Open the main conversation for help connecting this source. Dismiss this suggestion and it won’t come up again.',
   'dock.star.title': 'Enjoying it? Star the project on GitHub',
   'dock.star.detail': 'Click to open the project on GitHub in a new tab. You won’t see this message again.',
   'dock.region': 'Suggested next steps',

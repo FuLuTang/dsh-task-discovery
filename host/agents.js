@@ -35,7 +35,7 @@ import { activeRules } from './core/cli-allow.js'
 import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
-import { leadAddTool, nothingNewTool, sessionReadTools } from './tools-channel.js'
+import { gapTools, leadAddTool, nothingNewTool, sessionReadTools } from './tools-channel.js'
 import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
 export { MAIN_PRESET_ID, CHANNEL_PRESET_ID }
@@ -1039,7 +1039,7 @@ export function createAgentRuntime(deps) {
           whenFull: 'Do not add it now; if it matters more than the open leads, say so in your report.',
         }),
       ]
-      if (ch.builtin === 'conversation') own.push(...sessionReadTools({ conversation, now }))
+      if (ch.builtin === 'conversation') own.push(...sessionReadTools({ conversation, now }), ...gapTools(store))
       for (const spec of own) {
         arm.dispose.push(agent.ctx.tools.register(toDshTool(spec)))
         arm.ownTools.push(spec.name)

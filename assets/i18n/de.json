@@ -473,6 +473,7 @@
   "status.skippedForNow": "Übersprungen",
   "status.notInterested": "Kein Interesse",
   "app.name": "Aufgabensuche & Vorschläge",
+  "dock.offer.note": "Öffne den Hauptchat, um Hilfe beim Einrichten zu bekommen. Wenn du den Vorschlag schließt, erscheint er nicht mehr.",
   "dock.star.title": "Gefällt dir das Projekt? Gib ihm einen Stern auf GitHub",
   "dock.star.detail": "Ein Klick öffnet das Projekt auf GitHub in einem neuen Tab. Dieser Hinweis erscheint danach nicht mehr.",
   "dock.region": "Vorgeschlagene nächste Schritte",

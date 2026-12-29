@@ -9,7 +9,7 @@ import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
 import { brandSlugs } from './icon-assets.js'
-import { compact, fitList, leadAddTool, sessionReadTools } from './tools-channel.js'
+import { compact, fitList, gapTools, leadAddTool, sessionReadTools } from './tools-channel.js'
 import { localDateKey } from './core/budget.js'
 import { LEAD_OUTCOMES, leadNotYet } from './core/leads.js'
 import { CARD_DATES, clip, TITLE_TIMING } from './prompts.js'
@@ -688,6 +688,32 @@ Setting up a channel:
     },
     ...sessionReadTools({ conversation: deps.conversation, now }),
     ...leadTools(deps),
+    ...gapTools(store),
+    {
+      name: 'td_gap_set',
+      description: 'Write a suggestion card explaining what a proposed tool would read. For a replacement, the prompt must ask for a comparison with the current tool before any switch. Alternatively, mark the gap resolved or dropped with a reason.',
+      parameters: {
+        gapId: { type: 'string', required: true, description: 'Gap id from td_gap_list.' },
+        offer: {
+          type: 'object', additionalProperties: false,
+          properties: {
+            title: { type: 'string', required: true, description: 'Short card title.' },
+            detail: { type: 'string', required: true, description: 'What the user would gain and what the tool would read.' },
+            prompt: { type: 'string', required: true, description: 'Message prefilled in the main conversation for the user to review.' },
+          },
+        },
+        status: { type: 'string', enum: ['resolved', 'dropped'] },
+        reason: { type: 'string', description: 'Why the gap is resolved or no longer worth pursuing.' },
+      },
+      async execute({ gapId, offer, status, reason }) {
+        const card = isPlainObject(offer) && status === undefined && reason === undefined
+        const close = offer === undefined && ['resolved', 'dropped'].includes(status) && typeof reason === 'string' && reason.trim()
+        if (!card && !close) throw new Error('Provide either offer or status with reason.')
+        const res = await ops.setGapOp(store, offer ? { gapId, offer } : { gapId, status, reason })
+        if (!res.ok) throw new Error(res.code)
+        return compact({ id: res.gap.id, status: res.gap.status })
+      },
+    },
   ]
   return tools
 }
@@ -777,4 +803,5 @@ export const MAIN_TOOL_NAMES = Object.freeze([
   'td_notes_write', 'td_config',
   'td_sessions_changed', 'td_session_tail',
   'td_lead_add', 'td_lead_list', 'td_lead_close',
+  'td_gap_list', 'td_gap_note', 'td_gap_set',
 ])

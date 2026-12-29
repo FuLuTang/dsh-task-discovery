@@ -93,7 +93,8 @@ export function planStrip({ available, gap, naturals, minWidth, moreWidth }) {
 export function planSuggestionStrip(items, measured, available, gap) {
   const ready = available > 0 && measured?.naturals.length === items.length
   const plan = ready ? planStrip({ ...measured, available, gap }) : null
-  if (!items.at(-1)?.projectStar || plan?.hidden === 0) return { items, natural: measured, plan }
+  const last = items.at(-1)
+  if (!(last?.projectStar || last?.offerId) || plan?.hidden === 0) return { items, natural: measured, plan }
   const real = items.slice(0, -1)
   if (!ready) return { items: real, natural: null, plan: null }
   const natural = { ...measured, naturals: measured.naturals.slice(0, -1), actions: measured.actions.slice(0, -1) }

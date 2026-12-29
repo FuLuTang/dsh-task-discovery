@@ -173,6 +173,7 @@
 
 /** @typedef {'open'|'closed'} LeadStatus */
 /** @typedef {'told'|'noted'|'nothing'|'dropped'} LeadOutcome */
+/** @typedef {'open'|'offered'|'accepted'|'declined'|'resolved'|'dropped'} GapStatus */
 
 /**
  * A note that something is worth finding out but has not been found out yet,
@@ -190,6 +191,21 @@
  * @property {LeadOutcome|null} outcome how it was closed
  * @property {string|null} conclusion what was found, kept on record (at most 4000 characters, longer text is cut and marked)
  * @property {string|null} eventId the suggestion made from it (can be set later)
+ */
+
+/**
+ * A durable record of a source or tool gap and its supporting observations.
+ * @typedef {object} TdGap
+ * @property {string} id
+ * @property {string} what
+ * @property {string} [kind]
+ * @property {{at:number, sessionId:string, note:string}[]} sightings
+ * @property {GapStatus} status
+ * @property {number} statusAt
+ * @property {string} [statusReason]
+ * @property {{title:string, detail:string, prompt:string}} [offer]
+ * @property {number} [offeredAt]
+ * @property {number} [firstShownAt]
  */
 
 /**

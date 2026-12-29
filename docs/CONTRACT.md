@@ -404,7 +404,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `GET /channels` 每项另有 `warnings: {code, message}[]`。目前只有 `writable-paths-ignored-by-scripts`。
 - `POST /run` 返回 `{ started: true }` 或 `{ started: false, reason }`。
 - 脚本 `timeoutSec` 上限 600。
-- 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具、`td_lead_add` 与 `td_nothing_new`）。`tools: null` 表示不限制。
+- 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具、`td_gap_list`、`td_gap_note`、`td_lead_add` 与 `td_nothing_new`）。`tools: null` 表示不限制。
 - 新装和升级都会补齐内置渠道，可停用、不可删除。内置「本机环境」（`machine`）初始无脚本，只有脚本发现待处理变化时才自动唤醒，向主对话报告新增的工具与信息来源，由主对话判断是否建渠道。它不交初次或恢复后的全貌，不做静默自查，仍可手动唤醒。配置和渠道发现请求都带 `DISCOVERY_REACH`，仅在本机环境已启用且没有脚本时提醒主对话为它写脚本。
 - 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`investigationsPerDay`、`debug`。
 - 插件回合期间，由该会话派生的子会话（逐层）的模型调用计入该回合的用量和失控保护；渠道会话的后代沿用该渠道的工具限制。
@@ -745,7 +745,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 - 主对话目标：了解用户（在忙什么、在意什么、和谁有关、材料在哪），有意识地在工作中形成并记在笔记里；建议分提醒与发现两类，发现的定义见 §23，不列固定的对照类型。「用户不用动手」不是终点：可能牵涉用户别的事时记成线索。
 - 读内容主要交给渠道（读得便宜、原始内容不占主对话），所以主对话对一个来源的了解主要来自报告和回答；需要复核原件时主对话可以自己直接看。
-- 渠道读变化的内容（消息的正文、文档的新内容、一次改动的内容），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步，并要求渠道指令写上渠道判断「什么对用户要紧」所需要知道的关于用户的事，情况变了就更新。内置对话渠道：用户在对话里反复提到某个这台机器读不到的地方（应用、网站、账号）时在报告里说出来。渠道的「安静唤醒」消息说明脚本可能瞎了，要用脚本以外的办法核对来源。
+- 渠道读变化的内容（消息的正文、文档的新内容、一次改动的内容），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步，并要求渠道指令写上渠道判断「什么对用户要紧」所需要知道的关于用户的事，情况变了就更新。内置对话渠道：用户想从某处取东西但本机读不到，记为缺口（§30）。渠道的「安静唤醒」消息说明脚本可能瞎了，要用脚本以外的办法核对来源。
 - **预算不告诉模型**：系统提示词、常驻上下文、渠道唤醒与提问消息、工具说明里都不出现剩余次数或「计入预算」；`task-discovery:budget` 常驻上下文已删除。预算机制本身不变：每日上限照常，到顶时 `WRAP_UP_NOTICE` 让当前回合收工；`td_channel_run_scripts` 被预算拦下时结果照常说明原因。
 - 其他对话看到的来源表（`renderSourcesContext`）总长上限 `SOURCES_CONTEXT_MAX` = 4000 字符，超出的渠道合成一行「N more sources not listed」。
 - 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。不提供固定的笔记模板。
@@ -796,3 +796,13 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 启用回顾时，在场记录相隔至少 24 小时，持久化一次 `catchUp={since,at,roundDone:false}`。下一可用心跳优先跑一轮脚本和合批检查。若同渠道检查已在进行，等待它的结果；忙碌、未开始或零调用失败的渠道放进 `retry` 等待补查，已花过调用的失败不反复补查。没有实际启动任何检查的批次不推进 `lastChannelBatchAt`。
 
 检查完成后沿用开场回顾等待回传，再以 `source:'review'` 汇总。`awayReports` 按 `channelId` 记录最近 40 条有内容的报告摘要（每条最多 480 字符），删除渠道时一并移除该渠道的摘要。补齐附上离开以来的摘要（按外部内容包裹）、现存条目、期间自动关闭的条目和待处理的用户反馈；成功后只移除这批已送达的反馈。仍有效的保留，过期的关闭，有后果则另写新行动；未点击不算拒绝，墓碑不复活。回合实际运行后清除标志及摘要；重复在场上报不重复安排。`investigationsPerDay=0` 时清除归来标志和已积累的摘要，关闭期间不再积累。
+
+## 30. 累积档：来源和工具缺口
+
+独立的 `gaps.json` 保存数组，旧档没有该文件即为空。每条含 `id, what, kind?, sightings:[{at,sessionId,note}], status, statusAt, statusReason?, offer?:{title,detail,prompt}, offeredAt?, firstShownAt?`，时间为毫秒。`what` 标明读不到的来源或需要替代的工具，`note` 是一句不含私事或原文的转述。缺口不占线索池和推荐列表，不计入普通推荐的反馈、有效变化及调频统计。
+
+- 主对话与内置对话渠道有 `td_gap_list`、`td_gap_note`。前者列出 `id, what, status, reason?`，含已拒绝或作废的记录；长列表用 `offset`、`nextOffset` 翻页。后者接收 `what, sessionId, note`，已有同一需求时用 `gapId` 追加到原来的 `open` 记录，时间由宿主填写。
+- 只有主对话能用 `td_gap_set`：给 `gapId` 写入 `offer` 使其从 `open` 进入 `offered`，或者用 `status` 和 `reason` 把 `open` 或 `offered` 记为 `resolved`（已有办法）或 `dropped`（不值得建议）。用户操作的结果为 `accepted` 或 `declined`。结束后不得重新打开该记录。
+- 最近 60 天内至少 3 笔、至少 2 个不同的会话、首末相隔至少 7 天，才算成熟。一次最多有 1 条 `offered`，下一张距上一张结束至少 14 天；未出卡就作废的记录不触发冷却。主对话回顾与实际写卡共用判定，后者在事务内执行。回顾只附符合条件的缺口，渠道内容用 `fenceExternal` 包裹，不额外唤醒模型；规则数值不写入模型上下文或工具返回。
+- `GET /task-discovery/api/gap-offer` 返回 `{offer:{id,title,detail,prompt}|null}`，取卡或测宽不开始计时。仅在全局列表有空位时由前端显示。`POST /task-discovery/api/gap-offer/:id` 接收 `{action}`，成功返回 `{ok:true}`。`shown` 仅首次记 `firstShownAt`，重复无影响，不算在场。`open` 表示用户接受进入主对话查看建议，前端负责跳转与预填，不代表授权安装；`dismiss`、`not-interested` 均视为拒绝。这三种用户操作刷新在场时间。未知动作 400，非当前卡片 404。
+- 首次显示满 7 天无人操作，自动记 `declined`，原因为「无人理会」，结束时间取真实到期时刻。取卡、操作、回顾及写卡时顺带处理到期，无单独定时任务。卡片出现或消失时更新 `rev`，仅记一笔或首次展示不更新。

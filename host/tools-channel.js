@@ -5,6 +5,7 @@
 // them with DSH defineTool. Results are compact text for the model.
 
 import { clip } from './prompts.js'
+import { noteGapOp } from './ops.js'
 
 /**
  * @typedef {object} ToolSpec
@@ -175,6 +176,44 @@ export function nothingNewTool({ mark }) {
       return 'Noted. End the turn with one short sentence.'
     },
   }
+}
+
+/**
+ * Shared only by the built-in conversation channel and the main agent.
+ * @param {import('./store.js').Store} store
+ * @returns {ToolSpec[]}
+ */
+export function gapTools(store) {
+  return [
+    {
+      name: 'td_gap_list',
+      description: 'List recorded gaps in access to sources and tools, including those the user declined and those that were dropped.',
+      parameters: {
+        offset: { type: 'integer', description: 'Number of entries to skip.' },
+      },
+      execute(a) {
+        const offset = Number.isInteger(a?.offset) && a.offset > 0 ? a.offset : 0
+        const gaps = store.listGaps().slice(offset).map(({ id, what, status, statusReason }) => ({ id, what, status, reason: statusReason }))
+        const fit = fitList(gaps)
+        return compact({ gaps: fit.items, ...(fit.omitted ? { nextOffset: offset + fit.items.length } : {}) })
+      },
+    },
+    {
+      name: 'td_gap_note',
+      description: 'Record when the user wanted something from a source this machine could not read, or when an existing tool kept failing and needs a replacement. Name only the source or tool, without private details.',
+      parameters: {
+        what: { type: 'string', required: true, description: 'The inaccessible source or unreliable tool.' },
+        gapId: { type: 'string', description: 'Existing entry for the same need in td_gap_list.' },
+        sessionId: { type: 'string', required: true, description: 'ID of the conversation where this happened.' },
+        note: { type: 'string', required: true, description: 'Brief paraphrase of the access problem, without personal details or quotes.' },
+      },
+      async execute({ what, gapId, sessionId, note }) {
+        const res = await noteGapOp(store, { what, gapId, sessionId, note })
+        if (!res.ok) throw new Error(res.code)
+        return compact({ id: res.gap.id, status: res.gap.status })
+      },
+    },
+  ]
 }
 
 /** What a lead is and what goes in it (td_lead_add, main and channel conversations). */

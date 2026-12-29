@@ -5,6 +5,7 @@ import { SafeDock as Dock } from './Dock.jsx'
 import { createStarSource } from './star.js'
 import { apiRequest } from '../api/http.js'
 import { openWithDraft } from '../admin/main-draft.js'
+import { adminApi } from '../admin/api.js'
 
 /**
  * @param {object} ctx - Client plugin context (slots, locale injected).
@@ -31,6 +32,10 @@ export function registerDock(ctx, shared) {
   // churn would defeat the component's memoization.
   const actions = Object.freeze({
     finishStar: star.finish,
+    finishOffer: (id, action) => store.finishOffer(id, action, async text => {
+      const { sessionId } = await adminApi.openMain()
+      return openWithDraft({ sessionId, text, openSession, inputFor: conversationInput })
+    }),
     markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
     markSkipped: (id, sessionId, reason) => { void store.markSkipped(id, sessionId, reason) },
     /** Mark clicked only when `work` (resolves true) got the prompt into a composer. */

@@ -14,6 +14,11 @@ const ev = (id, over = {}) => ({
   id, title: id, prompt: 'p', channelId: 'ch', icon: null, anchor: null,
   createdAt: T0, verifiedAt: T0, firstShownAt: null, lastShownAt: null, shownDays: 0, status: 'active', statusReason: null, statusAt: null, ...over,
 })
+const gap = (id, over = {}) => ({
+  id, what: 'a source this machine cannot read', kind: 'source',
+  sightings: [{ at: T0, sessionId: 's1', note: 'wants information from the source' }],
+  status: 'open', statusAt: T0, ...over,
+})
 
 async function tmp(t) {
   const dir = await mkdtemp(join(tmpdir(), 'td-store-'))
@@ -67,6 +72,27 @@ test('memory store: thrown body and failed commit leave memory unchanged', async
   // queue keeps working after a failure
   await store.transact((tx) => { tx.putEvent(ev('c')) })
   assert.ok(store.getEvent('c'))
+})
+
+test('memory store: gaps are independent records with transaction and store reads', async () => {
+  const backend = createMemoryBackend()
+  const store = createStore({ backend, now: () => T0 })
+  await store.load()
+  assert.deepEqual(store.listGaps(), [])
+  await store.transact((tx) => {
+    tx.putGap(gap('g1'))
+    assert.equal(tx.getGap('g1').status, 'open')
+    assert.deepEqual(tx.gaps().map((g) => g.id), ['g1'])
+  })
+  assert.equal(store.getState().rev, 0, 'gap changes do not bump rev by default')
+  assert.equal(store.getGap('g1').what, 'a source this machine cannot read')
+  await store.transact((tx) => tx.putGap({ ...tx.getGap('g1'), status: 'offered', offeredAt: T0 }))
+  assert.equal(store.listGaps()[0].status, 'offered')
+  await store.transact((tx) => { tx.putGap({ ...tx.getGap('g1'), status: 'accepted' }); tx.bumpRev() })
+  assert.equal(store.getState().rev, 1, 'callers can explicitly bump rev for visible gap changes')
+  backend.failCommits = 1
+  await assert.rejects(store.transact((tx) => tx.putGap(gap('g2'))), /simulated commit failure/)
+  assert.equal(store.getGap('g2'), undefined)
 })
 
 test('transactions are serialized', async () => {
@@ -127,6 +153,29 @@ test('json store: persists, reloads, buckets by month, logs, removes deleted', a
   assert.equal(s3.getEvent('old'), undefined)
   // no temp files left behind
   assert.ok(!(await readdir(dir)).some((n) => n.includes('.tmp-')))
+})
+
+test('json store: gaps persist independently and absent gaps upgrade to empty', async (t) => {
+  const dir = await tmp(t)
+  const s1 = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s1.load()
+  await s1.transact((tx) => tx.putGap(gap('g1', { offer: { title: 'Source', detail: 'Details', prompt: 'Check the source' } })))
+  await s1.close()
+  const s2 = createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  await s2.load()
+  assert.equal(s2.failure, null)
+  assert.deepEqual(s2.listGaps(), [gap('g1', { offer: { title: 'Source', detail: 'Details', prompt: 'Check the source' } })])
+  await s2.close()
+
+  const oldDir = await tmp(t)
+  const old = createStore({ backend: createJsonFileBackend({ dir: oldDir }), now: () => T0 })
+  await old.load()
+  await old.close()
+  assert.deepEqual((await readdir(oldDir)).filter((name) => name === 'gaps.json'), [])
+  const upgraded = createStore({ backend: createJsonFileBackend({ dir: oldDir }), now: () => T0 })
+  await upgraded.load()
+  assert.equal(upgraded.failure, null)
+  assert.deepEqual(upgraded.listGaps(), [])
 })
 
 test('json store: corrupt file is preserved and store goes read-only', async (t) => {

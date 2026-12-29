@@ -68,6 +68,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       >
         <div className="tdx-card-prompt-text">{item.detail}</div>
       </div>
+      {item.offerId ? <small className="tdx-offer-note">{t('dock.offer.note')}</small> : null}
       {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
           the prompt in a conversation linked in the title instead. */}
       {item.scope === 'other' && titleSessionLinks(item.title).length ? (

@@ -134,7 +134,7 @@ function fakeDsh() {
   }
   const services = {
     agents: { get: (id) => live.get(id), list: () => [...live.values()] },
-    tools: { getAll: () => [{ name: 'read' }, { name: 'bash' }], include: () => () => {} },
+    tools: { getAll: () => [{ name: 'read' }, { name: 'bash' }], include: (registry) => { env.mainRegistry = registry; return () => {} } },
     agentPresets: { register: async () => async () => {}, mount: async () => {}, list: async () => [], serviceFor: () => undefined },
     approval: { overrideOf: (s) => env.approval.get(s.id), config: { policy: 'ask' } },
     sandboxPolicy: { overrideOf: () => 'workspace-write' },
@@ -1266,6 +1266,24 @@ test('start: services that come up after the plugin are waited for, then the run
 
 // ---------------------------------------------------------------------------
 // leads and the review wake (CONTRACT §23)
+
+test('缺口工具仅在主对话和内置对话渠道注册，后者不能写卡片', async (t) => {
+  const { store, f, main, child } = await setup(t)
+  const conv = f.env.live.get('s_conv')
+  const names = agent => [...agent.registered.map(x => x.name), ...(f.env.mainRegistry.sets.get(agent.id) ?? [])].filter(n => n.startsWith('td_gap_'))
+  assert.deepEqual(names(main), ['td_gap_list', 'td_gap_note', 'td_gap_set'])
+  assert.deepEqual(names(conv), ['td_gap_list', 'td_gap_note'])
+  assert.deepEqual(names(f.env.live.get('s_machine')), [])
+  assert.deepEqual(names(child), [])
+  const descendant = f.env.agent('descendant', { parent: conv.id })
+  f.env.createdEvent(descendant)
+  await tick()
+  assert.deepEqual(names(descendant), [])
+  const note = conv.registered.find(x => x.name === 'td_gap_note')
+  const { id } = JSON.parse(await note.execute({ what: '资料库', sessionId: 'original', note: '本机无法读取' }))
+  assert.equal(store.getGap(id).sightings[0].sessionId, 'original')
+  assert.ok(main.restricted.length === 0)
+})
 
 test('leads: every channel conversation has td_lead_add; its leads come from that channel', async (t) => {
   const { store, f, child, chId } = await setup(t)

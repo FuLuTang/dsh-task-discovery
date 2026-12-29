@@ -435,6 +435,18 @@ export function createApiHandler(deps) {
     })),
     { method: 'GET', path: /^\/stream$/, stream: true, handle: () => undefined },
     {
+      method: 'GET', path: /^\/gap-offer$/,
+      handle: ({ store }) => ops.gapOfferOp(store),
+    },
+    {
+      method: 'POST', path: /^\/gap-offer\/([^/]+)$/,
+      async handle({ store, params, body }) {
+        const res = await ops.respondGapOp(store, decodeParam(params[0]), asObject(await body()).action)
+        if (!res.ok) throw opError(res)
+        return res
+      },
+    },
+    {
       method: 'POST', path: /^\/presence$/,
       async handle({ store }) {
         await ops.presenceOp(store, true)

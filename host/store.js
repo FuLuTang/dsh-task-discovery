@@ -17,6 +17,7 @@ import { LEAD_STATUSES } from './core/leads.js'
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
 /** @typedef {import('./core/types.js').TdChannel} TdChannel */
 /** @typedef {import('./core/types.js').TdLead} TdLead */
+/** @typedef {import('./core/types.js').TdGap} TdGap */
 /** @typedef {import('./core/types.js').TdLogEntry} TdLogEntry */
 
 export const STORE_FORMAT = 'dsh-task-discovery-store'
@@ -84,6 +85,7 @@ export function normalizeState(raw) {
  * @property {TdChannel[]} channels
  * @property {TdEvent[]} events
  * @property {TdLead[]} leads
+ * @property {TdGap[]} gaps
  * @property {TdLogEntry[]} log  oldest first, at most the newest `logCap`
  * @property {number} logTotal
  * @property {{file:string, message:string}[]} problems  non-empty means "do not write"
@@ -101,6 +103,8 @@ export function normalizeState(raw) {
  * @property {string[]} channelsDeleted
  * @property {boolean} leadsChanged
  * @property {TdLead[]} leads  the whole pool
+ * @property {boolean} gapsChanged
+ * @property {TdGap[]} gaps the whole gap pool
  * @property {TdLogEntry[]} log
  */
 
@@ -144,6 +148,7 @@ class Transaction {
     /** @private @type {Map<string, TdEvent|null>} */ this._events = new Map()
     /** @private @type {Map<string, TdChannel|null>} */ this._channels = new Map()
     /** @private @type {TdLead[]|null} */ this._leads = null
+    /** @private @type {TdGap[]|null} */ this._gaps = null
     /** @private @type {TdLogEntry[]} */ this._log = []
     /** @private */ this._bump = false
   }
@@ -234,6 +239,26 @@ class Transaction {
     this._leads = deepClone([...leads])
   }
 
+  /** The whole gap pool (read-only objects; copy before changing). @returns {readonly TdGap[]} */
+  gaps() {
+    return this._gaps ?? this._store._gaps
+  }
+
+  /** @param {string} id @returns {TdGap|undefined} */
+  getGap(id) {
+    const gap = this.gaps().find((g) => g.id === id)
+    return gap ? deepClone(gap) : undefined
+  }
+
+  /** @param {TdGap} gap */
+  putGap(gap) {
+    const gaps = [...this.gaps()]
+    const index = gaps.findIndex((g) => g.id === gap.id)
+    if (index < 0) gaps.push(deepClone(gap))
+    else gaps[index] = deepClone(gap)
+    this._gaps = gaps
+  }
+
   /**
    * Append a change-log entry.
    * @param {Partial<TdLogEntry> & Pick<TdLogEntry,'target'|'targetId'|'action'>} entry
@@ -267,6 +292,7 @@ class StoreImpl {
     /** @type {Map<string, TdEvent>} */ this._events = new Map()
     /** @type {Map<string, TdChannel>} */ this._channels = new Map()
     /** @type {readonly TdLead[]} */ this._leads = deepFreeze([])
+    /** @type {readonly TdGap[]} */ this._gaps = deepFreeze([])
     /** @type {TdLogEntry[]} */ this._log = []
     this._logTotal = 0
     /** @type {{code:'store-failed', message:string}|null} */ this.failure = null
@@ -292,6 +318,7 @@ class StoreImpl {
     for (const ev of data.events) this._events.set(ev.id, deepFreeze(ev))
     for (const ch of data.channels) this._channels.set(ch.id, deepFreeze(ch))
     this._leads = deepFreeze([...data.leads])
+    this._gaps = deepFreeze([...(data.gaps ?? [])])
     this._config = deepFreeze(isPlainObject(data.config) ? data.config : {})
     const state = normalizeState(data.state)
     state.lastUserSeenAt ??= this.now()
@@ -360,6 +387,16 @@ class StoreImpl {
   /** @param {string} id */
   getLead(id) {
     return this._leads.find((l) => l.id === id)
+  }
+
+  /** Gap records. @returns {TdGap[]} */
+  listGaps() {
+    return [...this._gaps]
+  }
+
+  /** @param {string} id */
+  getGap(id) {
+    return this._gaps.find((g) => g.id === id)
   }
 
   /** @returns {TdChannel[]} */
@@ -435,6 +472,7 @@ class StoreImpl {
       } else if (!base || stableStringify(base) !== stableStringify(ch)) channelsPut.push(id)
     }
     const leadsChanged = tx._leads !== null && stableStringify(tx._leads) !== stableStringify(this._leads)
+    const gapsChanged = tx._gaps !== null && stableStringify(tx._gaps) !== stableStringify(this._gaps)
     const configChanged = tx._config !== null && stableStringify(tx._config) !== stableStringify(this._config)
     let nextState = tx._state ?? this._state
     let stateChanged = tx._state !== null && stableStringify(tx._state) !== stableStringify(this._state)
@@ -444,7 +482,7 @@ class StoreImpl {
       nextState = { ...(tx._state ?? deepClone(this._state)), rev: this._state.rev + 1 }
       stateChanged = true
     }
-    const nothing = !stateChanged && !configChanged && !leadsChanged && !eventsPut.length && !eventsDeleted.length && !channelsPut.length && !channelsDeleted.length && !tx._log.length
+    const nothing = !stateChanged && !configChanged && !leadsChanged && !gapsChanged && !eventsPut.length && !eventsDeleted.length && !channelsPut.length && !channelsDeleted.length && !tx._log.length
     if (nothing) return result
 
     /** @type {CommitView} */
@@ -465,6 +503,8 @@ class StoreImpl {
           channelsDeleted,
           leadsChanged,
           leads: tx._leads ?? [...this._leads],
+          gapsChanged,
+          gaps: tx._gaps ?? [...this._gaps],
           log: tx._log,
         },
         view,
@@ -486,6 +526,7 @@ class StoreImpl {
       for (const id of before.keys()) if (!after.has(id)) leadIds.push(id)
       this._leads = deepFreeze(/** @type {TdLead[]} */ (tx._leads))
     }
+    if (gapsChanged) this._gaps = deepFreeze(/** @type {TdGap[]} */ (tx._gaps))
     if (configChanged) this._config = deepFreeze(/** @type {Record<string,unknown>} */ (tx._config))
     if (stateChanged) this._state = deepFreeze(nextState)
     if (tx._log.length) {
@@ -541,7 +582,7 @@ export function createStore(opts) {
 // Memory backend (tests, and placeholder when the real store cannot open).
 
 /**
- * @param {{state?:unknown, config?:unknown, channels?:TdChannel[], events?:TdEvent[], leads?:TdLead[], log?:TdLogEntry[]}} [initial]
+ * @param {{state?:unknown, config?:unknown, channels?:TdChannel[], events?:TdEvent[], leads?:TdLead[], gaps?:TdGap[], log?:TdLogEntry[]}} [initial]
  */
 export function createMemoryBackend(initial = {}) {
   const data = {
@@ -550,6 +591,7 @@ export function createMemoryBackend(initial = {}) {
     /** @type {Map<string,TdChannel>} */ channels: new Map((initial.channels ?? []).map((c) => [c.id, deepClone(c)])),
     /** @type {Map<string,TdEvent>} */ events: new Map((initial.events ?? []).map((e) => [e.id, deepClone(e)])),
     /** @type {TdLead[]} */ leads: deepClone(initial.leads ?? []),
+    /** @type {TdGap[]} */ gaps: deepClone(initial.gaps ?? []),
     /** @type {TdLogEntry[]} */ log: deepClone(initial.log ?? []),
   }
   return {
@@ -566,6 +608,7 @@ export function createMemoryBackend(initial = {}) {
         channels: [...data.channels.values()].map(deepClone),
         events: [...data.events.values()].map(deepClone),
         leads: deepClone(data.leads),
+        gaps: deepClone(data.gaps),
         log: deepClone(data.log.slice(-logCap)),
         logTotal: data.log.length,
         problems: [],
@@ -585,6 +628,7 @@ export function createMemoryBackend(initial = {}) {
       for (const id of c.channelsPut) data.channels.set(id, deepClone(/** @type {TdChannel} */ (view.getChannel(id))))
       for (const id of c.channelsDeleted) data.channels.delete(id)
       if (c.leadsChanged) data.leads = deepClone(c.leads)
+      if (c.gapsChanged) data.gaps = deepClone(c.gaps)
       data.log.push(...deepClone(c.log))
     },
     async close() {},
@@ -600,6 +644,7 @@ export function createMemoryBackend(initial = {}) {
 //   config.json               raw config values
 //   channels/<id>.json        one file per channel
 //   leads.json                the whole lead pool (array); absent = empty pool
+//   gaps.json                 the whole gap pool (array); absent = empty pool
 //   events/<YYYY-MM>.json     events bucketed by createdAt month (UTC); a change
 //                             rewrites only its bucket, so old tombstones are
 //                             not rewritten when recent events change
@@ -679,6 +724,7 @@ export function createJsonFileBackend({ dir, fs = fsp, now = Date.now }) {
     config: join(dir, 'config.json'),
     channels: join(dir, 'channels'),
     leads: join(dir, 'leads.json'),
+    gaps: join(dir, 'gaps.json'),
     events: join(dir, 'events'),
     log: join(dir, 'log'),
   }
@@ -781,6 +827,16 @@ export function createJsonFileBackend({ dir, fs = fsp, now = Date.now }) {
         })) ?? []
       )
 
+      const gaps = /** @type {TdGap[]} */ (
+        (await readJson(paths.gaps, (v) => {
+          if (!Array.isArray(v)) return 'gaps must be an array'
+          for (const g of v) {
+            if (!isPlainObject(g) || typeof g.id !== 'string' || typeof g.what !== 'string' || !Array.isArray(g.sightings) || !['open', 'offered', 'accepted', 'declined', 'resolved', 'dropped'].includes(g.status)) return 'malformed gap record'
+          }
+          return null
+        })) ?? []
+      )
+
       /** @type {TdEvent[]} */
       const events = []
       buckets.clear()
@@ -822,7 +878,7 @@ export function createJsonFileBackend({ dir, fs = fsp, now = Date.now }) {
           }
         }
       }
-      return { state, config, channels, events, leads, log: log.slice(-logCap), logTotal, problems }
+      return { state, config, channels, events, leads, gaps, log: log.slice(-logCap), logTotal, problems }
     },
 
     async commit(c, view) {
@@ -861,6 +917,7 @@ export function createJsonFileBackend({ dir, fs = fsp, now = Date.now }) {
       }
       for (const id of c.channelsDeleted) await fs.rm(join(paths.channels, `${fileNameFor(id)}.json`), { force: true })
       if (c.leadsChanged) await atomicWriteFile(paths.leads, JSON.stringify(c.leads), fs)
+      if (c.gapsChanged) await atomicWriteFile(paths.gaps, JSON.stringify(c.gaps), fs)
       if (c.configChanged) await atomicWriteFile(paths.config, JSON.stringify(c.config, null, 2), fs)
       if (c.stateChanged) await atomicWriteFile(paths.state, JSON.stringify(c.state), fs)
       if (c.log.length) {

@@ -62,6 +62,38 @@ test('tool list matches the declared names and every name has the td_ prefix', a
   }
 })
 
+test('缺口工具：追加到原记录，列表保留拒绝和作废状态，不返回证据或规则', async () => {
+  const { store, tool, specs } = await setup()
+  const note = tool('td_gap_note')
+  const input = { what: '资料库', sessionId: 's_a', note: '工具读取失败' }
+  const { id } = JSON.parse(await note(input))
+  await note({ ...input, gapId: id, sessionId: 's_b' })
+  assert.deepEqual(store.getGap(id).sightings.map(x => x.sessionId), ['s_a', 's_b'])
+  await store.transact(tx => tx.putGap({ id: 'old', what: '旧来源', status: 'declined', statusAt: NOW, sightings: [] }))
+  await tool('td_gap_set')({ gapId: id, status: 'dropped', reason: '找不到合适的接入方式' })
+  const { gaps } = JSON.parse(await tool('td_gap_list')({}))
+  assert.deepEqual(gaps.find(x => x.id === id), { id, what: input.what, status: 'dropped', reason: '找不到合适的接入方式' })
+  assert.equal(gaps.find(x => x.id === 'old').status, 'declined')
+  await assert.rejects(note({ ...input, gapId: 'old' }), /not-open/)
+  for (const spec of specs.filter(s => s.name.startsWith('td_gap_'))) assert.doesNotMatch(JSON.stringify(spec), /\d/)
+})
+
+test('缺口工具：建议卡与关闭互斥，关闭必须说明原因，不能代用户表态', async () => {
+  const { store, tool } = await setup()
+  const set = tool('td_gap_set')
+  const gapId = 'ready'
+  const sightings = [9, 5, 0].map(days => ({ at: NOW - days * 86400000, sessionId: `s_${days}`, note: '读取失败' }))
+  await store.transact(tx => tx.putGap({ id: gapId, what: '资料库', status: 'open', statusAt: NOW, sightings }))
+  const offer = { title: '连接资料库', detail: '读取公开目录', prompt: '请帮我连接资料库' }
+  for (const invalid of [{}, { offer, reason: '冲突' }, { offer, status: 'resolved' }, { status: 'resolved' }, { status: 'declined', reason: '代用户拒绝' }]) {
+    await assert.rejects(set({ gapId, ...invalid }), /either offer or status/)
+  }
+  await set({ gapId, offer })
+  assert.deepEqual(store.getGap(gapId).offer, offer)
+  await set({ gapId, status: 'resolved', reason: '现有工具已能读取' })
+  assert.equal(store.getGap(gapId).status, 'resolved')
+})
+
 test('event create: create, same anchor updates, tombstones reported, list full', async () => {
   const { store, tool } = await setup()
   const create = tool('td_event_create')

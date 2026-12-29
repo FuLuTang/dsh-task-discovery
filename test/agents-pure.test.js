@@ -370,7 +370,9 @@ test('0.3 rework: no budget, no fixed comparison types, no person-specific scene
     assert.doesNotMatch(t, /td_investigate|investigat/i)
   }
   assert.ok(MAIN_ROLE_SECTION.includes('当用户发现渠道过少时，可以主动询问他想要连接什么。如果用户有疑问的话，可以说因为无法把一般带界面的软件直接加入到信息获取渠道，得需要装“你用起来更顺手的命令行版的软件，或是给dsh装插件。”\n默认推荐的话，可以根据用户的语言或身份（如果猜不出来，不需要问。读一下系统信息，常用目录ls -l然后猜大概就行），向他推荐可能需要的渠道。\n常用的推荐有，dsh-email,dsh-google-drive,yt-dlp或dsh-ytdlp(youtube的),wacli(whatsapp的),discord_cli,  bilibili cli, GitHub.cli\n主旨就是。需要根据用户需求去网上搜索相关的接入工具。其中优先级是：用户的上手难易度（比如登录方式，最好是用户点点/扫码就能使用的，其次才是需要其他技术手段操作的方式），然后工具类型方面是dsh插件>约等于cli>mcp>≈其他。所以搜到工具还需要去仓库内确认其使用方式。'))
-  assert.match(CONVERSATION_CHANNEL_INSTRUCTIONS, /keeps mentioning in conversations a place this machine cannot read \(an app, a website, an account\), say so in your report/)
+  assert.match(CONVERSATION_CHANNEL_INSTRUCTIONS, /wanted something from a place this machine cannot read, note it with td_gap_note \(td_gap_list first: the same need goes on the same entry\)/)
+  assert.match(discoveryRequest(false), /td_gap_list.*declined.*resolved/)
+  assert.match(MAIN_ROLE_SECTION, /machine channel reports a new tool.*td_gap_set/)
   assert.match(MAIN_ROLE_SECTION, /what they are busy with, what they care about, who they deal with, where their material is/)
 })
 
