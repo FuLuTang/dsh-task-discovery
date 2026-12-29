@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createStarSource, starDue, STAR_DELAY_MS, withStar } from '../client/src/dock/star.js'
+import { planStrip, planSuggestionStrip } from '../client/src/dock/row-layout.js'
 
 const start = 1_800_000_000_000
 const due = start + 72 * 60 * 60 * 1000
@@ -11,6 +12,7 @@ function makeBrowser() {
     localStorage: {
       getItem: key => data.get(key) ?? null,
       setItem: (key, value) => data.set(key, value),
+      removeItem: key => data.delete(key),
     },
     opened: [],
     open(...args) { this.opened.push(args) },
@@ -54,6 +56,34 @@ test('star: blocked storage hides it, blocked popup never retries', () => {
   browser.open = blocked
   createStarSource(browser, () => due).finish(true)
   assert.equal(createStarSource(browser, () => due).getSnapshot(), false)
+})
+
+test('star: a due timestamp in read-only storage stays hidden across reloads', () => {
+  for (const fail of [() => { throw new Error('denied') }, () => {}]) {
+    const browser = makeBrowser()
+    createStarSource(browser, () => start)
+    const write = browser.localStorage.setItem
+    browser.localStorage.setItem = fail
+    assert.equal(createStarSource(browser, () => due).getSnapshot(), false)
+    assert.equal(createStarSource(browser, () => due + 1).getSnapshot(), false)
+    browser.localStorage.setItem = write
+    assert.equal(createStarSource(browser, () => due + 2).getSnapshot(), true)
+  }
+})
+
+test('star: a trailing reminder never folds real chips into +N', () => {
+  const real = [{ id: 'a' }, { id: 'b' }]
+  const candidates = [...real, { projectStar: true }]
+  const measured = { naturals: [270, 270, 280], actions: [20, 21, 22], minWidth: 240, moreWidth: 65 }
+  assert.equal(planStrip({ ...measured, available: 560, gap: 8 }).hidden, 2)
+  for (const available of [320, 560, 735]) {
+    const row = planSuggestionStrip(candidates, measured, available, 8)
+    assert.deepEqual(row.items, real)
+    assert.deepEqual(row.natural.actions, [20, 21])
+    assert.deepEqual(row.plan, planStrip({ ...measured, naturals: [270, 270], available, gap: 8 }))
+  }
+  assert.deepEqual(planSuggestionStrip(candidates, null, 560, 8).items, real)
+  assert.equal(planSuggestionStrip(candidates, measured, 736, 8).items, candidates)
 })
 
 test('star: append locally only when a real item and a free slot coexist', () => {

@@ -38,7 +38,15 @@ export function createStarSource(browser = globalThis, now = Date.now) {
       const time = now()
       const firstSeen = raw === null ? time : Number(raw)
       if (raw === null) store.setItem(KEY, String(time))
-      if (starDue(firstSeen, time)) return update(true)
+      if (starDue(firstSeen, time)) {
+        // A readable timestamp doesn't guarantee we can persist a dismissal.
+        // Probe separately so we never overwrite another tab's 'done' marker.
+        const probe = `${KEY}:probe`
+        store.setItem(probe, '1')
+        const writable = store.getItem(probe) === '1'
+        store.removeItem(probe)
+        return update(writable)
+      }
       if (listeners.size && Number.isSafeInteger(firstSeen) && firstSeen >= 0 && firstSeen <= time) {
         timer = setTimeout(refresh, firstSeen + STAR_DELAY_MS - time)
       }

@@ -11,11 +11,11 @@
 //  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
 import { MoreButton, OverflowRow } from './OverflowRow.jsx'
 import { hoverLeaveWatch, openDetailCard } from './hover-leave.js'
-import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planStrip, pointerTarget, samePointerTarget } from './row-layout.js'
+import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planSuggestionStrip, pointerTarget, samePointerTarget } from './row-layout.js'
 import { currentModality, shouldExpandOnFocus } from '../ui/input-guard.js'
 import { SuggestionItem } from './SuggestionItem.jsx'
 import { useRovingRemoval } from './useRovingRemoval.js'
@@ -63,15 +63,14 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   return widths
 }
 
-export function RowStrip({ items, env }) {
+export function RowStrip({ items: candidates, env }) {
   const [rootRef, width] = useElementWidth()
   const measureRef = useRef(null)
+  const measured = useNaturalWidths(candidates, measureRef, width)
+  const { items, natural, plan } = useMemo(
+    () => planSuggestionStrip(candidates, measured, width, GAP_PX), [candidates, measured, width],
+  )
   const roving = useRovingRemoval(items, env.focusComposer)
-  const natural = useNaturalWidths(items, measureRef, width)
-
-  const plan = natural && width > 0
-    ? planStrip({ available: width, gap: GAP_PX, ...natural })
-    : null
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
   // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
   // instead of reusing stale widths.
@@ -437,7 +436,7 @@ export function RowStrip({ items, env }) {
       }}>
       {body}
       <div ref={measureRef} className="tdx-measure" aria-hidden="true" inert>
-        {[...items, MIN_PROBE].map((item, index) => (
+        {[...candidates, MIN_PROBE].map((item, index) => (
           // A failed copy still leaves one (empty) child, so the measurement count stays aligned.
           <ErrorBoundary key={item.id} label={`suggestion ${item.id} (measure)`} resetKey={item.title} fallback={<span className="tdx-item tdx-chip" data-failed="true" />}>
           <SuggestionItem

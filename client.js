@@ -5668,6 +5668,15 @@ function planStrip({ available, gap, naturals, minWidth, moreWidth }) {
   }
   return { ...planRow({ available, gap, naturals: [], minWidth }), hidden: 0 };
 }
+function planSuggestionStrip(items, measured, available, gap) {
+  const ready = available > 0 && measured?.naturals.length === items.length;
+  const plan = ready ? planStrip({ ...measured, available, gap }) : null;
+  if (!items.at(-1)?.projectStar || plan?.hidden === 0) return { items, natural: measured, plan };
+  const real = items.slice(0, -1);
+  if (!ready) return { items: real, natural: null, plan: null };
+  const natural = { ...measured, naturals: measured.naturals.slice(0, -1), actions: measured.actions.slice(0, -1) };
+  return { items: real, natural, plan: planStrip({ ...natural, available, gap }) };
+}
 function focusLayout({ naturals, minWidth, available, gap, index }) {
   const base = planRow({ available, gap, naturals, minWidth });
   if (base.collapsed || base.fits) return null;
@@ -5908,12 +5917,15 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   }, [measure]);
   return widths;
 }
-function RowStrip({ items, env }) {
+function RowStrip({ items: candidates, env }) {
   const [rootRef, width] = useElementWidth();
   const measureRef = (0, import_react13.useRef)(null);
+  const measured = useNaturalWidths(candidates, measureRef, width);
+  const { items, natural, plan } = (0, import_react13.useMemo)(
+    () => planSuggestionStrip(candidates, measured, width, GAP_PX),
+    [candidates, measured, width]
+  );
   const roving = useRovingRemoval(items, env.focusComposer);
-  const natural = useNaturalWidths(items, measureRef, width);
-  const plan = natural && width > 0 ? planStrip({ available: width, gap: GAP_PX, ...natural }) : null;
   const [expanded, setExpanded] = (0, import_react13.useState)(null);
   const expandedIndex = expanded ? items.findIndex((item) => item.id === expanded.id) : -1;
   const layoutInput = plan && !plan.hidden ? { naturals: natural.naturals, minWidth: natural.minWidth, available: width, gap: GAP_PX, actionWidths: natural.actions } : null;
@@ -6239,7 +6251,7 @@ function RowStrip({ items, env }) {
       children: [
         body,
         /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: measureRef, className: "tdx-measure", "aria-hidden": "true", inert: true, children: [
-          [...items, MIN_PROBE].map((item, index) => (
+          [...candidates, MIN_PROBE].map((item, index) => (
             // A failed copy still leaves one (empty) child, so the measurement count stays aligned.
             /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(ErrorBoundary, { label: `suggestion ${item.id} (measure)`, resetKey: item.title, fallback: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "tdx-item tdx-chip", "data-failed": "true" }), children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
               SuggestionItem,
@@ -6435,7 +6447,13 @@ function createStarSource(browser = globalThis, now = Date.now) {
       const time = now();
       const firstSeen = raw === null ? time : Number(raw);
       if (raw === null) store.setItem(KEY, String(time));
-      if (starDue(firstSeen, time)) return update(true);
+      if (starDue(firstSeen, time)) {
+        const probe = `${KEY}:probe`;
+        store.setItem(probe, "1");
+        const writable = store.getItem(probe) === "1";
+        store.removeItem(probe);
+        return update(writable);
+      }
       if (listeners.size && Number.isSafeInteger(firstSeen) && firstSeen >= 0 && firstSeen <= time) {
         timer = setTimeout(refresh, firstSeen + STAR_DELAY_MS - time);
       }
