@@ -9,22 +9,24 @@ export const PREVIEW_VISIBLE = 3
 
 /**
  * The sample pool, in showing order (ItemsResponse item shape; texts from the dictionary).
- * Covers: two inline web links + emoji icon, a long (truncated) title with a long prompt
- * (card fade / scroll), Lucide icons, no icon (fallback), a one-line prompt, and a
+ * Covers: two inline web links + emoji icon, a long (truncated) title with a long draft,
+ * Lucide icons, no icon (fallback), a one-line prompt, and a
  * dsh://session conversation link to `sessionLinkId` (left out when there is none to point at),
  * an item pushed from another workspace (CONTRACT §19) whose card explains it with a detail, and
  * a discovery (0.3: kind and detail; the card foot says "Discovery").
- * Like GET /items, detail falls back to the prompt.
  * @param {(key:string, params?:object) => string} t
  * @param {number} now
  * @param {{sessionLinkId?: string|null}} [options]
  */
 export function samplePool(t, now, { sessionLinkId = null } = {}) {
+  const date = new Date(now)
+  const checked = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   const item = (n, icon, extra = {}) => ({
     id: `preview:${n}`,
     title: t(`preview.item${n}.title`),
-    prompt: t(`preview.item${n}.prompt`),
-    detail: t(`preview.item${n}.prompt`),
+    prompt: t(`preview.item${n}.prompt`, { checked }),
+    detail: t(`preview.item${n}.detail`),
+    kind: 'reminder',
     icon,
     channelIcon: null,
     channelName: t(`preview.item${n}.channel`),
@@ -36,18 +38,20 @@ export function samplePool(t, now, { sessionLinkId = null } = {}) {
   // One workspace sample (the first), the rest global, to compare the two looks.
   const pool = [
     item(1, '📬', { scope: 'workspace' }),
-    item(2, 'git-pull-request'),
+    item(2, 'git-pull-request', { channelIcon: 'brand:github' }),
     item(3, 'calendar'),
     item(5, ''), // no icon: the default icon
     item(6, 'mail'),
   ]
   if (sessionLinkId) pool.splice(3, 0, item(4, 'message-square', { title: t('preview.item4.title', { id: sessionLinkId }) }))
-  // Pushed from another workspace, with a detail of its own; its title links a conversation when there is one.
-  const link = sessionLinkId ? ` [${t('preview.item7.link')}](dsh://session/${sessionLinkId})` : ''
-  pool.splice(2, 0, item(7, 'clock', { scope: 'other', home: { id: 'preview', name: t('preview.item7.home') }, title: `${t('preview.item7.title')}${link}`, detail: t('preview.item7.detail') }))
-  // A discovery, right after the first three (one × brings it in): its card says "Discovery" in
-  // the foot and has its own action button.
-  pool.splice(3, 0, item(8, 'search', { kind: 'discovery', detail: t('preview.item8.detail') }))
+  // Wrap existing words, not an extra link label. The demo session stays out of the fictional draft.
+  const title = t('preview.item7.title')
+  const label = t('preview.item7.link')
+  pool.splice(2, 0, item(7, 'clock', {
+    scope: 'other', home: { id: 'preview', name: t('preview.item7.home') },
+    title: sessionLinkId ? title.replace(label, `[${label}](dsh://session/${sessionLinkId})`) : title,
+  }))
+  pool.splice(3, 0, item(8, 'search', { kind: 'discovery' }))
   return pool
 }
 

@@ -548,7 +548,7 @@ function watchPresence() {
 }
 
 // client/src/i18n/remote-versions.generated.js
-var REMOTE_I18N = { "de": "ca0b641ac43b", "es": "764b2e713d12", "fr": "0453751ad285", "ja": "75ef0a3adae2", "pt": "c311adb47ef1", "ru": "a4a19cddb41b" };
+var REMOTE_I18N = { "de": "29294b24e9d3", "es": "e4e116fc830e", "fr": "0e29254e0e31", "ja": "af3c178d8dbd", "pt": "0ec46b75c21e", "ru": "b79317ecc490" };
 
 // client/src/i18n/remote.js
 function createRemoteLocales({ locale, ns, load, storage = null, versions = REMOTE_I18N, prepare = (d) => d }) {
@@ -916,14 +916,17 @@ var admin_en_default = {
   "preview.desc": "Shows sample suggestions to check the layout (sidebar badges too); only in this browser.",
   "preview.badge": "Sample",
   "preview.note": "Layout preview: these are samples. × brings in the next one; clicking one only fills the composer",
-  "preview.item1.title": "Alice needs your OK on [Friday’s release](https://example.com/release): 2 [checklist](https://example.com/checklist) items are still open",
-  "preview.item1.prompt": "(Sample) Find out what’s blocking the two open checklist items, then draft a reply to Alice.",
+  "preview.item1.title": "Check the [release list](https://example.com/release/R12) and reply to [Mia](https://example.com/mail/R12)",
+  "preview.item1.detail": "Rollback and backup recovery still need sign-off. Mia needs your go-ahead for Friday’s release.",
+  "preview.item1.prompt": "Draft a reply to Mia about Friday’s release. As of {checked}, R12 still lacked sign-off on the rollback drill and backup recovery. Explain what needs to happen first. Don’t send it.",
   "preview.item1.channel": "Mail",
-  "preview.item2.title": "Three pull requests are waiting for your review, and CI on one of them has been failing since Tuesday with nobody looking into it",
-  "preview.item2.prompt": "(Sample · long prompt) Go through the three pull requests waiting for my review:\n1. Summarise what each one changes and why;\n2. Read the CI logs, find the failing step and its most likely cause, and quote the key error lines;\n3. Decide whether the failure comes from the change itself, the infrastructure, or a flaky test;\n4. Suggest a next step for each: ready to merge, needs changes from the author, or needs me to reproduce it locally first;\n5. If several pull requests touch the same code, warn me about likely conflicts and suggest a merge order.\nEnd with a table: pull request, author, status, CI result, suggestion. This text is long on purpose, to check that the detail card stops at its maximum height, fades out at the bottom and scrolls.",
+  "preview.item2.title": "Find out why the [export test](https://example.com/atlas/exports/pull/42/checks) drops a day in another time zone",
+  "preview.item2.detail": "The same monthly export includes every row in Paris but misses the last day in New York. Before merging, we need to know whether the test data is wrong or customers could lose orders from their exports.",
+  "preview.item2.prompt": "Help me check for missing orders in monthly exports. PR #42 in the sample repo atlas/exports changed the date filter. As of {checked}, export.spec.ts in CI run 318 passed in Paris but missed the last day of the month in New York. Suggest a minimal reproduction, explain how to tell a fixture issue from a date boundary bug, and list the evidence we still need. Don’t edit or merge anything.",
   "preview.item2.channel": "GitHub",
-  "preview.item3.title": "Tomorrow’s 10:00 weekly sync has no agenda; 2 items from last time are still unresolved",
-  "preview.item3.prompt": "(Sample) Put together an agenda for tomorrow’s weekly sync, starting with the two unresolved items.",
+  "preview.item3.title": "Put two open decisions on the team agenda",
+  "preview.item3.detail": "Wednesday’s meeting needs to settle the trial size and signup deadline. Invitations are on hold until both are set.",
+  "preview.item3.prompt": "Draft a 20-minute agenda for Wednesday’s 10:00 team meeting. Calendar entry TEAM-3 still had no trial size or signup deadline as of {checked}. Start with those decisions; leave the calendar alone.",
   "preview.item3.channel": "Calendar",
   "main.title": "Main conversation",
   "main.state.ok": "Created and working.",
@@ -1002,19 +1005,22 @@ var admin_en_default = {
   "ch.manualA11y": "switch set by you",
   "ch.manualNote": "You set this on/off by hand; the plugin will not switch it back on its own.",
   "common.pageFailed": "Something went wrong. Try again, or reload the page if it keeps failing.",
-  "preview.item4.title": "The three checks agreed on Monday in [this conversation](dsh://session/{id}) are not to-dos yet",
-  "preview.item4.prompt": "(Sample) Turn the three checks agreed in this conversation into a to-do list, with an owner for each.",
-  "preview.item4.channel": "Conversation",
-  "preview.item5.title": "This one has no icon, so it uses the default",
-  "preview.item5.prompt": "(Sample) Checks the default icon when an item has none.",
-  "preview.item5.channel": "Sample",
-  "preview.item6.title": "Bob is still waiting on next week’s trip plans; flights must be booked by Thursday",
-  "preview.item6.prompt": "(Sample) Draft a reply to Bob confirming next week’s trip plans, and set a reminder to book flights by Thursday.",
+  "preview.item4.title": "Turn the [debugging plan](dsh://session/{id}) into three tasks",
+  "preview.item4.detail": "Nobody has taken the reproduction, log comparison or fix verification yet. The postmortem is due Thursday.",
+  "preview.item4.prompt": "Turn the debugging discussion checked on {checked} into three tasks: reproduce the bug, compare logs and verify the fix. Give each a completion criterion and leave owners blank.",
+  "preview.item4.channel": "Conversations",
+  "preview.item5.title": "Add the photographer’s credit to the label",
+  "preview.item5.detail": "The proof only has the title. Printing starts Wednesday.",
+  "preview.item5.prompt": "P6 ({checked}): credit Tide to Lin He. Text only.",
+  "preview.item5.channel": "Notes",
+  "preview.item6.title": "Reply to Jo with a return flight",
+  "preview.item6.detail": "The late flight misses the last shuttle. Jo can only hold the earlier seat until Thursday.",
+  "preview.item6.prompt": "Draft a reply to Jo choosing the 16:20 return flight. As of {checked}, email TR-8 said the 19:40 flight misses the shuttle. Don’t book or send anything.",
   "preview.item6.channel": "Mail",
-  "preview.item7.title": "The quote is due Friday; the client’s two latest changes are not in it yet",
-  "preview.item7.link": "discussion",
-  "preview.item7.detail": "On Wednesday the client moved delivery up to the 20th and added a training session. I checked the quote on the shared drive: neither change is in it yet. Next I’ll check the team chat to see if someone is already on it.",
-  "preview.item7.prompt": "(Sample) Compare the quote with the client’s latest email, list the two changes it needs, and draft the revised wording.",
+  "preview.item7.title": "Update the quote to match the client’s requests",
+  "preview.item7.link": "client’s requests",
+  "preview.item7.detail": "The client wants delivery a week earlier and an extra training session. Neither change is in the quote due Friday.",
+  "preview.item7.prompt": "Draft two edits to Acme/Q17 based on email Q17, checked on {checked}: move delivery up a week and add a training session. Leave pricing open and the original untouched.",
   "preview.item7.channel": "Mail",
   "preview.item7.home": "acme-quote",
   "badges.label": "Sidebar badges",
@@ -1076,9 +1082,9 @@ var admin_en_default = {
   "remoteIcons.label": "Load missing brand icons online",
   "remoteIcons.desc": "Brands the plugin does not ship (such as Outlook or Slack) load their logo from theSVG on jsDelivr, which can see which service names appear. Off: letter tiles only. This browser only.",
   "ch.newPrompt": "Following the rules, create a new message channel (and run its first check): ",
-  "preview.item8.title": "Payment terms are now 30 days; two quotes you sent still say 45. Check them",
-  "preview.item8.detail": "On Monday, Legal updated the contract template on the shared drive: payment terms went from 45 to 30 days. I checked the quotes you sent to two clients last week; both still say 45. Checking will list where the two quotes differ and which clients are affected; whether to correct them is up to you.",
-  "preview.item8.prompt": "(Sample) Compare the two quotes sent last week with the new contract template and list the differences and the clients affected.",
+  "preview.item8.title": "Check which payment terms apply to two quotes",
+  "preview.item8.detail": "The new template cuts payment terms from 45 days to 30. Both quotes went out with 45 days, and it’s unclear whether the change applies to them.",
+  "preview.item8.prompt": "Compare payment template v3 with Q11 and Q12 on the shared drive. As of {checked}, the template said 30 days and both quotes said 45. List questions for legal about which terms apply; don’t edit the quotes.",
   "preview.item8.channel": "Shared drive",
   "field.investigationsPerDay.label": "Reviews per day",
   "field.investigationsPerDay.desc": "Max times a day to wake the main conversation for a review; counts toward the daily limit. 0 turns reviews off."
@@ -1457,14 +1463,17 @@ var admin_zh_default = {
   "preview.desc": "用示例推荐看排版（含侧栏角标）；只在这个浏览器生效。",
   "preview.badge": "示例",
   "preview.note": "正在预览排版，下面是示例：点 × 会换上下一条，点示例只填入输入框",
-  "preview.item1.title": "Alice 在等你确认[周五上线](https://example.com/release)：[检查清单](https://example.com/checklist)还有两项没勾",
-  "preview.item1.prompt": "（示例）帮我看检查清单里没勾的两项各卡在哪，然后起草给 Alice 的回复。",
+  "preview.item1.title": "核对[上线清单](https://example.com/release/R12)，回复[小林](https://example.com/mail/R12)",
+  "preview.item1.detail": "回滚演练和备份恢复还没签字。小林在等你确认周五能不能上线。",
+  "preview.item1.prompt": "帮我起草给小林的回复。{checked} 核对时，发布单 R12 的回滚演练和备份恢复还没签字。请根据这两项说明周五上线还缺什么，只写草稿，不发送。",
   "preview.item1.channel": "邮件",
-  "preview.item2.title": "三个拉取请求在等你审查，其中一个的 CI 从周二起一直失败，还没人查原因",
-  "preview.item2.prompt": "（示例·长提示词）请逐个查看等我审查的三个拉取请求：\n1. 概括每个拉取请求改了什么、为什么改；\n2. 对照 CI 日志找出失败的步骤和最可能的原因，贴出关键的报错行；\n3. 判断失败是不是与本次改动有关，还是基础设施或不稳定的测试；\n4. 说明每个拉取请求下一步怎么做：可以合并、需要作者修改，还是需要我先在本地复现；\n5. 如果有多个拉取请求改到同一处代码，提醒我可能的合并冲突和推荐的合并顺序。\n最后用一张表汇总：拉取请求、作者、状态、CI 结果、下一步。这一段故意写得很长，用来检查详情卡片到达最大高度后底部渐隐、可以滚动查看全文。",
+  "preview.item2.title": "排查[导出测试](https://example.com/atlas/exports/pull/42/checks)在跨时区运行时少算一天的原因",
+  "preview.item2.detail": "同一份月报在巴黎能导出全部记录，在纽约却少了最后一天。合并前得弄清是测试数据写错了，还是客户下载的报表也会漏单。",
+  "preview.item2.prompt": "帮我判断月报导出是否真的漏单。示例仓库 atlas/exports 的 PR #42 改了日期筛选；{checked} 核对时，CI 第 318 次运行里，export.spec.ts 在巴黎时区通过，在纽约时区少了月末一天。请根据这些线索给出最小复现步骤，区分测试数据问题和筛选边界问题，说明还缺什么证据。先不改代码，也不要合并。",
   "preview.item2.channel": "GitHub",
-  "preview.item3.title": "明天 10 点周会还没议程，上次有两件事还没结论",
-  "preview.item3.prompt": "（示例）整理明天周会的议程，把上次没结论的两件事放在前面。",
+  "preview.item3.title": "把两个待定事项写进周会议程",
+  "preview.item3.detail": "周三要定下试用名额和报名截止日。两项都没定，邀请函就发不出去。",
+  "preview.item3.prompt": "帮我拟一份周三 10:00 的周会议程。{checked} 核对日历 TEAM-3 时，试用名额和报名截止日还没定。先讨论这两项，限 20 分钟，不改日历。",
   "preview.item3.channel": "日历",
   "main.title": "主对话",
   "main.state.ok": "已创建，正常工作。",
@@ -1543,19 +1552,22 @@ var admin_zh_default = {
   "ch.manualA11y": "开关由你手动设置",
   "ch.manualNote": "开关状态是你手动设的，插件不会随意改回。",
   "common.pageFailed": "页面出错了，可以点「重试」，仍不行就刷新页面。",
-  "preview.item4.title": "周一在[这个对话](dsh://session/{id})里定下的三步排查，还没人转成待办",
-  "preview.item4.prompt": "（示例）把这个对话里定下的三步排查整理成待办清单，标上各由谁来做。",
+  "preview.item4.title": "把[排查方案](dsh://session/{id})拆成三项待办",
+  "preview.item4.detail": "重现故障、对照日志和验证修复都还没人认领，周四要交复盘。",
+  "preview.item4.prompt": "帮我把排查讨论（{checked} 核对）里的复现、日志对照、修复验证拆成三项待办，各写一个完成标准，负责人留空。",
   "preview.item4.channel": "对话",
-  "preview.item5.title": "这一条没有图标，用的是默认图标",
-  "preview.item5.prompt": "（示例）这条示例用来检查没有图标时的默认图标。",
-  "preview.item5.channel": "示例",
-  "preview.item6.title": "Bob 问下周出差的安排，你还没回；机票要在周四前订",
-  "preview.item6.prompt": "（示例）帮我起草回复 Bob 的邮件，确认下周出差的日程，再设一个周四前订机票的提醒。",
+  "preview.item5.title": "补齐展签上的摄影师署名",
+  "preview.item5.detail": "校样只写了作品名，印厂周三就要开印。",
+  "preview.item5.prompt": "按校样 P6（{checked} 核对）给《潮汐》补署名“摄影：林禾”，只给文字。",
+  "preview.item5.channel": "笔记",
+  "preview.item6.title": "回复小乔，确认返程航班",
+  "preview.item6.detail": "晚班机赶不上末班接驳车。小乔只能把早一班的座位留到周四。",
+  "preview.item6.prompt": "请替我写一封给小乔的回信，选 16:20 的返程航班。{checked} 核对邮件 TR-8 时，19:40 那班赶不上接驳车。只起草，不订票也不发送。",
   "preview.item6.channel": "邮件",
-  "preview.item7.title": "报价单周五要交，客户新提的两处还没改进去",
-  "preview.item7.link": "讨论",
-  "preview.item7.detail": "客户周三来信，把交付提前到 20 日，还加了一场培训。我对照了共享盘里的报价单，这两处都还没改进去。接下来打算看团队群里有没有人已经在改。",
-  "preview.item7.prompt": "（示例）对照客户最新的邮件，列出报价单里要改的两处，并给出改后的写法。",
+  "preview.item7.title": "按客户的新要求改报价单",
+  "preview.item7.link": "客户的新要求",
+  "preview.item7.detail": "客户把交付提前了一周，还加了一场培训。周五就要交报价，现稿里两处都没改。",
+  "preview.item7.prompt": "请根据客户邮件 Q17（{checked} 核对），拟出报价单 Acme/Q17 的两处修改：交付提前一周，另加一场培训。费用待确认，别改原件。",
   "preview.item7.channel": "邮件",
   "preview.item7.home": "acme-quote",
   "badges.label": "侧栏角标",
@@ -1617,9 +1629,9 @@ var admin_zh_default = {
   "remoteIcons.label": "从网上加载缺失的品牌图标",
   "remoteIcons.desc": "插件没有自带的品牌（如 Outlook、Slack）会从 jsDelivr 加载 theSVG 的图标，jsDelivr 能看到出现了哪些服务名。关闭后只显示首字方块。仅对本浏览器生效。",
   "ch.newPrompt": "根据规则，新建一个消息渠道（并首轮检索）：",
-  "preview.item8.title": "付款期已改为 30 天，两份已发报价还写着 45 天。核对一下",
-  "preview.item8.detail": "法务周一更新了共享盘里的合同模板，付款期从 45 天改成 30 天。我对照了你上周发给两位客户的报价，写的都还是 45 天。核对后会列出这两份报价的差异和对应的客户，改不改由你定。",
-  "preview.item8.prompt": "（示例）对照新的合同模板，列出上周发出的两份报价和它不一致的地方，以及对应的客户。",
+  "preview.item8.title": "核对两份报价是否适用新账期",
+  "preview.item8.detail": "新模板把账期从 45 天缩到 30 天，两份已发报价仍写着 45 天。新条款是否适用于已发报价还不清楚。",
+  "preview.item8.prompt": "帮我核对共享盘里的付款模板 v3 和报价 Q11、Q12。{checked} 比对时，模板写 30 天，两份报价都写 45 天。列出适用范围要向法务确认的问题，不改报价。",
   "preview.item8.channel": "共享盘",
   "field.investigationsPerDay.label": "每日回顾次数",
   "field.investigationsPerDay.desc": "每天最多叫醒主对话回顾几次，计入每日调用上限。0 为不回顾。"
@@ -3790,11 +3802,14 @@ function isUseBlocked({ now, removedAt, pointerType, movedSince }) {
 var PREVIEW_STORAGE_KEY = "dsh-task-discovery:preview-layout";
 var PREVIEW_VISIBLE = 3;
 function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
+  const date = new Date(now);
+  const checked = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const item = (n, icon, extra = {}) => ({
     id: `preview:${n}`,
     title: t(`preview.item${n}.title`),
-    prompt: t(`preview.item${n}.prompt`),
-    detail: t(`preview.item${n}.prompt`),
+    prompt: t(`preview.item${n}.prompt`, { checked }),
+    detail: t(`preview.item${n}.detail`),
+    kind: "reminder",
     icon,
     channelIcon: null,
     channelName: t(`preview.item${n}.channel`),
@@ -3805,16 +3820,21 @@ function samplePool(t, now, { sessionLinkId: sessionLinkId2 = null } = {}) {
   });
   const pool = [
     item(1, "📬", { scope: "workspace" }),
-    item(2, "git-pull-request"),
+    item(2, "git-pull-request", { channelIcon: "brand:github" }),
     item(3, "calendar"),
     item(5, ""),
     // no icon: the default icon
     item(6, "mail")
   ];
   if (sessionLinkId2) pool.splice(3, 0, item(4, "message-square", { title: t("preview.item4.title", { id: sessionLinkId2 }) }));
-  const link = sessionLinkId2 ? ` [${t("preview.item7.link")}](dsh://session/${sessionLinkId2})` : "";
-  pool.splice(2, 0, item(7, "clock", { scope: "other", home: { id: "preview", name: t("preview.item7.home") }, title: `${t("preview.item7.title")}${link}`, detail: t("preview.item7.detail") }));
-  pool.splice(3, 0, item(8, "search", { kind: "discovery", detail: t("preview.item8.detail") }));
+  const title = t("preview.item7.title");
+  const label = t("preview.item7.link");
+  pool.splice(2, 0, item(7, "clock", {
+    scope: "other",
+    home: { id: "preview", name: t("preview.item7.home") },
+    title: sessionLinkId2 ? title.replace(label, `[${label}](dsh://session/${sessionLinkId2})`) : title
+  }));
+  pool.splice(3, 0, item(8, "search", { kind: "discovery" }));
   return pool;
 }
 function initialRotation(poolSize, visible = PREVIEW_VISIBLE) {
