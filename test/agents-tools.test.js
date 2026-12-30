@@ -420,6 +420,19 @@ test('command allowlist tools: list with sources, add narrow rules with a reason
   assert.equal(interp.scriptWarnings, undefined)
 })
 
+test('创建建议必填内容图标，更新仍可清除，渠道图标只表示来源', async () => {
+  const { specs } = await setup()
+  const icon = name => specs.find(s => s.name === name).parameters.icon
+  const create = icon('td_event_create')
+  const update = icon('td_event_update')
+  assert.equal(create.required, true)
+  assert.doesNotMatch(create.description, /omit|optional|use the channel icon/i)
+  for (const field of [create, update]) assert.match(field.description, /what the suggestion is about.*source channel is shown separately/)
+  assert.ok(!update.required)
+  assert.ok(update.oneOf.some(option => option.type === 'null'))
+  assert.match(icon('td_channel_upsert').description, /^Icon for the source channel\./)
+})
+
 test('icon descriptions list the brand slugs read at start and say emoji and icon names show in colour', async () => {
   const { brandSlugs } = await import('../host/icon-assets.js')
   const { specs } = await setup()

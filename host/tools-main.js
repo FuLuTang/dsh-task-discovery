@@ -112,6 +112,8 @@ const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or
 const TITLE_HELP = `${TITLE_TIMING} Give the user one short line they recognize at a glance. When it is not obvious, say what you found or what the user gains by acting. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin's conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.`
 const EVENT_WRITING = `One suggestion per task. ${CARD_DATES} When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.`
 
+const EVENT_ICON_HELP = 'The icon shows what the suggestion is about. The source channel is shown separately.'
+
 /** Icon help, with the brand slugs of the icon data read at start. */
 const iconHelp = () => {
   const slugs = brandSlugs()
@@ -244,7 +246,7 @@ export function mainToolSpecs(deps) {
         channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
         leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
-        icon: { type: 'string', description: `${iconHelp()} Omit to use the channel icon.` },
+        icon: { type: 'string', required: true, description: `${EVENT_ICON_HELP} ${iconHelp()}` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
         anchorUrl: { type: 'string', description: 'http(s) address of the tracked object, handed to the channel scripts; needs anchorId. It is not shown to the user: links for the user go inline in the title.' },
         pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
@@ -276,7 +278,7 @@ export function mainToolSpecs(deps) {
         detail: { type: 'string', description: DETAIL_HELP },
         title: { type: 'string', description: TITLE_HELP },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
-        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: 'New icon (see td_event_create: a built-in name, an emoji, or brand:<slug> for the source\'s brand logo — including the names loaded online in the browser, shown as a letter tile when they cannot be loaded), or null for the channel icon. Emoji and common icon names are shown as colour icons.' },
+        icon: { oneOf: [{ type: 'string' }, { type: 'null' }], description: `${EVENT_ICON_HELP} Built-in name, emoji or brand:<slug> (see td_event_create for names, including those loaded online in the browser). Null clears the icon.` },
         anchorUrl: { type: 'string', description: 'New http(s) address of the anchor (not shown; links for the user go in the title).' },
         pushGlobal: { type: 'boolean', description: PUSH_GLOBAL_HELP },
       },
@@ -412,7 +414,7 @@ Setting up a channel:
       parameters: {
         id: { type: 'string', description: 'Channel to change; omit to create one.' },
         name: { type: 'string', description: 'Display name; required when creating.' },
-        icon: { type: 'string', description: `Icon for the channel and its events. ${iconHelp()}` },
+        icon: { type: 'string', description: `Icon for the source channel. ${iconHelp()}` },
         instructions: { type: 'string', description: 'What the channel watches and what its conversation should report; given to it on every turn.' },
         howToUse: { type: 'string', description: 'For non-built-in channels, one line (at most 300 characters) for every other conversation: what the source holds and how to reach it. Shown with the channel name in their context while the channel is enabled.' },
         scripts: {

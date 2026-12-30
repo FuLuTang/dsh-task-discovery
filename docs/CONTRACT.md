@@ -40,7 +40,7 @@ test/*.test.js              node --test
  * @property {'reminder'|'discovery'} [kind]
  * @property {boolean} pushGlobal
  * @property {string|null} channelId     只有 discovery 可为空
- * @property {string|null} icon          内置图标名或任意 emoji；null 或认不出的值用渠道图标
+ * @property {string|null} icon          td_event_create 必填，表示条目内容；旧数据或更新后可为 null，空值或认不出的值回退到渠道图标
  * @property {{externalId:string,url:string|null}|null} anchor
  * @property {number} createdAt
  * @property {number} verifiedAt
@@ -580,7 +580,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 
 ### 主 Agent 的工具说明（只写事实）
 
-- `td_event_create` / `td_event_update` 的 `icon`、`td_channel_upsert` 的 `icon` 说明补充：「也可以写 `brand:<slug>` 使用来源的品牌 logo，可用的 slug：<从 brand-icons.json 生成的列表>。emoji 和常见图标名会显示为彩色图标。」
+- `td_event_create` 的 `icon` 在工具声明中必填，表示条目讲的是什么；`td_channel_upsert` 的 `icon` 表示来源渠道，另行显示。图标支持内置名称、单个 emoji 和 `brand:<slug>`，名称列表见工具说明。`td_event_update` 不传 `icon` 时保留原值，传 `null` 则清除条目图标，显示时仍可回退到渠道图标。
 
 ### 许可
 
