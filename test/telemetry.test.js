@@ -7,7 +7,8 @@ import { gunzipSync } from 'node:zlib'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import { createTelemetry } from '../host/telemetry.js'
-import { batches } from '../host/core/telemetry-bundle.js'
+import { batches, environment } from '../host/core/telemetry-bundle.js'
+import { defaultTelemetryLevel, gdprZone } from '../host/core/telemetry-default.js'
 import { DAY, HOUR } from '../host/core/util.js'
 import * as ops from '../host/ops.js'
 
@@ -44,6 +45,16 @@ async function setup(t, level = 2, extra = {}) {
   return { service, clock, config, store, posts, read, start, add, dir }
 }
 const daily = batch => batch.find(e => e.event === 'td_day_bundle').properties
+
+test('默认档位和环境字段复用地区判定，时区原文不能穿过白名单', () => {
+  for (const [timeZone, language, zone] of [['Europe/Paris', 'zh', 'eea_uk_ch'], ['Etc/UTC', 'fr-FR', 'utc_eu_lang'], ['UTC', 'zh', 'other'], ['Asia/Shanghai', 'fr', 'other']]) {
+    const facts = { timeZone, language, env: {} }
+    assert.equal(gdprZone(facts), zone)
+    assert.equal(defaultTelemetryLevel(facts), zone === 'other' ? 2 : 1)
+    assert.equal(environment({ gdprZone: zone }).gdpr_zone, zone)
+  }
+  assert.equal(environment({ gdprZone: 'Europe/Paris' }).gdpr_zone, 'other')
+})
 
 test('关闭时无标识、队列或网络，切换到关闭立即清空', async t => {
   let ids = 0, requests = 0
@@ -137,6 +148,8 @@ test('重启后按前一天汇总，按月轮换，点击跨日只记一次 late
   assert.equal(posts.length, 1)
   assert.equal(posts[0].filter(e => e.properties.stage === 'setup_success').length, 1)
   for (const { properties: p } of posts[0]) {
+    assert.equal(p.gdpr_zone, gdprZone())
+    assert.ok(!('timeZone' in p))
     assert.equal(p.$geoip_disable, true); assert.equal(p.$process_person_profile, false)
     assert.equal(p.distinct_id, saved.id)
   }

@@ -13,6 +13,7 @@ import { batches, COUNTERS, STAGES, turnFields } from './core/telemetry-bundle.j
 import { channelFields, commandClass, itemFields, dayBucket, DETAIL_TIMES } from './core/telemetry-fields.js'
 import { baseline } from './core/telemetry-baseline.js'
 import { computeConfigState } from './core/config-schema.js'
+import { gdprZone } from './core/telemetry-default.js'
 import { matureGaps } from './core/gaps.js'
 import { TRIGGERS, ACTIONS } from './core/events.js'
 import { createRedactor, REDACTION_VERSION } from './telemetry-redact.js'
@@ -29,7 +30,7 @@ function hostFacts(ctx) {
     const locale = ctx.get('settings')?.describe().find(d => d.ns === 'locale' || d.ns?.endsWith(':locale'))
     language = (locale?.value?.preference || Intl.DateTimeFormat().resolvedOptions().locale).split('-')[0]
   } catch { /* no locale service */ }
-  return { dshVersion, language, system: process.platform }
+  return { dshVersion, language, system: process.platform, gdprZone: gdprZone() }
 }
 
 // A single atomic spool keeps counters, anonymous identities and pending days in sync.

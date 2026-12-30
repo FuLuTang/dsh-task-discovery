@@ -840,7 +840,9 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 **👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已处理）、`outdated`（过时）、`irrelevant`（无关）、`incorrect`（内容不对）、`timing`（时机不对）。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
 
-**配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1`、`DSH_TELEMETRY_MODE=DISABLED`、`Europe/*`、`Atlantic/Reykjavik|Canary|Faroe|Madeira|Azores`、`Asia/Nicosia` 或 `UTC`/`Etc/UTC` 配欧洲语言默认 1，其余 2。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
+**配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1` 或 `DSH_TELEMETRY_MODE=DISABLED` 独立使默认档为 1。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
+
+**GDPR合规性代码**。`Europe/*`、`Atlantic/Reykjavik|Canary|Faroe|Faeroe|Madeira|Azores`、`Asia/Nicosia`（`eea_uk_ch`）或 `UTC`/`Etc/UTC` 配欧洲语言（`utc_eu_lang`）默认 1，其余（`other`）默认 2。删掉这条地区判断后，未命中上述禁用开关时默认即为 2。基础档起，日包和里程碑的环境字段 `gdpr_zone` 复用本地判定，只发送这三种分类之一，不发送时区原文。
 
 **观测**。`GET /items` 不算真实可见。`POST /items/:id/observe` 三档均处理本地显示和反馈；只有 2、3 档计入遥测。格式错 400，未知条目 404：
 

@@ -25,7 +25,8 @@ export function turnFields(t) {
 }
 
 export function environment(d) {
-  return { plugin_version: version(d.version), dsh_version: version(d.dshVersion), system: pick(d.system, ['darwin', 'linux', 'win32', 'freebsd', 'android']), language: pick(d.language, ['en', 'zh', 'fr', 'es', 'de', 'ja', 'pt', 'ru']), level: d.level === 3 ? 3 : 2 }
+  return { plugin_version: version(d.version), dsh_version: version(d.dshVersion), system: pick(d.system, ['darwin', 'linux', 'win32', 'freebsd', 'android']), language: pick(d.language, ['en', 'zh', 'fr', 'es', 'de', 'ja', 'pt', 'ru']), level: d.level === 3 ? 3 : 2,
+    gdpr_zone: ['eea_uk_ch', 'utc_eu_lang'].includes(d.gdprZone) ? d.gdprZone : 'other' }
 }
 
 export function bundle(d) {
