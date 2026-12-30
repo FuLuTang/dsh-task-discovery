@@ -4,7 +4,7 @@
 
 import * as ops from './ops.js'
 import { HOW_TO_USE_REMINDER, channelReminders, cliRuleReminders, missingHowToUse, withReminders } from './core/reminders.js'
-import { searchTombstones, normalizeText } from './core/events.js'
+import { ACTIONS, CLOSE_REASONS, TRIGGERS, URGENCIES, searchTombstones, normalizeText } from './core/events.js'
 import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
@@ -106,6 +106,15 @@ const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true al
 /** kind parameter help. */
 const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
 
+/** @param {boolean} required */
+function classificationFields(required) {
+  return {
+    trigger: { type: 'string', required, enum: [...TRIGGERS], description: 'Why now? incoming: someone contacted the user. deadline: a deadline or scheduled commitment is due. mismatch: a cross-check revealed a specific conflict or omission. external_change: something outside the user’s control changed and affects them. stale: something has sat untouched and is now out of date. opportunity: a new possibility arose without anyone asking. A fresh request is incoming even if it mentions a deadline; an existing due date is deadline. A check prompted by a due date is deadline, not mismatch, unless it uncovered a concrete discrepancy.' },
+    action: { type: 'string', required, enum: [...ACTIONS], description: 'What would the user do? reply: answer a message. submit: deliver work to someone else. fix: check or correct something. decide: make a choice or schedule something. follow_up: seek progress on something pending. aware: just take note. A correction that must be delivered externally is submit; a private revision is fix.' },
+    urgency: { type: 'string', required, enum: [...URGENCIES], description: 'When is action due? overdue: the deadline has passed. within_48h: due in the next 48 hours. this_week: due later than that but still this week. none_or_later: no deadline or due later.' },
+  }
+}
+
 /** Field help shared by td_event_create and td_event_update: who reads each field. */
 const PROMPT_HELP = 'Pasted into the chat input when the user clicks; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
 const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or two plain sentences why this matters now: what the title leaves out — what is at stake, or what stays stuck until it is done — including any uncertainty that affects their choice. The card already shows the source channel and the verification date.'
@@ -132,6 +141,7 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   /** @type {Record<string, unknown>} */
   const v = { id: e.id, title: e.title, channel: e.channelId }
   if (e.kind === 'discovery') v.kind = 'discovery'
+  for (const key of /** @type {const} */ (['trigger', 'action', 'urgency'])) if (e[key]) v[key] = e[key]
   if (e.icon) v.icon = e.icon
   if (e.pushGlobal) v.pushGlobal = true
   if (e.anchor) {
@@ -245,6 +255,7 @@ export function mainToolSpecs(deps) {
         title: { type: 'string', required: true, description: TITLE_HELP },
         channelId: { type: 'string', description: 'Channel the information came from. Required for a reminder; a discovery may omit it.' },
         kind: { type: 'string', enum: ['reminder', 'discovery'], description: KIND_HELP },
+        ...classificationFields(true),
         leadId: { type: 'string', description: 'Lead this suggestion comes from; its eventId is set to the new event.' },
         icon: { type: 'string', required: true, description: `${EVENT_ICON_HELP} ${iconHelp()}` },
         anchorId: { type: 'string', description: 'External id of the tracked object (issue, mail, session id...), as the channel reports it.' },
@@ -253,7 +264,7 @@ export function mainToolSpecs(deps) {
         position: { type: 'integer', description: 'Index to insert at; default the end.' },
       },
       async execute(a) {
-        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
+        const input = { title: a.title, prompt: a.prompt, detail: a.detail, channelId: a.channelId, trigger: a.trigger, action: a.action, urgency: a.urgency, ...(a.kind !== undefined ? { kind: a.kind } : {}), ...(a.icon !== undefined ? { icon: a.icon } : {}), ...(a.pushGlobal !== undefined ? { pushGlobal: a.pushGlobal } : {}) }
         if (a.anchorId !== undefined) /** @type {any} */ (input).anchor = { externalId: a.anchorId, ...(a.anchorUrl !== undefined ? { url: a.anchorUrl } : {}) }
         else if (a.anchorUrl !== undefined) throw new Error('anchorUrl needs anchorId')
         const res = await ops.createEventOp(store, { input, scope: a.scope, config: config.get(), position: a.position, ...actor() })
@@ -274,6 +285,7 @@ export function mainToolSpecs(deps) {
       description: `Edit an active event; also marks it verified now. ${EVENT_WRITING}`,
       parameters: {
         id: { type: 'string', required: true, description: 'Event id.' },
+        ...classificationFields(false),
         prompt: { type: 'string', description: PROMPT_HELP },
         detail: { type: 'string', description: DETAIL_HELP },
         title: { type: 'string', description: TITLE_HELP },
@@ -285,7 +297,7 @@ export function mainToolSpecs(deps) {
       async execute(a) {
         /** @type {Record<string, unknown>} */
         const patch = {}
-        for (const k of ['title', 'prompt', 'detail', 'kind', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
+        for (const k of ['title', 'prompt', 'detail', 'kind', 'trigger', 'action', 'urgency', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
         const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
@@ -295,14 +307,27 @@ export function mainToolSpecs(deps) {
       name: 'td_event_close',
       description: 'Close active events that are no longer worth showing. They become tombstones (reason closed-by-agent) and leave their lists.',
       parameters: {
-        ids: { type: 'array', required: true, items: { type: 'string' }, description: 'Event ids.' },
+        items: {
+          type: 'array', required: true, description: '1–100 events and their individual closure reasons.',
+          items: {
+            type: 'object', additionalProperties: false,
+            properties: {
+              id: { type: 'string', required: true, description: 'Event id.' },
+              reason: { type: 'string', required: true, enum: [...CLOSE_REASONS], description: 'time_passed: the event is no longer relevant because its time has passed. done: the task is already complete. replaced: a newer event has replaced this one. mistaken: the original suggestion was a mistake.' },
+            },
+          },
+        },
       },
       async execute(a) {
-        const ids = Array.isArray(a.ids) ? a.ids.slice(0, 100) : []
+        if (!Array.isArray(a.items) || !a.items.length || a.items.length > 100) throw new Error('items must contain 1–100 events')
+        for (const item of a.items) {
+          if (typeof item?.id !== 'string' || !item.id.trim()) throw new Error('Each item requires an event id')
+          if (!CLOSE_REASONS.includes(item.reason)) throw new Error(`reason must be one of ${CLOSE_REASONS.join(', ')}`)
+        }
         /** @type {Record<string, string>} */
         const out = {}
-        for (const id of ids) {
-          const res = await ops.transitionEventOp(store, { id: String(id), to: 'invalid', reason: 'closed-by-agent', ...actor() })
+        for (const { id, reason } of a.items) {
+          const res = await ops.transitionEventOp(store, { id, to: 'invalid', reason: 'closed-by-agent', closeReason: reason, ...actor() })
           out[id] = res.ok ? (res.changed ? 'closed' : `already ${res.event.status}`) : String(/** @type {any} */ (res).code)
         }
         return compact(out)

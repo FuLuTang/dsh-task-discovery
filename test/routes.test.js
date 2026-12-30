@@ -57,6 +57,160 @@ async function setup(t, opts = {}) {
 
 const devEvent = (call, body) => call('POST', '/dev/events', { prompt: 'Do it', ...body })
 
+test('遥测档位：配置保存后同步到条目，关闭时不调用观察钩子', async (t) => {
+  const saved = [], observed = []
+  const telemetry = { saved: () => saved.push(config.get().telemetryLevel), observe: (...args) => observed.push(args) }
+  const { call, config } = await setup(t, { config: { telemetryLevel: 1 }, hooks: { telemetry } })
+  const { id } = (await devEvent(call, { title: 'A' })).body
+  assert.equal((await call('GET', '/items')).body.telemetryLevel, 1)
+  assert.deepEqual((await call('POST', `/items/${id}/observe`, { action: 'seen' })).body, { ok: true })
+  assert.deepEqual((await call('POST', `/items/${id}/observe`, { action: 'link_click' })).body, { ok: true })
+  assert.deepEqual(observed, [])
+  assert.equal((await call('PUT', '/config', { maxItems: 2 })).status, 200)
+  assert.equal((await call('PUT', '/config', { telemetryLevel: 4 })).status, 400)
+  assert.deepEqual(saved, [])
+  for (const telemetryLevel of [2, 3, 1]) {
+    const put = await call('PUT', '/config', { telemetryLevel })
+    assert.equal(put.status, 200)
+    for (const { body } of [put, await call('GET', '/config')]) {
+      assert.equal(body.telemetryLevel, telemetryLevel)
+      assert.equal(body.telemetryUserSet, true)
+    }
+    assert.equal((await call('GET', '/items')).body.telemetryLevel, telemetryLevel)
+  }
+  assert.deepEqual(saved, [2, 3, 1])
+})
+
+test('关闭遥测仍校验观察并在本地记录看到、直点链接和点击后发送', async (t) => {
+  const observed = []
+  const { call, store } = await setup(t, { config: { telemetryLevel: 1 }, hooks: { telemetry: { observe: (...args) => observed.push(args) } } })
+  const { id } = (await devEvent(call, { title: 'A' })).body
+  const post = body => call('POST', `/items/${id}/observe`, body)
+  const sent = { action: 'sent', sent: true, sent_delay: 'lt_30s', sent_chars_added: 0, sent_chars_removed: 3 }
+  assert.equal((await post({ ...sent, sent: false })).status, 400)
+  assert.equal((await post({ action: 'detail' })).status, 400)
+  assert.equal((await call('POST', '/items/ev_missing/observe', { action: 'seen' })).status, 404)
+  const before = store.getEvent(id)
+  assert.deepEqual((await post(sent)).body, { ok: true })
+  assert.deepEqual((await post({ action: 'detail', detail_time: '1_3s' })).body, { ok: true })
+  assert.deepEqual(store.getEvent(id), before)
+  assert.deepEqual(store.getState().feedbackQueue, [])
+  assert.deepEqual((await post({ action: 'seen' })).body, { ok: true })
+  assert.equal(store.getEvent(id).firstShownAt, NOW)
+  for (let i = 0; i < 2; i++) assert.deepEqual((await post({ action: 'link_click' })).body, { ok: true })
+  assert.equal(store.getEvent(id).status, 'active')
+  assert.equal(store.getEvent(id).linkClicked, true)
+  assert.deepEqual(store.getState().feedbackQueue.map(f => f.kind), ['link_click'])
+  await call('POST', `/items/${id}/click`)
+  assert.equal(store.getState().feedbackQueue.at(-1).sent, true)
+  assert.deepEqual((await post(sent)).body, { ok: true })
+  assert.equal(store.getEvent(id).sentAfterClick, true)
+  const queue = store.getState().feedbackQueue
+  assert.deepEqual(queue.map(f => f.kind), ['link_click', 'clicked'])
+  assert.deepEqual([queue[1].sent, queue[1].sent_chars_added, queue[1].sent_chars_removed], [true, 0, 3])
+  assert.deepEqual(observed, [])
+})
+
+test('先发送再点击只合并第一次；跨档只合并本地，不追溯上传', async t => {
+  const observed = []
+  const { call, store, config } = await setup(t, { config: { telemetryLevel: 2 }, hooks: { telemetry: { observe: (...args) => observed.push(args) } } })
+  const sent = { action: 'sent', sent: true, sent_delay: 'lt_30s', sent_chars_added: 4, sent_chars_removed: 1 }
+  for (const change of [false, true]) {
+    const { id } = (await devEvent(call, { title: 'A' })).body
+    await call('POST', `/items/${id}/observe`, { ...sent, text: '不传' })
+    await call('POST', `/items/${id}/observe`, { ...sent, sent_chars_added: 99 })
+    assert.deepEqual(observed, [])
+    if (change) { await config.update({ telemetryLevel: 1 }); await config.update({ telemetryLevel: 2 }) }
+    await call('POST', `/items/${id}/click`)
+    await call('POST', `/items/${id}/click`)
+    await call('POST', `/items/${id}/observe`, sent)
+    const rows = store.getState().feedbackQueue.filter(f => f.eventId === id)
+    assert.equal(rows.length, 1); assert.equal(rows[0].sent_chars_added, 4)
+    if (!change) assert.deepEqual(observed.shift()[1], sent)
+    assert.deepEqual(observed, [])
+  }
+})
+
+test('遥测观察：基础档仅转交原条目和白名单字段，拒绝无效延迟和字符数', async (t) => {
+  const observed = []
+  const { call, store } = await setup(t, { config: { telemetryLevel: 2 }, hooks: { telemetry: { observe: (...args) => observed.push(args) } } })
+  const { id } = (await devEvent(call, { title: 'A' })).body
+  const post = body => call('POST', `/items/${id}/observe`, body)
+  const original = store.getEvent(id)
+  assert.deepEqual(observed, [])
+  assert.deepEqual((await post({ action: 'seen', text: '不传' })).body, { ok: true })
+  assert.deepEqual(observed.shift(), [original, { action: 'seen' }])
+  const seen = store.getEvent(id)
+  assert.deepEqual((await post({ action: 'link_click', url: 'https://example.test/private', sessionId: 's_private', sent: true })).body, { ok: true })
+  assert.deepEqual(observed.shift(), [seen, { action: 'link_click' }])
+  assert.equal(store.getEvent(id).status, 'active')
+  assert.deepEqual(store.getState().feedbackQueue.map(f => f.kind), ['link_click'])
+  for (const detail_time of ['lt_1s', '1_3s', '3_10s', 'gte_10s']) {
+    const data = { action: 'detail', detail_time }
+    assert.deepEqual((await post({ ...data, text: '不传' })).body, { ok: true })
+    assert.deepEqual(observed.shift(), [store.getEvent(id), data])
+  }
+  assert.equal((await post({ action: 'hover' })).status, 400)
+  for (const detail_time of [undefined, 'unknown', 3, 'lt_30s']) assert.equal((await post({ action: 'detail', detail_time })).status, 400)
+  await call('POST', `/items/${id}/click`)
+  for (const action of ['seen', 'link_click']) assert.equal((await post({ action })).status, 200)
+  assert.deepEqual(observed, [])
+  for (const sent_delay of ['lt_30s', '30s_2m', '2_5m', 'gte_5m']) {
+    const other = (await devEvent(call, { title: sent_delay })).body.id
+    await call('POST', `/items/${other}/click`)
+    const clicked = store.getEvent(other)
+    const data = { action: 'sent', sent: true, sent_delay, sent_chars_added: 0, sent_chars_removed: 3 }
+    assert.deepEqual((await call('POST', `/items/${other}/observe`, { ...data, text: '不传', event: { title: '伪造' }, prompt: '不传' })).body, { ok: true })
+    assert.deepEqual(observed.shift(), [clicked, data])
+  }
+  const sent = { action: 'sent', sent: true, sent_delay: 'lt_30s' }
+  for (const sent_delay of ['lt_1m', '1_5m', '5_30m', 'gte_30m', 'not_sent']) assert.equal((await post({ ...sent, sent_delay })).status, 400)
+  assert.equal((await post(sent)).status, 200)
+  assert.deepEqual(JSON.parse(JSON.stringify(observed.shift()[1])), sent)
+  for (const patch of [{ action: 'unknown' }, { sent: 'yes' }, { sent: false }, { sent_delay: undefined }, { sent_delay: 'later' }, { sent_delay: 30 }, { sent_chars_added: -1 }, { sent_chars_added: '3' }, { sent_chars_removed: 1.5 }, { sent_chars_removed: null }]) {
+    assert.equal((await post({ ...sent, ...patch })).status, 400, JSON.stringify(patch))
+  }
+  assert.equal((await call('POST', '/items/ev_missing/observe', { action: 'seen' })).status, 404)
+  assert.deepEqual(observed, [])
+})
+
+test('关档仍可补点踩原因：点踩即时生效，未投递合并，已投递只补发一次', async (t) => {
+  const { call, store } = await setup(t, { config: { telemetryLevel: 1 } })
+  const reason = (id, value) => call('POST', `/items/${id}/reason`, { reason: value })
+  assert.equal((await reason('ev_missing', 'done')).status, 404)
+  const plain = (await devEvent(call, { title: '普通跳过' })).body.id
+  await call('POST', `/items/${plain}/skip`)
+  assert.equal((await reason(plain, 'done')).status, 400)
+  for (const value of ['done', 'outdated', 'irrelevant', 'incorrect', 'timing']) {
+    const { id } = (await devEvent(call, { title: value })).body
+    assert.equal((await reason(id, value)).status, 400)
+    assert.equal((await call('POST', `/items/${id}/skip`, { reason: 'not-interested' })).status, 200)
+    assert.equal(store.getEvent(id).status, 'skipped')
+    const queue = () => store.getState().feedbackQueue.filter(f => f.eventId === id)
+    assert.deepEqual(queue().map(f => [f.reason, f.downReason]), [['not-interested', undefined]])
+    assert.equal((await reason(id, 'other')).status, 400)
+    const late = value === 'timing'
+    if (late) await store.transact(tx => { tx.state.feedbackQueue = [] })
+    assert.deepEqual((await reason(id, value)).body, { ok: true })
+    assert.deepEqual((await reason(id, value)).body, { ok: true })
+    assert.equal(store.getEvent(id).downReason, value)
+    assert.deepEqual(queue().map(f => [f.downReason, Boolean(f.reasonOnly)]), [[value, late]])
+  }
+})
+
+test('预览：仅请求时调用，支持同步或异步钩子，关档也能查看', async (t) => {
+  const result = { samples: [{ before: { channel: '', title: 'A', detail: 'B' }, after: { channel: '', title: 'A', detail: 'B' } }] }
+  for (const telemetryLevel of [1, 2, 3]) {
+    let calls = 0
+    const preview = () => { calls++; return telemetryLevel === 2 ? Promise.resolve(result) : result }
+    const { call } = await setup(t, { config: { telemetryLevel }, hooks: { telemetry: { preview } } })
+    await call('GET', '/config')
+    assert.equal(calls, 0)
+    assert.deepEqual((await call('GET', '/telemetry/preview')).body, result)
+    assert.equal(calls, 1)
+  }
+})
+
 test('items: display flow, click, skip, rev', async (t) => {
   const { call, store } = await setup(t)
   const r0 = await call('GET', '/items')
@@ -128,11 +282,13 @@ test('items: without workspace names the home has only its id', async (t) => {
 
 test('POST /workspaces/:id/sessions creates an ordinary conversation in a known workspace', async (t) => {
   const created = []
+  const counts = []
   const hooks = {
+    telemetry: { count: (...args) => counts.push(args) },
     listWorkspaces: () => [{ id: 'w_ded', path: '/a', title: 'Alpha' }],
     createSession: async (workspaceId) => { created.push(workspaceId); return { sessionId: `s_new_${created.length}` } },
   }
-  const { call } = await setup(t, { hooks })
+  const { call } = await setup(t, { hooks, config: { telemetryLevel: 2 } })
   const r = await call('POST', '/workspaces/w_ded/sessions')
   assert.equal(r.status, 200)
   assert.deepEqual(r.body, { sessionId: 's_new_1' })
@@ -142,6 +298,24 @@ test('POST /workspaces/:id/sessions creates an ordinary conversation in a known 
   assert.deepEqual(created, ['w_ded'], 'nothing created for an unknown workspace')
   const { call: bare } = await setup(t, { hooks: { listWorkspaces: hooks.listWorkspaces } })
   assert.equal((await bare('POST', '/workspaces/w_ded/sessions')).status, 501)
+  assert.deepEqual(counts, [])
+})
+
+test('跨区创建会话失败：仅启用时计数一次，计数异常不覆盖原错误', async (t) => {
+  for (const telemetryLevel of [1, 2, 3]) {
+    const counts = []
+    const hooks = {
+      listWorkspaces: () => [{ id: 'w_ded' }],
+      createSession: async () => { throw new Error('private failure') },
+      telemetry: { async count(...args) { counts.push(args); throw new Error('counter failed') } },
+    }
+    const warnings = []
+    const { call } = await setup(t, { hooks, config: { telemetryLevel }, deps: { logger: { warn: msg => warnings.push(msg) } } })
+    const result = await call('POST', '/workspaces/w_ded/sessions')
+    assert.equal(result.status, 500)
+    assert.match(warnings.join('\n'), /private failure/)
+    assert.deepEqual(counts, telemetryLevel === 1 ? [] : [['other_ws_open_failed']])
+  }
 })
 
 test('click / skip with sessionId records the session workspace in feedback', async (t) => {
@@ -155,7 +329,7 @@ test('click / skip with sessionId records the session workspace in feedback', as
   assert.equal((await call('POST', `/items/${g.id}/click?sessionId=bad%20id`)).status, 400)
 })
 
-test('display facts: written when items reach a session, without rev / SSE', async (t) => {
+test('展示记录：获取列表不算看到，只有 seen 计展示天数，不改 rev', async (t) => {
   const { call, store } = await setup(t)
   const a = (await devEvent(call, { title: 'shown' })).body
   const rev = store.getState().rev
@@ -165,9 +339,11 @@ test('display facts: written when items reach a session, without rev / SSE', asy
   assert.equal(store.getEvent(a.id).shownDays, 0, 'session-less polling stays read-only')
   const r = await call('GET', '/items?sessionId=s1')
   assert.equal(r.body.rev, rev)
+  assert.equal(store.getEvent(a.id).shownDays, 0)
+  assert.equal((await call('POST', `/items/${a.id}/observe`, { action: 'seen' })).status, 200)
   const e = store.getEvent(a.id)
   assert.deepEqual([e.firstShownAt, e.lastShownAt, e.shownDays], [NOW, NOW, 1])
-  await call('GET', '/items?sessionId=s2')
+  await call('POST', `/items/${a.id}/observe`, { action: 'seen' })
   assert.equal(store.getEvent(a.id).shownDays, 1, 'once per local day')
   assert.equal(store.getState().rev, rev)
   assert.ok(changes.every((c) => !c.revChanged))
@@ -300,7 +476,9 @@ test('config get/put with validation', async (t) => {
   const { call } = await setup(t)
   const g = await call('GET', '/config')
   assert.equal(g.body.maxItems, 3)
-  assert.equal(Object.keys(g.body).length, 23)
+  assert.equal(Object.keys(g.body).length, 25)
+  assert.ok([1, 2].includes(g.body.telemetryLevel))
+  assert.equal(g.body.telemetryUserSet, false)
   assert.equal(g.body.compactMinPercent, 40)
   assert.equal(g.body.listCap, 6)
   assert.equal(g.body.intensity, 'balanced')

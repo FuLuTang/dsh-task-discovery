@@ -19,6 +19,16 @@
  * @property {string|null} prompt for the agent: pasted into the input on click (null: detail is pasted)
  * @property {string|null} [detail] for the person: shown in the card (null or absent: prompt is shown)
  * @property {EventKind} [kind] absent (events from before kinds): reminder
+ * @property {string} [trigger] why now; absent on legacy items
+ * @property {string} [action] intended action
+ * @property {string} [urgency] time horizon
+ * @property {TdLogEntry['turnSource']} [origin] turn that first created the event
+ * @property {string} [downReason] optional explanation of not-interested
+ * @property {'time_passed'|'done'|'replaced'|'mistaken'} [closeReason] reason for an agent closure
+ * @property {{scope:string, workspaceId:string|null}} [downContext] original list and workspace for late explanations
+ * @property {{scope:string, workspaceId:string|null}} [clickContext] original list and workspace for late send feedback
+ * @property {boolean} [sentAfterClick]
+ * @property {boolean} [linkClicked]
  * @property {string|null} channelId null only for a discovery that came from no channel
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
@@ -126,8 +136,14 @@
 /**
  * @typedef {object} TdFeedback
  * @property {number} at
- * @property {'clicked'|'skipped'} kind
+ * @property {'clicked'|'skipped'|'link_click'} kind
+ * @property {boolean} [sent]
+ * @property {boolean} [sentOnly]
+ * @property {number} [sent_chars_added]
+ * @property {number} [sent_chars_removed]
  * @property {'skip'|'not-interested'} [reason] for skipped: skipped this time, or not interested in this kind of suggestion (missing = skip)
+ * @property {string} [downReason] optional explanation of not-interested
+ * @property {boolean} [reasonOnly] explanation for an earlier dismissal, not a second dismissal
  * @property {string} eventId
  * @property {string} title
  * @property {string} scope 'global' or workspace id the event was listed in
@@ -212,7 +228,7 @@
  * @typedef {object} TdLogEntry
  * @property {number} at
  * @property {'ui'|'main-agent'|'system'} actor
- * @property {'user'|'report'|'feedback'|'discovery'|'schedule'|null} turnSource
+ * @property {'user'|'report'|'feedback'|'discovery'|'schedule'|'review'|null} turnSource
  * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'|'lead'} target
  * @property {string} targetId
  * @property {string} action
@@ -222,6 +238,8 @@
 /**
  * Plugin configuration (CONTRACT section 2, config table).
  * @typedef {object} TdConfig
+ * @property {1|2|3} telemetryLevel
+ * @property {boolean} telemetryUserSet
  * @property {boolean} enabled
  * @property {TdModelRef|null} mainModel
  * @property {TdModelRef|null} channelModel

@@ -50,6 +50,7 @@ export function apply(ctx) {
   }
 
   const store = createFeedStore({
+    sessionFor: id => ctx.sessions.binding(id)?.session,
     onMarkFailed(kind, sessionId) {
       const text = t(kind === 'click' ? 'notice.clickFailed' : 'notice.skipFailed')
       const input = sessionId ? conversationInput(sessionId) : undefined

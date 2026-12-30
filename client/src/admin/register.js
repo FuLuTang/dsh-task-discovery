@@ -17,6 +17,7 @@ export function registerAdmin(ctx, shared) {
   const actions = Object.freeze({
     openSession,
     refreshDock: () => store.refreshAll(),
+    stopObservations: () => store.observations.setLevel(1),
     setPreview: value => previewSource.set(value),
     setBadges: value => badgesSource.set(value),
     /** Open a conversation with a sentence left in its composer (not sent). */

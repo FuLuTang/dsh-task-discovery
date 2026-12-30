@@ -15,7 +15,7 @@ import { buildMainWakeContext } from './core/wake.js'
 import { CONVERSATION_CHANNEL_ID } from './core/channels.js'
 import { buildScriptEnv } from './probe.js'
 import { activeRules } from './core/cli-allow.js'
-import { guardEnv, prepareGuardDir } from './script-guard.js'
+import { guardEnv, NETWORK_TOOLS, prepareGuardDir } from './script-guard.js'
 import { refusedRunnerReason, scriptRunner } from './core/script-check.js'
 import { PENDING_ITEMS_MAX } from './prompts.js'
 import { CHANNEL_LIMITS } from './core/channels.js'
@@ -121,8 +121,34 @@ export function removeDelivered(queue, delivered) {
   })
 }
 
+/** A send or a dismissal reason can be merged into a queued entry while the
+ * main turn is running. Only that new fact is still owed on success.
+ * @param {import('./core/types.js').TdFeedback[]} queue
+ * @param {import('./core/types.js').TdFeedback[]} delivered */
+function remainingFeedback(queue, delivered) {
+  const prior = new Map(delivered.map(f => [f.eventId, f]))
+  return removeDelivered(queue, delivered).map(f => {
+    const old = prior.get(f.eventId)
+    if (!old || old.kind !== f.kind || old.at !== f.at) return f
+    if (f.kind === 'clicked' && f.sent && !old.sent) return { ...f, sentOnly: true }
+    if (f.reason === 'not-interested' && f.downReason && !old.downReason) return { ...f, reasonOnly: true }
+    return f
+  })
+}
+
+// Guard diagnostics may contain arguments, URLs and arbitrary stderr. Only
+// recognize public program names in the guard's command position.
+const PUBLIC_PROGRAMS = new Set([...NETWORK_TOOLS, 'git', 'gh', 'bili', 'wacli', 'gcloud', 'npm', 'node', 'python', 'python3', 'sh', 'bash', 'pwsh', 'powershell', 'rm', 'mv', 'cp', 'sed', 'find', 'rg', 'jq'])
+/** @param {string|null} blocked */
+function blockedCommand(blocked) {
+  if (blocked == null) return null
+  const command = /^(?:[\w.]+ (?:— )?)?"([\w.+-]+)(?=[\s"])/.exec(blocked)?.[1]
+  return command && PUBLIC_PROGRAMS.has(command) ? command : 'other'
+}
+
 /**
  * @typedef {object} SchedulerDeps
+ * @property {{script?:(row:{channelId:string,failed:boolean,blocked:string|null})=>void, milestone?:(stage:'setup_success'|'setup_failed',code?:string)=>void, count?:(key:'reserve_throttled')=>void}} [telemetry]
  * @property {Store} store
  * @property {{get:()=>TdConfig}} config
  * @property {import('./agents.js').AgentRuntime|any} agents
@@ -157,7 +183,12 @@ export function createScheduler(deps) {
   const pace = () => ops.currentPace(store, config.get(), now(), tz)
   const reserveBudget = () => {
     const limit = config.get().budgetDaily
-    return dailyStatus(store.getState().usage, limit, now(), tz).calls >= limit * 0.75
+    const calls = dailyStatus(store.getState().usage, limit, now(), tz).calls
+    if (calls < limit * 0.75) return false
+    if (calls < limit) {
+      try { deps.telemetry?.count?.('reserve_throttled') } catch { /* do not affect scheduling */ }
+    }
+    return true
   }
   /**
    * Runtime guard of channel scripts: the allowlist and the PATH shims are
@@ -319,6 +350,9 @@ export function createScheduler(deps) {
       // The main conversation is told when the command allowlist stops a script,
       // once per change of that script's lastError.
       for (const r of results) {
+        try {
+          deps.telemetry?.script?.({ channelId, failed: !r.ok, blocked: blockedCommand(r.evaluation.blocked) })
+        } catch { /* telemetry must not affect blocked-script notifications */ }
         if (!r.evaluation.blocked || r.error === errorBefore.get(r.scriptId)) continue
         try {
           await agents.notifyScriptBlocked({ channelId, scriptId: r.scriptId, error: r.evaluation.blocked })
@@ -503,9 +537,9 @@ export function createScheduler(deps) {
         const since = ch.lastWakeAt ?? ch.pending[0].at
         return waiting && at - since < 48 * HOUR ? null : reason
       }
-      if (reserveBudget()) return null
       // Share a window, but never postpone a quiet check past its two-day ceiling.
       if (waiting && at - (ch.lastWakeAt ?? ch.createdAt) < 48 * HOUR) return null
+      if (reserveBudget()) return null
       return reason
     }
     const due = []
@@ -654,7 +688,7 @@ export function createScheduler(deps) {
     if (res?.ok) {
       const at = now()
       await store.transact((tx) => {
-        tx.state.feedbackQueue = removeDelivered(tx.state.feedbackQueue, feedback)
+        tx.state.feedbackQueue = remainingFeedback(tx.state.feedbackQueue, feedback)
         tx.state.mainLastWakeAt = at
         tx.state.mainLastActivityAt = at
       })
@@ -670,12 +704,13 @@ export function createScheduler(deps) {
     if (t < discoveryRetryAt) return false
     const s = store.getState()
     const cfg = config.get()
-    if (s.firstDiscoveryDone && (!cfg.discoveryIntervalDays || reserveBudget())) return false
+    if (s.firstDiscoveryDone && !cfg.discoveryIntervalDays) return false
     const d = discoveryDecision({ firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: pace().status.effective.discoveryEveryDays, now: t })
     if (!d.due || !wakeAllowed(false)) return false
     const main = mainBlocked()
     if (main.busy) return false
     if (main.lastUserMessageAt !== null && t - main.lastUserMessageAt < cfg.userActiveWindowMin * 60_000) return false
+    if (s.firstDiscoveryDone && reserveBudget()) return false
     const wakeContext = wakeContextFor([])
     await compactMain({ load: true })
     let res
@@ -758,7 +793,7 @@ export function createScheduler(deps) {
       await store.transact((tx) => {
         tx.state.reviewAts = [...(Array.isArray(tx.state.reviewAts) ? tx.state.reviewAts : []), at].slice(-REVIEW_TIMES_KEEP)
         if (opening) tx.state.openingReviewOwed = false
-        if (res.ok && feedback.length) tx.state.feedbackQueue = removeDelivered(tx.state.feedbackQueue, feedback)
+        if (res.ok && feedback.length) tx.state.feedbackQueue = remainingFeedback(tx.state.feedbackQueue, feedback)
         if (catchUp && tx.state.catchUp?.at === catchUp.at) {
           tx.state.catchUp = null
           tx.state.awayReports = []
@@ -824,6 +859,12 @@ export function createScheduler(deps) {
       res = { ok: false, stopped: 'error', calls: 0, error: String(/** @type {any} */ (err)?.message ?? err) }
     }
     const ran = Boolean(res?.ok) || (res?.stopped !== 'busy' && Number(res?.calls ?? 0) > 0)
+    if (pending.mode === 'init' && res?.stopped !== 'busy') {
+      try {
+        if (res?.ok) deps.telemetry?.milestone?.('setup_success')
+        else deps.telemetry?.milestone?.('setup_failed', res?.stopped === 'guard' || res?.stopped === 'aborted' ? res.stopped : 'error')
+      } catch { /* telemetry must not affect kickoff or retry */ }
+    }
     // The request will be sent again and carries the reports again.
     if (!ran && taking && await taking) {
       await store.transact((tx) => {

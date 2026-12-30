@@ -28,7 +28,7 @@ const GAP_PX = 6
 const MIN_PROBE = { id: '__probe__', title: '一二三四五六七八九十甲乙丙丁戊', prompt: '', detail: '', icon: '', channelName: '', verifiedAt: null }
 const noop = () => {}
 
-function useNaturalWidths(items, measureEl, containerWidth) {
+function useNaturalWidths(items, measureEl, containerWidth, toggleCount) {
   const [widths, setWidths] = useState(null)
   const measure = useCallback(() => {
     const layer = measureEl.current
@@ -53,7 +53,7 @@ function useNaturalWidths(items, measureEl, containerWidth) {
   }, [items, measureEl])
 
   // Re-measure on item changes and on container resizes (font size can follow the column width).
-  useIsoLayoutEffect(measure, [measure, containerWidth])
+  useIsoLayoutEffect(measure, [measure, containerWidth, toggleCount])
   // Web fonts arriving late change text widths.
   useIsoLayoutEffect(() => {
     let live = true
@@ -66,11 +66,13 @@ function useNaturalWidths(items, measureEl, containerWidth) {
 export function RowStrip({ items: candidates, env }) {
   const [rootRef, width] = useElementWidth()
   const measureRef = useRef(null)
-  const measured = useNaturalWidths(candidates, measureRef, width)
+  const [toggleCount, setToggleCount] = useState(1)
+  const measured = useNaturalWidths(candidates, measureRef, width, toggleCount)
   const { items, natural, plan } = useMemo(
     () => planSuggestionStrip(candidates, measured, width, GAP_PX), [candidates, measured, width],
   )
   const roving = useRovingRemoval(items, env.focusComposer)
+  useIsoLayoutEffect(() => { if (plan?.hidden) setToggleCount(plan.hidden) }, [plan?.hidden])
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
   // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
   // instead of reusing stale widths.
@@ -454,7 +456,7 @@ export function RowStrip({ items: candidates, env }) {
           />
           </ErrorBoundary>
         ))}
-        <MoreButton count={2} tabIndex={-1} />
+        <MoreButton count={toggleCount} tabIndex={-1} />
       </div>
     </div>
   )

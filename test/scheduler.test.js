@@ -124,7 +124,7 @@ function fakeConversation() {
 
 const script = (id, over = {}) => ({ id, argv: ['node', `${id}.js`], mode: 'json', timeoutSec: 60, ...over })
 
-async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunner(), conversation = fakeConversation(), state } = {}) {
+async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunner(), conversation = fakeConversation(), state, telemetry } = {}) {
   const clock = { t: T0 }
   const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, investigationsPerDay: 0, ...config }, state }), now: () => clock.t })
   await store.load()
@@ -135,7 +135,7 @@ async function setup(t, { config = {}, agents = fakeAgents(), runner = fakeRunne
   const intervals = []
   const logs = []
   const sched = createScheduler({
-    store, config: cfg, agents, runScript: runner, conversation,
+    store, config: cfg, agents, runScript: runner, conversation, telemetry,
     logger: { info: (m) => logs.push(m), warn: (m) => logs.push(m), error: (m) => logs.push(m) },
     now: () => clock.t,
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length },
@@ -532,6 +532,28 @@ test('daily cap blocks wakes, delivery, discovery and compaction; runNow bypasse
   assert.equal(h.store.getChannel(ch.id).pending.length, 0)
 })
 
+test('投递中合并的发送和点踩原因只补发一次，失败时保留完整反馈', async t => {
+  for (const [ok, returning] of [[true, false], [true, true], [false, false]]) {
+    const row = { at: T0, title: 'x', scope: 'global', workspaceId: null }
+    const feedbackQueue = [{ ...row, kind: 'link_click', eventId: 'a' }, { ...row, kind: 'clicked', eventId: 'a' }, { ...row, kind: 'skipped', reason: 'not-interested', eventId: 'b' }]
+    const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { feedbackQueue, firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, ...(returning && { catchUp: { at: T0, since: T0 - HOUR, roundDone: true } }) } })
+    h.agents.deliverResult = async () => {
+      await h.store.transact(tx => {
+        Object.assign(tx.state.feedbackQueue[1], { sent: true, sent_chars_removed: 2, sent_chars_added: 0 })
+        tx.state.feedbackQueue[2].downReason = 'outdated'
+      })
+      return { ok, calls: 1 }
+    }
+    await beat(h)
+    assert.equal(h.agents.calls.deliver[0].source, returning ? 'review' : 'feedback')
+    const queue = h.store.getState().feedbackQueue
+    assert.equal(queue.length, ok ? 2 : 3)
+    assert.equal(queue.at(-2).sent_chars_removed, 2)
+    assert.equal(queue.at(-2).sentOnly, ok || undefined)
+    assert.equal(queue.at(-1).reasonOnly, ok || undefined)
+  }
+})
+
 test('delivery to main: feedback only, user active, busy, failure back-off, feedback waiting', async (t) => {
   const h = await setup(t)
   await h.store.transact((tx) => {
@@ -616,6 +638,18 @@ test('main conversation missing: frozen — no scripts, no wakes, no configurati
 // configuration request after POST /main/create (REVISION-3 section 8)
 
 const kickoffState = (over = {}) => ({ kickoffPending: { mainSessionId: 's', mode: 'init', at: T0 }, ...over })
+
+test('初配遥测忽略忙碌、只报失败码，重试成功后报完成', async (t) => {
+  const events = []
+  const h = await setup(t, { state: kickoffState(), telemetry: { milestone: (...args) => events.push(args) } })
+  h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
+  for (const stopped of ['busy', 'error', null]) {
+    h.agents.deliverResult = () => ({ ok: !stopped, stopped, calls: stopped ? 0 : 1, error: '私密错误' })
+    await h.sched.kickoff()
+    await h.settle()
+  }
+  assert.deepEqual(events, [['setup_failed', 'error'], ['setup_success']])
+})
 
 test('kickoff: delivered at once without waiting for the turn; flag cleared and discovery recorded on success', async (t) => {
   const h = await setup(t, { state: kickoffState() })
@@ -936,6 +970,19 @@ test('trial wake after a script run: wakes at once (also during the configuratio
   assert.deepEqual(h.sched.trialWake('nope'), { woken: false, reason: 'gone' })
   await h.store.transact((tx) => { tx.state.usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } } })
   assert.deepEqual(h.sched.trialWake(ch.id), { woken: false, reason: 'budget' })
+})
+
+test('脚本遥测逐次记录拦截，不包含参数、私有程序名或输出', async (t) => {
+  const rows = []
+  const h = await setup(t, { telemetry: { script: row => rows.push(row) } })
+  const { id } = await h.addChannel({ scripts: [script('s')] })
+  for (const reason of ['execFileSync "bili 私密参数"', 'execFileSync "bili 私密参数"', 'command — "curl 私密地址"', 'command "private-tool 参数"', 'request POST 私密地址', null]) {
+    h.runner.behaviour = () => ({ exitCode: 1, stdout: '', stderr: reason ? `TD-BLOCKED: ${reason} — 私密错误` : '私密错误' })
+    await h.sched.runChannelScripts(id)
+  }
+  h.runner.behaviour = () => ({ exitCode: 0, stdout: '{"items":[]}' })
+  await h.sched.runChannelScripts(id)
+  assert.deepEqual(rows, [...['bili', 'bili', 'curl', 'other', 'other', null].map(blocked => ({ channelId: id, failed: true, blocked })), { channelId: id, failed: false, blocked: null }])
 })
 
 test('a script stopped by the command allowlist is reported to the main conversation once per change of its lastError', async (t) => {
@@ -1349,7 +1396,8 @@ test('deleting channels purges their digest, disabling reviews drops catch-up an
 })
 
 test('75% reserve defers checks and periodic discovery but lets pending and review through', async t => {
-  const h = await setup(t, { config: { budgetDaily: 20, investigationsPerDay: 1 }, state: { firstDiscoveryDone: true } })
+  const counts = []
+  const h = await setup(t, { config: { budgetDaily: 20, investigationsPerDay: 1, discoveryIntervalDays: 1 }, state: { firstDiscoveryDone: true }, telemetry: { count: key => counts.push(key) } })
   const quiet = await h.addChannel({})
   const pending = await h.addChannel({ scripts: [script('s')] })
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'a', text: 'change' }] }) })
@@ -1358,4 +1406,8 @@ test('75% reserve defers checks and periodic discovery but lets pending and revi
   assert.deepEqual(h.agents.calls.wake.map(w => w.id), [pending.id])
   assert.equal(h.store.getChannel(quiet.id).lastWakeAt, null)
   assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review'])
+  assert.deepEqual(counts, ['reserve_throttled', 'reserve_throttled'])
+  await ops.patchStateRuntimeOp(h.store, { lastDiscoveryAt: T0 })
+  await beat(h)
+  assert.equal(counts.length, 2, '未到周期时不算限流')
 })

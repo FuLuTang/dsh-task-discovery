@@ -1,10 +1,10 @@
 // Store-level operations shared by the HTTP routes and (later) the main-agent
 // tools: each runs one transaction combining pure core logic with logging.
 
-import { createEvent, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
+import { createEvent, CLOSE_REASONS, DOWN_REASONS, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { expireOffer, reviewGaps } from './core/gaps.js'
-import { setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
+import { findScope, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId, HOUR } from './core/util.js'
 import { computePace, markPresent, recordChange, recordSignal, sameContent } from './core/pace.js'
@@ -13,6 +13,19 @@ import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
 import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
 
 /** @typedef {import('./store.js').Store} Store */
+
+// Rejected writes do not publish a store change.
+const onFull = new WeakMap()
+export function watchCapacity(store, count) {
+  onFull.set(store, count)
+  return () => onFull.delete(store)
+}
+function rejected(store, result, key) {
+  if (result.code === 'list-full') {
+    try { onFull.get(store)?.(key) } catch { /* telemetry is optional */ }
+  }
+  return result
+}
 
 /** Feedback queue cap: the oldest entries are dropped and counted (told to the main agent on the next delivery). */
 export const FEEDBACK_QUEUE_MAX = 100
@@ -132,7 +145,7 @@ export function recordReportOp(store, relay, nothingNew) {
     state.awayReports = [...(state.awayReports ?? []), report].slice(-40)
   }, { silent: true })
 }
-/** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} Actor */
+/** @typedef {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|'review'|null}} Actor */
 
 /**
  * Create an event, or update the active event with the same anchor
@@ -144,7 +157,8 @@ export function createEventOp(store, { input, scope, config, position, newId = m
   return store.transact((tx) => {
     const state = tx.state
     const res = createEvent({ input, scope, lists: state.lists, events: tx.events(), config, now: tx.now, id: newId('ev'), position })
-    if (!res.ok) return res
+    if (!res.ok) return rejected(store, res, 'list_full_rejects')
+    if (!res.updated && turnSource) res.event.origin = turnSource
     const restored = !res.updated && res.relatedTombstones.some(ref => sameContent(res.event, tx.getEvent(ref.id)))
     if (!restored) recordChange(state, res.event, tx.getEvent(res.event.id), tx.now)
     tx.putEvent(res.event)
@@ -174,14 +188,24 @@ export function updateEventOp(store, { id, patch, actor = 'system', turnSource =
   })
 }
 
+/** @param {import('./core/types.js').TdState} state @param {import('./core/types.js').TdFeedback} feedback */
+function enqueueFeedback(state, feedback) {
+  state.feedbackQueue.push(feedback)
+  const over = state.feedbackQueue.length - FEEDBACK_QUEUE_MAX
+  if (over > 0) {
+    state.feedbackQueue.splice(0, over)
+    state.feedbackDropped += over
+  }
+}
+
 /**
  * Move an active event to a tombstone state. Idempotent for tombstones.
  * Clicks and skips append a TdFeedback (not logged: high volume, not
  * configuration); closes are logged.
  * @param {Store} store
- * @param {{id:string, to:'clicked'|'skipped'|'invalid', reason?:import('./core/types.js').StatusReason, workspaceId?:string|null} & Actor} args
+ * @param {{id:string, to:'clicked'|'skipped'|'invalid', reason?:import('./core/types.js').StatusReason, closeReason?:TdEvent['closeReason'], workspaceId?:string|null} & Actor} args
  */
-export function transitionEventOp(store, { id, to, reason = null, workspaceId = null, actor = 'system', turnSource = null }) {
+export function transitionEventOp(store, { id, to, reason = null, closeReason, workspaceId = null, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const ev = tx.getEvent(id)
     if (!ev) return /** @type {const} */ ({ ok: false, code: 'not-found' })
@@ -190,24 +214,76 @@ export function transitionEventOp(store, { id, to, reason = null, workspaceId = 
     if (!res.ok) return res
     if (to !== 'invalid') markPresent(state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
     if (res.changed) {
+      if (reason === 'not-interested') res.event.downContext = { scope: res.scope ?? 'global', workspaceId }
+      if (to === 'clicked') res.event.clickContext = { scope: res.scope ?? 'global', workspaceId }
+      if (reason === 'closed-by-agent' && closeReason && CLOSE_REASONS.includes(closeReason)) res.event.closeReason = closeReason
       tx.putEvent(res.event)
       state.lists = res.lists
       if (to === 'invalid') tx.log({ actor, turnSource, target: 'event', targetId: id, action: 'close', summary: `${reason}: ${ev.title}` })
-      else {
-        state.feedbackQueue.push(makeFeedback({ event: ev, kind: to, scope: res.scope, workspaceId, now: tx.now, notInterested: reason === 'not-interested' }))
-        const over = state.feedbackQueue.length - FEEDBACK_QUEUE_MAX
-        if (over > 0) {
-          state.feedbackQueue.splice(0, over)
-          state.feedbackDropped += over
-        }
-      }
+      else enqueueFeedback(state, makeFeedback({ event: ev, kind: to, scope: res.scope, workspaceId, now: tx.now, notInterested: reason === 'not-interested' }))
     }
     return /** @type {const} */ ({ ok: true, event: res.event, changed: res.changed })
   })
 }
 
+/** Append the user's explanation once without counting another dismissal.
+ * @param {Store} store @param {{id:string, reason:string}} args */
+export function reasonOp(store, { id, reason }) {
+  return store.transact(tx => {
+    const invalid = { ok: false, code: 'invalid-input' }
+    if (!hasText(id) || !DOWN_REASONS.includes(reason)) return invalid
+    const ev = tx.getEvent(id)
+    if (!ev) return { ok: false, code: 'not-found' }
+    if (ev.status !== 'skipped' || ev.statusReason !== 'not-interested') return invalid
+    if (ev.downReason) return ev.downReason === reason ? { ok: true } : invalid
+    const event = { ...ev, downReason: reason }
+    tx.putEvent(event)
+    // Delivery removes exact snapshots only. A reason added mid-wake survives that removal.
+    const pending = tx.state.feedbackQueue.find(f => f.eventId === id && f.reason === 'not-interested')
+    if (pending) pending.downReason = reason
+    else {
+      const { scope = null, workspaceId = null } = event.downContext ?? {}
+      const feedback = makeFeedback({ event, kind: 'skipped', scope, workspaceId, now: tx.now, notInterested: true })
+      enqueueFeedback(tx.state, { ...feedback, reasonOnly: true })
+    }
+    return { ok: true }
+  })
+}
+
+// Local product feedback is independent of permission to send analytics.
+export async function observeOp(store, { id, action, tz, sent, sent_chars_added, sent_chars_removed }) {
+  if (action === 'seen') {
+    await recordShownOp(store, { ids: [id], tz })
+    return { ok: true }
+  }
+  return store.transact(tx => {
+    const event = tx.getEvent(id)
+    if (!event) return { ok: false, code: 'not-found' }
+    if (action === 'link_click' && event.status === 'active' && !event.linkClicked) {
+      tx.putEvent({ ...event, linkClicked: true })
+      const scope = findScope(tx.state.lists, id)
+      enqueueFeedback(tx.state, makeFeedback({ event, kind: 'link_click', scope, workspaceId: null, now: tx.now }))
+    }
+    if (action === 'sent' && sent === true && event.status === 'clicked' && !event.sentAfterClick) {
+      tx.putEvent({ ...event, sentAfterClick: true })
+      const result = { sent: true }
+      if ([sent_chars_added, sent_chars_removed].every(n => Number.isSafeInteger(n) && n >= 0)) {
+        Object.assign(result, { sent_chars_added, sent_chars_removed })
+      }
+      const pending = tx.state.feedbackQueue.find(f => f.eventId === id && f.kind === 'clicked')
+      if (pending) Object.assign(pending, result)
+      else {
+        const { scope = null, workspaceId = null } = event.clickContext ?? {}
+        const feedback = makeFeedback({ event, kind: 'clicked', scope, workspaceId, now: tx.now })
+        enqueueFeedback(tx.state, { ...feedback, ...result, sentOnly: true })
+      }
+    }
+    return { ok: true }
+  }, { silent: true })
+}
+
 /**
- * Record display facts for events returned to a session. Silent: no rev bump,
+ * Record confirmed visibility. Silent: no rev bump,
  * no SSE. Skips events already recorded today.
  * @param {Store} store
  * @param {{ids:string[], tz:import('./core/budget.js').TzOffset, now?:number}} args
@@ -515,7 +591,7 @@ export function addLeadOp(store, { input, newId = makeId, actor = 'system', turn
   return store.transact((tx) => {
     const leads = tx.leads()
     const res = createLead({ input, leads, now: tx.now, id: newId('ld') })
-    if (!res.ok) return res
+    if (!res.ok) return rejected(store, res, 'leads_full_hits')
     tx.setLeads([...leads, res.lead])
     tx.log({ actor, turnSource, target: 'lead', targetId: res.lead.id, action: 'create', summary: res.lead.question })
     return /** @type {const} */ ({ ok: true, lead: res.lead })

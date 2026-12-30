@@ -3,6 +3,7 @@
 // the DSH plugin Config (schemastery + configEditor).
 
 import { applyConfigPatch, normalizeConfig } from './core/config-schema.js'
+import { defaultTelemetryLevel } from './core/telemetry-default.js'
 
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./store.js').Store} Store */
@@ -10,7 +11,7 @@ import { applyConfigPatch, normalizeConfig } from './core/config-schema.js'
 /**
  * @typedef {object} ConfigBackend
  * @property {()=>unknown} read raw stored values
- * @property {(next:TdConfig, meta:{actor:'ui'|'main-agent'|'system', turnSource:'user'|'report'|'feedback'|'discovery'|'schedule'|null, changed:string[]})=>Promise<void>} write
+ * @property {(next:TdConfig, meta:{actor:'ui'|'main-agent'|'system', turnSource:'user'|'report'|'feedback'|'discovery'|'schedule'|null, changed:string[], initialization?:boolean})=>Promise<void>} write
  * @property {(fn:()=>void)=>()=>void} subscribe called after any external or own change
  */
 
@@ -39,8 +40,8 @@ export function storeConfigBackend(store) {
           tx.state.catchUp = null
           tx.state.awayReports = []
         }
-        tx.log({ actor: meta.actor, turnSource: meta.turnSource, target: 'config', targetId: 'config', action: 'update', summary: `changed ${meta.changed.join(', ')}` })
-      }),
+        if (!meta.initialization) tx.log({ actor: meta.actor, turnSource: meta.turnSource, target: 'config', targetId: 'config', action: 'update', summary: `changed ${meta.changed.join(', ')}` })
+      }, { silent: meta.initialization }),
     subscribe: (fn) => store.subscribe((change) => {
       if (change.config) fn()
     }),
@@ -48,16 +49,28 @@ export function storeConfigBackend(store) {
 }
 
 /**
- * @param {{backend:ConfigBackend, logger?:{warn?:(...a:unknown[])=>void}}} opts
+ * @param {{backend:ConfigBackend, logger?:{warn?:(...a:unknown[])=>void}, telemetryDefault?:()=>1|2}} opts
  */
-export function createConfigService({ backend, logger }) {
+export function createConfigService({ backend, logger, telemetryDefault = defaultTelemetryLevel }) {
   /** @type {TdConfig|null} */
   let cache = null
+  /** @type {Promise<void>|null} */
+  let pendingDefaultWrite = null
+  /** @type {Promise<void>} */
+  let updateTail = Promise.resolve()
   /** @type {Set<(config:TdConfig, changed:string[])=>void>} */
   const listeners = new Set()
 
   const load = () => {
-    const { config, dropped } = normalizeConfig(backend.read())
+    const raw = backend.read()
+    const { config, dropped } = normalizeConfig(raw)
+    if (!raw || typeof raw !== 'object' || ![1, 2, 3].includes(raw.telemetryLevel)) {
+      config.telemetryLevel = telemetryDefault()
+      config.telemetryUserSet = false
+      pendingDefaultWrite = backend.write(Object.freeze(config), { actor: 'system', turnSource: null, changed: ['telemetryLevel', 'telemetryUserSet'], initialization: true }).catch((err) => {
+        logger?.warn?.(`[task-discovery] default telemetry preference could not be saved: ${err?.message ?? err}`)
+      })
+    }
     if (dropped.length) logger?.warn?.(`[task-discovery] ignored invalid stored config: ${dropped.map((d) => `${d.key}: ${d.reason}`).join('; ')}`)
     return Object.freeze(config)
   }
@@ -89,12 +102,24 @@ export function createConfigService({ backend, logger }) {
      * @param {{actor?:'ui'|'main-agent'|'system', turnSource?:'user'|'report'|'feedback'|'discovery'|'schedule'|null}} [meta]
      * @returns {Promise<{config:TdConfig, changed:string[]}>}
      */
-    async update(patch, { actor = 'ui', turnSource = null } = {}) {
-      const res = applyConfigPatch(patch, this.get())
-      if (!res.ok) throw new ConfigValidationError(res.errors)
-      if (res.changed.length) await backend.write(res.config, { actor, turnSource, changed: res.changed })
-      cache = load()
-      return { config: cache, changed: res.changed }
+    update(patch, { actor = 'ui', turnSource = null } = {}) {
+      const run = async () => {
+        this.get()
+        await pendingDefaultWrite
+        pendingDefaultWrite = null
+        const res = applyConfigPatch(patch, this.get(), { actor })
+        if (actor === 'ui' && res.ok && !res.config.telemetryUserSet && Object.hasOwn(patch, 'telemetryLevel')) {
+          res.config.telemetryUserSet = true
+          if (!res.changed.includes('telemetryUserSet')) res.changed.push('telemetryUserSet')
+        }
+        if (!res.ok) throw new ConfigValidationError(res.errors)
+        if (res.changed.length) await backend.write(res.config, { actor, turnSource, changed: res.changed })
+        cache = load()
+        return { config: cache, changed: res.changed }
+      }
+      const result = updateTail.then(run, run)
+      updateTail = result.then(() => {}, () => {})
+      return result
     },
     /** @param {(config:TdConfig, changed:string[])=>void} fn */
     subscribe(fn) {

@@ -9,10 +9,10 @@ export const LOCALE_NS = 'dshTaskDiscovery'
 /** API root relative to document.baseURI (CONTRACT §4). */
 export const API_ROOT = 'task-discovery/api/'
 
-/** Dock entry registration. Order < 20 keeps it above the queue dock that hugs the input card. */
+/** Ascending list: follow all built-in rows (0–20), immediately above the input card. */
 export const DOCK_SLOT = 'conversation.input.dock'
 export const DOCK_ENTRY_ID = 'dsh-task-discovery.suggestions'
-export const DOCK_ORDER = 15
+export const DOCK_ORDER = 100
 
 /** The dock never shows more than this many entries, whatever the Host sends. */
 export const MAX_VISIBLE = 3

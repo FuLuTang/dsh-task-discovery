@@ -23,6 +23,8 @@ import { dockMode, hintBelowItems, isDraftEmpty, sentSince, submissionIds } from
 import { PRESENCE_MS, presenceInitial, presenceSettle, presenceStep } from './presence.js'
 import { otherWorkspaceDraft } from './other-workspace.js'
 import { withDockExtra } from './star.js'
+import { observedFeed } from './telemetry.js'
+import { ReasonRow } from './ReasonRow.jsx'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -48,7 +50,7 @@ export function Dock(props) {
   useEffect(() => { setRotation(initialRotation(pool.length)) }, [pool.length, preview])
   const samples = useMemo(() => rotationItems(pool, rotation), [pool, rotation])
   const localeId = useLocaleId(selectLocale)
-  const displayFeed = useMemo(() => preview ? realFeed : withDockExtra(realFeed, due, t), [realFeed, due, preview, t, localeId])
+  const displayFeed = useMemo(() => preview ? realFeed : observedFeed(withDockExtra(realFeed, due, t), actions.observations), [realFeed, due, preview, t, localeId, actions])
   const feed = preview
     ? { status: 'ready', data: { state: 'ok', problems: [], rev: 0, max: 3, items: samples }, items: samples }
     : displayFeed
@@ -66,6 +68,10 @@ export function Dock(props) {
   const draftEmpty = useInput(isDraftEmpty)
   const hoverCapable = useHoverCapable(useMediaQuery)
   const Portal = typeof useDocumentPortal === 'function' ? useDocumentPortal() : null
+  const [feedback, setFeedback] = useState(null)
+  const closeFeedback = useCallback(() => setFeedback(null), [])
+  useEffect(closeFeedback, [sessionId, preview, closeFeedback])
+  const reasons = feedback && Portal ? <ReasonRow key={feedback.id} feedback={feedback} Portal={Portal} t={t} close={closeFeedback} /> : null
 
   const focusComposer = useCallback(() => actions.focusInput(sessionId), [actions, sessionId])
 
@@ -83,6 +89,7 @@ export function Dock(props) {
     if (item.sample) {
       // Samples never reach the Host: just show what using one does.
       inputActions.setDraft(item.prompt)
+      actions.observations?.replaced(sessionId)
       requestAnimationFrame(() => actions.focusInput(sessionId))
       return true
     }
@@ -100,13 +107,14 @@ export function Dock(props) {
     // Where the prompt goes (CONTRACT §19): the detail card of a pushed item may name this
     // conversation (`here`) or a conversation linked in the title; a plain click on a pushed item
     // opens a new conversation in its own workspace.
+    const landed = item.observations?.clicked(item.id, item.prompt)
     const target = info?.target ?? (item.scope === 'other' ? 'home' : 'here')
     if (target !== 'here') {
       // Another conversation can fail to open: the entry counts as clicked only once the prompt is
       // in a composer; it is hidden meanwhile and comes back when that fails.
       const work = target === 'home'
-        ? () => actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title))
-        : () => actions.openWithDraft(sessionId, target.sessionId, item.prompt)
+        ? () => actions.openNewInWorkspace(sessionId, item.home.id, otherWorkspaceDraft(item.prompt, item.title), landed)
+        : () => actions.openWithDraft(sessionId, target.sessionId, item.prompt, landed)
       void actions.clickAfter(item.id, sessionId, work)
       return undefined
     }
@@ -114,6 +122,7 @@ export function Dock(props) {
     // The dock only renders over an empty draft, so setDraft never replaces user text.
     actions.markClicked(item.id, sessionId)
     inputActions.setDraft(item.prompt)
+    landed?.(sessionId)
     requestAnimationFrame(() => actions.focusInput(sessionId))
   }, [actions, inputActions, sessionId])
 
@@ -138,7 +147,8 @@ export function Dock(props) {
       setRotation(prev => rotateAfterDismiss(prev, key, pool.length))
       return true
     }
-    actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
+    const accepted = actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
+    if (info?.reason === 'not-interested' && info.rect) setFeedback({ id: item.id, accepted, rect: info.rect, floor: info.floor })
     return true
   }, [actions, sessionId, pool.length])
 
@@ -229,11 +239,11 @@ export function Dock(props) {
   }
   if (nextPresence === 'gone' || body === null) {
     lastBody.current = visible ? lastBody.current : null
-    return null
+    return <>{reasons}</>
   }
 
   return (
-    <div
+    <>{reasons}<div
       ref={presenceRef}
       className="tdx-presence"
       data-phase={nextPresence}
@@ -242,7 +252,7 @@ export function Dock(props) {
       aria-hidden={nextPresence === 'leave' ? 'true' : undefined}
     >
       <div className="tdx-presence-inner">{body}</div>
-    </div>
+    </div></>
   )
 }
 

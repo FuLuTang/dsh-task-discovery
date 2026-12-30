@@ -55,7 +55,8 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
     <div className="tdx-card-inner" role="region" aria-label={t('card.region')}>
       <div className="tdx-card-head">
         <Icon name={item.icon} fallback={item.channelIcon} size={20} className="tdx-card-icon" />
-        <RichTitle title={item.title} t={t} className="tdx-card-title" hideText={false} openSession={openSession} onSessionFail={onSessionFail} />
+        <RichTitle title={item.title} t={t} className="tdx-card-title" hideText={false} openSession={openSession} onSessionFail={onSessionFail}
+          onLinkClick={() => item.observations?.linkClick(item.id)} />
       </div>
       <div
         ref={promptRef}

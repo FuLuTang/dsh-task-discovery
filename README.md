@@ -114,6 +114,16 @@ To change anything, use the plugin's page, or just tell the main conversation, f
 - **The main conversation acts on its own**: without asking, it can create channels, write scripts and allow a channel to run commands; every change goes to the change log. See [Permissions and privacy](#permissions-and-privacy).
 - **Pause any time**: turn off **Enable Task Discovery & Suggestions** in the plugin's **Settings**.
 
+### Anonymous statistics
+
+Use the three-position slider under **Usage data and privacy** in the **Settings** drawer at any time. On first use, the plugin defaults to **Basic** without asking. It defaults to **Off** in European time zones (including the UK and Switzerland) and in UTC if the system language is European. Setting `DO_NOT_TRACK=1` or disabling telemetry in DSH also makes **Off** the default.
+
+- **Off**: sends nothing and immediately deletes the local anonymous ID and any unsent data.
+- **Basic**: sends at most one anonymous summary a day, with **no text**. It includes counts of views, clicks, dismissals and 👎 by suggestion category, the types of public tools channels use, call counts and durations. The anonymous ID changes automatically each month.
+- **Share more**: uses a persistent anonymous ID that is deleted as soon as you switch to **Basic** or **Off**. It also sends **redacted** suggestion titles, details and channel names, plus the time and usage of each run. The plugin first masks URLs, email addresses, phone numbers, account IDs, keys, paths, long numbers and local user and account names on your machine. Once a day, your configured channel model then removes names of people and organisations. If that step fails, no text is sent that day. Settings shows a preview of the local redaction.
+
+Both sharing levels send statistics to PostHog’s EU region. Neither includes prompts, original emails, conversations or reports, links, local paths or IP addresses. The server discards the request’s IP address without using it for geolocation.
+
 ## Detailed reference
 
 ### How it works in detail

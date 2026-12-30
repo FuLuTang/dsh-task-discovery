@@ -6,15 +6,15 @@ import { NUMBER_UNITS } from '../validate.js'
 import { SaveState } from '../controls/basic.jsx'
 import { registerPaceSlider } from '../../vendor/chatgpt-model-selector.js'
 
-function PaceSlider({ index, choose, disabled }) {
+export function PaceSlider({ index, choose, disabled, labels, label, description }) {
   const { t } = useAdmin()
   const ref = useRef(null)
   useLayoutEffect(() => {
     registerPaceSlider()
     const slider = ref.current
     slider.configure({
-      index, disabled, labels: INTENSITIES.map(name => t(`intensity.${name}`)),
-      label: t('settings.intensity.label'), description: t('settings.intensity.desc'),
+      index, disabled, labels: labels ?? INTENSITIES.map(name => t(`intensity.${name}`)),
+      label: label ?? t('settings.intensity.label'), description: description ?? t('settings.intensity.desc'),
     })
     const onChange = event => {
       const next = event.detail?.index

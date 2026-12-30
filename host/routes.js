@@ -5,6 +5,7 @@
 import { computeConfigState, runsScriptRounds } from './core/config-schema.js'
 import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
+import { DETAIL_TIMES, SENT_DELAYS } from './core/telemetry-fields.js'
 import { toChannelView } from './core/channels.js'
 import { activeRules } from './core/cli-allow.js'
 import { findBrandIcon, findColorIcon, iconAssets } from './icon-assets.js'
@@ -48,6 +49,7 @@ export class HttpError extends Error {
 /**
  * Optional service hooks. A missing hook makes its endpoint answer 501.
  * @typedef {object} ServiceHooks
+ * @property {ReturnType<typeof import('./telemetry.js').createTelemetry>} [telemetry]
  * @property {(opts:{manual:boolean})=>Promise<void>|void} [runNow] POST /run
  * @property {(channel:TdChannel)=>Promise<{scriptId:string, ok:boolean, error:string|null, itemCount:number, durationMs:number}[]>} [runChannel]
  * @property {()=>Promise<string|null>|string|null} [openMain] existing main session id, null when missing
@@ -225,12 +227,22 @@ export function createApiHandler(deps) {
   let closed = false
   /** @type {(()=>void)|null} */
   let unsubscribe = null
+  // A fast send may arrive while /click is still resolving its workspace.
+  // Keep the first allowlisted result only, never the request body.
+  const earlySends = new Map()
+  let consentEpoch = 0
 
   const readyPromise = Promise.resolve(deps.ready).then((c) => {
     if (!closed) {
-      unsubscribe = c.store.subscribe((change) => {
+      const offConfig = c.config.subscribe((_, keys) => { if (keys.includes('telemetryLevel')) consentEpoch++ })
+      const offStore = c.store.subscribe((change) => {
+        for (const id of change.events) {
+          const status = c.store.getEvent(id)?.status
+          if (status !== 'active' && status !== 'clicked') earlySends.delete(id)
+        }
         if (change.revChanged) broadcast(change.rev)
       })
+      unsubscribe = () => { offStore(); offConfig(); earlySends.clear() }
     }
     return c
   })
@@ -375,7 +387,6 @@ export function createApiHandler(deps) {
       path: /^\/items$/,
       async handle({ url, store, config }) {
         const st = status(store, config)
-        const hasSession = url.searchParams.has('sessionId') && url.searchParams.get('sessionId') !== ''
         const storeFailed = st.problems.some((p) => p.code === 'store-failed')
         const workspaceId = showsItems(st.state, storeFailed) ? await sessionWorkspace(url) : null
         const s = store.getState()
@@ -387,13 +398,6 @@ export function createApiHandler(deps) {
           eventsById: /** @type {Map<string, any>} */ (store.eventsMap()),
           maxItems: st.cfg.maxItems,
         })
-        // Display facts are recorded only when items reach a session; the
-        // session-less polling fallback stays read-only.
-        if (hasSession && events.length) {
-          await ops.recordShownOp(store, { ids: events.map((e) => e.id), tz, now: now() }).catch((/** @type {Error} */ err) =>
-            deps.logger?.warn?.(`[task-discovery] recording display facts failed: ${err?.message ?? err}`),
-          )
-        }
         // Where each item lives (CONTRACT §19): the global list, this session's workspace, or
         // another workspace that pushed it (with that workspace's id and DSH name).
         const homes = events.map((ev) => /** @type {string} */ (findScope(s.lists, ev.id)))
@@ -405,6 +409,7 @@ export function createApiHandler(deps) {
           problems: st.problems,
           rev: s.rev,
           max: st.cfg.maxItems,
+          telemetryLevel: st.cfg.telemetryLevel,
           items: events.map((ev, i) => {
             const home = homes[i]
             const view = toItemView(ev, store.getChannel(ev.channelId))
@@ -415,10 +420,51 @@ export function createApiHandler(deps) {
         }
       },
     },
+    {
+      method: 'GET', path: /^\/telemetry\/preview$/,
+      handle: () => hooks.telemetry?.preview() ?? { samples: [] },
+    },
+    {
+      method: 'POST', path: /^\/items\/([^/]+)\/observe$/,
+      async handle({ params, body, store, config }) {
+        const enabled = () => [2, 3].includes(config.get().telemetryLevel)
+        const epoch = enabled() ? consentEpoch : -1
+        const id = decodeParam(params[0])
+        const input = asObject(await body())
+        const event = store.getEvent(id)
+        if (!event) throw new HttpError(404, 'not-found', 'Unknown item')
+        const { action, detail_time, sent, sent_delay, sent_chars_added, sent_chars_removed } = input
+        if (!['seen', 'link_click', 'detail', 'sent'].includes(action) || (action === 'sent' && sent !== true)) throw new HttpError(400, 'invalid-input', 'Invalid observation')
+        if ([sent_chars_added, sent_chars_removed].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 0 || action !== 'sent'))) throw new HttpError(400, 'invalid-input', 'Invalid character counts')
+        if (action === 'sent' && !SENT_DELAYS.includes(sent_delay)) throw new HttpError(400, 'invalid-input', 'Invalid send delay')
+        if (action === 'detail' && !DETAIL_TIMES.includes(detail_time)) throw new HttpError(400, 'invalid-input', 'Invalid detail time')
+        const observation = action === 'sent' ? { action, sent, sent_delay, sent_chars_added, sent_chars_removed }
+          : action === 'detail' ? { action, detail_time } : { action }
+        if (action !== 'detail') {
+          if (action === 'sent' && event.status === 'active') {
+            if (!earlySends.has(id)) earlySends.set(id, { observation, epoch })
+            return { ok: true }
+          }
+          if (event.status !== (action === 'sent' ? 'clicked' : 'active')) return { ok: true }
+          if (action === 'sent' && (event.sentAfterClick || earlySends.has(id))) return { ok: true }
+          await ops.observeOp(store, { id: event.id, ...observation, tz })
+        }
+        if (epoch === consentEpoch && enabled()) await hooks.telemetry?.observe(event, observation)
+        return { ok: true }
+      },
+    },
+    {
+      method: 'POST', path: /^\/items\/([^/]+)\/reason$/,
+      async handle({ params, body, store }) {
+        const res = await ops.reasonOp(store, { id: decodeParam(params[0]), reason: asObject(await body()).reason })
+        if (!res.ok) throw opError(res)
+        return { ok: true }
+      },
+    },
     ...['click', 'skip'].map((action) => ({
       method: 'POST',
       path: new RegExp(`^/items/([^/]+)/${action}$`),
-      async handle(/** @type {RouteCtx} */ { params, url, store, body }) {
+      async handle(/** @type {RouteCtx} */ { params, url, store, body, config }) {
         const id = decodeParam(params[0])
         const workspaceId = await sessionWorkspace(url)
         // skip: reason 'skip' (default, also with no body) or 'not-interested'.
@@ -430,6 +476,12 @@ export function createApiHandler(deps) {
         }
         const res = await ops.transitionEventOp(store, { id, to: action === 'click' ? 'clicked' : 'skipped', reason, workspaceId, actor: 'ui' })
         if (!res.ok) throw opError(res)
+        const early = earlySends.get(id)
+        if (early && res.event.status === 'clicked' && res.changed) {
+          await ops.observeOp(store, { id, ...early.observation, tz })
+          earlySends.delete(id)
+          if (early.epoch === consentEpoch && config.get().telemetryLevel !== 1) await hooks.telemetry?.observe(res.event, early.observation)
+        }
         return { ok: true }
       },
     })),
@@ -484,6 +536,7 @@ export function createApiHandler(deps) {
       async handle({ config, body }) {
         const patch = asObject(await body())
         const { config: next } = await config.update(patch, { actor: 'ui' })
+        if ('telemetryLevel' in patch) await hooks.telemetry?.saved()
         return next
       },
     },
@@ -536,11 +589,19 @@ export function createApiHandler(deps) {
       // the prompt landed in the new conversation, so a failed creation leaves the item in place.
       method: 'POST',
       path: /^\/workspaces\/([^/]+)\/sessions$/,
-      async handle({ params }) {
+      async handle({ params, config }) {
         const id = decodeParam(params[0])
         if (!(await requireHook('listWorkspaces')()).some((w) => w.id === id)) throw new HttpError(404, 'unknown-workspace', `Unknown workspace ${id}`)
-        const { sessionId } = await requireHook('createSession')(id)
-        return { sessionId }
+        const createSession = requireHook('createSession')
+        try {
+          const { sessionId } = await createSession(id)
+          return { sessionId }
+        } catch (err) {
+          try {
+            if (config.get().telemetryLevel !== 1) await hooks.telemetry?.count('other_ws_open_failed')
+          } catch { /* Preserve the original session creation error. */ }
+          throw err
+        }
       },
     },
     {

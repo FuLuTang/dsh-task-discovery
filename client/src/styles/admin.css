@@ -525,6 +525,16 @@ textarea.tda-input {
 
 .tda-select-wide select { width: min(360px, 70cqi); }
 
+.tda-telemetry { border-top: 0.5px solid var(--dsw-alias-border-l2); padding: 14px 0 6px; }
+.tda-telemetry tdx-pace-slider { display: block; max-width: 420px; margin: 8px 0; }
+.tda-telemetry summary { cursor: pointer; color: var(--dsw-alias-brand-primary); padding: 8px 0; width: fit-content; }
+.tda-comparison {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px;
+  background: var(--dsw-alias-bg-layer-1); border-radius: 12px; padding: 12px; margin-top: 8px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.tda-comparison strong { font-weight: 500; }
+
 .tda-pace-card {
   --accent: var(--dsw-alias-brand-primary);
   padding: 10px 2px;

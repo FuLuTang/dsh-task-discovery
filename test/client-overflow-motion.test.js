@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { motionTrack, settle } from '../client/src/dock/overflow-motion.js'
+
+test('outside and Escape closures follow resized layouts while the list stays open', async () => {
+  const source = await readFile(new URL('../client/src/dock/OverflowRow.jsx', import.meta.url), 'utf8')
+  const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return([\s\S]*?)\}, \[([^\]]*)\]\)/)
+  assert.match(effect[1], /'pointerdown', outside/)
+  assert.match(effect[1], /'keydown', escape/)
+  assert.ok(effect[2].split(',').map(s => s.trim()).includes('layout'), 'toggle(false) must capture the latest layout key')
+})
 
 test('both directions ease into motion and overshoot only at the destination', () => {
   for (const closing of [false, true]) {

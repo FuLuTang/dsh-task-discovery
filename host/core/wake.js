@@ -5,7 +5,7 @@
 // Text that comes from outside or from the user is escaped as attribute values.
 
 import { FAIL_STREAK_ALERT } from './due.js'
-import { KIND_STATS_DAYS, eventKind, kindStats } from './events.js'
+import { ACTIONS, TRIGGERS, KIND_STATS_DAYS, eventKind, kindStats } from './events.js'
 
 /** @typedef {import('./types.js').TdEvent} TdEvent */
 /** @typedef {import('./types.js').TdState} TdState */
@@ -49,6 +49,7 @@ import { KIND_STATS_DAYS, eventKind, kindStats } from './events.js'
  * @property {TdFeedback[]} feedback
  * @property {{feedback:number}} dropped feedback entries discarded since the last delivery because the queue was full
  * @property {Record<import('./types.js').EventKind, import('./events.js').KindStats>} kindStats counts of the last KIND_STATS_DAYS days by event kind
+ * @property {string} [classificationStats]
  */
 
 /** @param {TdEvent} e @returns {EventFacts} */
@@ -127,7 +128,37 @@ export function buildMainWakeContext({ state, eventsById, channels, dshWorkspace
     feedback: fb,
     dropped: { feedback: state.feedbackDropped },
     kindStats: kindStats(eventsById.values(), now),
+    classificationStats: classificationStats(eventsById, now),
   }
+}
+
+/** Use the same display and action windows as the by-kind figures, including tombstones.
+ * @param {ReadonlyMap<string,TdEvent>} events @param {number} now */
+function classificationStats(events, now) {
+  const lines = []
+  for (const field of /** @type {const} */ (['trigger', 'action'])) {
+    const choices = field === 'trigger' ? TRIGGERS : ACTIONS
+    /** @type {Map<string,TdEvent[]>} */
+    const groups = new Map()
+    for (const event of events.values()) {
+      const value = event[field]
+      if (!value || !choices.includes(value)) continue
+      if (!groups.has(value)) groups.set(value, [])
+      groups.get(value)?.push(event)
+    }
+    const rows = []
+    for (const [value, group] of groups) {
+      const { reminder, discovery } = kindStats(group, now)
+      const counts = []
+      for (const key of /** @type {const} */ (['shown', 'clicked', 'skipped', 'notInterested'])) {
+        const n = reminder[key] + discovery[key]
+        if (n) counts.push(`${key === 'notInterested' ? 'not-interested' : key} ${n}`)
+      }
+      if (counts.length) rows.push(`${value}: ${counts.join(', ')}`)
+    }
+    if (rows.length) lines.push(`By ${field}, last ${KIND_STATS_DAYS} days: ${rows.join('; ')}`)
+  }
+  return lines.join('\n')
 }
 
 /**
@@ -191,9 +222,18 @@ const q = (v) => `"${escapeAttr(v)}"`
 /** What a click or a dismissal can and cannot tell, appended to wakes that carry such feedback. */
 export const FEEDBACK_NOTE = Object.freeze({
   skipped: 'skipped: the user moved this item away this time.',
+  reason: 'When a reason is present, the user has specified what was wrong with that suggestion.',
   notInterested: 'not-interested: the user said they do not want suggestions like this one. One such signal does not yet show which aspect is unwanted (the topic, the source, the kind of task, the timing…); that may take more signals, so one does not rule out a whole direction.',
-  clicked: 'A click only pasted the prompt into the input; it does not mean the prompt was actually sent or run (the user may have deleted it again). Re-check the information and reconsider whether the item needs to be suggested again.',
+  clicked: 'A click pasted the prompt into the input. Sending a message does not establish that the task ran.',
 })
+
+/** @param {TdFeedback} f */
+function sendFact(f) {
+  if (!f.sent) return 'not sent so far'
+  const { sent_chars_added: added, sent_chars_removed: removed } = f
+  if (typeof added !== 'number' || typeof removed !== 'number' || !Number.isSafeInteger(added) || !Number.isSafeInteger(removed) || added < 0 || removed < 0) return 'sent'
+  return added || removed ? `sent after edits (+${added}/-${removed} characters)` : 'sent unchanged'
+}
 
 /**
  * The part of a plugin wake message that is not standing state: user
@@ -211,10 +251,19 @@ export function renderWakeNotice(ctx) {
     const shown = ctx.feedback.slice(-RENDER_LIMITS.feedback)
     lines.push(`User feedback (${ctx.feedback.length}${shown.length < ctx.feedback.length ? `, newest ${shown.length} shown` : ''}):`)
     const label = (/** @type {any} */ f) => (f.kind === 'skipped' && f.reason === 'not-interested' ? 'not-interested' : f.kind)
-    for (const f of shown) lines.push(`- ${ago(f.at)} ${label(f)} ${f.eventId} title=${q(f.title)} list=${f.scope}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
+    for (const f of shown) {
+      if (f.sentOnly) {
+        lines.push(`- ${f.eventId}: ${sendFact(f)}`)
+        continue
+      }
+      const action = f.reasonOnly ? 'reason for earlier not-interested' : f.kind === 'link_click' ? 'user clicked a title link on' : label(f)
+      const sent = f.kind === 'clicked' ? ` (${sendFact(f)})` : ''
+      lines.push(`- ${ago(f.at)} ${action} ${f.eventId}${sent}${f.downReason ? ` reason=${f.downReason}` : ''} title=${q(f.title)} list=${f.scope}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
+    }
     if (shown.some(f => label(f) === 'skipped')) lines.push(FEEDBACK_NOTE.skipped)
-    if (shown.some(f => label(f) === 'not-interested')) lines.push(FEEDBACK_NOTE.notInterested)
-    if (shown.some(f => f.kind === 'clicked')) lines.push(FEEDBACK_NOTE.clicked)
+    if (shown.some(f => label(f) === 'not-interested' && !f.downReason)) lines.push(FEEDBACK_NOTE.notInterested)
+    if (shown.some(f => f.downReason)) lines.push(FEEDBACK_NOTE.reason)
+    if (shown.some(f => f.kind === 'clicked' && !f.sentOnly)) lines.push(FEEDBACK_NOTE.clicked)
   }
   // Only worth the tokens once discoveries exist; then both kinds, for comparison.
   const ks = ctx.kindStats
@@ -225,6 +274,7 @@ export function renderWakeNotice(ctx) {
       lines.push(`- ${kind}: shown ${k.shown}, clicked ${k.clicked}, skipped ${k.skipped}, not-interested ${k.notInterested}`)
     }
   }
+  if (ctx.classificationStats) lines.push(ctx.classificationStats)
   for (const [id, list] of Object.entries(ctx.workspaceLists)) {
     lines.push('', `Workspace list ${id} (${list.length}):`)
     for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}`)

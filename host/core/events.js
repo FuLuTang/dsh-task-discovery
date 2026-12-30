@@ -13,6 +13,12 @@ import { localDateKey } from './budget.js'
 /** @typedef {import('./types.js').StatusReason} StatusReason */
 /** @typedef {import('./budget.js').TzOffset} TzOffset */
 
+export const TRIGGERS = Object.freeze(['incoming', 'deadline', 'mismatch', 'external_change', 'stale', 'opportunity'])
+export const ACTIONS = Object.freeze(['reply', 'submit', 'fix', 'decide', 'follow_up', 'aware'])
+export const URGENCIES = Object.freeze(['overdue', 'within_48h', 'this_week', 'none_or_later'])
+export const DOWN_REASONS = Object.freeze(['done', 'outdated', 'irrelevant', 'incorrect', 'timing'])
+export const CLOSE_REASONS = Object.freeze(['time_passed', 'done', 'replaced', 'mistaken'])
+
 export const LIMITS = Object.freeze({
   /** visible characters (link text counts, link targets do not) */
   title: 200,
@@ -106,13 +112,16 @@ export const eventKind = (e) => (e.kind === 'discovery' ? 'discovery' : 'reminde
  * @property {string} prompt
  * @property {string|null} [channelId] required for a reminder; a discovery may have none
  * @property {EventKind} [kind] default 'reminder'
+ * @property {string} [trigger]
+ * @property {string} [action]
+ * @property {string} [urgency]
  * @property {string|null} [icon]
  * @property {{externalId:string, url?:string|null}|null} [anchor]
  * @property {boolean} [pushGlobal] default false
  */
 
 /**
- * @typedef {{title:string, prompt:string|null, detail:string|null, kind:EventKind, channelId:string|null, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
+ * @typedef {{title:string, prompt:string|null, detail:string|null, kind:EventKind, trigger?:string, action?:string, urgency?:string, channelId:string|null, icon:string|null, anchor:{externalId:string, url:string|null}|null, pushGlobal:boolean}} ValidEventInput
  */
 
 /**
@@ -135,6 +144,14 @@ export function validateEventInput(input) {
   if (detail !== null && (typeof detail !== 'string' || detail.length > LIMITS.detail)) return bad(`detail must be a string of at most ${LIMITS.detail} chars, or null`)
   if (prompt === null && detail === null) return bad('give prompt or detail (or both)')
   if (!EVENT_KINDS.includes(kind)) return bad(`kind must be one of ${EVENT_KINDS.join(', ')}`)
+  // Older records and internal writes may omit the three classifications.
+  const labels = {}
+  for (const [key, choices] of Object.entries({ trigger: TRIGGERS, action: ACTIONS, urgency: URGENCIES })) {
+    const value = input[key]
+    if (value === undefined) continue
+    if (typeof value !== 'string' || !choices.includes(value)) return bad(`${key} must be one of ${choices.join(', ')}`)
+    labels[key] = value
+  }
   // A discovery may join several sources and have no channel; a reminder always names one.
   if (channelId !== null || kind === 'reminder') {
     if (!isNonEmptyString(channelId)) return bad(kind === 'reminder' ? 'channelId must be a non-empty string' : 'channelId must be null or a non-empty string')
@@ -150,7 +167,7 @@ export function validateEventInput(input) {
     if (url !== null && url !== '' && !isHttpUrl(url)) return bad('anchor.url must be null or an http(s) URL')
     anchorOut = { externalId, url: url || null }
   }
-  return { ok: true, value: { title: title.trim(), prompt, detail, kind, channelId, icon, anchor: anchorOut, pushGlobal } }
+  return { ok: true, value: { title: title.trim(), prompt, detail, kind, ...labels, channelId, icon, anchor: anchorOut, pushGlobal } }
 }
 
 /**
@@ -219,6 +236,9 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
       prompt: pick('prompt', existing.prompt),
       detail: pick('detail', existing.detail ?? null),
       kind: pick('kind', eventKind(existing)),
+      trigger: pick('trigger', existing.trigger),
+      action: pick('action', existing.action),
+      urgency: pick('urgency', existing.urgency),
       channelId: pick('channelId', existing.channelId),
       icon: pick('icon', existing.icon),
       pushGlobal: pick('pushGlobal', existing.pushGlobal),
@@ -241,14 +261,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
   /** @type {TdEvent} */
   const event = {
     id,
-    title: value.title,
-    prompt: value.prompt,
-    detail: value.detail,
-    kind: value.kind,
-    channelId: value.channelId,
-    icon: value.icon,
-    anchor: value.anchor,
-    pushGlobal: value.pushGlobal,
+    ...value,
     createdAt: now,
     verifiedAt: now,
     firstShownAt: null,
@@ -266,7 +279,7 @@ export function createEvent({ input, scope, lists, events, config, now, id, posi
 /**
  * Update editable fields of an active event; marks it verified now.
  * @param {TdEvent} event
- * @param {unknown} patch {title?, prompt?, detail?, kind?, icon?, anchorUrl?, pushGlobal?}
+ * @param {unknown} patch {title?, prompt?, detail?, kind?, trigger?, action?, urgency?, icon?, anchorUrl?, pushGlobal?}
  * @param {number} now
  * @returns {{ok:true, event:TdEvent} | {ok:false, code:'not-active'|'invalid-input', message?:string}}
  */
@@ -281,12 +294,12 @@ export function updateEvent(event, patch, now) {
       merged.anchor = { externalId: event.anchor.externalId, url: patch.anchorUrl }
       continue
     }
-    if (!['title', 'prompt', 'detail', 'kind', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
+    if (!['title', 'prompt', 'detail', 'kind', 'trigger', 'action', 'urgency', 'icon', 'pushGlobal'].includes(key)) return { ok: false, code: 'invalid-input', message: `field ${key} is not editable` }
     merged[key] = patch[key]
   }
   const v = validateEventInput(merged)
   if (!v.ok) return v
-  return { ok: true, event: { ...event, title: v.value.title, prompt: v.value.prompt, detail: v.value.detail, kind: v.value.kind, icon: v.value.icon, anchor: v.value.anchor, pushGlobal: v.value.pushGlobal, verifiedAt: now } }
+  return { ok: true, event: { ...event, ...v.value, verifiedAt: now } }
 }
 
 /** Allowed transitions out of 'active' and the reasons each accepts. */
@@ -319,11 +332,11 @@ export function transitionEvent({ event, to, reason = null, lists, now }) {
 
 /**
  * Feedback record for a click / skip (CONTRACT TdFeedback).
- * @param {{event:TdEvent, kind:'clicked'|'skipped', scope:string|null, workspaceId:string|null, now:number, notInterested?:boolean}} args
+ * @param {{event:TdEvent, kind:'clicked'|'skipped'|'link_click', scope:string|null, workspaceId:string|null, now:number, notInterested?:boolean}} args
  * @returns {TdFeedback}
  */
 export function makeFeedback({ event, kind, scope, workspaceId, now, notInterested = false }) {
-  return { at: now, kind, ...(kind === 'skipped' ? { reason: notInterested ? 'not-interested' : 'skip' } : {}), eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
+  return { at: now, kind, ...(kind === 'skipped' ? { reason: notInterested ? 'not-interested' : 'skip' } : {}), ...(notInterested && event.downReason ? { downReason: event.downReason } : {}), eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
 }
 
 /**

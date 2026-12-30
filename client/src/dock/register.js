@@ -22,8 +22,11 @@ export function registerDock(ctx, shared) {
     else console.warn(`[dsh-task-discovery] ${text}`)
   }
   /** Open a conversation with text left in its composer; tell `from` when that fails. Resolves true when the text landed. */
-  const draftIn = async (from, target, text, references) => {
-    if (await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) return true
+  const draftIn = async (from, target, text, references, landed) => {
+    if (await openWithDraft({ sessionId: target, text, references, openSession, inputFor: conversationInput })) {
+      landed?.(target)
+      return true
+    }
     notify(from, t('dock.openSessionFailed'))
     return false
   }
@@ -37,7 +40,8 @@ export function registerDock(ctx, shared) {
       return openWithDraft({ sessionId, text, openSession, inputFor: conversationInput })
     }),
     markClicked: (id, sessionId) => { void store.markClicked(id, sessionId) },
-    markSkipped: (id, sessionId, reason) => { void store.markSkipped(id, sessionId, reason) },
+    observations: store.observations,
+    markSkipped: (id, sessionId, reason) => store.markSkipped(id, sessionId, reason),
     /** Mark clicked only when `work` (resolves true) got the prompt into a composer. */
     clickAfter: (id, sessionId, work) => store.clickAfter(id, sessionId, work),
     sessionTitle: id => sessionTitle(id),
@@ -48,9 +52,9 @@ export function registerDock(ctx, shared) {
       notify(sessionId, t(reason === 'archived' ? 'dock.openSessionArchived' : 'dock.openSessionFailed'))
     },
     /** Open an existing conversation with a draft (CONTRACT §19). Resolves true when the draft landed. */
-    openWithDraft: (from, target, text) => draftIn(from, target, text),
+    openWithDraft: (from, target, text, landed) => draftIn(from, target, text, undefined, landed),
     /** A new ordinary conversation in a workspace, created by the Host, opened with a draft (CONTRACT §19). Resolves true when the draft landed. */
-    openNewInWorkspace: async (from, workspaceId, { text, references }) => {
+    openNewInWorkspace: async (from, workspaceId, { text, references }, landed) => {
       let created
       try {
         created = await apiRequest('POST', `workspaces/${encodeURIComponent(workspaceId)}/sessions`)
@@ -58,7 +62,7 @@ export function registerDock(ctx, shared) {
         notify(from, t('dock.newSessionFailed'))
         return false
       }
-      return draftIn(from, created.sessionId, text, references)
+      return draftIn(from, created.sessionId, text, references, landed)
     },
     setPreview: value => previewSource.set(value),
     sampleSessionId: current => sampleSessionId(current),

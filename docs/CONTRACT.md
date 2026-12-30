@@ -38,6 +38,16 @@ test/*.test.js              node --test
  * @property {string|null} prompt        点击后填进输入框的完整提示词（与 detail 至少给一个）
  * @property {string|null} detail        卡片说明，见 §20
  * @property {'reminder'|'discovery'} [kind]
+ * @property {string} [trigger]          为什么现在提，枚举见 §31
+ * @property {string} [action]           点开后要做什么
+ * @property {string} [urgency]          期限档
+ * @property {string} [origin]           首次产生环节
+ * @property {string} [downReason]       用户点 👎 后补的原因
+ * @property {string} [closeReason]      主对话关闭原因，见 §31
+ * @property {boolean} [linkClicked]     已反馈过标题直链
+ * @property {boolean} [sentAfterClick]  已反馈点击后的首次发送
+ * @property {{scope:string,workspaceId:string|null}} [clickContext] 仅供本地补反馈
+ * @property {{scope:string,workspaceId:string|null}} [downContext] 仅供本地补反馈
  * @property {boolean} pushGlobal
  * @property {string|null} channelId     只有 discovery 可为空
  * @property {string|null} icon          td_event_create 必填，表示条目内容；旧数据或更新后可为 null，空值或认不出的值回退到渠道图标
@@ -127,7 +137,14 @@ test/*.test.js              node --test
 
 /** @typedef {object} TdFeedback        用户操作，攒着等主 Agent
  * @property {number} at
- * @property {'clicked'|'skipped'} kind
+ * @property {'clicked'|'skipped'|'link_click'} kind
+ * @property {boolean} [sent]
+ * @property {boolean} [sentOnly]         已反馈过点击，本次只补首次发送结果
+ * @property {number} [sent_chars_added]
+ * @property {number} [sent_chars_removed]
+ * @property {'skip'|'not-interested'} [reason]
+ * @property {string} [downReason]
+ * @property {boolean} [reasonOnly]       原反馈已投递，本次只补原因
  * @property {string} eventId
  * @property {string} title
  * @property {'global'|string} scope     事件当时所在的列表
@@ -186,6 +203,8 @@ test/*.test.js              node --test
 | `guardCalls` / `guardMin` | number | 100 / 40（单回合失控保护） |
 | `outputLanguage` | `'auto'\|'zh'\|'en'` | `'auto'` |
 | `debug` | boolean | `false`（打开才提供 `/dev/*` 接口） |
+| `telemetryLevel` | 1 / 2 / 3 | 关闭 / 基础 / 贡献更多，静默默认见 §31，仅界面可改 |
+| `telemetryUserSet` | boolean | 是否手动设置，初始 false，只读 |
 
 强度预设管六个键（`INTENSITY_KEYS` 五个，`INTENSITY_EXTRA_KEYS` 一个）：
 
@@ -208,7 +227,7 @@ test/*.test.js              node --test
 - 会话属于 `excluded` 工作区 → 空。
 - 按 §19 顺序取本工作区条目（仅已分类的 `dedicated`）、推送条目、全局条目，去重并截到 `maxItems`。
 - 只返回 `status==='active'` 的事件。
-- 实际返回给某个会话的事件要记显示事实：首次显示时间、最近显示时间、显示过的天数。这次写入不增加 `rev`。
+- 取列表不记显示。前端确认真实可见后，由宿主按本地自然日记首次显示时间、最近一次记显示的时间和显示过的天数；沿用历史值，不增加 `rev`。调频和唤醒共用该事实。
 
 ## 4. HTTP 接口
 
@@ -220,7 +239,10 @@ test/*.test.js              node --test
 |---|---|---|
 | GET `/items?sessionId=` | | `ItemsResponse` |
 | POST `/items/:id/click?sessionId=` | | `{ ok: true }`（幂等：已是墓碑也回 200） |
-| POST `/items/:id/skip?sessionId=` | | `{ ok: true }`（幂等） |
+| POST `/items/:id/skip?sessionId=` | 👎 传 `{reason:'not-interested'}`，× 可不传 | `{ ok: true }`（幂等） |
+| POST `/items/:id/reason` | `{reason}`，仅已点 👎 的条目 | `{ok:true}`，见 §31 |
+| POST `/items/:id/observe` | `{action,...}`，见 §31 | `{ok:true}` |
+| GET `/telemetry/preview` | | `{samples:[{before,after}]}`，见 §31 |
 | GET `/stream` | SSE | 事件 `changed`，data 为 `{ rev }`；连上先发一次；每 25 秒发注释行保活 |
 
 ```js
@@ -229,6 +251,7 @@ test/*.test.js              node --test
  * @property {{code:string,message:string}[]} problems   state 为 unconfigured / error 时非空
  * @property {number} rev
  * @property {number} max
+ * @property {1|2|3} telemetryLevel
  * @property {{id:string,title:string,prompt:string,detail:string,kind:"reminder"|"discovery",icon:string|null,channelName:string,channelIcon:string|null,verifiedAt:number,scope:"workspace"|"other"|"global",home?:{id:string,name?:string}}[]} items
  */
 ```
@@ -806,3 +829,43 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 最近 60 天内至少 3 笔、至少 2 个不同的会话、首末相隔至少 7 天，才算成熟。一次最多有 1 条 `offered`，下一张距上一张结束至少 14 天；未出卡就作废的记录不触发冷却。主对话回顾与实际写卡共用判定，后者在事务内执行。回顾只附符合条件的缺口，渠道内容用 `fenceExternal` 包裹，不额外唤醒模型；规则数值不写入模型上下文或工具返回。
 - `GET /task-discovery/api/gap-offer` 返回 `{offer:{id,title,detail,prompt}|null}`，取卡或测宽不开始计时。仅在全局列表有空位时由前端显示。`POST /task-discovery/api/gap-offer/:id` 接收 `{action}`，成功返回 `{ok:true}`。`shown` 仅首次记 `firstShownAt`，重复无影响，不算在场。`open` 表示用户接受进入主对话查看建议，前端负责跳转与预填，不代表授权安装；`dismiss`、`not-interested` 均视为拒绝。这三种用户操作刷新在场时间。未知动作 400，非当前卡片 404。
 - 首次显示满 7 天无人操作，自动记 `declined`，原因为「无人理会」，结束时间取真实到期时刻。取卡、操作、回顾及写卡时顺带处理到期，无单独定时任务。卡片出现或消失时更新 `rev`，仅记一笔或首次展示不更新。
+
+## 31. 分类、可选反馈与遥测
+
+`td_event_create` 的工具声明要求 `trigger`、`action`、`urgency`；`td_event_update` 可单独修改，未给保留原值。旧条目无分类不迁移，统计时记 `unknown`。同锚点更新不改变首次 `origin`。
+
+- `trigger`：`incoming` 新请求、`deadline` 既定期限或安排、`mismatch` 核对发现具体冲突或遗漏、`external_change` 外部变化、`stale` 久未动而过时、`opportunity` 新机会。
+- `action`：`reply` 回复、`submit` 对外交付、`fix` 核对修补、`decide` 决定或排期、`follow_up` 跟进、`aware` 仅阅知。
+- `urgency`：`overdue`、`within_48h`、`this_week`、`none_or_later`。
+
+**👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已处理）、`outdated`（过时）、`irrelevant`（无关）、`incorrect`（内容不对）、`timing`（时机不对）。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
+
+**配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1`、`DSH_TELEMETRY_MODE=DISABLED`、`Europe/*`、`Atlantic/Reykjavik|Canary|Faroe|Madeira|Azores`、`Asia/Nicosia` 或 `UTC`/`Etc/UTC` 配欧洲语言默认 1，其余 2。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
+
+**观测**。`GET /items` 不算真实可见。`POST /items/:id/observe` 三档均处理本地显示和反馈；只有 2、3 档计入遥测。格式错 400，未知条目 404：
+
+- `{action:'seen'}`：前台、露出至少一半且连续至少一秒；`shownDays`、发现型日曝光按条按天去重，`seen_count` 计有效可见上报次数。遥测 `shownDays` 从当前开启档的观察记录独立累计，不读取本地生命周期总天数。2↔3 切档仅续带未发送里程碑，不携带旧身份或观察记录；关闭清空。
+- `{action:'link_click'}`：只报标题链接直点，不附网址或会话标识。首次为活动条目排一条反馈，不改变条目状态，不计作点开。
+- `{action:'detail',detail_time}`：详情浮层实际打开的累计时长，按秒 `<1`、`[1,3)`、`[3,10)`、`≥10` 分别为 `lt_1s`、`1_3s`、`3_10s`、`gte_10s`；保留最大档，未看为 `none`。
+- `{action:'sent',sent:true,sent_delay,sent_chars_added?,sent_chars_removed?}`：点开后该会话下一次发送，不限时。按秒 `<30`、`[30,120)`、`[120,300)`、`≥300` 分别为 `lt_30s`、`30s_2m`、`2_5m`、`gte_5m`，未发为 `not_sent`。增删字符数是本机比较所得非负整数，无法比较记 `unknown`。不接收原文。未封包时合入点击行；原包已封则用 `late_send` 补记分类、增删数与耗时，不重复计点击。
+
+| 条目状态 | 状态原因 | 日包 `items[].outcome` |
+|---|---|---|
+| clicked | null | `clicked` |
+| skipped | null / not-interested | `skipped` / `not_interested` |
+| invalid | anchor-closed / closed-by-agent | `anchor_closed` / `closed_by_agent` |
+| invalid | closed-by-user / workspace-removed | `closed_by_user` / `workspace_removed` |
+| clicked | 点击包已封后首次发送 | `late_send` |
+
+`td_event_close` 必填 `items:[{id,reason}]`，1–100 条，每条原因必填，整批预校验。`time_passed` 时间已过不再相关、`done` 已办完、`replaced` 被新条目替代、`mistaken` 原推荐有误。状态仍为 `invalid/closed-by-agent`，另存 `closeReason`，日包为 `closed_by_agent` 加 `close_reason`，旧数据缺失记 `unknown`。列表移动、同锚点更新和清理墓碑不是结束。
+
+**本地反馈**。点击反馈在投递时说明截至当时是否已发送，已发送则按增删字符数区分原样、修改（列出 +/−）、差异未知。`sent` 比 `/click` 先到时，仅在内存暂存首条白名单结果，点击确认后合并，其他结束方式丢弃；期间切档只合并本地。已投递则用 `sentOnly` 补记一次。主对话唤醒的近 14 天统计除 `kind` 外另按 `trigger`、`action` 汇总看到、点击、×、👎，省略零值。不增加唤醒或模型调用。
+
+**日包**。插件数据目录的 `telemetry.json` 原子保存待发日包、计数、安装节点和本地关联信息。以系统自然日为界，启动和每五分钟检查，次日用原生 fetch 向 `https://eu.i.posthog.com/batch/` 发送 gzip JSON。按未压缩体积 512 KiB 拆片，首片带总计，记录已发片数；失败保留，至少一小时后再试。只发送以下两种事件，每条 `$process_person_profile:false`、`$geoip_disable:true`，不上传条目、渠道、工作区、会话 ID 或任意命令参数。
+
+- `td_milestone`：`install`、`models_set`、`main_created`、`setup_success`、`setup_failed`、`first_seen`、`first_click`、`level_changed` 各一次，附插件与宿主版本、系统、语言、档位及失败码。
+- `td_day_bundle`：日期、版本环境、档位、模型族白名单（非公开组合归 `custom`）、强度、日预算、每日回顾次数、插件状态、调频等级及原因、离开天数、发现型看到/点击/👎、调用和错误、`calls_by_origin`、token 桶、保护触发与预算触顶、脚本失败、被拦命令分类。另计回顾调用数（`regular/opening/catch_up`）、回顾中主动询问渠道次数、步数/时长保护、75% 实际限流、主对话压缩、队列丢弃增量、跨工作区开会话失败和列表满拒绝数。
+- `channels[]`：类别、公开图标和工具族、工具范围、启停和启用来源、脚本有无、shell、当日失败与近七日报告/其中空转/条目数。`items[]`：分类、图标、产生环节、渠道类别、范围、跨区、锚点有无、同锚点复推、是否来自线索、链接类型及直点、展示天数/存续天数/距核实天数桶（0、1、2–3、4–7、8+）、真实可见次数、详情时长、结局、发送和原因。
+- 条目永不过期。`active_snapshot` 取当日最后快照，按创建起第几天（1、2–3、4–7、8+）× trigger × action 计数；另计真看到过但未行动（不含直点链接）、满七天从未真看到的活动条目。只在实际结束时写结局。
+- 线索统计新建（主对话/渠道）、积压、池满和关闭结果；接入卡统计未出卡、已达目击门槛（不扣冷却）、已出卡未见。`gaps[]` 记录卡片结局、动作、目击数、首次目击到出卡的整天数。仅 3 档记录 `clean_status`：`no_text/no_model/error/invalid_json/invalid_output/success`。
+- 3 档额外含 `turns[]` 的时刻、环节、唤醒原因、调用数、工具数、耗时、token、停止方式和产出数。`texts[]` 仅取渠道名、标题、详情（最多 160 字），绝不以 prompt 补空详情，不取报告、会话原文。先替换 URL、会话链接、邮箱、电话、账号、路径、疑似令牌与长数字，再用内存中的用户名、主机名、Git 用户名和渠道名中的账号或组织片段做不区分大小写的长串优先替换。发送前将该日文字一次交给配置的渠道模型，仅允许替换为 `[PERSON]`、`[ORG]`、`[PROJECT]`；模型前替换短密钥赋值、含空格的引号路径及 Windows 路径，模型后再执行本地敏感规则校验。无模型、调用失败、输出不合规或仍命中敏感内容均视为清洗失败。清洗失败当天不发文字（省略 `texts[]`），不含文字的 `turns[]` 和汇总照常发送；传输重试不重复调模型。`GET /telemetry/preview` 返回最近三条的 `before/after`（各 `{channel,title,detail}`），仅跑前两步，不调用模型、不上传。

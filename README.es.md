@@ -114,6 +114,16 @@ Para cambiar algo, usa la página del plugin, o díselo simplemente a la convers
 - **La conversación principal actúa por su cuenta**: sin preguntar, puede crear canales, escribir scripts y permitir que un canal ejecute comandos. Cada cambio queda en el registro de cambios. Consulta [Permisos y privacidad](#permisos-y-privacidad).
 - **Pausa cuando quieras**: desactiva **Activar Búsqueda de tareas y sugerencias** en los **Ajustes** del plugin.
 
+### Estadísticas anónimas
+
+En el panel de **Ajustes**, el control deslizante de **Datos de uso y privacidad** permite cambiar de nivel en cualquier momento. Hay tres opciones. La primera vez, el plugin selecciona **Básico** sin preguntar. Selecciona **No enviar** si el sistema usa una zona horaria europea (incluidos el Reino Unido y Suiza), si usa UTC y el idioma del sistema es europeo, si se ha definido `DO_NOT_TRACK=1` o si la telemetría está desactivada en DSH.
+
+- **No enviar**: no envía estadísticas y borra de inmediato el identificador anónimo local y los datos pendientes de envío.
+- **Básico**: envía como máximo un resumen anónimo al día, **sin texto**. Incluye las veces que se muestran, abren o cierran las sugerencias y los 👎 por categoría, los tipos de herramientas públicas que usan los canales, el número de llamadas y su duración. El identificador anónimo cambia automáticamente cada mes.
+- **Compartir más**: usa un identificador anónimo persistente que se borra al bajar de nivel o desactivar el envío. También envía los títulos y detalles de las sugerencias y los nombres de los canales **con los datos sensibles ocultos**, además de la hora y el consumo de cada ejecución. Primero, el plugin sustituye en tu equipo las URL, direcciones de correo, teléfonos, identificadores de cuenta, claves, rutas, números largos y nombres de usuarios y cuentas locales. Una vez al día, el modelo que elegiste para los canales elimina los nombres de personas y organizaciones. Si falla, ese día no se envía texto. En los ajustes puedes ver una muestra del filtrado local.
+
+Ambos niveles envían las estadísticas a la región de la UE de PostHog. No incluyen prompts, textos originales de correos, conversaciones o informes, enlaces, rutas locales ni direcciones IP. El servidor descarta la IP de la solicitud sin usarla para geolocalizarte.
+
 ## Referencia detallada
 
 ### Cómo funciona en detalle

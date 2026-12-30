@@ -117,6 +117,9 @@ test('width rule of the new-conversation list (CSS): longest entry wide, centred
   assert.match(rule('.tdx-stack'), /width:\s*fit-content/)
   assert.match(rule('.tdx-stack'), /max-width:\s*100%/)
   assert.match(rule('.tdx-dock'), /max-width:\s*var\(--dsh-composer-card-max-width/)
+  assert.doesNotMatch(css, /--tdx-dock-trim|--dsh-composer-dock-inset/)
+  const { DOCK_ORDER } = await import('../client/src/constants.js')
+  assert.ok(DOCK_ORDER > 20, 'suggestions follow the built-in queue and timeline')
   assert.match(css, /prefers-reduced-motion[\s\S]*tdx-stack-slot/)
 })
 

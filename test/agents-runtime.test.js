@@ -204,7 +204,7 @@ function fakeDsh() {
 }
 
 /** Runtime with a bound main conversation 's_main' and one channel 'T' with its conversation 's_ch'. */
-async function setup(t, { config = {}, bind = true, withChannel = true } = {}) {
+async function setup(t, { config = {}, bind = true, withChannel = true, telemetry } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'td-rt-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config } }) })
@@ -228,7 +228,7 @@ async function setup(t, { config = {}, bind = true, withChannel = true } = {}) {
   }
   const cfg = createConfigService({ backend: storeConfigBackend(store) })
   const clock = { offset: 0 }
-  const rt = createAgentRuntime({ ctx: f.ctx, store, config: cfg, logger: {}, dataDir: dir, dshModules: f.dshModules, now: () => Date.now() + clock.offset })
+  const rt = createAgentRuntime({ ctx: f.ctx, store, config: cfg, telemetry, logger: {}, dataDir: dir, dshModules: f.dshModules, now: () => Date.now() + clock.offset })
   await rt.start()
   t.after(() => rt.stop())
   return { store, rt, f, main, child, chId, cfg, clock, dir }
@@ -295,6 +295,35 @@ test('a channel whose conversation was archived or lost gets a new one the next 
   assert.equal(rt.channelSessionState(chId), 'missing')
   await rt.ensureChannelSession(chId)
   assert.notEqual(store.getChannel(chId).sessionId, sid)
+})
+
+test('遥测只记录插件轮次计数、成功产出和新报告渠道，不含工具参数或文本', async (t) => {
+  const turns = [], reports = []
+  const h = await setup(t, { telemetry: { turn: row => turns.push(row), report: (...args) => reports.push(args) } })
+  const { rt, f, main, store, chId, clock } = h
+  const p = rt.deliverToMain({ source: 'feedback', wakeContext: ctxOf(store) })
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(main, f.env.followups[0].msg)
+  const create = f.env.mainRegistry.tools.find(tool => tool.name === 'td_event_create')
+  f.env.emit(main.session, 'assistant/message', { turn: n, usage: { inputTokens: 7, outputTokens: 9, cacheReadTokens: 2 }, message: { content: [
+    { type: 'tool-call', name: 'td_event_create', arguments: '私密参数' }, { type: 'tool-call', name: 'td_event_create' },
+  ] } })
+  await assert.rejects(create.execute({}))
+  await create.execute({ scope: 'global', title: '内部标题', prompt: '私密提示', channelId: chId, icon: '📌', trigger: 'incoming', action: 'reply', urgency: 'within_48h' })
+  clock.offset += 200
+  f.env.call(main, n, {}, '私密回答')
+  f.env.endTurn(main, n)
+  await p
+  assert.equal(turns.length, 1)
+  const { at, durationMs } = turns[0]
+  assert.ok(at > 0 && durationMs >= 200)
+  assert.deepEqual(turns[0], { at, durationMs, origin: 'feedback', reason: 'feedback', calls: 2, tools: 2, input: 7, output: 9, cache: 2, stopped: null, produced: 1, guard: null, reviewAsks: 0 })
+  await report(h, chId, '私密报告', { batch: false })
+  await report(h, chId, '静默', { batch: false, quiet: true })
+  assert.deepEqual(reports, [[chId, false], [chId, true]])
+  assert.equal(turns[1].reason, 'no-script')
+  assert.equal(turns[1].origin, 'channel')
+  assert.equal(turns[1].produced, 0)
 })
 
 test('wake: a plugin message in the channel conversation; the turn that admits it is metered; context notices do not make it busy', async (t) => {
@@ -911,8 +940,22 @@ test('discovery does not request a script for a disabled machine channel', async
   await p
 })
 
+test('时间保护在轮次遥测中与调用数保护分开统计', async t => {
+  const turns = []
+  const { rt, f, child, chId, clock } = await setup(t, { telemetry: { turn: row => turns.push(row) } })
+  const p = rt.wakeChannel(chId, wakeInput)
+  await waitFor(() => f.env.followups.length)
+  const n = f.env.startTurn(child, f.env.followups[0].msg)
+  clock.offset += 2 * 3600_000
+  f.env.call(child, n)
+  f.env.endTurn(child, n, 'aborted')
+  assert.equal((await p).stopped, 'guard')
+  assert.equal(turns[0].guard, 'time')
+})
+
 test('the configuration turn is not cut by the daily cap; the runaway guard applies; queued channel reports go with it', async (t) => {
-  const { store, rt, f, main } = await setup(t, { config: { budgetDaily: 1, guardCalls: 3 } })
+  const turns = []
+  const { store, rt, f, main } = await setup(t, { config: { budgetDaily: 1, guardCalls: 3 }, telemetry: { turn: row => turns.push(row) } })
   let sent = false
   const relays = [{ id: 'r1', channelId: 'c', name: 'Mail', at: Date.now(), text: 'queued report', error: null, origin: 'user' }]
   const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [], relays }, ignoreDailyCap: true, onSent: () => { sent = true } })
@@ -930,6 +973,7 @@ test('the configuration turn is not cut by the daily cap; the runaway guard appl
   assert.ok(f.env.cancels.includes('s_main'), 'the runaway guard still stops it')
   f.env.endTurn(main, n, 'aborted')
   assert.equal((await p).calls, 3)
+  assert.equal(turns[0].guard, 'calls')
 })
 
 // ---------------------------------------------------------------------------
@@ -1183,7 +1227,8 @@ test('binding: a new main conversation is pinned once; channel conversations are
 })
 
 test('relay: an idle main conversation is compacted first when due (ratio met); a running one is steered without compaction', async (t) => {
-  const { rt, f, store, child, chId, main } = await setup(t)
+  const counts = []
+  const { rt, f, store, child, chId, main } = await setup(t, { telemetry: { count: key => counts.push(key) } })
   const order = []
   f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 60_000, contextWindow: 100_000 }) }
   f.services.agentPresets.serviceFor = () => ({ compactNow: async () => { order.push('compact'); return { ok: true } } })
@@ -1208,6 +1253,7 @@ test('relay: an idle main conversation is compacted first when due (ratio met); 
   f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 90_000, contextWindow: 100_000 }) }
   const nm = f.env.startTurn(main, { id: 'um', source: { kind: 'user', rpcId: 'gui' } })
   await relayOnce('third')
+  assert.deepEqual(counts, ['main_compactions'])
   assert.deepEqual(order, ['compact', 'steer', 'steer', 'steer'], 'busy: no compaction')
   f.env.endTurn(main, nm)
   void chId
@@ -1309,22 +1355,38 @@ test('no investigation machinery: no runtime entry, no td_investigate, no budget
 })
 
 test('the review is its own main wake message, with leads, channels and feedback numbers', async (t) => {
-  const { store, rt, f, main } = await setup(t)
+  const turns = []
+  const { store, rt, f, main } = await setup(t, { telemetry: { turn: row => turns.push(row) } })
   const review = {
     leads: [{ id: 'ld_1', question: 'Is the date still right?', notBefore: null, createdAt: Date.now() - 86_400_000 }],
     channels: store.listChannels(),
     kindStats: { reminder: { shown: 1, clicked: 0, skipped: 0, notInterested: 0 }, discovery: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 } },
     kindStatsDays: 14,
   }
-  const p = rt.deliverToMain({ source: 'review', review, wakeContext: ctxOf(store) })
+  const wakeContext = { ...ctxOf(store), classificationStats: 'By trigger, last 14 days: incoming: shown 1', feedback: [{ at: Date.now(), kind: 'clicked', eventId: 'x', sentOnly: true, sent: true }] }
+  const p = rt.deliverToMain({ source: 'review', review, wakeContext })
   await waitFor(() => f.env.followups.length)
   const text = f.env.followups[0].msg.content[0].text
   assert.match(text, /Plugin wake \(review\)/)
+  assert.ok(text.includes(wakeContext.classificationStats))
   assert.match(text, /ld_1 question="Is the date still right\?" added 1d ago/)
   assert.match(text, /Channels \(/)
   assert.match(text, /- reminder: shown 1/)
   assert.doesNotMatch(text, /td_investigate|budget/i)
   const n = f.env.startTurn(main, f.env.followups[0].msg)
+  assert.equal(rt.currentTurnSourceForTest(), 'review')
+  f.env.emit(main.session, 'assistant/message', { turn: n, message: { content: ['td_channel_ask', 'read', 'td_channel_ask'].map(name => ({ type: 'tool-call', name })) } })
   f.env.endTurn(main, n)
   assert.equal((await p).ok, true)
+  assert.equal(turns[0].reviewAsks, 2)
+  assert.equal(turns[0].tools, 3)
+  for (const catchUp of [null, { since: Date.now() - 86400000, reports: [], active: [], closed: [] }]) {
+    const before = f.env.followups.length
+    const next = rt.deliverToMain({ source: 'review', review: { ...review, opening: true, catchUp }, wakeContext })
+    await waitFor(() => f.env.followups.length > before)
+    assert.equal(f.env.followups[before].msg.content[0].text.split(wakeContext.classificationStats).length, 2)
+    f.env.endTurn(main, f.env.startTurn(main, f.env.followups[before].msg))
+    assert.equal((await next).ok, true)
+  }
+  assert.deepEqual(turns.map(r => r.reason), ['regular', 'opening', 'catch_up'])
 })

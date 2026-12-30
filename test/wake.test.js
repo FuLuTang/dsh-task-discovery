@@ -103,6 +103,35 @@ test('wake notice explains what clicks and dismissals can mean, only when presen
   assert.ok(!make([]).includes(FEEDBACK_NOTE.clicked))
 })
 
+test('反馈区分标题链接、尚未发送、原样发送、修改发送和仅补发事实', () => {
+  const row = { at: NOW, kind: 'clicked', eventId: 'item', title: '标题', scope: 'global' }
+  const show = patch => renderWakeNotice({ now: NOW, workspaceLists: {}, dropped: {}, feedback: [{ ...row, ...patch }] })
+  assert.match(show({}), /clicked item \(not sent so far\)/)
+  assert.match(show({ sent: true }), /clicked item \(sent\)/)
+  assert.match(show({ sent: true, sent_chars_added: 0, sent_chars_removed: 0 }), /sent unchanged/)
+  assert.match(show({ sent: true, sent_chars_added: 2, sent_chars_removed: 3 }), /sent after edits \(\+2\/-3 characters\)/)
+  assert.equal(show({ sent: true, sentOnly: true }), 'User feedback (1):\n- item: sent')
+  const link = show({ kind: 'link_click' })
+  assert.match(link, /user clicked a title link on item/)
+  assert.doesNotMatch(link, /sent|pasted/)
+})
+
+test('反馈按 trigger 和 action 分组，沿用首次展示与操作的独立窗口，省略零值', () => {
+  const { state, channels } = fixture()
+  const start = NOW - 14 * 86400000
+  const events = [
+    ev('a', { trigger: 'incoming', action: 'reply', firstShownAt: start - 1, status: 'clicked', statusAt: start }),
+    ev('b', { kind: 'discovery', trigger: 'incoming', action: 'fix', firstShownAt: start, status: 'skipped', statusAt: NOW }),
+    ev('c', { trigger: 'deadline', action: 'fix', status: 'skipped', statusReason: 'not-interested', statusAt: NOW }),
+    ev('d', { trigger: 'stale', action: 'aware', firstShownAt: start - 1 }),
+  ]
+  const ctx = buildMainWakeContext({ state, channels, eventsById: new Map(events.map(e => [e.id, e])), now: NOW, dshWorkspaces: [] })
+  const text = renderWakeNotice(ctx)
+  assert.match(text, /By trigger, last 14 days: incoming: shown 1, clicked 1, skipped 1; deadline: not-interested 1\n/)
+  assert.match(text, /By action, last 14 days: reply: clicked 1; fix: shown 1, skipped 1, not-interested 1\n/)
+  assert.doesNotMatch(text, /stale:|aware:/)
+})
+
 test('feedback notice: skipped and not-interested are told apart, each with one plain fact', async () => {
   const { renderWakeNotice, FEEDBACK_NOTE } = await import('../host/core/wake.js')
   const base = { now: 10_000, workspaceLists: {}, dropped: { feedback: 0 }, feedback: [

@@ -43,6 +43,11 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   const [tipTarget, setTipTarget] = useState(null)
   const [tipShown, setTipShown] = useState(null)
   const active = !measuring && !leaving
+  useEffect(() => active ? item.observations?.watch(card.anchorRef.current, item.id) : undefined,
+    [active, item.observations, item.id, card.anchorRef])
+  useEffect(() => {
+    if (active && card.open) return item.observations?.detail(card.cardRef.current, card.anchorRef.current, item.id)
+  }, [active, item.observations, item.id, card.open, card.cardRef, card.anchorRef])
   useEffect(() => watchOfferShown(card.anchorRef.current, item.offerId, measuring, leaving),
     [measuring, leaving, item.offerId, card.anchorRef])
   const pickTip = (event) => {
@@ -82,7 +87,9 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
 
   // "Not interested" in the detail card: removed like ×, and the Host is told why.
   const handleNotInterested = useCallback(() => {
-    if (onDismiss(item, index, { pointerType: null, reason: 'not-interested' }) === false) return
+    const rect = card.cardRef.current?.getBoundingClientRect()
+    const floor = card.anchorRef.current?.closest('[data-composer-seat]')?.querySelector('[data-composer-card]')?.getBoundingClientRect().top
+    if (onDismiss(item, index, { pointerType: null, reason: 'not-interested', rect, floor }) === false) return
     card.close()
   }, [card, item, index, onDismiss])
 
@@ -137,7 +144,8 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
         />
         <span className="tdx-item-face">
           <Icon name={item.icon} fallback={item.channelIcon} size={variant === 'chip' ? 16 : 20} className="tdx-item-icon" />
-          <RichTitle title={item.title} t={t} tabIndex={measuring || leaving ? -1 : undefined} openSession={openSession} onSessionFail={onSessionFail} />
+          <RichTitle title={item.title} t={t} tabIndex={measuring || leaving ? -1 : undefined} openSession={openSession} onSessionFail={onSessionFail}
+            onLinkClick={active ? () => item.observations?.linkClick(item.id) : undefined} />
         </span>
       </div>
       <button

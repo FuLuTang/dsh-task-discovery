@@ -9,13 +9,13 @@ import { LONG_PRESS_MS } from '../constants.js'
 
 /**
  * @param {{title:string, t:Function, className?:string, tabIndex?:number, hideText?:boolean,
- *   openSession?:(id:string)=>boolean, onSessionFail?:()=>void}} props
+ *   openSession?:(id:string)=>boolean, onSessionFail?:()=>void, onLinkClick?:()=>void}} props
  *   openSession / onSessionFail: conversation links (dsh://session/…); without openSession they
  *   render as plain text.
  *   hideText: in rows the plain text is read through the fill button's label, so it is hidden
  *   from assistive tech there; the detail card shows it readable.
  */
-export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hideText = true, openSession, onSessionFail }) {
+export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hideText = true, openSession, onSessionFail, onLinkClick }) {
   const segments = parseInlineLinks(title)
   // Conversation links being opened (the list check can take up to ~2.5s): show "Opening…",
   // ignore repeated clicks, and drop the result if this title unmounted meanwhile.
@@ -45,6 +45,7 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
   }
   const openLink = async (index, sessionId) => {
     if (!pending.current.start(index)) return
+    onLinkClick?.()
     setOpening(prev => new Set(prev).add(index))
     await activateSessionLink(
       sessionId,
@@ -108,7 +109,9 @@ export function RichTitle({ title, t, className = 'tdx-item-title', tabIndex, hi
             onClick={(event) => {
               event.stopPropagation()
               if (longTouch()) event.preventDefault()
+              else onLinkClick?.()
             }}
+            onAuxClick={event => { if (event.button === 1) onLinkClick?.() }}
             {...linkGuards}
           >
             {segment.text}

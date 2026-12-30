@@ -130,6 +130,7 @@ export function normalizeState(raw) {
  * @property {boolean} config
  * @property {string[]} events
  * @property {string[]} channels
+ * @property {boolean} gaps
  * @property {string[]} leads  ids of leads added, changed or cut (the lead pool is not shown anywhere, so it never bumps rev)
  * @property {number} log
  */
@@ -543,6 +544,7 @@ class StoreImpl {
       config: configChanged,
       events: [...eventsPut, ...eventsDeleted],
       channels: [...channelsPut, ...channelsDeleted],
+      gaps: gapsChanged,
       leads: leadIds,
       log: tx._log.length,
     }

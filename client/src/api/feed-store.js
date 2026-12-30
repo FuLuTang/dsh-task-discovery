@@ -6,6 +6,7 @@ import { MARK_RETRY_DELAYS_MS } from '../constants.js'
 import { apiRequest, ApiError } from './http.js'
 import { isStale, shouldAccept, visibleItems } from './feed-state.js'
 import { createRevStream } from './stream.js'
+import { createObservations } from '../dock/telemetry.js'
 
 /** Keep the stream open this long after the last dock unmounts (session switches remount). */
 const STREAM_LINGER_MS = 30_000
@@ -26,6 +27,7 @@ export function reportOfferShown(id) {
  * @param {(kind:'click'|'skip', sessionId:string|undefined) => void} [options.onMarkFailed]
  */
 export function createFeedStore(options = {}) {
+  const observations = createObservations(options.sessionFor)
   /** @type {Map<string, {data:object|null, status:string, inflight:Promise<void>|null, again:boolean, listeners:Set<Function>, snapshot:object}>} */
   const entries = new Map()
   const sources = new Map()
@@ -91,6 +93,7 @@ export function createFeedStore(options = {}) {
         if (disposed) return
         bumpRev(data.rev)
         if (shouldAccept(entry.data, data)) {
+          if (data.rev >= knownRev) observations.setLevel(data.telemetryLevel)
           entry.data = data
           entry.status = 'ready'
         }
@@ -234,6 +237,7 @@ export function createFeedStore(options = {}) {
   }
 
   return {
+    observations,
     sourceFor,
     revSource,
     async finishOffer(id, action, openDraft) {
@@ -294,9 +298,11 @@ export function createFeedStore(options = {}) {
       } else {
         void refreshWatched(false)
       }
+      return ok
     },
 
     dispose() {
+      observations.dispose()
       disposed = true
       if (lingerTimer !== null) clearTimeout(lingerTimer)
       stream?.dispose()

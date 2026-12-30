@@ -53,17 +53,6 @@
   line-height: 20px;
 }
 
-/* Match GoalBar.module.css and TodoPanel.module.css: two dock insets on
-   each side of the composer. Use the same wide-panel threshold as admin.css
-   so compact panes keep the original width for chip folding. */
-@container (min-width: 760px) {
-  .tdx-dock {
-    --tdx-dock-trim: calc(4 * var(--dsh-composer-dock-inset, 8px));
-    width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px) - var(--tdx-dock-trim));
-    max-width: calc(var(--dsh-composer-card-max-width, 912px) - var(--tdx-dock-trim));
-  }
-}
-
 .tdx-dock :focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 1px;
@@ -371,26 +360,43 @@
   min-width: 0;
 }
 
-.tdx-overflow[data-center='true'] { justify-content: center; }
+.tdx-overflow { position: relative; }
+.tdx-overflow[data-stacked='false'] .tdx-overflow-list { margin-inline-start: var(--tdx-toggle-inset); }
 .tdx-overflow .tdx-chip { transition: none; }
 .tdx-overflow-list > .tdx-chip,
 .tdx-overflow-list .tdx-item-body { transform-origin: left center; }
 .tdx-overflow-list .tdx-item-action { transform-origin: right center; }
 /* Keep the full-height list anchored to the composer as its wrapper grows upwards. */
-.tdx-overflow[data-stacked='true'] { position: relative; align-items: flex-end; }
+.tdx-overflow[data-stacked='true'] { align-items: flex-end; }
 .tdx-overflow[data-stacked='true'] .tdx-overflow-list {
   width: 100%;
   flex-direction: column;
 }
 .tdx-overflow[data-stacked='true'] .tdx-overflow-list > :last-child {
-  margin-inline-end: 40px; /* 34px collapse toggle + 6px gap */
+  margin-inline-end: calc(var(--tdx-toggle-width) + var(--tdx-toggle-inset) + 6px);
 }
-.tdx-origin { position: absolute; bottom: 0; }
-.tdx-overflow[data-stacked='true'] > .tdx-more {
+.tdx-overflow { --tdx-toggle-height: 28px; }
+.tdx-dock[data-input='touch'] .tdx-overflow { --tdx-toggle-height: 34px; }
+.tdx-dock .tdx-overflow > .tdx-more {
   position: absolute;
-  inset-inline-end: 0;
-  bottom: 0;
+  right: calc(var(--tdx-toggle-inset) + var(--tdx-toggle-width) / 2);
+  bottom: calc(var(--tdx-toggle-height) / 2);
+  transform: translate(50%, 50%);
+  width: var(--tdx-toggle-width);
+  height: var(--tdx-toggle-height);
+}
+.tdx-dock .tdx-overflow > .tdx-more[aria-expanded='true'] {
   width: 34px;
+  height: calc(var(--tdx-toggle-height) - 2px);
+  padding-inline: 5px;
+}
+.tdx-overflow > .tdx-more > span { overflow: hidden; max-width: var(--tdx-toggle-width); }
+.tdx-overflow > .tdx-more[aria-expanded='true'] > span { opacity: 0; max-width: 0; }
+.tdx-overflow > .tdx-more[aria-expanded='true'] .tdx-chevron { transform: translateX(-2px) rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .tdx-dock .tdx-overflow > .tdx-more { transition: width 210ms ease, height 210ms ease, right 210ms ease, padding 210ms ease; }
+  .tdx-overflow > .tdx-more > span { transition: opacity 110ms ease, max-width 190ms ease; }
+  .tdx-overflow > .tdx-more .tdx-chevron { transition: transform 190ms ease; }
 }
 
 .tdx-row[data-measured='false'] {
@@ -608,6 +614,17 @@
   text-align: start;
   animation: tdx-card-in 120ms ease-out;
 }
+
+.tdx-card.tdx-reasons {
+  position: fixed; z-index: 1001; width: max-content; max-width: min(460px, 100vw - 16px);
+  flex-flow: row wrap; gap: 4px; padding: 6px; border-radius: 14px; overflow: auto;
+}
+.tdx-reasons button, .tdx-reasons span {
+  background: transparent; color: inherit; border: 0; border-radius: 9px; font: inherit; padding: 5px 8px;
+}
+.tdx-reasons button { cursor: pointer; }
+.tdx-reasons button:hover, .tdx-reasons button:focus-visible { background: var(--dsw-alias-bg-layer-2); }
+.tdx-reasons span { color: var(--dsw-alias-brand-primary); }
 
 .tdx-card-inner {
   display: flex;

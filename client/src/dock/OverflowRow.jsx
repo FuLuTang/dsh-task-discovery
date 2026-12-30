@@ -16,15 +16,15 @@ export function MoreButton({ count, buttonRef, ...props }) {
   )
 }
 
-// Both directions use the expanded DOM. Invert each chip to the folded chip (or +N)
-// at the bottom. New chips grow from the button before their content fades in.
-function unfold(list, button, ghost, plan, moreWidth, gap, reverse, finish) {
+// Both directions use the expanded DOM. New chips grow beside the fixed toggle.
+function unfold(list, plan, moreWidth, gap, reverse, finish) {
   const { widths, hidden, fits } = plan
   const total = widths.reduce((sum, w) => sum + w + gap, moreWidth)
   const rect = list.getBoundingClientRect()
   let left = fits ? (rect.width - total) / 2 : 0
-  const origin = left + total - moreWidth
-  const foldedHeight = button.getBoundingClientRect().height
+  const limit = left + total - moreWidth - gap
+  const origin = Math.max(0, limit - moreWidth)
+  const foldedHeight = list.firstElementChild.getBoundingClientRect().height
   const chips = [...list.children].map(chip => {
     const i = Number(chip.dataset.chipIndex)
     const box = chip.getBoundingClientRect()
@@ -35,7 +35,6 @@ function unfold(list, button, ghost, plan, moreWidth, gap, reverse, finish) {
     return { chip, visible, x, w, width: box.width, y: rect.bottom - box.bottom,
       start: visible ? 0 : i === widths.length ? 0.06 : 0.49 }
   })
-  ghost.style.left = `${origin}px`
   const duration = hidden === 2 ? 380 : 340
   const wrapper = list.parentElement
   // Read geometry once. A single clock drives the layout and every transform,
@@ -48,17 +47,18 @@ function unfold(list, button, ghost, plan, moreWidth, gap, reverse, finish) {
       const end = middle ? 0.54 : 1
       const dx = track(x, 0, start, end)
       const dy = y === 0 ? 0 : y * (rect.height - height) / (rect.height - foldedHeight)
-      const scale = track(w, width, start, end) / width
-      chip.style.transform = `translate(${dx}px, ${middle ? track(y, 0, 0.4) : dy}px) scaleX(${scale})`
+      const offset = middle ? track(y, 0, 0.4) : dy
+      // Don't slide a chip or its dismiss action underneath the stationary button.
+      const clearance = Math.min(1, Math.max(0, (y - offset - foldedHeight) / gap))
+      const room = limit - dx + clearance * (rect.width - limit)
+      const scale = Math.max(1, Math.min(room, track(w, width, start, end))) / width
+      chip.style.transform = `translate(${dx}px, ${offset}px) scaleX(${scale})`
       if (!visible) chip.style.opacity = track(0, 1, start, start + 0.12, false)
       for (const part of chip.children) {
         part.style.transform = `scaleX(${1 / scale})`
         if (!visible) part.style.opacity = track(0, 1, start + 0.19, start + 0.38, false)
       }
     }
-    button.style.opacity = track(0, 1, 0.72, 1, false)
-    ghost.style.opacity = track(1, 0, 0, 0.2, false)
-    ghost.style.transform = `translateX(${track(0, -moreWidth, 0, 0.48)}px)`
   }
   let frame, position = reverse ? 1 : 0, painted = []
   const run = closing => {
@@ -87,7 +87,7 @@ function unfold(list, button, ghost, plan, moreWidth, gap, reverse, finish) {
     run,
     clear() {
       cancelAnimationFrame(frame)
-      wrapper.style.height = button.style.opacity = ''
+      wrapper.style.height = ''
       for (const { chip } of chips) {
         chip.style.transform = chip.style.opacity = ''
         for (const part of chip.children) part.style.transform = part.style.opacity = ''
@@ -101,7 +101,6 @@ export function OverflowRow({ items, env, plan, width, moreWidth, gap, roving, d
   const root = useRef(null)
   const list = useRef(null)
   const button = useRef(null)
-  const ghost = useRef(null)
   const motion = useRef(null)
   const [open, setOpen] = useState(false)
   // Cached geometry and the ordered frame snapshot are valid for one layout only.
@@ -123,7 +122,7 @@ export function OverflowRow({ items, env, plan, width, moreWidth, gap, roving, d
   }
   useIsoLayoutEffect(() => {
     if (!moving) return
-    motion.current = unfold(list.current, button.current, ghost.current, plan, moreWidth, gap, !open, () => setMotionLayout(null))
+    motion.current = unfold(list.current, plan, moreWidth, gap, !open, () => setMotionLayout(null))
     return () => {
       motion.current.clear()
       motion.current = null
@@ -146,10 +145,14 @@ export function OverflowRow({ items, env, plan, width, moreWidth, gap, roving, d
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('keydown', escape)
     }
-  }, [open])
+  }, [open, layout])
   const label = open ? env.t('dock.more.collapse') : env.t(pluralKey('dock.more', plan.hidden, env.t), { count: plan.hidden })
+  // Keep the folded button's hit area and inset, including when a short row is centred.
+  const occupied = plan.widths.reduce((sum, w) => sum + w + gap, moreWidth)
+  const inset = plan.fits ? Math.max(0, (width - occupied) / 2) : 0
   return (
-    <div ref={root} className="tdx-overflow" data-stacked={stacked} data-center={plan.fits}>
+    <div ref={root} className="tdx-overflow" data-stacked={stacked} data-center={plan.fits}
+      style={{ '--tdx-toggle-width': `${moreWidth}px`, '--tdx-toggle-inset': `${inset}px` }}>
       <div id={listId} ref={list} className="tdx-overflow-list" role="list" aria-label={env.t('dock.region')} inert={moving}>
         {items.slice(0, stacked ? items.length : plan.widths.length).map((item, index) => (
           <ErrorBoundary key={item.id} label={`suggestion ${item.id}`} resetKey={item.title}>
@@ -158,10 +161,7 @@ export function OverflowRow({ items, env, plan, width, moreWidth, gap, roving, d
           </ErrorBoundary>
         ))}
       </div>
-      {moving && <div ref={ghost} className="tdx-origin" aria-hidden="true" inert>
-        <MoreButton count={plan.hidden} tabIndex={-1} />
-      </div>}
-      <MoreButton buttonRef={button} count={stacked ? 0 : plan.hidden} aria-label={label} aria-controls={listId}
+      <MoreButton buttonRef={button} count={plan.hidden} aria-label={label} aria-controls={listId}
         aria-expanded={open} onClick={() => toggle(!open)} />
     </div>
   )

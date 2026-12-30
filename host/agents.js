@@ -67,6 +67,7 @@ const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersi
 
 /**
  * @typedef {object} AgentRuntimeDeps
+ * @property {{turn?:(row:any)=>void, report?:(channelId:string,nothingNew:boolean)=>void, count?:(key:'main_compactions')=>void}} [telemetry]
  * @property {any} ctx cordis context of the plugin
  * @property {import('./store.js').Store} store
  * @property {import('./config.js').ConfigService} config
@@ -295,7 +296,11 @@ export function createAgentRuntime(deps) {
       output: { schema: { type: 'string' }, render: (/** @type {any} */ _args, /** @type {any} */ value) => [{ type: 'text', text: String(value) }] },
       async execute(/** @type {any} */ args, /** @type {any} */ exec) {
         try {
-          return String(await spec.execute(args ?? {}, exec))
+          const sid = spec.name === 'td_event_create' ? mainId() : null
+          const rec = sid ? tracker.activePluginTurn(sid) : null
+          const result = await spec.execute(args ?? {}, exec)
+          if (rec) rec.produced++
+          return String(result)
         } catch (err) {
           throw new Error(msg(err))
         }
@@ -399,6 +404,18 @@ export function createAgentRuntime(deps) {
     // turn/end is observed while the session is publishing that event; a
     // session append (such as the approval restore) must wait until it is done.
     onEnd: (rec) => {
+      if (deps.telemetry && rec.turn !== null) guard(() => {
+        const origin = rec.meta?.source
+        if (!['discovery', 'feedback', 'review', 'report', 'schedule', 'channel', 'ask'].includes(origin)) return
+        const reason = rec.meta.reason ?? (origin === 'channel' ? 'unattended' : origin)
+        const r = wakeResult({ meter: rec.meter, reason: rec.endReason, now: now() })
+        deps.telemetry?.turn?.({
+          at: rec.startedAt, origin, reason, calls: r.calls, tools: rec.tools, durationMs: r.durationMs,
+          input: r.inputTokens, output: r.outputTokens, cache: r.cacheReadTokens,
+          stopped: /** @type {any} */ (rec.endReason)?.kind === 'user-joined' ? 'user-joined' : r.stopped,
+          produced: rec.produced, reviewAsks: rec.reviewAsks, guard: rec.meter.guardTripped,
+        })
+      })
       const t = setTimeout(() => turnEnded(rec), 0)
       t.unref?.()
     },
@@ -896,9 +913,13 @@ export function createAgentRuntime(deps) {
       armMain(agent)
       await refreshStanding()
       const machine = store.getChannel(MACHINE_CHANNEL_ID)
-      const text = input.source === 'review'
+      let text = input.source === 'review'
         ? renderReviewWakeMessage({ ...input.review, wakeContext: input.wakeContext, now: now(), tz })
         : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, needsMachineScript: machine?.enabled && machine.scripts.length === 0, lang: language(), tz })
+      // Catch-up with feedback already includes the full wake notice.
+      if (input.source === 'review' && input.wakeContext?.classificationStats && !(input.review?.catchUp && input.wakeContext.feedback.length)) {
+        text += `\n\n${input.wakeContext.classificationStats}`
+      }
       const session = agent.session
       const prev = approvalOf(session)
       const needSwitch = prev !== 'never'
@@ -909,6 +930,8 @@ export function createAgentRuntime(deps) {
         signal: input.signal,
         meta: {
           source: input.source,
+          reason: input.source === 'review' ? (input.review?.catchUp ? 'catch_up' : input.review?.opening ? 'opening' : 'regular')
+            : input.source === 'discovery' ? (input.kickoff ? 'kickoff' : input.firstDiscovery ? 'first' : 'periodic') : null,
           onEnd: () => {
             if (input.kickoff) kickoffTurnRunning = false
             ops.patchStateRuntimeOp(store, { mainLastActivityAt: now() }).catch(() => {})
@@ -1364,7 +1387,8 @@ export function createAgentRuntime(deps) {
       now: now(),
       tz,
     })
-    const meta = { batch: input?.batch ? relayBatch : null }
+    const reason = ['quiet', 'no-script', 'overview'].includes(input?.reason) ? input.reason : 'pending'
+    const meta = { reason, batch: input?.batch ? relayBatch : null }
     const { text: _t, texts: _x, code: _c, endKind: _k, stillRunning: _r, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel', meta })
     return out
   }
@@ -1641,6 +1665,7 @@ export function createAgentRuntime(deps) {
     now,
     newId: () => `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
     onRelay: (r, info) => {
+      guard(() => deps.telemetry?.report?.(r.channelId, info.nothingNew))
       const delivery = deliverRelay(r, info)
       if (info.batch) relayBatch?.push(delivery)
     },
@@ -1851,6 +1876,7 @@ export function createAgentRuntime(deps) {
       const result = await engine.compactNow(agent, AbortSignal.timeout(COMPACT_TIMEOUT_MS))
       if (result) {
         saveUsage({ calls: 1 })
+        guard(() => deps.telemetry?.count?.('main_compactions'))
         await ops.patchStateRuntimeOp(store, { mainLastCompactedAt: now() }).catch(() => {})
       }
       return { ok: true, compacted: Boolean(result) }

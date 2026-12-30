@@ -47,7 +47,6 @@ export function AdminPage(props) {
   const setup = state === 'unconfigured'
   // First use: until the main conversation exists, only the two-step path is open.
   const firstUse = status.data?.main ? status.data.main.state === 'never-created' : setup
-  const needsSettings = setup || firstUse || state === 'error'
 
   return (
     <AdminContext.Provider value={env}>
@@ -56,7 +55,7 @@ export function AdminPage(props) {
         {/* Wait for the first status answer: which sections start open depends on it. */}
         {status.data || status.status === 'error' ? (
           <>
-            <Settings setup={setup} firstUse={firstUse} status={status} defaultOpen={needsSettings || status.status === 'error'} onConfigChanged={status.reload} />
+            <Settings setup={setup} firstUse={firstUse} status={status} defaultOpen onConfigChanged={status.reload} />
             <Channels defaultOpen={!setup && !firstUse} reveal={revealChannels} />
             <CliRules defaultOpen={false} />
             <Usage defaultOpen={!setup && !firstUse} />

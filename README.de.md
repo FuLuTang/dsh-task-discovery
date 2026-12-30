@@ -114,6 +114,16 @@ Zum Ändern nutzen Sie die Plugin-Seite. Oder Sie sagen es dem Hauptgespräch, z
 - **Das Hauptgespräch handelt selbstständig**: Ohne nachzufragen kann es Kanäle anlegen, Skripte schreiben und einem Kanal Befehle erlauben. Jede Änderung landet im Änderungsprotokoll. Siehe [Berechtigungen und Datenschutz](#berechtigungen-und-datenschutz).
 - **Jederzeit pausieren**: Schalten Sie in den **Einstellungen** des Plugins **Aufgabensuche & Vorschläge aktivieren** aus.
 
+### Anonyme Statistiken
+
+Unter **Einstellungen** → **Nutzungsdaten und Datenschutz** können Sie jederzeit per Schieberegler zwischen drei Stufen wählen. Beim ersten Start ist ohne Rückfrage **Basis** voreingestellt. **Aus** ist voreingestellt, wenn das System eine europäische Zeitzone verwendet (einschließlich Großbritannien und Schweiz), bei einer europäischen Systemsprache die Zeitzone UTC nutzt, `DO_NOT_TRACK=1` gesetzt ist oder die Telemetrie in DSH deaktiviert ist.
+
+- **Aus**: Das Plugin sendet keine Statistiken und löscht sofort die lokale anonyme ID sowie noch nicht gesendete Daten.
+- **Basis**: Höchstens eine anonyme Zusammenfassung pro Tag, **ohne Text**. Sie enthält nach Kategorie aufgeschlüsselt, wie oft Vorschläge angezeigt, angeklickt, geschlossen oder mit 👎 bewertet wurden. Hinzu kommen die Arten öffentlicher Werkzeuge, die Kanäle nutzen, sowie Anzahl und Dauer der Aufrufe. Die anonyme ID wechselt jeden Monat automatisch.
+- **Mehr teilen**: Die anonyme ID bleibt bestehen, bis Sie auf eine niedrigere Stufe wechseln oder die Statistik ausschalten. Dann wird sie sofort gelöscht. Zusätzlich werden **bereinigte** Titel und Details der Vorschläge, **bereinigte** Kanalnamen sowie Zeitpunkt und Verbrauch jedes Durchlaufs übermittelt. Das Plugin ersetzt zunächst auf Ihrem Rechner URLs, E-Mail-Adressen, Telefonnummern, Kontokennungen, Schlüssel, Pfade, lange Zahlenfolgen und lokale Benutzer- und Kontonamen. Einmal täglich entfernt dann das für die Kanäle eingestellte Modell die Namen von Personen und Organisationen. Schlägt das fehl, wird an diesem Tag kein Text gesendet. Die Einstellungen zeigen eine Vorschau der lokalen Bereinigung.
+
+Beide Stufen senden Statistiken an die EU-Region von PostHog. Sie enthalten weder Prompts noch Originaltexte aus E-Mails, Gesprächen oder Berichten, Links, lokale Pfade oder IP-Adressen. Der Server verwirft die IP-Adresse der Anfrage, ohne den Standort zu bestimmen.
+
 ## Ausführliche Referenz
 
 ### So funktioniert es im Detail

@@ -7,6 +7,7 @@ import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
 import { PaceCard } from './PaceCard.jsx'
+import { TelemetryCard } from './TelemetryCard.jsx'
 import { BASE_FIELDS } from '../presets.js'
 import { modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
@@ -33,6 +34,7 @@ function useConfigWriter(config, onConfigChanged) {
   const { actions } = useAdmin()
   return useCallback(async (patch) => {
     config.setData(await adminApi.putConfig(patch))
+    if (patch.telemetryLevel === 1) actions.stopObservations()
     onConfigChanged?.()
     actions.refreshDock()
   }, [config, onConfigChanged, actions])
@@ -88,6 +90,7 @@ export function Settings({ setup, firstUse = false, status, defaultOpen, onConfi
                 <MoreSettings cfg={cfg} write={write} />
               </>
             ) : null}
+            <TelemetryCard cfg={cfg} write={write} />
           </>
         )}
       </AsyncBlock>

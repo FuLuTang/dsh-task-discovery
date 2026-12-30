@@ -33,6 +33,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   investigationsPerDay: 1,
   outputLanguage: 'auto',
   debug: false,
+  telemetryLevel: 2,
+  telemetryUserSet: false,
 })
 
 /** Interval keys owned by intensity presets. */
@@ -95,6 +97,8 @@ export const CONFIG_SPEC = Object.freeze({
   investigationsPerDay: num(0, 2),
   outputLanguage: { kind: 'enum', values: ['auto', 'zh', 'en', 'de', 'es', 'fr', 'ja', 'pt', 'ru'] },
   debug: { kind: 'boolean' },
+  telemetryLevel: { kind: 'number', min: 1, max: 3, integer: true },
+  telemetryUserSet: { kind: 'boolean' },
 })
 
 export const CONFIG_KEYS = /** @type {(keyof TdConfig)[]} */ (Object.keys(CONFIG_SPEC))
@@ -146,15 +150,24 @@ export function validateConfigValue(key, value) {
  * values and investigationsPerDay, while preserving the separately chosen budget.
  * @param {unknown} patch
  * @param {TdConfig} current
+ * @param {{actor?:'ui'|'main-agent'|'system'}} [meta]
  * @returns {{ok:true, config:TdConfig, changed:(keyof TdConfig)[]} | {ok:false, errors:{key:string, reason:string}[]}}
  */
-export function applyConfigPatch(patch, current) {
+export function applyConfigPatch(patch, current, { actor = 'ui' } = {}) {
   if (!isPlainObject(patch)) return { ok: false, errors: [{ key: '', reason: 'patch must be an object' }] }
   /** @type {{key:string, reason:string}[]} */
   const errors = []
   /** @type {Record<string, unknown>} */
   const values = {}
   for (const [key, value] of Object.entries(patch)) {
+    if (key === 'telemetryLevel' && actor !== 'ui') {
+      errors.push({ key, reason: 'can only be changed from the settings UI' })
+      continue
+    }
+    if (key === 'telemetryUserSet') {
+      errors.push({ key, reason: 'is managed by the settings service' })
+      continue
+    }
     const res = validateConfigValue(key, value)
     if (!res.ok) errors.push({ key, reason: res.reason })
     else values[key] = res.value

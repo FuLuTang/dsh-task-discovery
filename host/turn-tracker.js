@@ -35,6 +35,9 @@ export const ADMIT_GRACE_MS = 3_000
  * @property {number|null} turn      turn number once the message was admitted
  * @property {number} startedAt
  * @property {import('./turns.js').TurnMeter} meter
+ * @property {number} tools
+ * @property {number} produced
+ * @property {number} reviewAsks
  * @property {{budgetDaily:number, guardCalls:number, guardMin:number}} config
  * @property {any} meta              caller data (wake source, ...)
  * @property {boolean} ended
@@ -99,7 +102,7 @@ export function createTurnTracker(deps) {
     let resolve = () => {}
     const done = new Promise((r) => { resolve = r })
     /** @type {PluginTurn & {resolve:(r:unknown)=>void}} */
-    const rec = { sessionId, agent, messageId, turn: null, startedAt: now(), meter: newTurnMeter(now()), config, meta, ended: false, endReason: null, done, lastText: '', texts: [], children: new Set(), leftInboxAt: null, resolve }
+    const rec = { sessionId, agent, messageId, turn: null, startedAt: now(), meter: newTurnMeter(now()), tools: 0, produced: 0, reviewAsks: 0, config, meta, ended: false, endReason: null, done, lastText: '', texts: [], children: new Set(), leftInboxAt: null, resolve }
     records.set(sessionId, rec)
     return rec
   }
@@ -214,7 +217,7 @@ export function createTurnTracker(deps) {
             rec.lastText = text
             rec.texts.push(text)
           }
-          meter(rec, data.usage, sid, false)
+          meter(rec, data, sid, false)
           break
         }
         if (rec) break
@@ -227,7 +230,7 @@ export function createTurnTracker(deps) {
           // It called the model after the plugin turn ended: count it, stop it.
           onUsage(usageDelta(data.usage))
           cancel(sid, 'plugin turn ended')
-        } else meter(owner, data.usage, sid, true)
+        } else meter(owner, data, sid, true)
         break
       }
       case 'turn/end': {
@@ -249,9 +252,15 @@ export function createTurnTracker(deps) {
     }
   }
 
-  /** @param {PluginTurn} rec @param {unknown} usage @param {string} sid @param {boolean} child */
-  function meter(rec, usage, sid, child) {
-    const res = meterAssistantMessage(rec.meter, { usage, now: now(), dailyCallsBefore: todayCalls(), config: rec.config })
+  /** @param {PluginTurn} rec @param {any} data @param {string} sid @param {boolean} child */
+  function meter(rec, data, sid, child) {
+    const content = data.message?.content
+    if (Array.isArray(content)) for (const part of content) {
+      if (part?.type !== 'tool-call') continue
+      rec.tools++
+      if (!child && rec.meta?.source === 'review' && part.name === 'td_channel_ask') rec.reviewAsks++
+    }
+    const res = meterAssistantMessage(rec.meter, { usage: data.usage, now: now(), dailyCallsBefore: todayCalls(), config: rec.config })
     rec.meter = res.meter
     onUsage(res.delta)
     if (res.cancel) {

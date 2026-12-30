@@ -114,6 +114,16 @@ Pour changer un réglage, utilisez la page du plugin, ou dites-le simplement à 
 - **La conversation principale agit seule** : sans demander, elle peut créer des canaux, écrire des scripts et autoriser un canal à lancer des commandes ; chaque changement est inscrit dans le journal des modifications. Voir [Permissions et vie privée](#permissions-et-vie-privée).
 - **Pause à tout moment** : désactivez **Activer Découverte de tâches & suggestions** dans les **Paramètres** du plugin.
 
+### Statistiques anonymes
+
+Dans le volet **Paramètres**, le curseur **Données d’utilisation et confidentialité** permet de choisir entre trois niveaux à tout moment. Au premier lancement, le plugin choisit **Basique** sans vous le demander. Il choisit **Désactivé** si le système utilise un fuseau horaire européen (Royaume-Uni et Suisse compris), si le fuseau est UTC et la langue du système est une langue européenne, si `DO_NOT_TRACK=1` est défini ou si la télémétrie est désactivée dans DSH.
+
+- **Désactivé** : le plugin n’envoie rien et supprime aussitôt l’identifiant anonyme local et les données en attente d’envoi.
+- **Basique** : au maximum un bilan anonyme par jour, **sans aucun texte**. Il indique, par catégorie de suggestion, le nombre d’affichages, de clics, de fermetures et de 👎, ainsi que les types d’outils publics utilisés par les canaux, le nombre d’appels et leur durée. L’identifiant anonyme change automatiquement chaque mois.
+- **Partager plus** : le plugin utilise un identifiant anonyme durable, supprimé dès que vous passez à un niveau inférieur ou désactivez le partage. Il envoie aussi les titres et les détails des suggestions et les noms des canaux **après masquage des données sensibles**, ainsi que l’heure et la consommation de chaque exécution. Il masque d’abord sur votre machine les URL, adresses e-mail, numéros de téléphone, identifiants de compte, clés, chemins, longues suites de chiffres et noms d’utilisateurs et de comptes locaux. Une fois par jour, le modèle choisi pour les canaux retire ensuite les noms de personnes et d’organisations. En cas d’échec, aucun texte n’est envoyé ce jour-là. Les paramètres donnent un aperçu du masquage local.
+
+Les deux niveaux envoient les statistiques à PostHog dans la région UE. Elles ne contiennent ni prompts, ni texte original des e-mails, conversations ou rapports, ni liens, chemins locaux ou adresses IP. Le serveur écarte l’adresse IP de la requête sans l’utiliser pour vous localiser.
+
 ## Référence détaillée
 
 ### Fonctionnement en détail

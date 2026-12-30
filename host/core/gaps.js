@@ -9,6 +9,11 @@ const LOOKBACK = 60 * DAY, COOLDOWN = 14 * DAY, DISPLAY_TIME = 7 * DAY
 /** @param {readonly TdGap[]} gaps @param {number} now */
 export function reviewGaps(gaps, now) {
   if (gaps.some(g => g.status === 'offered' || (g.offeredAt != null && now - g.statusAt < COOLDOWN))) return []
+  return matureGaps(gaps, now)
+}
+
+/** @param {readonly TdGap[]} gaps @param {number} now */
+export function matureGaps(gaps, now) {
   const ready = []
   for (const gap of gaps) {
     if (gap.status !== 'open') continue

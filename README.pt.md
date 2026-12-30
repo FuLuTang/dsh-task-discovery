@@ -113,6 +113,16 @@ Para mudar qualquer coisa, use a página do plugin, ou simplesmente diga à conv
 - **A conversa principal age sozinha**: sem perguntar, ela pode criar canais, escrever scripts e permitir que um canal rode comandos. Toda mudança vai para o registro de alterações. Veja [Permissões e privacidade](#permissões-e-privacidade).
 - **Pausar a qualquer momento**: desligue **Ativar Descoberta de tarefas e sugestões** nas **Configurações** do plugin.
 
+### Estatísticas anônimas
+
+No painel **Configurações**, use o controle deslizante em **Dados de uso e privacidade** para alternar entre três níveis a qualquer momento. No primeiro uso, o plugin seleciona **Básico** sem perguntar. O padrão é **Desativado** se o sistema usa um fuso horário europeu (incluindo o Reino Unido e a Suíça), se usa UTC e o idioma do sistema é europeu, se `DO_NOT_TRACK=1` está definido ou se a telemetria está desativada no DSH.
+
+- **Desativado**: não envia estatísticas e apaga imediatamente o ID anônimo local e os dados ainda não enviados.
+- **Básico**: envia no máximo um resumo anônimo por dia, **sem nenhum texto**. Inclui, por categoria, quantas vezes as sugestões foram exibidas, abertas, fechadas ou receberam 👎, além dos tipos de ferramentas públicas usadas pelos canais, do número de chamadas e da duração delas. O ID anônimo muda automaticamente a cada mês.
+- **Partilhar mais**: usa um ID anônimo persistente, apagado assim que você reduz o nível ou desativa o envio. Envia também os títulos e detalhes das sugestões e os nomes dos canais **com os dados sensíveis ocultos**, além do horário e do consumo de cada execução. Primeiro, o plugin substitui na sua máquina URLs, endereços de e-mail, telefones, identificadores de contas, chaves, caminhos, números longos e nomes de usuários e contas locais. Uma vez por dia, o modelo configurado para os canais remove os nomes de pessoas e organizações. Se essa etapa falhar, nenhum texto é enviado naquele dia. Nas configurações, você pode ver uma prévia do tratamento local.
+
+Os dois níveis enviam as estatísticas à região da UE do PostHog. Elas não incluem prompts, textos originais de e-mails, conversas ou relatórios, links, caminhos locais nem endereços IP. O servidor descarta o IP da solicitação sem usá-lo para geolocalização.
+
 ## Referência detalhada
 
 ### Como funciona em detalhe

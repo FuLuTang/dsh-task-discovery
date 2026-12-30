@@ -6,6 +6,8 @@ import {
 import { DEFAULT_CONFIG, applyConfigPatch, normalizeConfig, computeConfigState, validateConfigValue, CONFIG_KEYS, INTENSITY_PRESETS, INTENSITY_KEYS } from '../host/core/config-schema.js'
 import { validateChannelFields, newChannel, builtinConversationChannel, toChannelView, isAbsolutePathString } from '../host/core/channels.js'
 import { MINUTE } from '../host/core/util.js'
+import { createConfigService } from '../host/config.js'
+import { createStore, createMemoryBackend } from '../host/store.js'
 
 const NOW = 1_760_000_000_000
 const sess = (id, over = {}) => ({ id, origin: null, parentSessionId: null, workspaceId: null, running: false, archived: false, lastEventAt: NOW - 60 * MINUTE, revision: 'r1', ...over })
@@ -111,6 +113,53 @@ test('config: intensity rules', () => {
   const r7 = applyConfigPatch({ intensity: 'active' }, { ...DEFAULT_CONFIG, budgetDaily: 50 })
   assert.deepEqual([r7.config.intensity, r7.config.budgetDaily, r7.config.scriptIntervalMin], ['active', 50, 30])
   assert.equal(applyConfigPatch({ intensity: 'active', budgetDaily: -1 }, DEFAULT_CONFIG).ok, false, 'invalid ignored keys still rejected')
+})
+
+test('config: telemetry defaults, persistence, and UI-only override', async () => {
+  const { defaultTelemetryLevel } = await import('../host/core/telemetry-default.js')
+  assert.equal(defaultTelemetryLevel({ env: {}, timeZone: 'Europe/Paris', language: 'en-US' }), 1)
+  assert.equal(defaultTelemetryLevel({ env: {}, timeZone: 'UTC', language: 'fr-FR' }), 1)
+  assert.equal(defaultTelemetryLevel({ env: {}, timeZone: 'UTC', language: 'zh-CN' }), 2)
+  assert.equal(defaultTelemetryLevel({ env: { DO_NOT_TRACK: '1' }, timeZone: 'America/New_York', language: 'en-US' }), 1)
+  assert.equal(defaultTelemetryLevel({ env: { DSH_TELEMETRY_MODE: 'DISABLED' }, timeZone: 'America/New_York', language: 'en-US' }), 1)
+
+  let raw = { maxItems: 2 }
+  const writes = []
+  const backend = { read: () => raw, write: async (next, meta) => { raw = next; writes.push(meta) }, subscribe: () => () => {} }
+  const config = createConfigService({ backend, telemetryDefault: () => 1 })
+  assert.equal(config.get().telemetryLevel, 1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(raw.telemetryUserSet, false)
+  assert.ok(writes.length)
+  await assert.rejects(config.update({ telemetryLevel: 3 }, { actor: 'main-agent' }), /settings UI/)
+  await config.update({ telemetryLevel: 3 }, { actor: 'ui' })
+  assert.equal(config.get().telemetryUserSet, true)
+  config.close()
+})
+
+test('config: concurrent updates serialize against latest store config and recover after errors', async () => {
+  const store = createStore({ backend: createMemoryBackend({ config: { ...DEFAULT_CONFIG, telemetryLevel: 2, telemetryUserSet: false } }) })
+  await store.load()
+  const config = createConfigService({ backend: (await import('../host/config.js')).storeConfigBackend(store) })
+
+  await Promise.all([
+    config.update({ telemetryLevel: 1 }, { actor: 'ui' }),
+    config.update({ budgetDaily: 111 }, { actor: 'ui' }),
+  ])
+  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetDaily], [1, true, 111])
+
+  await Promise.all([
+    config.update({ budgetDaily: 222 }, { actor: 'ui' }),
+    config.update({ telemetryLevel: 3 }, { actor: 'ui' }),
+  ])
+  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetDaily], [3, true, 222])
+
+  const failed = config.update({ telemetryLevel: 4 }, { actor: 'ui' })
+  const following = config.update({ budgetDaily: 333 }, { actor: 'ui' })
+  await assert.rejects(failed, /telemetryLevel/)
+  await following
+  assert.deepEqual([config.get().telemetryLevel, config.get().budgetDaily], [3, 333])
+  config.close()
 })
 
 test('config: state and problems', () => {

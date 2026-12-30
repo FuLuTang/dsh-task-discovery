@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
+import { ACTIONS, CLOSE_REASONS, TRIGGERS, URGENCIES } from '../host/core/events.js'
+import { renderWakeNotice } from '../host/core/wake.js'
+import { removeDelivered } from '../host/scheduler.js'
 import { toolGroup, unknownToolNames, mainToolSpecs, MAIN_TOOL_NAMES } from '../host/tools-main.js'
 import { sessionReadTools, parseTime } from '../host/tools-channel.js'
 
@@ -52,6 +55,61 @@ async function setup({ source = 'report', conversation = null, askChannel = null
   }
   return { store, config, tool, calls, specs }
 }
+
+test('创建要求三个分类，更新可选，同锚点和普通更新保留首次产生环节', async () => {
+  const { specs, tool, store } = await setup({ source: 'schedule' })
+  for (const name of ['td_event_create', 'td_event_update']) {
+    const params = specs.find(s => s.name === name).parameters
+    for (const [k, choices] of Object.entries({ trigger: TRIGGERS, action: ACTIONS, urgency: URGENCIES })) {
+      assert.deepEqual(params[k].enum, choices)
+      assert.equal(params[k].required, name === 'td_event_create')
+      for (const choice of choices) assert.ok(params[k].description.includes(`${choice}:`))
+    }
+  }
+  const input = { scope: 'global', title: 'A', detail: 'D', channelId: 'conversation', anchorId: 'a', trigger: 'incoming', action: 'reply', urgency: 'within_48h' }
+  const create = tool('td_event_create')
+  const update = tool('td_event_update')
+  const { event: { id } } = JSON.parse(await create(input))
+  for (const key of ['trigger', 'action', 'urgency']) {
+    assert.equal(store.getEvent(id)[key], input[key])
+    await assert.rejects(create({ ...input, [key]: 'unknown' }), /must be one of/)
+    await assert.rejects(update({ id, [key]: null }), /must be one of/)
+  }
+  await update({ id, action: 'submit' })
+  await ops.createEventOp(store, { input: { anchor: { externalId: 'a' }, trigger: 'deadline' }, scope: 'global', config: { listCap: 2 }, turnSource: 'user' })
+  const { trigger, action, urgency, origin } = store.getEvent(id)
+  assert.deepEqual({ trigger, action, urgency, origin }, { trigger: 'deadline', action: 'submit', urgency: 'within_48h', origin: 'schedule' })
+})
+
+test('点踩解释：仅点踩可补；未投递合并，投递中不丢，投递后只补一次', async () => {
+  const { tool, store } = await setup()
+  const create = async () => JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'A', detail: 'D', channelId: 'conversation' })).event.id
+  const notice = () => renderWakeNotice({ feedback: store.getState().feedbackQueue, dropped: {}, workspaceLists: {}, now: NOW })
+  const reason = (id, value = 'done') => ops.reasonOp(store, { id, reason: value })
+  const invalid = { ok: false, code: 'invalid-input' }
+  assert.deepEqual(await reason('missing'), { ok: false, code: 'not-found' })
+  const plain = await create()
+  assert.deepEqual(await reason(plain), invalid)
+  await ops.transitionEventOp(store, { id: plain, to: 'skipped' })
+  assert.deepEqual(await reason(plain), invalid)
+  for (const late of [false, true]) {
+    const id = await create()
+    await ops.transitionEventOp(store, { id, to: 'skipped', reason: 'not-interested', workspaceId: 'w2' })
+    const before = store.getState().feedbackQueue
+    if (late) await store.transact(tx => { tx.state.feedbackQueue = [] })
+    assert.deepEqual(await reason(id, 'unsupported'), invalid)
+    assert.deepEqual(await reason(id), { ok: true })
+    assert.deepEqual(await reason(id), { ok: true })
+    assert.deepEqual(await reason(id, 'timing'), invalid)
+    assert.equal(store.getEvent(id).downReason, 'done')
+    const remaining = removeDelivered(store.getState().feedbackQueue, before)
+    assert.equal(remaining.length, 1)
+    assert.equal(Boolean(remaining[0].reasonOnly), late)
+    assert.match(notice(), /reason=done .*list=w1 sessionWorkspace=w2/)
+    assert.match(notice(), /the user has specified what was wrong/)
+    if (late) assert.match(notice(), /reason for earlier not-interested/)
+  }
+})
 
 test('tool list matches the declared names and every name has the td_ prefix', async () => {
   const { specs } = await setup()
@@ -130,7 +188,7 @@ test('event update, close, search and lists', async () => {
   assert.equal(list.cap, 2)
   await assert.rejects(tool('td_list_get')({ scope: 'nope' }), /unknown scope/)
   assert.equal(await tool('td_list_set')({ scope: 'global', eventIds: [ev.id] }), 'ok')
-  const closed = JSON.parse(await tool('td_event_close')({ ids: [ev.id, 'ev_missing'] }))
+  const closed = JSON.parse(await tool('td_event_close')({ items: [{ id: ev.id, reason: 'done' }, { id: 'ev_missing', reason: 'mistaken' }] }))
   assert.equal(closed[ev.id], 'closed')
   assert.equal(closed.ev_missing, 'not-found')
   const s = JSON.parse(await tool('td_event_search')({ query: 'a2', status: 'tombstone' }))
@@ -138,6 +196,28 @@ test('event update, close, search and lists', async () => {
   assert.equal(s.events[0].status, 'invalid')
   assert.equal(s.events[0].reason, 'closed-by-agent')
   assert.equal(JSON.parse(await tool('td_event_search')({ status: 'active' })).total, 0)
+})
+
+test('td_event_close validates the whole batch and keeps each event’s own reason', async () => {
+  const { specs, tool, store } = await setup()
+  const { items } = specs.find((s) => s.name === 'td_event_close').parameters
+  const { id, reason } = items.items.properties
+  assert.ok(items.required && id.required && reason.required)
+  assert.deepEqual(reason.enum, CLOSE_REASONS)
+  assert.deepEqual(CLOSE_REASONS, ['time_passed', 'done', 'replaced', 'mistaken'])
+  for (const code of CLOSE_REASONS) assert.ok(reason.description.includes(`${code}:`))
+  const close = tool('td_event_close')
+  const create = async (title) => JSON.parse(await tool('td_event_create')({ scope: 'global', title, prompt: 'p', channelId: 'conversation' })).event.id
+  const first = await create('A'), second = await create('B')
+  const entry = { id: first, reason: 'time_passed' }
+  await assert.rejects(close({ ids: [first] }), /items/)
+  await assert.rejects(close({ items: [{ reason: 'done' }] }), /id/)
+  await assert.rejects(close({ items: [entry, { id: second }] }), /reason/)
+  await assert.rejects(close({ items: [entry, { id: second, reason: 'other' }] }), /reason/)
+  assert.equal(store.getEvent(first).status, 'active')
+  await close({ items: [entry, { id: second, reason: 'replaced' }] })
+  assert.equal(store.getEvent(first).closeReason, 'time_passed')
+  assert.equal(store.getEvent(second).closeReason, 'replaced')
 })
 
 test('channel upsert creates dirs, updates, deletes; run scripts and ask delegate', async () => {
