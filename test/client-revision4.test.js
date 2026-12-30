@@ -425,8 +425,10 @@ test('preview pool covers the edge cases; the conversation-link sample needs a s
   assert.ok(pool.some(i => i.title.length > 60), 'long title (truncation)')
   const conv = pool.find(i => parseInlineLinks(i.title).some(s => s.type === 'session'))
   assert.equal(parseInlineLinks(conv.title).find(s => s.type === 'session').sessionId, 'session-abc')
-  const prompts = pool.map(i => i.prompt.length)
-  assert.ok(Math.min(...prompts) < 60 && Math.max(...prompts) > 300, 'a one-line and a long prompt')
+  const credit = pool.find(i => i.id === 'preview:5').prompt
+  assert.match(credit, /photo credit/i)
+  assert.doesNotMatch(credit, /[\r\n]/)
+  assert.ok(credit.length < 120 && pool.some(i => i.prompt.length > 300), 'a short photo credit request and a long prompt')
   assert.ok(pool.every(i => i.sample === true))
   assert.equal(samplePool(tt, 0, {}).some(i => i.id === 'preview:4'), false, 'no session to point at: left out')
   for (const n of [1, 2, 3, 4, 5, 6]) for (const f of ['title', 'prompt', 'channel']) assert.ok(en[`preview.item${n}.${f}`] && zh[`preview.item${n}.${f}`], `preview.item${n}.${f}`)

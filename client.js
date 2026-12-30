@@ -1011,7 +1011,7 @@ var admin_en_default = {
   "preview.item4.channel": "Conversations",
   "preview.item5.title": "Add the photographer’s credit to the label",
   "preview.item5.detail": "The proof only has the title. Printing starts Wednesday.",
-  "preview.item5.prompt": "P6 ({checked}): credit Tide to Lin He. Text only.",
+  "preview.item5.prompt": "On proof page P6 (checked {checked}), add the photo credit “Photo: Lin He” to the label for Tide. Text only.",
   "preview.item5.channel": "Notes",
   "preview.item6.title": "Reply to Jo with a return flight",
   "preview.item6.detail": "The late flight misses the last shuttle. Jo can only hold the earlier seat until Thursday.",
