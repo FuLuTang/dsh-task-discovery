@@ -17,6 +17,7 @@ import { boundWorkspace, createAgentRuntime } from './host/agents.js'
 import { createScriptRunner } from './host/probe.js'
 import { createConversationSource } from './host/conversation.js'
 import { createScheduler } from './host/scheduler.js'
+import { createTelemetry } from './host/telemetry.js'
 import { chainShutdown, waitPrevious } from './host/lifecycle.js'
 import { buildMainWakeContext } from './host/core/wake.js'
 import { activeAnchors } from './host/core/events.js'
@@ -157,6 +158,7 @@ export function apply(ctx) {
         .catch((err) => logger.warn?.(`[task-discovery] scheduler stop failed: ${err?.message ?? err}`))
         .then(() => agents?.stop())
         .catch((err) => logger.warn?.(`[task-discovery] agent runtime stop failed: ${err?.message ?? err}`))
+        .then(() => hooks.telemetry?.stop())
         .then(() => {
           config?.close()
           return store?.close()
@@ -194,6 +196,12 @@ export function apply(ctx) {
     }
     if (store.failure) logger.warn?.(`[task-discovery] ${store.failure.message}`)
     config = createConfigService({ backend: storeConfigBackend(store), logger })
+    if (!store.failure) {
+      hooks.telemetry = createTelemetry({ dir: dataDir, ctx, store, config, version: VERSION, logger,
+        configFacts: () => ({ ...services.agents?.facts(), fatalError: runtime.fatal }),
+      })
+      await hooks.telemetry.start().catch(() => logger.warn?.('[task-discovery] telemetry unavailable'))
+    }
     resolveReady({ store, config })
     if (store.failure) return
 
@@ -222,6 +230,7 @@ export function apply(ctx) {
       })
       const agents = createAgentRuntime({
         ctx,
+        telemetry: hooks.telemetry,
         store,
         config,
         logger,
@@ -240,7 +249,7 @@ export function apply(ctx) {
         listWorkspaces: () => hooks.listWorkspaces?.() ?? [],
       })
       services.agents = agents
-      const scheduler = createScheduler({ store, config, agents, runScript, conversation: services.conversation, logger, now: Date.now, dataDir: runtime.dataDir, tz: systemTzOffset })
+      const scheduler = createScheduler({ store, config, agents, runScript, telemetry: hooks.telemetry, conversation: services.conversation, logger, now: Date.now, dataDir: runtime.dataDir, tz: systemTzOffset })
       services.scheduler = scheduler
       agents.setChannelLock(scheduler.withChannelLock)
       hooks.openMain = () => agents.openMain()
