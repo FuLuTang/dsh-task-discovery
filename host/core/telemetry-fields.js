@@ -1,6 +1,6 @@
 // Telemetry payload allowlists. This module only constructs fields; it never
 // sends or persists telemetry.
-import { TRIGGERS, ACTIONS, URGENCIES, DOWN_REASONS, CLOSE_REASONS } from './events.js'
+import { TRIGGERS, ACTIONS, URGENCIES, DOWN_REASONS, normalizeDownReason, CLOSE_REASONS } from './events.js'
 import { ICON_NAMES } from './icon-names.generated.js'
 import { brandSlugs } from '../icon-assets.js'
 
@@ -69,7 +69,7 @@ export function itemFields(event, channel, observation = {}, now = Date.now()) {
     trigger: oneOf(e.trigger, TRIGGERS),
     action: oneOf(e.action, ACTIONS),
     urgency: oneOf(e.urgency, URGENCIES),
-    downReason: oneOf(e.downReason, DOWN_REASONS),
+    downReason: oneOf(normalizeDownReason(e.downReason), DOWN_REASONS),
     icon: icon(e.icon),
     origin: oneOf(e.origin, ITEM_ORIGINS),
     channelKind: oneOf(c.builtin, CHANNEL_KINDS, channel && c.builtin == null ? 'custom' : 'unknown'),
@@ -105,7 +105,7 @@ export function itemWhitelist(row) {
   return {
     kind: oneOf(r.kind, ITEM_KINDS), trigger: oneOf(r.trigger, TRIGGERS),
     action: oneOf(r.action, ACTIONS), urgency: oneOf(r.urgency, URGENCIES),
-    downReason: oneOf(r.downReason, DOWN_REASONS), icon: icon(r.icon),
+    downReason: oneOf(normalizeDownReason(r.downReason), DOWN_REASONS), icon: icon(r.icon),
     origin: oneOf(r.origin, ITEM_ORIGINS), channelKind: oneOf(r.channelKind, CHANNEL_KINDS),
     scope: oneOf(r.scope, ITEM_SCOPES), crossWorkspace: bool(r.crossWorkspace),
     hasAnchor: bool(r.hasAnchor), linkType: oneOf(r.linkType, LINK_TYPES),

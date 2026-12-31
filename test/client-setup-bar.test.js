@@ -24,5 +24,5 @@ test('unconfigured notice: a bar with icon, a full sentence and a button that op
   assert.match(btn, /height: 28px;/, 'DSH compact button height')
   assert.match(btn, /border-radius: 8px;/)
   assert.match(btn, /background: var\(--dsw-alias-brand-primary\);/)
-  assert.match(btn, /color: var\(--dsw-alias-bg-base\);/)
+  assert.match(btn, /color: var\(--dsw-alias-label-primary-inverted, var\(--tdx-inverse-fallback\)\);/)
 })

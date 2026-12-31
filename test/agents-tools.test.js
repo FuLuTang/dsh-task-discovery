@@ -62,7 +62,8 @@ test('创建要求三个分类，更新可选，同锚点和普通更新保留�
     const params = specs.find(s => s.name === name).parameters
     for (const [k, choices] of Object.entries({ trigger: TRIGGERS, action: ACTIONS, urgency: URGENCIES })) {
       assert.deepEqual(params[k].enum, choices)
-      assert.equal(params[k].required, name === 'td_event_create')
+      if (name === 'td_event_create') assert.equal(params[k].required, true)
+      else assert.equal(Object.hasOwn(params[k], 'required'), false)
       for (const choice of choices) assert.ok(params[k].description.includes(`${choice}:`))
     }
   }

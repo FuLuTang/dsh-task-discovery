@@ -49,7 +49,7 @@ export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, c
     })
     setStyle(prev => (prev.left === pos.left && prev.top === pos.top && prev.maxHeight === pos.maxHeight
       ? prev
-      : { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight }))
+      : { position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight, '--tdx-room': `${pos.maxHeight}px` }))
   }, [anchorRef, cardRef, point?.x, point?.y])
 
   useIsoLayoutEffect(() => {

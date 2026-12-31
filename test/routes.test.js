@@ -181,7 +181,8 @@ test('关档仍可补点踩原因：点踩即时生效，未投递合并，已�
   const plain = (await devEvent(call, { title: '普通跳过' })).body.id
   await call('POST', `/items/${plain}/skip`)
   assert.equal((await reason(plain, 'done')).status, 400)
-  for (const value of ['done', 'outdated', 'irrelevant', 'incorrect', 'timing']) {
+  for (const value of ['done', 'irrelevant', 'incorrect', 'bad_timing', 'outdated', 'timing']) {
+    const expected = ['outdated', 'timing'].includes(value) ? 'bad_timing' : value
     const { id } = (await devEvent(call, { title: value })).body
     assert.equal((await reason(id, value)).status, 400)
     assert.equal((await call('POST', `/items/${id}/skip`, { reason: 'not-interested' })).status, 200)
@@ -192,9 +193,9 @@ test('关档仍可补点踩原因：点踩即时生效，未投递合并，已�
     const late = value === 'timing'
     if (late) await store.transact(tx => { tx.state.feedbackQueue = [] })
     assert.deepEqual((await reason(id, value)).body, { ok: true })
-    assert.deepEqual((await reason(id, value)).body, { ok: true })
-    assert.equal(store.getEvent(id).downReason, value)
-    assert.deepEqual(queue().map(f => [f.downReason, Boolean(f.reasonOnly)]), [[value, late]])
+    assert.deepEqual((await reason(id, expected)).body, { ok: true })
+    assert.equal(store.getEvent(id).downReason, expected)
+    assert.deepEqual(queue().map(f => [f.downReason, Boolean(f.reasonOnly)]), [[expected, late]])
   }
 })
 

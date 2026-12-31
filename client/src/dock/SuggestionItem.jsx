@@ -82,14 +82,27 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
     dismissPressRef.current = null
     const pointerType = press && Date.now() - press.at < 2000 ? press.type : null
     if (onDismiss(item, index, { pointerType }) === false) return
+    // The row may unmount immediately (last chip); let the cross finish independently.
+    const button = event.currentTarget
+    if (button.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const { left, top, width, height } = button.getBoundingClientRect()
+      const cross = document.createElement('span')
+      cross.className = 'tdx-cross-exit'
+      cross.setAttribute('aria-hidden', 'true')
+      cross.textContent = '×'
+      Object.assign(cross.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` })
+      document.body.append(cross)
+      const exit = cross.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3) rotate(25deg)', offset: 0.3 },
+        { opacity: 0, transform: 'scale(.35) rotate(90deg)' }], { duration: 230, easing: 'ease-out' })
+      exit.onfinish = exit.oncancel = () => cross.remove()
+    }
     card.close()
   }, [card, item, index, onDismiss])
 
   // "Not interested" in the detail card: removed like ×, and the Host is told why.
-  const handleNotInterested = useCallback(() => {
+  const handleNotInterested = useCallback(event => {
     const rect = card.cardRef.current?.getBoundingClientRect()
-    const floor = card.anchorRef.current?.closest('[data-composer-seat]')?.querySelector('[data-composer-card]')?.getBoundingClientRect().top
-    if (onDismiss(item, index, { pointerType: null, reason: 'not-interested', rect, floor }) === false) return
+    if (onDismiss(item, index, { pointerType: null, reason: 'not-interested', rect, keyboard: event.detail === 0 }) === false) return
     card.close()
   }, [card, item, index, onDismiss])
 

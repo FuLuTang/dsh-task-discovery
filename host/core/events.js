@@ -16,7 +16,9 @@ import { localDateKey } from './budget.js'
 export const TRIGGERS = Object.freeze(['incoming', 'deadline', 'mismatch', 'external_change', 'stale', 'opportunity'])
 export const ACTIONS = Object.freeze(['reply', 'submit', 'fix', 'decide', 'follow_up', 'aware'])
 export const URGENCIES = Object.freeze(['overdue', 'within_48h', 'this_week', 'none_or_later'])
-export const DOWN_REASONS = Object.freeze(['done', 'outdated', 'irrelevant', 'incorrect', 'timing'])
+export const DOWN_REASONS = Object.freeze(['done', 'irrelevant', 'incorrect', 'bad_timing'])
+/** @param {string} value */
+export const normalizeDownReason = value => value === 'outdated' || value === 'timing' ? 'bad_timing' : value
 export const CLOSE_REASONS = Object.freeze(['time_passed', 'done', 'replaced', 'mistaken'])
 
 export const LIMITS = Object.freeze({

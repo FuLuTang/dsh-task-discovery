@@ -3,6 +3,14 @@ import assert from 'node:assert/strict'
 import { itemFields, itemWhitelist, channelFields, channelWhitelist, commandClass, SENT_DELAYS, DETAIL_TIMES, dayBucket } from '../host/core/telemetry-fields.js'
 import { TRIGGERS, ACTIONS, URGENCIES, DOWN_REASONS, CLOSE_REASONS } from '../host/core/events.js'
 
+test('旧条目和已排队日包的点踩原因统一为四种', () => {
+  assert.deepEqual(DOWN_REASONS, ['done', 'irrelevant', 'incorrect', 'bad_timing'])
+  for (const downReason of ['outdated', 'timing', 'bad_timing']) {
+    assert.equal(itemFields({ downReason }, {}).downReason, 'bad_timing')
+    assert.equal(itemWhitelist({ downReason }).downReason, 'bad_timing')
+  }
+})
+
 test('item mapping uses event enums, clamps counts and emits only fixed fields', () => {
   const mapped = itemFields({
     kind: 'discovery', trigger: TRIGGERS[0], action: ACTIONS[0], urgency: URGENCIES[0],

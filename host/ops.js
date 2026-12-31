@@ -1,7 +1,7 @@
 // Store-level operations shared by the HTTP routes and (later) the main-agent
 // tools: each runs one transaction combining pure core logic with logging.
 
-import { createEvent, CLOSE_REASONS, DOWN_REASONS, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
+import { createEvent, CLOSE_REASONS, DOWN_REASONS, normalizeDownReason, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { expireOffer, reviewGaps } from './core/gaps.js'
 import { findScope, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
@@ -229,6 +229,7 @@ export function transitionEventOp(store, { id, to, reason = null, closeReason, w
 /** Append the user's explanation once without counting another dismissal.
  * @param {Store} store @param {{id:string, reason:string}} args */
 export function reasonOp(store, { id, reason }) {
+  reason = normalizeDownReason(reason)
   return store.transact(tx => {
     const invalid = { ok: false, code: 'invalid-input' }
     if (!hasText(id) || !DOWN_REASONS.includes(reason)) return invalid

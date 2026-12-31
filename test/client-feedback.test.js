@@ -1,0 +1,24 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { reasons, sendReason } from '../client/src/dock/feedback.js'
+import zh from '../client/src/i18n/zh.js'
+
+test('only four reasons post, after acceptance; skip, preview and failures stay local', async () => {
+  assert.deepEqual(reasons, ['done', 'irrelevant', 'incorrect', 'bad_timing'])
+  const calls = [], request = (...args) => calls.push(args)
+  const feedback = { id: 'a/b', accepted: true }
+  for (const reason of ['skip', 'outdated', 'timing']) await sendReason(feedback, reason, request)
+  await sendReason({ ...feedback, sample: true }, 'done', request)
+  await sendReason({ ...feedback, accepted: false }, 'incorrect', request)
+  let accept
+  const pending = sendReason({ ...feedback, accepted: new Promise(resolve => { accept = resolve }) }, 'bad_timing', request)
+  assert.deepEqual(calls, [])
+  accept(true)
+  await pending
+  assert.deepEqual(calls, [['POST', 'items/a%2Fb/reason', { body: { reason: 'bad_timing' } }]])
+})
+
+test('activity preference and current activity use distinct labels', () => {
+  assert.deepEqual(['settings.intensity.label', 'intensity.frugal', 'intensity.balanced', 'intensity.active', 'pace.current'].map(k => zh[k]),
+    ['勤快偏好', '节约', '适中', '勤快', '当前勤快度'])
+})

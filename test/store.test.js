@@ -26,6 +26,16 @@ async function tmp(t) {
   return dir
 }
 
+test('旧条目和主对话待收反馈读取时合并过时和时机不对', async () => {
+  const events = ['outdated', 'timing'].map(downReason => ev(downReason, { status: 'skipped', statusReason: 'not-interested', statusAt: T0, downReason }))
+  const feedbackQueue = events.map(({ id, downReason }) => ({ eventId: id, kind: 'skipped', reason: 'not-interested', downReason }))
+  const store = createStore({ backend: createMemoryBackend({ events, state: { feedbackQueue } }) })
+  await store.load()
+  assert.deepEqual(store.listEvents().map(e => e.downReason), ['bad_timing', 'bad_timing'])
+  assert.deepEqual(store.getState().feedbackQueue.map(f => f.downReason), ['bad_timing', 'bad_timing'])
+  await store.close()
+})
+
 test('memory store: transaction, rev bump, frozen reads, subscribe', async () => {
   const backend = createMemoryBackend()
   const store = createStore({ backend, now: () => T0 })

@@ -14,7 +14,7 @@ export function PaceSlider({ index, choose, disabled, labels, label, description
     const slider = ref.current
     slider.configure({
       index, disabled, labels: labels ?? INTENSITIES.map(name => t(`intensity.${name}`)),
-      label: label ?? t('settings.intensity.label'), description: description ?? t('settings.intensity.desc'),
+      label: label ?? t('settings.intensity.label'), description: description ?? '',
     })
     const onChange = event => {
       const next = event.detail?.index
@@ -39,7 +39,6 @@ function CurrentPace({ pace }) {
         </span>
         <span className="tda-strong">{t(`pace.level.${level}`)}</span>
       </div>
-      <div className="tda-row-desc">{t(`pace.reason.${pace.reason}`, { days: Math.floor(pace.awayDays) })}</div>
     </div>
   )
 }
@@ -75,7 +74,6 @@ export function PaceCard({ cfg, pace, write }) {
         {tuned ? <span className="tda-tuned tda-row-desc">{t('pace.tuned')} · <button type="button" disabled={pending !== null}
           onClick={() => choose(INTENSITIES.indexOf(current))}>{t('pace.reset')}</button></span> : null}
       </div>
-      <div className="tda-row-desc">{t('settings.intensity.desc')}</div>
       <PaceSlider index={pending ?? INTENSITIES.indexOf(current)} choose={choose} disabled={pending !== null} />
       {cfg.enabled !== false ? <CurrentPace pace={pace} /> : null}
     </div>

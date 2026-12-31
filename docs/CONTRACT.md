@@ -838,7 +838,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - `action`：`reply` 回复、`submit` 对外交付、`fix` 核对修补、`decide` 决定或排期、`follow_up` 跟进、`aware` 仅阅知。
 - `urgency`：`overdue`、`within_48h`、`this_week`、`none_or_later`。
 
-**👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已处理）、`outdated`（过时）、`irrelevant`（无关）、`incorrect`（内容不对）、`timing`（时机不对）。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
+**👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已经处理了）、`irrelevant`（与我无关）、`incorrect`（内容不对）、`bad_timing`（时机不对）。旧请求、已存条目、主对话反馈和待发日包中的 `outdated`、`timing` 均按 `bad_timing` 处理。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
 
 **配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1` 或 `DSH_TELEMETRY_MODE=DISABLED` 独立使默认档为 1。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
 

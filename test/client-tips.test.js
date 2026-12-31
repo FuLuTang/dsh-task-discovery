@@ -28,7 +28,8 @@ test('tips say where a link goes, which conversation opens, and what × does', (
   assert.equal(en['card.notInterestedLabel'], 'Not interested: {title}')
   assert.equal(adminEn['status.notInterested'], en['card.notInterested'], 'same words on the card and in the management page')
   assert.equal(adminZh['status.notInterested'], zh['card.notInterested'])
-  for (const dict of [en, adminEn]) assert.ok(!Object.values(dict).some(v => /not for me/i.test(v)), 'no "Not for me" left')
+  for (const dict of [en, adminEn]) assert.deepEqual(Object.keys(dict).filter(k => /not for me/i.test(dict[k])),
+    ['feedback.irrelevant'], 'Not for me is a reason, not the action label')
   assert.equal(zh['card.notInterested'], '不感兴趣')
 })
 

@@ -141,14 +141,15 @@ export function Dock(props) {
       actions.finishStar(false)
       return true
     }
+    const accepted = !item.sample && actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
+    if (info?.reason === 'not-interested' && info.rect) {
+      setFeedback({ id: item.id, accepted, rect: info.rect, sample: item.sample, keyboard: info.keyboard })
+    }
     if (item.sample) {
       // Removal demo: the next sample from the reserve slides in (cycling).
       const key = item.id.slice(item.id.indexOf('#') + 1)
       setRotation(prev => rotateAfterDismiss(prev, key, pool.length))
-      return true
     }
-    const accepted = actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
-    if (info?.reason === 'not-interested' && info.rect) setFeedback({ id: item.id, accepted, rect: info.rect, floor: info.floor })
     return true
   }, [actions, sessionId, pool.length])
 

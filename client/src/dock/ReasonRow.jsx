@@ -1,41 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiRequest } from '../api/http.js'
+import { sendReason, reasons } from './feedback.js'
 
-const reasons = ['done', 'outdated', 'irrelevant', 'incorrect', 'timing']
-
-// Outside the disappearing list: even dismissing its last item allows optional feedback.
+// Keep the exact floating card box even when the last suggestion disappears.
 export function ReasonRow({ feedback, Portal, t, close }) {
-  const { id, rect, floor, accepted } = feedback
+  const { left, top, width, height } = feedback.rect
   const ref = useRef(null)
-  const [choice, setChoice] = useState(null)
+  const [leaving, setLeaving] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(close, choice ? 420 : 5000)
-    const outside = e => { if (!ref.current?.contains(e.target)) close() }
-    const key = e => { if (e.key === 'Escape') close() }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside, true)
-    document.addEventListener('keydown', key, true)
-    window.addEventListener('resize', close)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside, true)
-      document.removeEventListener('keydown', key, true)
-      window.removeEventListener('resize', close)
+    if (leaving) {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { close(); return }
+      const timer = setTimeout(close, 180)
+      return () => clearTimeout(timer)
     }
-  }, [choice, close])
+    if (feedback.keyboard) ref.current?.querySelector('button')?.focus({ preventScroll: true })
+    const cancel = () => setLeaving(true)
+    const outside = e => { if (!ref.current?.contains(e.target)) cancel() }
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); cancel() } }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', key, true)
+    window.addEventListener('resize', cancel)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', key, true)
+      window.removeEventListener('resize', cancel)
+    }
+  }, [feedback, leaving, close])
   const choose = reason => {
-    if (choice) return
-    setChoice(reason)
-    void Promise.resolve(accepted).then(ok => ok && apiRequest('POST', `items/${encodeURIComponent(id)}/reason`, { body: { reason } })).catch(() => {})
+    if (leaving) return
+    setLeaving(true)
+    void sendReason(feedback, reason)
   }
-  const bottomEdge = Math.min(rect.bottom, floor - 6 || rect.bottom, window.innerHeight - 8)
-  if (bottomEdge < 50) return null
   return <Portal>
     <div className="tdx-card tdx-reasons" ref={ref} role="group" aria-label={t('feedback.optional')}
-      style={{ left: `clamp(8px, ${rect.left}px, 100vw - 468px)`, bottom: window.innerHeight - bottomEdge, maxHeight: bottomEdge - 6 }}>
-      {choice ? <span role="status">✓ {t(`feedback.${choice}`)}</span> : reasons.map(reason => (
-        <button type="button" key={reason} onMouseDown={e => e.preventDefault()} onClick={() => choose(reason)}>{t(`feedback.${reason}`)}</button>
+      data-leaving={leaving} style={{ left, top, width, height }}>
+      {[...reasons, 'skip'].map(reason => (
+        <button type="button" key={reason} disabled={leaving} onMouseDown={e => e.preventDefault()} onClick={() => choose(reason)}>{t(`feedback.${reason}`)}</button>
       ))}
     </div>
   </Portal>

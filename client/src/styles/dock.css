@@ -536,6 +536,10 @@
   margin-inline-end: 6px;
 }
 
+/* Wallpaper themes can make bg-base transparent. The inverted label isn't
+   guaranteed by Theme.listTokens, so keep an opaque fallback in each mode. */
+.tdx-hint-action, .tdx-card-scope, .tdx-not-interested, .tdx-brand-tile { --tdx-inverse-fallback: white; }
+[data-ds-dark-theme] :is(.tdx-hint-action, .tdx-card-scope, .tdx-not-interested, .tdx-brand-tile) { --tdx-inverse-fallback: black; }
 .tdx-hint-action {
   box-sizing: border-box;
   flex: none;
@@ -547,7 +551,7 @@
   border: 0;
   border-radius: 8px;
   background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary-inverted, var(--tdx-inverse-fallback));
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -615,16 +619,36 @@
   animation: tdx-card-in 120ms ease-out;
 }
 
+[data-ds-dark-theme] .tdx-card:not(.tdx-tip) { background: var(--dsw-alias-bg-layer-1); }
 .tdx-card.tdx-reasons {
-  position: fixed; z-index: 1001; width: max-content; max-width: min(460px, 100vw - 16px);
-  flex-flow: row wrap; gap: 4px; padding: 6px; border-radius: 14px; overflow: auto;
+  position: fixed; z-index: 1001; max-height: none; padding: 9px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(40px, 1fr)) minmax(44px, 1.12fr);
+  gap: 7px; overflow: auto; overscroll-behavior: contain; animation: none;
 }
-.tdx-reasons button, .tdx-reasons span {
-  background: transparent; color: inherit; border: 0; border-radius: 9px; font: inherit; padding: 5px 8px;
+.tdx-reasons button {
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 9px; cursor: pointer;
+  background: var(--dsw-alias-bg-base); color: inherit; font: inherit; font-weight: 500;
+  padding: 2px 4px; line-height: 17px; overflow-wrap: anywhere;
 }
-.tdx-reasons button { cursor: pointer; }
-.tdx-reasons button:hover, .tdx-reasons button:focus-visible { background: var(--dsw-alias-bg-layer-2); }
-.tdx-reasons span { color: var(--dsw-alias-brand-primary); }
+.tdx-reasons button:last-child {
+  grid-column: 1 / -1; font-size: 14px;
+  background: color-mix(in srgb, currentColor 12%, var(--dsw-alias-bg-base));
+}
+.tdx-reasons button:hover, .tdx-reasons button:focus-visible { border-color: currentColor; }
+.tdx-reasons button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.tdx-cross-exit {
+  position: fixed; pointer-events: none; z-index: 1002; display: grid; place-items: center;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-overlay); border-radius: 50%; font-size: 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tdx-card .tdx-not-interested:active { transform: scale(.85) rotate(-12deg); }
+  .tdx-reasons button { animation: tdx-answer-in 170ms ease-out; }
+  .tdx-reasons button:active { transform: scale(.96); }
+  .tdx-reasons[data-leaving='true'] { animation: tdx-answer-out 180ms ease-in forwards; }
+}
+@keyframes tdx-answer-in { from { opacity: 0; transform: scale(.89); } }
+@keyframes tdx-answer-out { to { opacity: 0; transform: scale(.86); } }
 
 .tdx-card-inner {
   display: flex;
@@ -633,6 +657,8 @@
   gap: 8px;
   min-height: 0;
 }
+/* Reserve three button rows without overriding the floating placement's height limit. */
+.tdx-card:has(.tdx-not-interested) { min-height: min(160px, var(--tdx-room, 232px)); }
 
 .tdx-offer-note { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 
@@ -704,7 +730,7 @@
   padding: 0 7px;
   border-radius: 999px;
   background: var(--dsw-alias-brand-primary);
-  color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary-inverted, var(--tdx-inverse-fallback));
   font-size: 11px;
   font-weight: 500;
   line-height: 18px;
@@ -806,6 +832,7 @@
 .tdx-not-interested:hover svg,
 .tdx-not-interested:focus-visible svg { fill: currentColor; }
 .tdx-not-interested:focus-visible { outline: 2px solid var(--tdx-ni-red); outline-offset: 2px; }
+.tdx-card .tdx-not-interested:active { color: var(--dsw-alias-label-primary-inverted, var(--tdx-inverse-fallback)); background: var(--tdx-ni-red); box-shadow: 0 0 0 5px color-mix(in srgb, var(--tdx-ni-red) 24%, transparent); }
 /* First long press only: the name beside the icon for a moment (touch has no hover tip). */
 .tdx-not-interested-hint { animation: tdx-card-in 120ms ease-out; }
 
@@ -949,7 +976,7 @@ svg[data-icon-cat='doc'] { color: var(--dsw-alias-state-success-primary); }
   justify-content: center;
   overflow: hidden;
   border-radius: 25%;
-  color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary-inverted, var(--tdx-inverse-fallback));
   font-weight: 600;
   line-height: 1;
   font-style: normal;

@@ -12,6 +12,14 @@ import { deepClone, deepFreeze, isPlainObject, randomString, stableStringify } f
 import { emptyLists, repairLists, addToList, GLOBAL_SCOPE } from './core/lists.js'
 import { normalizeConfig } from './core/config-schema.js'
 import { LEAD_STATUSES } from './core/leads.js'
+import { normalizeDownReason } from './core/events.js'
+
+/** @template {{downReason?:string}} T @param {T} row */
+function readDownReason(row) {
+  if (!row?.downReason) return row
+  const downReason = normalizeDownReason(row.downReason)
+  return downReason === row.downReason ? row : { ...row, downReason }
+}
 
 /** @typedef {import('./core/types.js').TdState} TdState */
 /** @typedef {import('./core/types.js').TdEvent} TdEvent */
@@ -71,7 +79,7 @@ export function normalizeState(raw) {
   /** @type {any} */
   const out = { ...base, ...raw }
   if (!isPlainObject(out.lists)) out.lists = emptyLists()
-  if (!Array.isArray(out.feedbackQueue)) out.feedbackQueue = []
+  out.feedbackQueue = Array.isArray(out.feedbackQueue) ? out.feedbackQueue.map(readDownReason) : []
   if (!isPlainObject(out.usage)) out.usage = {}
   if (!Array.isArray(out.reviewAts)) out.reviewAts = []
   if (typeof out.rev !== 'number' || !Number.isFinite(out.rev)) out.rev = 0
@@ -316,7 +324,7 @@ class StoreImpl {
       this.loaded = true
       return
     }
-    for (const ev of data.events) this._events.set(ev.id, deepFreeze(ev))
+    for (const ev of data.events) this._events.set(ev.id, deepFreeze(readDownReason(ev)))
     for (const ch of data.channels) this._channels.set(ch.id, deepFreeze(ch))
     this._leads = deepFreeze([...data.leads])
     this._gaps = deepFreeze([...(data.gaps ?? [])])
