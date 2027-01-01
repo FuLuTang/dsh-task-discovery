@@ -1,8 +1,7 @@
-// Settings: models (first, emphasized while unconfigured), master switch, check frequency,
-// daily limit, and the rest under "More settings". Every change saves immediately with an
-// optimistic update that rolls back on failure.
+// Show repairs before routine settings, in keyboard as well as visual order.
 
-import { useCallback, useId, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useId, useState, useSyncExternalStore } from 'react'
+import { settingsLayout } from '../settings-layout.js'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
@@ -42,11 +41,28 @@ function useConfigWriter(config, onConfigChanged) {
   }, [config, onConfigChanged, actions])
 }
 
-export function Settings({ compatible, setup, firstUse, status, config, advanced, onConfigChanged, children }) {
-  const { t, err } = useAdmin()
-  const models = useResource(adminApi.models)
+export function Settings({ compatible, firstUse, status, config, advanced, onConfigChanged, children }) {
+  const { t, err, rev } = useAdmin()
+  const models = useResource(adminApi.models, { rev })
   const write = useConfigWriter(config, onConfigChanged)
-  const needsMain = status.data?.main?.state !== 'ok'
+  const leadingSections = cfg => {
+    const { order, repairModels, repairMain } = settingsLayout(status.data, cfg, models.data?.models, firstUse, compatible)
+    const sections = {
+      models: <>
+        {firstUse && <p className="tda-step">{t('settings.firstUse.step1')}</p>}
+        <ModelsBlock cfg={cfg} models={models} write={write} emphasize={repairModels} />
+      </>,
+      main: <>
+        {firstUse && <p className="tda-step">{t('settings.firstUse.step2')}</p>}
+        <MainBinding status={status} onChanged={onConfigChanged} emphasize={repairMain} />
+      </>,
+      pace: <>
+        {compatible && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
+        {compatible && Array.isArray(cfg.slowPeriods) && <SlowControl cfg={cfg} write={write} />}
+      </>,
+    }
+    return order.map(key => <Fragment key={key}>{sections[key]}</Fragment>)
+  }
   return (
     <AsyncBlock resource={config} t={t} errorText={err}>
       {cfg => advanced ? (
@@ -56,14 +72,7 @@ export function Settings({ compatible, setup, firstUse, status, config, advanced
         </>
       ) : (
         <div className="tda-general">
-          {compatible && !firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
-          {compatible && !firstUse && Array.isArray(cfg.slowPeriods) && <SlowControl cfg={cfg} write={write} />}
-          {firstUse && <p className="tda-step">{t('settings.firstUse.step1')}</p>}
-          <ModelsBlock cfg={cfg} models={models} write={write} emphasize={setup || !cfg.mainModel || !cfg.channelModel} />
-          {firstUse && <p className="tda-step">{t('settings.firstUse.step2')}</p>}
-          {needsMain && <MainBinding status={status} onChanged={onConfigChanged} emphasize />}
-          {compatible && firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
-          {compatible && firstUse && Array.isArray(cfg.slowPeriods) && <SlowControl cfg={cfg} write={write} />}
+          {leadingSections(cfg)}
           <div className="tda-rows">
             <ToggleRow cfg={cfg} write={write} />
             {compatible && <NumberRow field="budgetUnits" cfg={cfg} write={write} />}
@@ -154,7 +163,7 @@ function MainBinding({ status, onChanged, emphasize }) {
 
   // What creating does, in one or two short sentences.
   const effects = [
-    t(state === 'never-created' ? 'main.effect.first' : 'main.effect.again'),
+    archived ? t('main.effect.again') : null,
     takeoverCount > 0 ? tc(t, 'main.effect.takeover', takeoverCount) : null,
   ].filter(Boolean)
   const lines = [
@@ -196,7 +205,7 @@ function MainBinding({ status, onChanged, emphasize }) {
           </span>
         ) : null}
       />
-      {ok || state === 'never-created' ? null : <p className="tda-effects">{effects.join(' ')}</p>}
+      {ok || state === 'never-created' || !effects.length ? null : <p className="tda-effects">{effects.join(' ')}</p>}
     </div>
   )
 }

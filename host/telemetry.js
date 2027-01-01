@@ -168,6 +168,9 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
       if (action === 'link_click') {
         inc(d, 'title_link_clicks')
         obs.linkClick = true
+        // A skip or click can close the item while the link request is still in flight.
+        const pending = data.days[obs.closed]
+        if (pending && !pending.sealed && pending.items[event.id]) pending.items[event.id].link_click = true
         if (obs.linkDay !== d.date) inc(d, 'link_clicks')
         obs.linkDay = d.date
       } else if (action === 'seen') {

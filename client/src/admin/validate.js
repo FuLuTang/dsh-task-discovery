@@ -93,7 +93,17 @@ export function parseArgv(text) {
 export const formatArgv = argv => (Array.isArray(argv) ? argv.join('\n') : '')
 
 /** Stable key for a {provider, model} pair in a <select>. */
-export const modelKey = ref => (ref ? `${ref.provider}\u0000${ref.model}` : '')
+export const modelPairKey = ref => (ref ? `${ref.provider}\u0000${ref.model}` : '')
+
+// External-change detection must also notice an effort-only update.
+export const modelKey = ref => ref?.reasoningEffort ? `${modelPairKey(ref)}\u0000${ref.reasoningEffort}` : modelPairKey(ref)
+
+export function modelChoice(entry, effort, compatible) {
+  if (!entry) return null
+  const { provider, model, reasoningEfforts } = entry
+  return compatible && effort && Array.isArray(reasoningEfforts) && reasoningEfforts.includes(effort)
+    ? { provider, model, reasoningEffort: effort } : { provider, model }
+}
 
 export function sameModel(a, b) {
   if (!a || !b) return !a && !b

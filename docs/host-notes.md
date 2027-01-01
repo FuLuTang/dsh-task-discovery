@@ -10,6 +10,12 @@
 
 DSH 0.4.1 的收件箱变化由客户端处理，Host 不用改 Agent 的 `inbox.nextTurn` / `nextStep`。同一会话来源内的并发列表查询共用进行中的请求，完成或失败即释放；各调用仍独立检查排除范围，不缓存正文。
 
+### 思考强度（API 8）
+
+DSH 0.4.0-rc.1 与 0.4.1-alpha.1 的 `dsh-agent/src/model-selection.ts:106–115` 使用 `agent.model.current()`、`agent.model.select({provider, model, reasoningEffort?})`，事件 `model/selection` 也带同一可选字段。省略即由适配器决定，不把默认档固化成配置。`modelController.catalog()` 的 `groups[].models[].reasoning.efforts[].id` 是供应商定义的字符串（`dsh-llm/src/types.ts:425–436`）。选择后比较完整三元组，避免会话事件再写回刚应用的设置。
+
+`presets.sync` 接收完整的渠道默认模型，但两版 `dsh-compaction-basic/src/types.ts:44–47` 对摘要只提供 `summarizationProvider` 和 `summarizationModel`，不支持独立强度。仅改强度时直接同步会话，不重注册预设；摘要强度由 DSH 自己决定。
+
 ## 1. 依赖 DSH 运行时、尚未实测的假设（安装后逐条验证）
 
 | # | 假设 | 用在哪 | 出处 | 怎么验证 |
@@ -96,7 +102,7 @@ DSH 0.4.1 的收件箱变化由客户端处理，Host 不用改 Agent 的 `inbox
 ### 5.2 行为说明
 
 - **脚本**：`cwd` 是 `<dataDir>/workspace/channels/<id>`，所以 argv 可以写 `node scripts/x.js`。可写根依次是 `<cwd>/state`（即 workspaceRoot）和渠道的 `writablePaths`。env 由 passEnv 指定的变量加上 `TD_CHANNEL_ID`、`TD_STATE_DIR` 组成。超时取 `timeoutSec×1000`，输出上限 256 KB，stderr 保留尾部 16 KB。取消后最多等 10 秒，等进程组清空。被 `stop()` 取消的那一次运行不写入结果。
-- **failStreak**：脚本轮有失败就 +1，全部成功则清零。唤醒成功清零，唤醒失败 +1，返回 `busy` 时不计数。有脚本的渠道，唤醒失败之后下一轮脚本全部成功会把计数清零（唤醒回合里的错误另由回传告诉主对话）。
+- **failStreak**：脚本轮有失败就 +1，全部成功则清零。唤醒成功清零，唤醒失败 +1，返回 `busy` 时不计数。有脚本的渠道，唤醒失败之后下一轮脚本全部成功会把计数清零。
 - **对话探测**：
   - 水位线存在 conversation 渠道记录的 `progress` 字段，内容为 `{initializedAt, seen:{sessionId:revision}}`。它通过 silent 事务写入，不暴露给 HTTP（`toChannelView` 去掉了它）。
   - 每次最多读 20 个会话，剩下的留到下一轮。读到最后事件不足 30 分钟的会话，不推进它的水位线。
@@ -185,7 +191,7 @@ ctx.effect(() => () => { void scheduler.stop().then(() => agents.stop()) }, 'tas
 ### 5.9 第四轮
 
 - 冻结：`scheduler.tick` 在插件状态不是 ok 时直接返回；`runNow` 返回 `main-missing`。
-- 回传排队：心跳时，若有 `pendingRelays` 且没有欠着开始配置，就调 `agents.flushPendingRelays()`；开始配置成功后清掉随消息交付的回传。
+- 回传排队：除首配可直接投递外，进入 `pendingRelays`，由调度器按快照交付；入队不表示主对话已经收到。
 - 调试接口：新增 `temp-main`（新建并绑定临时主对话，可带 `kickoff: 'init'|'existing'`）、`channel-raw`（直接改渠道运行时字段，不记录开关来源）、`channel-session`、`ask`、`flush-relays`（另有过 `disabled-notice`，已随停用提示一起删除）；删除 `set-agent-record`、`verify-agents`。`rebind-main` 不再清空渠道记录。
 - 路由：`PATCH /channels/:id` 与 PUT 同义；`DELETE /channels/:id` 走 `hooks.deleteChannel`；`/status` 新增 `frozen`。
 
@@ -195,11 +201,10 @@ ctx.effect(() => () => { void scheduler.stop().then(() => agents.stop()) }, 'tas
 - 删除渠道：对话归档失败时中止删除，返回 `archive-failed`（路由给 409，工具如实报错），什么都不删。删除与脚本移动都在调度器的渠道锁里进行（index.js 通过 `agents.setChannelLock(scheduler.withChannelLock)` 共享这把锁）；移动脚本时按 id 排序依次加两把锁。`ensureChannelDirs` 发现渠道已删除，不建目录或随即删掉。
 - 回传：
   - 单条正文最多 16000 字符，超出部分注明「已截断，原文在渠道对话里」；排队的回传按每条约 32000 字符分批发送。
-  - 被失控保护中止的回合，带 `quiet` 进入队列，交付时用 inject。
-  - 插件自己取消的回合不回传，取消原因统一用 `PLUGIN_STOP_REASONS` 常量：plugin stopping、channel deleted、aborted、no turn end、plugin turn ended。
-  - 回合中途被停用而结束为 blocked 的，已写出的正文照常回传，这次唤醒不算失败。
+  - 不区分手动或自动轮次。在 `turn/end` 为 `completed` 时从 `session.snapshotEvents()` 倒查最近四条消息，按时间顺序交付。只取每轮最后一条不带工具调用的最终回答和用户、主对话、插件的输入正文。没有最终回答不发报告。
+  - `isOwnerMessage` 识别用户；插件消息的 `source.fromMain` 区分主对话提问与自动提示。短摘要只取最新回答，不重复历史。静默、急件、背景标记只管本轮。
 - `td_channel_ask`：
-  - 发起的回合号另行记下，跟踪记录被清掉后也能跳过回传；
+  - 在跟踪器关闭回合前识别当前提问，答案只经工具返回，不另发报告；
   - 等待超时后，该回合改为普通回合，结束时照常回传；
   - 失败但已经写出正文时，把正文连同结束原因一起返回。
 - 渠道对话的自动压缩按 `compaction/summary` 的 usage 计入插件用量；用户自己发起的回合里触发的不计。

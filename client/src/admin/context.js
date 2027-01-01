@@ -6,6 +6,7 @@ import { createContext, useContext } from 'react'
  * @typedef {object} AdminEnv
  * @property {(key:string, params?:object) => string} t
  * @property {string} localeId
+ * @property {boolean} compatible - Host supports this Client's config fields.
  * @property {number} rev - newest Host rev; sections refetch when it changes.
  * @property {any} Portal - document portal component, or null.
  * @property {(options:object) => Promise<boolean>} confirm

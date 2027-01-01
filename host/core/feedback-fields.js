@@ -1,6 +1,8 @@
 // Wire values shared by the dock and Host. Neither dismissal nor an unsent
 // message is a choice the client can submit as a reason or a delay.
-export const DOWN_REASONS = Object.freeze(['done', 'irrelevant', 'incorrect', 'bad_timing'])
+export const DOWN_REASONS = Object.freeze(['done', 'not_important', 'irrelevant', 'incorrect'])
+// Old clients and pending telemetry can still submit bad_timing.
+export const ACCEPTED_DOWN_REASONS = Object.freeze([...DOWN_REASONS, 'bad_timing'])
 
 // Exclusive upper bounds in milliseconds; the last bucket has no timer.
 export const SEND_BUCKETS = Object.freeze([

@@ -5,6 +5,7 @@
 import { posix, win32 } from 'node:path'
 import { isNonEmptyString, isPlainObject } from './util.js'
 import { isValidIcon } from './events.js'
+import { validateConfigValue } from './config-schema.js'
 
 /** @typedef {import('./types.js').TdChannel} TdChannel */
 /** @typedef {import('./types.js').TdScript} TdScript */
@@ -152,10 +153,9 @@ export function validateChannelFields(body, { partial, existing = null, newScrip
     else fields.writablePaths = [...new Set(/** @type {string[]} */ (v.writablePaths))]
   }
   if (has('model')) {
-    if (v.model === null) fields.model = null
-    else if (!isPlainObject(v.model) || !isNonEmptyString(v.model.provider) || !isNonEmptyString(v.model.model)) {
-      errors.push({ field: 'model', reason: 'must be null or {provider, model}' })
-    } else fields.model = { provider: v.model.provider.trim(), model: v.model.model.trim() }
+    const result = validateConfigValue('channelModel', v.model)
+    if (result.ok) fields.model = result.value
+    else errors.push({ field: 'model', reason: result.reason })
   }
   if (has('minWakeIntervalMin')) {
     const n = v.minWakeIntervalMin

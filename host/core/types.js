@@ -87,6 +87,7 @@
  * @typedef {object} TdModelRef
  * @property {string} provider
  * @property {string} model
+ * @property {string} [reasoningEffort]
  */
 
 /**
@@ -128,10 +129,10 @@
  * @property {string} channelId
  * @property {string} name channel name at the time
  * @property {number} at
- * @property {string} text the turn's visible text, in order ('' when none)
- * @property {string|null} error how the turn ended when it did not complete normally
+ * @property {string} text up to four attributed messages in chronological order, or a script notice
+ * @property {string|null} error legacy queued failure description
  * @property {'plugin'|'user'|'other'} origin who started the turn
- * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard, or the channel agent called td_nothing_new)
+ * @property {boolean} [quiet] td_nothing_new: delivered without waking the main conversation
  * @property {boolean} [urgent] the channel supplied evidence for an earlier work window
  * @property {number} [queuedSlot] virtual start of a price-aware collection window
  * @property {boolean} [background] context for later work, never a wake trigger by itself
@@ -316,6 +317,7 @@
  * @typedef {object} Problem
  * @property {ProblemCode|string} code
  * @property {string} message
+ * @property {string} [reasoningEffort] Unsupported effort on a listed model.
  */
 
 /**

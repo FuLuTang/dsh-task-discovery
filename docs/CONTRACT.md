@@ -109,7 +109,7 @@ test/*.test.js              node --test
  * @property {boolean} shell             是否放行 bash
  * @property {string[]} passEnv          需要透传给脚本的环境变量名
  * @property {string[]} writablePaths    额外可写目录（绝对路径）；agent 与脚本都适用
- * @property {{provider:string,model:string}|null} model   null 用配置的渠道模型
+ * @property {{provider:string,model:string,reasoningEffort?:string}|null} model   null 继承配置的渠道模型及强度
  * @property {number} minWakeIntervalMin 普通渠道 0；内置对话渠道忽略此值，取配置 conversationWakeHours
  * @property {boolean} enabled
  * @property {boolean} deleted
@@ -196,7 +196,7 @@ test/*.test.js              node --test
 | 键 | 类型 | 默认 |
 |---|---|---|
 | `enabled` | boolean | `true`（总开关） |
-| `mainModel` / `channelModel` | `{provider,model}` 或 `null` | `null`（任一为 null 即「未配置」） |
+| `mainModel` / `channelModel` | `{provider,model,reasoningEffort?}` 或 `null` | `null`（任一为 null 即「未配置」）；省略强度使用模型默认值 |
 | `intensity` | `'frugal'\|'balanced'\|'active'` | `'balanced'` |
 | `scriptIntervalMin` | number | 60 |
 | `quietWakeHours` | number | 6 |
@@ -267,6 +267,8 @@ test/*.test.js              node --test
 
 `problems[].code` 取值：`no-main-model`、`no-channel-model`、`model-unavailable`、`sandbox-unavailable`、`preset-failed`、`store-failed`。`message` 是英文兜底文本，前端按 code 取本地化文案。
 
+API 8：`reasoningEffort` 为模型目录给出的非空档位 ID，不设全局枚举。旧配置不迁移；恢复默认时省略字段，不写 `null`。主对话、渠道默认和已启用渠道的独立模型若指定了目录不支持的档位，均报 `model-unavailable`。目录未加载或供应商查询失败时不据此判定不可用。模型选择和会话写回都比较供应商、模型与强度；只改强度也会同步。
+
 ### 管理页用
 
 | 方法与路径 | 请求 | 响应 |
@@ -275,7 +277,7 @@ test/*.test.js              node --test
 | POST `/presence` | 可选 `{timeZone?, uiLocale?}` | `{ ok: true }`，记录在场并更新界面语言快照；同小时语言变化不重复计访问（§29） |
 | GET `/config` | | 第 2 节配置表的全部键 |
 | PUT `/config` | 部分键 | 更新后的完整配置 |
-| GET `/models` | | `{ models: {provider,model,label}[] }` |
+| GET `/models` | | `{ models: {provider,model,label,reasoningEfforts:string[]}[] }`；档位按供应商顺序，不可调时为 `[]` |
 | GET `/workspaces` | | `{ workspaces: {id,path,title,type,description,classified,internal}[] }`（`internal` 标记插件自己的工作区） |
 | PUT `/workspaces/:id` | `{type?,description?}` | 更新后的那一项 |
 | GET `/channels` | | `{ channels: TdChannel[] }`（不含 `deleted`；`pending` 只给条数 `pendingCount`） |
@@ -377,8 +379,8 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
  * @property {() => Promise<void>} start            注册预设、专属工具、监听；不主动创建或恢复任何会话
  * @property {() => Promise<void>} stop
  * @property {() => {code:string,message:string}[]} problems   'preset-failed' / 'model-unavailable'
- * @property {() => Promise<{provider:string,model:string,label:string}[]>} listModels
- * @property {(sel:{provider:string,model:string}) => boolean} isModelAvailable
+ * @property {() => Promise<{provider:string,model:string,label:string,reasoningEfforts:string[]}[]>} listModels
+ * @property {(sel:{provider:string,model:string,reasoningEffort?:string}) => boolean} isModelAvailable
  * @property {() => Promise<{sessionId:string}>} ensureMain     建主工作区目录、登记工作区、建主会话（已有则直接返回）
  * @property {() => {exists:boolean, live:boolean, idle:boolean, lastUserMessageAt:number|null}} mainStatus
  * @property {(channelId:string) => {sessionId:string|null, live:boolean, idle:boolean}} channelStatus
@@ -522,10 +524,9 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - 删除：`ensureChannelAgent`、`ensureAllChannelAgents`、`verifyChannelAgents`。
 - `openChannel(ch)` 改为异步，返回 `{sessionId}|null`。
 - 回传（`host/relay.js`）：
-  - 每个渠道回合结束时，取该回合全部可见正文与错误结局（`error` / `interrupted` / `max-tokens` / `aborted`）。
-  - 以下情况不回传：`blocked` 回合、`td_channel_ask` 发起的回合。
-  - 投递到主对话：普通报告用 `steer`，静默报告用 `inject`；主对话无效或普通报告遇到额度用尽时进 `pendingRelays`（§22）。
-  - 回传不受用户活跃让路限制。
+  - 渠道给出最终回答就回传，包括用户手动发起的回合。按时间顺序取最近四条消息，逐条标注 `User`（用户本人）、`Main agent`（主对话提问）、`Plugin`（自动提示）、`Channel`（渠道最终回答），不含中间步骤、思考和工具调用。
+  - 没有最终回答不回传。`td_channel_ask` 通过工具返回答案，不另发报告；等待超时后才完成的回答按普通报告处理。
+  - 除首配时可直接投递外，报告进入 `pendingRelays` 等调度。静默 `td_nothing_new` 优先于急件 `td_mark_urgent`，急件优先于背景 `td_mark_background`。
 - 停用渠道：插件的 `agent/pre-step` 对该对话返回 `reject`，在任何模型调用之前拦住。
 - 事件标题的文内链接目标有两种：`http(s)://…`，以及 `dsh://session/<sessionId>`（sessionId 只能含 `[A-Za-z0-9_-]`，最长 128 个字符），后者打开对应的 DSH 对话（只能定位到对话，不能定位到消息）。其他 scheme 按原文显示。宿主不检查该对话是否存在。解析函数为 `host/core/events.js` 的 `parseTitleLinks` 和 `dshSessionOf`。
 - 提示词审查后的补充：
@@ -533,7 +534,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
   - `td_channel_upsert` 的结果在白名单里有不存在的名字时带 `unknownTools: string[]`。`enabled: false` 新建的渠道不当场建对话。
   - `td_channel_delete` 和 `td_channel_ask` 的参数名统一为 `id`，仍兼容 `channelId`。
   - `kickoffPending` 可带 `afterFreeze: true`（新建时已有过主对话）；此时开始配置消息开头会说明冻结期间脚本没跑、也没有唤醒任何渠道。
-  - 发给模型的文字一律英文，回传无正文时写「The turn ended without any text.」；只有通知摘要本地化。
+  - 回传标签为英文，消息正文保留原语言；通知摘要本地化。
 - 第四轮已删除 `isOwnerMessage` / `isUserTypedMessage` 里的 `td-wake-` 判定，以及跟踪器的 `rpcId` 路径。
 
 ### 10.x `GET /items` 的 `scope`（2026-12-05）
@@ -623,7 +624,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PARTY_NOTICES.md`；管理页底部有一行署名。发布包要包含 `assets/` 和 `THIRD_PARTY_NOTICES.md`。
 
 - 主对话创建时自动置顶：`doCreateMain`（首次「创建主对话并开始」和重新创建）在改名之后调用 `workspaceRegistry.pinSession(sid)` 一次，和删除渠道时调用 archiveSession 用的是同一个服务（DSH 的 workspace-controller 的 pinSession 也是调这个）。失败或服务不可用时只记一条 warn，不影响创建流程。之后用户取消置顶，插件不会改回去，启动时也不检查。渠道对话不置顶。
-- 渠道回传的篇幅：提示词要求回传带上内容本身（谁说了什么、要求、条件、数字、原文摘录、链接和 ID），篇幅随内容而定，不为节省 token 压短。沿用已有的上限，不另加新上限：单次回传 RELAY_TEXT_MAX = 16,000 字符（relay.js，超出部分截断，并注明全文在渠道对话里）；td_channel_ask 的回答 TOOL_RESULT_MAX = 24,000 字符；主对话的一条回传消息合并上限 RELAY_BATCH_CHARS = 32,000。这几个上限同时写进了渠道提示词，让渠道知道多长会被截断。理由：16k 字符约合 4–5k token，足够放下几封邮件或一份文档的关键段落；再长通常就是原文照搬，应该交给 td_channel_ask 按需追问。
+- 渠道回传的篇幅：提示词要求回传带上内容本身（谁说了什么、要求、条件、数字、原文摘录、链接和 ID），篇幅随内容而定，不为节省 token 压短。沿用已有的上限，不另加新上限：回传中每条消息 RELAY_TEXT_MAX = 16,000 字符（relay.js，超出部分截断，并注明全文在渠道对话里）；td_channel_ask 的回答 TOOL_RESULT_MAX = 24,000 字符；主对话的一条回传消息合并上限 RELAY_BATCH_CHARS = 32,000。这几个上限同时写进了渠道提示词，让渠道知道多长会被截断。理由：16k 字符约合 4–5k token，足够放下几封邮件或一份文档的关键段落；再长通常就是原文照搬，应该交给 td_channel_ask 按需追问。
 
 ## 13. 两种跳过：临时跳过与不感兴趣（2026-12-05）
 
@@ -872,7 +873,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - `action`：`reply` 回复、`submit` 对外交付、`fix` 核对修补、`decide` 决定或排期、`follow_up` 跟进、`aware` 仅阅知。
 - `urgency`：`overdue`、`within_48h`、`this_week`、`none_or_later`。
 
-**👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已经处理了）、`irrelevant`（与我无关）、`incorrect`（内容不对）、`bad_timing`（时机不对）。旧请求、已存条目、主对话反馈和待发日包中的 `outdated`、`timing` 均按 `bad_timing` 处理。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
+**👎 是完整操作**。三档都立即移出列表、转为 `skipped/not-interested` 并向主对话排队反馈，不等原因。可另发 `/items/:id/reason`，`reason` 为 `done`（已经处理了）、`not_important`（不重要）、`irrelevant`（与我无关）、`incorrect`（说得不对）。主对话不再提醒已处理的事项；「不重要」说明相关且准确，只是小事，少推同类小事，不因此降低整个渠道的权重；「与我无关」要核对事情归谁管；「说得不对」要重读原文、纠正误解。旧客户端仍可提交 `bad_timing`（时机不对），保留原记录和遥测分桶，新界面不展示。旧请求、已存条目、主对话反馈和待发日包中的 `outdated`、`timing` 均按 `bad_timing` 处理。只接受已点 👎 的条目，同值幂等，不覆盖不同值。队列仍有原反馈时补入 `downReason`，已投递则追加 `reasonOnly:true` 的简短反馈。× 不问原因，不选不追加。遥测在未封包时更新同一结局，不重复计数。
 
 **配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1` 或 `DSH_TELEMETRY_MODE=DISABLED` 独立使默认档为 1。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
 
@@ -893,6 +894,8 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 | invalid | anchor-closed / closed-by-agent | `anchor_closed` / `closed_by_agent` |
 | invalid | closed-by-user / workspace-removed | `closed_by_user` / `workspace_removed` |
 | clicked | 点击包已封后首次发送 | `late_send` |
+
+日包按上表记录实际结局，不套用本地 `sent > link_opened > status` 的展示优先级。仅打开标题链接不结束条目；打开后再点 👎，同一行保留 `link_click:true`、`outcome:not_interested`、`statusReason:not-interested` 和 `downReason`（未选为 `unknown`）；打开后点卡并发送，行内为 `link_click:true`、`outcome:clicked` 和 `sent_after_click:true`。只合并当前遥测档位下的观测，不从本地历史补传。
 
 `td_event_close` 必填 `items:[{id,reason}]`，1–100 条，每条原因必填，整批预校验。`time_passed` 时间已过不再相关、`done` 已办完、`replaced` 被新条目替代、`mistaken` 原推荐有误。状态仍为 `invalid/closed-by-agent`，另存 `closeReason`，日包为 `closed_by_agent` 加 `close_reason`，旧数据缺失记 `unknown`。列表移动、同锚点更新和清理墓碑不是结束。
 

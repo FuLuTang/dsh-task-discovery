@@ -206,7 +206,7 @@ test('关档仍可补点踩原因：点踩即时生效，未投递合并，已�
   const plain = (await devEvent(call, { title: '普通跳过' })).body.id
   await call('POST', `/items/${plain}/skip`)
   assert.equal((await reason(plain, 'done')).status, 400)
-  for (const value of ['done', 'irrelevant', 'incorrect', 'bad_timing', 'outdated', 'timing']) {
+  for (const value of ['done', 'not_important', 'irrelevant', 'incorrect', 'bad_timing', 'outdated', 'timing']) {
     const expected = ['outdated', 'timing'].includes(value) ? 'bad_timing' : value
     const { id } = (await devEvent(call, { title: value })).body
     assert.equal((await reason(id, value)).status, 400)
@@ -582,7 +582,7 @@ test('missing hooks answer 501; present hooks are used', async (t) => {
   }
   let ran = 0
   const hooks = {
-    listModels: async () => [{ provider: 'p', model: 'm', label: 'M' }],
+    listModels: async () => [{ provider: 'p', model: 'm', label: 'M', reasoningEfforts: ['low', 'high'] }],
     listWorkspaces: async () => [{ id: 'w_ded', path: '/a', title: 'A' }, { id: 'w_new', path: '/b', title: 'B' }, { id: 'w_int', path: '/c', title: 'C', internal: true }],
     runNow: async () => { ran++ },
     openMain: async () => 'sess_main',
@@ -591,7 +591,7 @@ test('missing hooks answer 501; present hooks are used', async (t) => {
     wakeChannel: async (ch) => (ch.id === 'conversation' ? { started: false, reason: 'nothing' } : { started: true }),
   }
   const { call, store } = await setup(t, { hooks })
-  assert.deepEqual((await call('GET', '/models')).body, { models: [{ provider: 'p', model: 'm', label: 'M' }] })
+  assert.deepEqual((await call('GET', '/models')).body, { models: [{ provider: 'p', model: 'm', label: 'M', reasoningEfforts: ['low', 'high'] }] })
   const ws = (await call('GET', '/workspaces')).body.workspaces
   assert.deepEqual(ws.map((w) => [w.id, w.type, w.classified, w.internal]), [['w_ded', 'dedicated', true, false], ['w_new', 'general', false, false], ['w_int', 'excluded', true, true]])
   // index.js keeps the store in step with DSH's list (syncWorkspacesOp on start and on change).

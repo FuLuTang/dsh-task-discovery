@@ -17,7 +17,7 @@ import { plainTitle as visibleTitle, tokenizeTitle } from './title-links.js'
 export const TRIGGERS = Object.freeze(['incoming', 'deadline', 'mismatch', 'external_change', 'stale', 'opportunity'])
 export const ACTIONS = Object.freeze(['reply', 'submit', 'fix', 'decide', 'follow_up', 'aware'])
 export const URGENCIES = Object.freeze(['overdue', 'within_48h', 'this_week', 'none_or_later'])
-export { DOWN_REASONS } from './feedback-fields.js'
+export { DOWN_REASONS, ACCEPTED_DOWN_REASONS } from './feedback-fields.js'
 /** @param {string} value */
 export const normalizeDownReason = value => value === 'outdated' || value === 'timing' ? 'bad_timing' : value
 export const CLOSE_REASONS = Object.freeze(['time_passed', 'done', 'replaced', 'mistaken'])

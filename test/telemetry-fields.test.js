@@ -14,8 +14,12 @@ test('dock choices and timed buckets stay inside the Host wire allowlists', () =
   assert.equal(itemWhitelist({ sent_delay: 'not_sent' }).sent_delay, 'not_sent')
 })
 
-test('旧条目和已排队日包的点踩原因统一为四种', () => {
-  assert.deepEqual(DOWN_REASONS, ['done', 'irrelevant', 'incorrect', 'bad_timing'])
+test('当前四个点踩原因分别统计，旧条目和已排队日包保留原来的时机分桶', () => {
+  assert.deepEqual(DOWN_REASONS, ['done', 'not_important', 'irrelevant', 'incorrect'])
+  for (const downReason of DOWN_REASONS) {
+    assert.equal(itemFields({ downReason }, {}).downReason, downReason)
+    assert.equal(itemWhitelist({ downReason }).downReason, downReason)
+  }
   for (const downReason of ['outdated', 'timing', 'bad_timing']) {
     assert.equal(itemFields({ downReason }, {}).downReason, 'bad_timing')
     assert.equal(itemWhitelist({ downReason }).downReason, 'bad_timing')

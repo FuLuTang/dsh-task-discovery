@@ -62,7 +62,7 @@ export class HttpError extends Error {
  * @property {(channel:TdChannel)=>void} [channelCreated] a channel was created through the API (create its conversation)
  * @property {(channelId:string)=>'ok'|'archived'|'missing'|'none'} [channelSessionState] state of a channel's conversation
  * @property {(channelId:string, opts:{actor:'ui'})=>Promise<{ok:boolean, code?:string, message?:string, archived?:boolean, filesRemoved?:boolean}>} [deleteChannel] archive the conversation, remove files, keep a tombstone
- * @property {()=>Promise<{provider:string, model:string, label:string}[]>} [listModels]
+ * @property {()=>Promise<import('./models.js').CatalogEntry[]>} [listModels]
  * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} [listWorkspaces]
  * @property {(sessionId:string)=>Promise<string|null>|string|null} [resolveSessionWorkspace] for GET /items; missing = global list only
  * @property {(workspaceId:string)=>Promise<{sessionId:string}>} [createSession] a new ordinary conversation (DSH default preset) in that workspace

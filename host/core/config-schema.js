@@ -161,12 +161,13 @@ export function validateConfigValue(key, value) {
     case 'model': {
       if (value === null) return { ok: true, value: null }
       if (!isPlainObject(value)) return { ok: false, reason: 'must be null or {provider, model}' }
-      const { provider, model } = /** @type {any} */ (value)
+      const { provider, model, reasoningEffort } = /** @type {any} */ (value)
       if (!isNonEmptyString(provider) || !isNonEmptyString(model)) {
         return { ok: false, reason: 'provider and model must be non-empty strings' }
       }
       if (provider.length > 200 || model.length > 200) return { ok: false, reason: 'provider/model too long' }
-      return { ok: true, value: { provider: provider.trim(), model: model.trim() } }
+      if (reasoningEffort !== undefined && !isNonEmptyString(reasoningEffort)) return { ok: false, reason: 'reasoningEffort must be a non-empty string' }
+      return { ok: true, value: { provider: provider.trim(), model: model.trim(), ...(reasoningEffort === undefined ? {} : { reasoningEffort }) } }
     }
     case 'number': {
       if (typeof value !== 'number' || !Number.isFinite(value)) return { ok: false, reason: 'must be a finite number' }
@@ -306,10 +307,29 @@ export function normalizeConfig(raw) {
   return { config, dropped }
 }
 
+/** @param {TdConfig} config @param {ConfigFacts} facts @returns {Problem[]} */
+export function modelProblems(config, { modelAvailable, channels = [] }) {
+  if (!modelAvailable) return []
+  /** @type {[string, TdModelRef|null][]} */
+  const refs = [['main', config.mainModel], ['channel', config.channelModel]]
+  for (const ch of channels) if (ch.enabled && !ch.deleted && ch.model) refs.push([`channel ${ch.id}`, ch.model])
+  /** @type {Problem[]} */
+  const problems = []
+  for (const [label, ref] of refs) {
+    if (!ref || modelAvailable(ref)) continue
+    const { provider, model, reasoningEffort } = ref
+    if (reasoningEffort && modelAvailable({ provider, model })) {
+      problems.push({ code: 'model-unavailable', reasoningEffort, message: `The ${label} model ${provider}/${model} does not support reasoning effort ${reasoningEffort}.` })
+    } else problems.push({ code: 'model-unavailable', message: `The ${label} model ${provider}/${model} is not available.` })
+  }
+  return problems
+}
+
 /**
  * External facts that the pure computation cannot know.
  * @typedef {object} ConfigFacts
  * @property {((ref:TdModelRef)=>boolean)|null} [modelAvailable] null/undefined = unknown, treated as available
+ * @property {readonly import('./types.js').TdChannel[]} [channels]
  * @property {boolean|null} [sandboxAvailable] null = unknown
  * @property {boolean} [needsSandbox] true when an enabled channel has scripts
  * @property {string|null} [sandboxEnforcement] 'full', 'partial', ... (null = unknown)
@@ -357,12 +377,7 @@ export function computeConfigState(config, facts = {}) {
   }
   if (problems.length) return { state: 'unconfigured', problems }
 
-  const available = facts.modelAvailable
-  for (const [label, ref] of /** @type {[string, TdModelRef][]} */ ([['main', config.mainModel], ['channel', config.channelModel]])) {
-    if (available && !available(ref)) {
-      problems.push({ code: 'model-unavailable', message: `The ${label} model ${ref.provider}/${ref.model} is not available.` })
-    }
-  }
+  problems.push(...modelProblems(config, facts))
   if (facts.presetFailed) {
     problems.push({ code: 'preset-failed', message: facts.presetError || 'Agent presets could not be registered.' })
   }

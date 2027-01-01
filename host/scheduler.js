@@ -258,6 +258,7 @@ export function createScheduler(deps) {
       storeFailed: Boolean(store.failure),
       presetFailed: agents.problems().some((/** @type {any} */ p) => p.code === 'preset-failed'),
       modelAvailable: (ref) => agents.isModelAvailable(ref),
+      channels: store.listChannels(),
     })
   }
 

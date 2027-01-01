@@ -466,7 +466,7 @@ Setting up a channel:
         shell: { type: 'boolean', description: 'Allow the channel conversation bash (or PowerShell on Windows), for example to run a converter for content the other tools cannot read. Default false.' },
         passEnv: { type: 'array', items: { type: 'string' }, description: 'Environment variable names passed to scripts (credential-like variables are stripped otherwise).' },
         writablePaths: { type: 'array', items: { type: 'string' }, description: 'Absolute directories that scripts and the channel conversation may also write.' },
-        model: { oneOf: [{ type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true } } }, { type: 'null' }], description: 'Model of the channel conversation; null = the configured channel model.' },
+        model: { oneOf: [{ type: 'object', additionalProperties: false, properties: { provider: { type: 'string', required: true }, model: { type: 'string', required: true }, reasoningEffort: { type: 'string' } } }, { type: 'null' }], description: 'Model of the channel conversation; null = the configured channel model. Omit reasoningEffort for the model default.' },
         minWakeIntervalMin: { type: 'number', description: 'Minimum minutes between wakes for new items; default 0.' },
         enabled: { type: 'boolean', description: 'Switch the channel on or off; recorded as switched by you. A channel the user switched (enabledBy user in td_channel_list) is changed only when the user asks here. A disabled channel keeps its conversation and settings but does not run.' },
       },

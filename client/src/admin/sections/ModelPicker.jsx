@@ -1,18 +1,19 @@
 // Model choice for one config key, from GET /models.
 
 import { useAdmin } from '../context.js'
-import { modelKey, sameModel } from '../validate.js'
+import { modelChoice, modelPairKey, sameModel } from '../validate.js'
+import { effortOptions } from '../../i18n/effort.js'
 import { Select } from '../controls/basic.jsx'
 
 /**
  * @param {object} props
  * @param {{status:string, data:any, error:any, reload:()=>void}} props.models
- * @param {{provider:string, model:string}|null} props.value
- * @param {(value:{provider:string, model:string}|null) => void} props.onChange
+ * @param {{provider:string, model:string, reasoningEffort?:string}|null} props.value
+ * @param {(value:{provider:string, model:string, reasoningEffort?:string}|null) => void} props.onChange
  * @param {string} [props.noneLabel] - label of the "nothing selected" option.
  */
 export function ModelPicker({ models, value, onChange, noneLabel, labelledBy, describedBy, disabled }) {
-  const { t, err } = useAdmin()
+  const { t, err, compatible } = useAdmin()
 
   if (models.status === 'error' && !models.data) {
     return (
@@ -26,25 +27,22 @@ export function ModelPicker({ models, value, onChange, noneLabel, labelledBy, de
 
   const list = Array.isArray(models.data.models) ? models.data.models : []
   const options = [{ value: '', label: noneLabel ?? t('settings.model.none') }]
-  for (const m of list) options.push({ value: modelKey(m), label: m.label || `${m.provider} / ${m.model}` })
-  if (value && !list.some(m => sameModel(m, value))) {
-    options.push({ value: modelKey(value), label: t('settings.model.missing', { model: `${value.provider} / ${value.model}` }) })
+  for (const m of list) options.push({ value: modelPairKey(m), label: m.label || `${m.provider} / ${m.model}` })
+  const current = list.find(m => sameModel(m, value))
+  if (value && !current) {
+    options.push({ value: modelPairKey(value), label: t('settings.model.missing', { model: `${value.provider} / ${value.model}` }) })
   }
-  return (
-    <Select
-      className="tda-select-wide"
-      value={modelKey(value)}
-      options={options}
-      disabled={disabled}
-      labelledBy={labelledBy}
-      describedBy={describedBy}
-      onChange={(key) => {
-        if (key === '') onChange(null)
-        else {
-          const [provider, model] = key.split('\u0000')
-          onChange({ provider, model })
-        }
-      }}
-    />
-  )
+  const picker = <Select className="tda-select-wide" value={modelPairKey(value)} options={options}
+    disabled={disabled} labelledBy={labelledBy} describedBy={describedBy}
+    onChange={key => onChange(modelChoice(list.find(m => modelPairKey(m) === key), value?.reasoningEffort, compatible))} />
+  if (!compatible || !value) return picker
+  const levels = effortOptions(t, current?.reasoningEfforts, value.reasoningEffort)
+  if (!levels.length) return picker
+  return <span className="tda-model-pair">
+    {picker}
+    <label className="tda-effort">{t('effort.label')}
+      <Select disabled={disabled} value={value.reasoningEffort ?? ''} options={levels}
+        onChange={id => onChange(modelChoice(current ?? value, id, compatible))} />
+    </label>
+  </span>
 }

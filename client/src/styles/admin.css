@@ -171,7 +171,7 @@
 
 .tda-sync-note { display: block; margin-top: 2px; }
 .tda-desc-line { display: block; }
-.tda-effects { margin: 0 0 8px; padding-inline-start: 18px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.tda-effects { margin: 0 0 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
 .tda-ok-text { margin: 0; color: var(--dsw-alias-state-success-primary); }
 .tda-main-binding[data-emphasize='true'] {
   margin-bottom: 4px;
@@ -528,9 +528,20 @@ textarea.tda-input {
 }
 
 .tda-select-wide select { width: min(360px, 70cqi); }
+.tda-model-pair { display:flex; gap:10px; align-items:center; flex-wrap:wrap; width:100%; min-width:0; }
+.tda-model-pair .tda-select-wide { flex:1 1 155px; }
+.tda-model-pair .tda-select-wide select { width:100%; }
+@container (max-width:440px) {
+  .tda-model-pair .tda-select-wide { flex-basis:100%; }
+}
+.tda-effort { display:inline-flex; gap:6px; align-items:center; color:var(--dsw-alias-label-secondary); }
+.tda-effort .tda-select select { min-width:86px; max-width:140px; }
+.tda-general .tda-models[data-emphasize='true'] .tda-settings-grid,
+.tda-general .tda-models .tda-settings-grid:has(.tda-effort) { grid-template-columns:minmax(0,1fr); gap:0; }
 
 .tda-telemetry { border-top: 0.5px solid var(--dsw-alias-border-l2); padding: 14px 0 6px; }
-.tda-telemetry tdx-pace-slider { display: block; margin: 34px 0 4px; }
+.tda-general tdx-pace-slider { display: block; margin-top: 34px; }
+.tda-telemetry tdx-pace-slider { margin-bottom: 4px; }
 .tda-telemetry summary { cursor: pointer; color: var(--dsw-alias-brand-primary); padding: 8px 0; width: fit-content; }
 .tda-comparison {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px;
@@ -1108,6 +1119,7 @@ textarea.tda-input {
 .tda-general { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
 .tda-general > * + * { border-top:1px solid var(--dsw-alias-border-l2); padding-top:8px; }
 .tda-general .tda-pace-card { border:0; padding:0; }
+.tda-general [data-emphasize='true'] + .tda-pace-card { padding-top:8px; }
 /* Inset only the tracks and their labels; headings and switches use the full row. */
 .tda-general tdx-pace-slider { margin-inline:10%; }
 @container (max-width:380px) {

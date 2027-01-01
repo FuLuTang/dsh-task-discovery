@@ -43,7 +43,7 @@ export function AdminPage(props) {
   const problems = status.data?.problems
   // REVISION-4: the main conversation is not usable → the plugin is frozen (no scripts, no wakes).
   const frozen = status.data?.frozen === true || (status.data?.main?.state !== undefined && status.data.main.state !== 'ok')
-  const env = useMemo(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen])
+  const env = useMemo(() => ({ t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen, compatible }), [t, localeId, rev, Portal, confirm, err, actions, preview, badges, problems, frozen, compatible])
 
   // The bundle page only asks for 'page'; a summary is one line in case another owner asks.
   if (view === 'summary') return <span>{t('admin.summary')}</span>
@@ -70,7 +70,7 @@ export function AdminPage(props) {
                 ))}
               </nav>
               {tab === 'general' || tab === 'advanced' ? (
-                <Settings compatible={compatible} setup={setup} firstUse={firstUse} status={status} config={config} advanced={tab === 'advanced'} onConfigChanged={() => { status.reload(); if (compatible) usage.reload() }}>
+                <Settings compatible={compatible} firstUse={firstUse} status={status} config={config} advanced={tab === 'advanced'} onConfigChanged={() => { status.reload(); if (compatible) usage.reload() }}>
                   {compatible && !firstUse && <Usage usage={usage} onOpen={() => setTab('usage')} />}
                 </Settings>
               ) : null}

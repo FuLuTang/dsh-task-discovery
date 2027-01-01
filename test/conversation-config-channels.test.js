@@ -58,6 +58,7 @@ test('config: per-key validation, patch, normalize', () => {
   assert.equal(validateConfigValue('enabled', 1).ok, false)
   assert.equal(validateConfigValue('mainModel', { provider: 'x' }).ok, false)
   assert.deepEqual(validateConfigValue('mainModel', { provider: ' ds ', model: 'v4' }), { ok: true, value: { provider: 'ds', model: 'v4' } })
+  for (const reasoningEffort of ['', ' ', null, 2]) assert.equal(validateConfigValue('channelModel', { provider: 'p', model: 'm', reasoningEffort }).ok, false)
   assert.equal(validateConfigValue('discoveryIntervalDays', 0).ok, true)
   assert.equal(validateConfigValue('nope', 1).ok, false)
 

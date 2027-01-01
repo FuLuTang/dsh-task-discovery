@@ -1,5 +1,6 @@
 // Map ItemsResponse.problems to localized text. Pure: covered by node:test.
 import { pluralPick } from './plural.js'
+import { effortLabel } from './effort.js'
 
 
 /** Problem codes the Host may send (CONTRACT §4). */
@@ -16,9 +17,9 @@ export function problemKey(code) {
 }
 
 /**
- * One line describing every problem, deduplicated by code.
+ * One line describing every problem, deduplicated by code and unavailable effort.
  * Unknown codes use the Host's English message when it sent one.
- * @param {{code:string,message:string}[]} problems
+ * @param {{code:string,message:string,reasoningEffort?:string}[]} problems
  * @param {(key:string, params?:object) => string} t
  * @returns {string} empty when there is nothing to say.
  */
@@ -26,8 +27,14 @@ export function describeProblems(problems, t) {
   const seen = new Set()
   const parts = []
   for (const problem of problems) {
-    if (seen.has(problem.code)) continue
-    seen.add(problem.code)
+    const effort = problem.code === 'model-unavailable' && problem.reasoningEffort
+    const id = effort ? `${problem.code}:${effort}` : problem.code
+    if (seen.has(id)) continue
+    seen.add(id)
+    if (effort) {
+      parts.push(t('effort.unsupported', { effort: effortLabel(t, effort) }))
+      continue
+    }
     const key = problemKey(problem.code)
     parts.push(key === 'problem.unknown' && problem.message ? problem.message : t(key))
   }

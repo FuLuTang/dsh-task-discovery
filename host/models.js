@@ -4,13 +4,21 @@
 
 export const CATALOG_TTL_MS = 60_000
 
+/** @typedef {{provider:string, model:string, label:string, reasoningEfforts:string[]}} CatalogEntry */
+/** @typedef {import('./core/types.js').TdModelRef} TdModelRef */
+
+/** @param {TdModelRef|null|undefined} current @param {TdModelRef} next */
+export function sameModel(current, next) {
+  return current?.provider === next.provider && current.model === next.model && current.reasoningEffort === next.reasoningEffort
+}
+
 /**
- * Flatten a modelCatalog() value into {provider, model, label}[].
+ * Preserve provider-defined effort IDs and their display order.
  * @param {unknown} catalog
- * @returns {{provider:string, model:string, label:string}[]}
+ * @returns {CatalogEntry[]}
  */
 export function flattenCatalog(catalog) {
-  /** @type {{provider:string, model:string, label:string}[]} */
+  /** @type {CatalogEntry[]} */
   const out = []
   const groups = /** @type {any} */ (catalog)?.groups
   if (!Array.isArray(groups)) return out
@@ -18,7 +26,12 @@ export function flattenCatalog(catalog) {
     if (!g || typeof g.id !== 'string' || !Array.isArray(g.models)) continue
     for (const m of g.models) {
       if (!m || typeof m.id !== 'string') continue
-      out.push({ provider: g.id, model: m.id, label: `${g.name || g.id} / ${m.name || m.id}` })
+      const efforts = m.reasoning?.efforts
+      const reasoningEfforts = []
+      if (Array.isArray(efforts)) for (const e of efforts) {
+        if (typeof e?.id === 'string' && e.id.trim()) reasoningEfforts.push(e.id)
+      }
+      out.push({ provider: g.id, model: m.id, label: `${g.name || g.id} / ${m.name || m.id}`, reasoningEfforts })
     }
   }
   return out
@@ -40,9 +53,9 @@ export function failedProviders(catalog) {
  * @param {{getCatalog:()=>Promise<any>, logger:{warn?:Function}, now?:()=>number}} deps
  */
 export function createModelCatalog({ getCatalog, logger, now = Date.now }) {
-  /** @type {{at:number, models:{provider:string, model:string, label:string}[], failed:Set<string>}|null} */
+  /** @type {{at:number, models:CatalogEntry[], failed:Set<string>}|null} */
   let cache = null
-  /** @type {Promise<{provider:string, model:string, label:string}[]>|null} */
+  /** @type {Promise<CatalogEntry[]>|null} */
   let inflight = null
 
   async function load() {
@@ -68,7 +81,7 @@ export function createModelCatalog({ getCatalog, logger, now = Date.now }) {
     /**
      * Synchronous availability from the cached catalog. Unknown (never loaded)
      * counts as available; a stale cache triggers a background refresh.
-     * @param {{provider:string, model:string}} sel
+     * @param {TdModelRef} sel
      */
     isAvailable(sel) {
       if (!sel) return false
@@ -79,7 +92,8 @@ export function createModelCatalog({ getCatalog, logger, now = Date.now }) {
       if (now() - cache.at >= CATALOG_TTL_MS) this.refresh()
       // A provider whose listing failed is unknown, not unavailable.
       if (cache.failed.has(sel.provider)) return true
-      return cache.models.some((m) => m.provider === sel.provider && m.model === sel.model)
+      return cache.models.some((m) => m.provider === sel.provider && m.model === sel.model
+        && (sel.reasoningEffort === undefined || m.reasoningEfforts.includes(sel.reasoningEffort)))
     },
     loaded: () => cache !== null,
   }

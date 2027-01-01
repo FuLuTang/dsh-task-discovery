@@ -171,6 +171,41 @@ test('重启后按前一天汇总，按月轮换，点击跨日只记一次 late
   await next.stop()
 })
 
+test('日包分别记录仅点踩、仅打开标题链接、打开后点踩及打开后发送', async t => {
+  const { service, clock, store, posts, add } = await setup(t)
+  const open = async e => {
+    await ops.observeOp(store, { id: e.id, action: 'link_click' })
+    await service.observe(e, { action: 'link_click' })
+  }
+  const dislike = async e => {
+    await ops.transitionEventOp(store, { id: e.id, to: 'skipped', reason: 'not-interested' })
+    await ops.reasonOp(store, { id: e.id, reason: 'not_important' })
+  }
+  await dislike(await add())
+  const active = await add()
+  await open(active)
+  const down = await add()
+  await ops.observeOp(store, { id: down.id, action: 'link_click' })
+  await dislike(down)
+  // The link request read an active item, but its telemetry callback ran after the skip.
+  await service.observe(down, { action: 'link_click' })
+  const sent = await add()
+  await open(sent)
+  await ops.transitionEventOp(store, { id: sent.id, to: 'clicked' })
+  await service.observe(store.getEvent(sent.id), { action: 'sent', sent: true, sent_delay: 'lt_30s' })
+  clock.at += DAY
+  await service.tick()
+  const d = daily(posts[0])
+  assert.equal(d.link_clicks, 3)
+  assert.equal(d.discovery_disliked, 2)
+  assert.equal(store.getEvent(active.id).status, 'active')
+  assert.deepEqual(d.items.map(i => [i.link_click, i.outcome, i.statusReason, i.downReason, i.sent_after_click]), [
+    [false, 'not_interested', 'not-interested', 'not_important', false],
+    [true, 'not_interested', 'not-interested', 'not_important', false],
+    [true, 'clicked', 'unknown', 'unknown', true],
+  ])
+})
+
 test('当天点踩立即记结局，原因合并；七天后仍只计快照，真正结束才记结局', async t => {
   const { service, clock, store, posts, read, add } = await setup(t)
   const e = await add(), second = await add()

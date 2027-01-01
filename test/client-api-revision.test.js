@@ -27,5 +27,6 @@ test('new usage requests, charts and config editors are gated together', async (
   assert.match(settings, /compatible && <NumberRow field="budgetUnits"/)
   assert.match(settings, /compatible && <ZoneRow/)
   assert.match(settings, /compatible && <details className="tda-base-pace"/)
-  assert.equal(settings.match(/compatible && !?firstUse && <PaceCard/g)?.length, 2)
+  assert.match(settings, /compatible && <PaceCard/)
+  assert.equal(settings.match(/<PaceCard/g)?.length, 1)
 })

@@ -21,13 +21,14 @@ import { MACHINE_CHANNEL_ID } from './core/channels.js'
 import { dailyStatus, systemTzOffset, units } from './core/budget.js'
 import { buildMainWakeContext, renderStandingContext } from './core/wake.js'
 import { createPresetManager, MAIN_PRESET_ID, CHANNEL_PRESET_ID } from './presets.js'
-import { createModelCatalog } from './models.js'
+import { createModelCatalog, sameModel } from './models.js'
+import { modelProblems, validateConfigValue } from './core/config-schema.js'
 import {
   CHANNEL_ROLE_SECTION, MAIN_ROLE_SECTION, MESSAGE_SOURCE_KIND,
   relaySummary, renderChannelAskMessage, renderChannelInstructions, renderChannelWakeMessage, renderMainWakeMessage, renderMainContext,
   renderRelayMessage, renderSourcesContext, resolveOutputLanguage, renderReviewWakeMessage,
 } from './prompts.js'
-import { createRelayCollector, turnTextsFromLog, PLUGIN_STOP_REASONS } from './relay.js'
+import { createRelayCollector, recentMessages, PLUGIN_STOP_REASONS } from './relay.js'
 import { createStateGuard, declaresMarkRead } from './state-guard.js'
 import { labels } from './labels.js'
 import { compactionDecision } from './core/due.js'
@@ -53,7 +54,7 @@ const CONTEXT_SOURCE_KINDS = new Set(['working-directory', 'runtime-context', 't
 /** Tools only the main conversation has (its preset or the plugin): never offered to channels. */
 export const MAIN_ONLY_TOOL_RE = /^(td_|schedule_)/
 /** DSH module exports the runtime cannot work without (checked once at start). */
-const REQUIRED_MODULES = ['defineTool', 'AgentToolRegistry', 'createUserMessage', 'extractTextContent', 'setApprovalPolicy', 'setSandboxMode']
+const REQUIRED_MODULES = ['defineTool', 'AgentToolRegistry', 'createUserMessage', 'setApprovalPolicy', 'setSandboxMode']
 /** DSH services the runtime cannot work without (checked once at start). */
 const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'approval', 'sandboxPolicy', 'agentPresets', 'workingDirectory', 'systemPrompt']
 
@@ -180,8 +181,10 @@ export function createAgentRuntime(deps) {
   const rebindTimers = new Set()
   /** Whether a channel conversation's log exists (false = gone), by session id. @type {Map<string, boolean>} */
   const sessionExists = new Map()
-  /** Channel model switches that could not be applied yet (applied when the conversation next comes up). @type {Map<string, {provider:string, model:string}>} */
-  const pendingModel = new Map()
+  /** @type {Set<string>} */
+  const pendingModel = new Set()
+  /** Last selection queued for persistence per session. @type {Map<string, import('./core/types.js').TdModelRef>} */
+  const modelWrites = new Map()
 
   /** @type {number|null} */
   let lastUserMessageAt = null
@@ -277,9 +280,9 @@ export function createAgentRuntime(deps) {
       .finally(() => { pendingTenths -= tenths })
   }
 
-  /** @param {string} text @param {string} [notice] */
-  function userMessage(text, notice) {
-    return dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, ...(notice ? { notice } : {}) } })
+  /** @param {string} text @param {boolean} fromMain */
+  function userMessage(text, fromMain) {
+    return dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, ...(fromMain ? { fromMain } : {}) } })
   }
 
   /**
@@ -312,14 +315,16 @@ export function createAgentRuntime(deps) {
    * Switch an agent to the configured model. The plugin only ever selects the
    * configured model, so the `model/selection` event it causes matches the
    * settings and is not written back (see onModelSelection).
-   * @param {any} agent @param {{provider:string, model:string}|null} sel
+   * @param {any} agent @param {import('./core/types.js').TdModelRef|null} sel
    */
   function selectModel(agent, sel) {
     if (!sel || !agent) return
+    // An earlier write may commit after the user has already chosen another effort.
+    const latest = modelWrites.get(agent.id)
+    if (latest && !sameModel(latest, sel)) return
     try {
       const cur = agent.model.current()
-      if (cur && cur.provider === sel.provider && cur.model === sel.model) return
-      agent.model.select({ provider: sel.provider, model: sel.model })
+      if (!sameModel(cur, sel)) agent.model.select(sel)
     } catch (err) {
       logger.warn?.(`[task-discovery] model selection failed: ${msg(err)}`)
     }
@@ -468,9 +473,10 @@ export function createAgentRuntime(deps) {
         }
       }
       // The relay reads who started the turn before the tracker closes it.
-      if (channel) {
+      if (channel && event.type === 'turn/start') relay.start(sid)
+      if (channel && event.type === 'turn/end') {
         try {
-          relay.onEvent(session, event)
+          collectRelay(session, channel, event.data)
         } catch (err) {
           logger.warn?.(`[task-discovery] collecting a channel turn failed: ${msg(err)}`)
         }
@@ -481,11 +487,6 @@ export function createAgentRuntime(deps) {
         else saveUsage(delta)
       }
       tracker.onEvent(session, event)
-      // Turns started by td_channel_ask, remembered (once admitted) past the tracker record for the relay.
-      if (channel && event.type !== 'turn/end') {
-        const rec = tracker.record(sid)
-        if (rec?.meta?.source === 'ask' && typeof rec.turn === 'number') askTurns.set(`${sid}#${rec.turn}`, rec.meta)
-      }
     } catch (err) {
       logger.warn?.(`[task-discovery] session event handling failed: ${msg(err)}`)
     }
@@ -501,18 +502,18 @@ export function createAgentRuntime(deps) {
    * @param {import('./core/types.js').TdChannel|undefined} channel
    */
   function onModelSelection(sid, data, channel) {
-    const sel = typeof data?.provider === 'string' && typeof data?.model === 'string' ? { provider: data.provider, model: data.model } : null
-    if (!sel) return
-    if (!channel) {
-      const cur = cfg().mainModel
-      if (cur && cur.provider === sel.provider && cur.model === sel.model) return
-      config.update({ mainModel: sel }, { actor: 'system', turnSource: null }).catch((err) => logger.warn?.(`[task-discovery] writing back the main model failed: ${msg(err)}`))
-      return
-    }
-    if (channel.deleted) return
-    const effective = channel.model ?? cfg().channelModel
-    if (effective && effective.provider === sel.provider && effective.model === sel.model) return
-    ops.updateChannelOp(store, { id: channel.id, body: { model: sel }, actor: 'system' }).catch((err) => logger.warn?.(`[task-discovery] writing back the model of ${channel.id} failed: ${msg(err)}`))
+    const result = validateConfigValue('mainModel', data)
+    if (!result.ok || !result.value) return
+    const sel = result.value
+    if (channel?.deleted) return
+    const effective = channel ? channel.model ?? cfg().channelModel : cfg().mainModel
+    if (sameModel(modelWrites.get(sid) ?? effective, sel)) return
+    modelWrites.set(sid, sel)
+    const write = channel
+      ? ops.updateChannelOp(store, { id: channel.id, body: { model: sel }, actor: 'system' })
+      : config.update({ mainModel: sel }, { actor: 'system', turnSource: null })
+    write.catch(err => logger.warn?.(`[task-discovery] writing back the model of ${sid} failed: ${msg(err)}`))
+      .finally(() => { if (modelWrites.get(sid) === sel) modelWrites.delete(sid) })
   }
 
   /**
@@ -627,7 +628,7 @@ export function createAgentRuntime(deps) {
     const t0 = now()
     if (!idleNow(agent)) return { ...busyResult(now()), text: '' }
     if (signal?.aborted) return { ...wakeResult({ meter: newTurnMeter(t0), reason: null, now: now(), aborted: true, error: 'aborted before start' }), text: '' }
-    const message = userMessage(text)
+    const message = userMessage(text, meta?.source === 'ask')
     const rec = tracker.register({ sessionId: agent.id, agent, messageId: message.id, config: guardConfig(), meta })
     try {
       beforeSend?.()
@@ -1078,11 +1079,7 @@ export function createAgentRuntime(deps) {
       channelArms.set(agent.id, arm)
       refreshChannel(arm)
       void registerRoots(arm)
-      const want = pendingModel.get(channelId)
-      if (want) {
-        pendingModel.delete(channelId)
-        selectModel(agent, want)
-      }
+      if (pendingModel.delete(channelId)) selectModel(agent, channelModel(channelId))
       return arm
     } catch (err) {
       logger.warn?.(`[task-discovery] arming channel conversation ${agent?.id} failed: ${msg(err)}`)
@@ -1245,8 +1242,7 @@ export function createAgentRuntime(deps) {
       }
     }
     if (!cfg().enabled) throw Object.assign(new Error('the plugin is switched off'), { code: 'disabled' })
-    const model = channelModel(channelId)
-    if (!model) throw Object.assign(new Error('no channel model configured'), { code: 'unconfigured' })
+    if (!channelModel(channelId)) throw Object.assign(new Error('no channel model configured'), { code: 'unconfigured' })
     const registry = svc('workspaceRegistry')
     const dir = await canonicalWorkspaceDir()
     const ws = await resolvePluginWorkspace(dir)
@@ -1289,8 +1285,10 @@ export function createAgentRuntime(deps) {
     } catch (err) {
       logger.warn?.(`[task-discovery] setting the working directory of ${channelId} failed: ${msg(err)}`)
     }
+    const current = store.getChannel(channelId)
+    if (!current || current.deleted || current.sessionId !== sid) throw Object.assign(new Error(`channel ${channelId} changed meanwhile`), { code: 'gone' })
     armChannel(agent)
-    selectModel(agent, model)
+    selectModel(agent, channelModel(channelId))
     logger.info?.(`[task-discovery] created conversation ${sid} for channel ${channelId}`)
     scheduleStandingRefresh()
     return { sessionId: sid, agent, created: true }
@@ -1399,7 +1397,7 @@ export function createAgentRuntime(deps) {
    */
   async function askChannel(channelId, question, signal) {
     if (!question.trim()) return { ok: false, answer: '', error: 'empty question', calls: 0, code: 'invalid-input' }
-    const meta = { source: 'ask', question }
+    const meta = { source: 'ask' }
     const res = await channelTurn(channelId, renderChannelAskMessage({ question }), { signal, source: 'ask', meta })
     // Still running after the wait: from now on it is an ordinary channel turn, relayed when it ends.
     if (res.stillRunning) meta.source = 'channel'
@@ -1592,15 +1590,15 @@ export function createAgentRuntime(deps) {
     if (!ch || ch.deleted || !sel || !ch.sessionId) return
     const live = svc('agents').get(ch.sessionId)
     if (live) selectModel(live, sel)
-    else pendingModel.set(channelId, sel)
+    else pendingModel.add(channelId)
   }
 
   /** Switch the main conversation to the configured main model. */
   async function syncMainModel() {
-    const sel = cfg().mainModel
-    if (!sel || mainBinding().state !== 'ok') return
+    if (!cfg().mainModel || mainBinding().state !== 'ok') return
     try {
-      selectModel(await liveMain(), sel)
+      const agent = await liveMain()
+      if (agent.id === mainId() && mainBinding().state === 'ok') selectModel(agent, cfg().mainModel)
     } catch (err) {
       logger.warn?.(`[task-discovery] switching the main model failed: ${msg(err)}`)
     }
@@ -1616,48 +1614,26 @@ export function createAgentRuntime(deps) {
   const relayWrites = new Set(/** @type {Promise<void>[]} */ ([]))
   const waitForRelays = () => Promise.all([...relayWrites])
 
-  /** Turns started by td_channel_ask, by `<session>#<turn>` -> the turn's meta (kept past the tracker record). @type {Map<string, any>} */
-  const askTurns = new Map()
+  const relay = createRelayCollector()
 
-  /** @param {string} sid @param {number} turn */
-  function relayTurnInfo(sid, turn) {
-    const key = `${sid}#${turn}`
-    const ask = askTurns.get(key)
-    askTurns.delete(key)
-    // The ask's meta object is shared: a question that outlived its wait became an ordinary turn.
-    if (ask && ask.source === 'ask') return { skip: true, origin: /** @type {const} */ ('plugin') }
-    const rec = tracker.record(sid)
-    if (rec && rec.turn === turn) {
-      if (rec.meta?.source === 'ask') return { skip: true, origin: /** @type {const} */ ('plugin') }
-      return { skip: false, question: ask?.question, origin: rec.meta?.unattended ? /** @type {const} */ ('other') : /** @type {const} */ ('plugin') }
-    }
-    if (ask) return { skip: false, question: ask.question, origin: /** @type {const} */ ('plugin') }
-    const open = tracker.openTurn(sid)
-    return { skip: false, origin: open?.origin === 'user' ? /** @type {const} */ ('user') : /** @type {const} */ ('other') }
+  /** @param {any} session @param {import('./core/types.js').TdChannel} channel @param {any} end */
+  function collectRelay(session, channel, end) {
+    const sid = session.id
+    const { nothingNew = false, urgentNote, background } = relay.finish(sid)
+    if (end.reason.kind !== 'completed' || tracker.activePluginTurn(sid)?.meta?.source === 'ask') return
+    const recent = recentMessages(session.snapshotEvents(), end.turn)
+    if (!recent) return
+    guard(() => deps.telemetry?.report?.(channel.id, nothingNew))
+    const delivery = deliverRelay({
+      id: `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      channelId: channel.id, name: channel.name, at: now(),
+      origin: tracker.openTurn(sid)?.origin ?? 'other', error: null,
+      text: urgentNote ? `${urgentNote}\n\n${recent.text}` : recent.text,
+      urgent: Boolean(urgentNote), ...(background ? { background } : {}),
+    }, nothingNew, recent.answer)
+    relayWrites.add(delivery)
+    void delivery.finally(() => relayWrites.delete(delivery))
   }
-
-  const extractText = (/** @type {any} */ content) => dsh.extractTextContent(content ?? [], { separator: '' })
-
-  const relay = createRelayCollector({
-    channelOf: (sid) => channelOfSession(sid),
-    turnInfo: relayTurnInfo,
-    readTurnTexts: (sid, turn) => {
-      try {
-        return turnTextsFromLog(svc('agents').get(sid)?.session.snapshotEvents(), turn, extractText)
-      } catch {
-        return null
-      }
-    },
-    extractText,
-    now,
-    newId: () => `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
-    onRelay: (r, info) => {
-      guard(() => deps.telemetry?.report?.(r.channelId, info.nothingNew))
-      const delivery = deliverRelay(r, info)
-      relayWrites.add(delivery)
-      void delivery.finally(() => relayWrites.delete(delivery))
-    },
-  })
 
   /** @param {import('./core/types.js').TdRelay[]} relays */
   function relayText(relays, dropped = 0) {
@@ -1669,12 +1645,12 @@ export function createAgentRuntime(deps) {
    * Only a running configuration turn takes live reports. All other reports,
    * including quiet ones, wait for a scheduler-owned snapshot.
    * @param {import('./core/types.js').TdRelay} r
-   * @param {{guardStopped:boolean, nothingNew?:boolean}} info
+   * @param {boolean} [quiet]
+   * @param {string} [answer] Only the new answer goes into the short digest.
    */
-  async function deliverRelay(r, info) {
-    const quiet = info.guardStopped || Boolean(info.nothingNew)
+  async function deliverRelay(r, quiet = false, answer = r.text) {
     const kickoff = kickoffTurnRunning
-    if (r.kind !== 'script-blocked') await ops.recordReportOp(store, r, info.nothingNew).catch(() => {})
+    if (r.kind !== 'script-blocked') await ops.recordReportOp(store, { ...r, text: answer }, quiet).catch(() => {})
     try {
       if (kickoff && kickoffTurnRunning && !stopped && cfg().enabled && (quiet || todayUsed() < cfg().budgetUnits)) {
         const binding = mainBinding()
@@ -1706,7 +1682,7 @@ export function createAgentRuntime(deps) {
     const text = `Script "${scriptId}" of this channel was stopped: ${error}\nIts findings are not collected until the command is allowed (td_cli_allow, only when it changes no outside state) or the script is changed (td_channel_upsert).`
     /** @type {import('./core/types.js').TdRelay} */
     const r = { id: `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`, channelId, name: ch.name, at: now(), text, error: null, origin: 'plugin', kind: 'script-blocked' }
-    await deliverRelay(r, { guardStopped: false })
+    await deliverRelay(r)
   }
 
   // ---------------------------------------------------------------------------
@@ -1935,10 +1911,7 @@ export function createAgentRuntime(deps) {
     const pe = presets.error()
     if (pe) out.push({ code: 'preset-failed', message: pe })
     if (startError) out.push({ code: 'preset-failed', message: startError })
-    const c = cfg()
-    for (const [label, ref] of /** @type {[string, any][]} */ ([['main', c.mainModel], ['channel', c.channelModel]])) {
-      if (ref && models.loaded() && !models.isAvailable(ref)) out.push({ code: 'model-unavailable', message: `The ${label} model ${ref.provider}/${ref.model} is not available.` })
-    }
+    if (models.loaded()) out.push(...modelProblems(cfg(), { channels: store.listChannels(), modelAvailable: ref => models.isAvailable(ref) }))
     return out
   }
 
@@ -1949,6 +1922,7 @@ export function createAgentRuntime(deps) {
       presetFailed: Boolean(pe),
       presetError: pe,
       modelAvailable: (/** @type {any} */ ref) => models.isAvailable(ref),
+      channels: store.listChannels(),
       mainState: mainBinding().state,
     }
   }
@@ -1970,14 +1944,12 @@ export function createAgentRuntime(deps) {
       return
     }
     // A package that cannot be imported leaves its exports missing; start() reports them.
-    // extractTextContent is exported by the /message subpath only, not the package root.
-    const specs = ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-llm/message', '@deepseek-ai/dsh-user-approval', '@deepseek-ai/dsh-sandbox-policy']
-    const [tools, pipeline, llm, message, approval, sandbox] = await Promise.all(specs.map((s) => import(s).catch(() => null)))
+    const specs = ['@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tools/pipeline', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-user-approval', '@deepseek-ai/dsh-sandbox-policy']
+    const [tools, pipeline, llm, approval, sandbox] = await Promise.all(specs.map((s) => import(s).catch(() => null)))
     Object.assign(dsh, {
       defineTool: tools?.defineTool,
       AgentToolRegistry: pipeline?.AgentToolRegistry,
       createUserMessage: llm?.createUserMessage,
-      extractTextContent: message?.extractTextContent,
       setApprovalPolicy: approval?.setApprovalPolicy,
       setSandboxMode: sandbox?.setSandboxMode,
     })
@@ -2124,7 +2096,7 @@ export function createAgentRuntime(deps) {
             runArmDisposers(arm)
           }
           if (id) tracker.forgetSession(id)
-          if (id) relay.forget(id)
+          if (id) relay.finish(id)
         })
       })
       const offPreStep = ctx.on('agent/pre-step', async (/** @type {any} */ payload, /** @type {any} */ next) => {
@@ -2263,7 +2235,7 @@ export function createAgentRuntime(deps) {
     problems,
     facts,
     listModels: () => models.list(),
-    isModelAvailable: (/** @type {{provider:string, model:string}} */ sel) => models.isAvailable(sel),
+    isModelAvailable: (/** @type {import('./core/types.js').TdModelRef} */ sel) => models.isAvailable(sel),
     mainBinding,
     refreshBinding,
     openMain,

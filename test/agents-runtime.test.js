@@ -44,7 +44,9 @@ function fakeDsh() {
     emit(session, type, data = {}) {
       env.emitting = true
       try {
-        for (const fn of listeners['session/event'] ?? []) fn(session, { type, seq: ++seq, time: Date.now(), data })
+        const event = { type, seq: ++seq, time: Date.now(), data }
+        session.log?.push(event)
+        for (const fn of listeners['session/event'] ?? []) fn(session, event)
       } finally {
         env.emitting = false
       }
@@ -62,7 +64,7 @@ function fakeDsh() {
       const agent = {
         id,
         status: 'idle',
-        session: { id, log: /** @type {any[]} */ (null), snapshotEvents() { if (!this.log) throw new Error('unreadable'); return this.log }, header: { id, cwd: '/tmp', createdAt: h.createdAt ?? Date.now(), ...(h.parent ? { parentSession: h.parent } : {}), ...(h.origin ? { origin: h.origin } : {}) } },
+        session: { id, log: /** @type {any[]} */ ([]), snapshotEvents() { if (!this.log) throw new Error('unreadable'); return this.log }, header: { id, cwd: '/tmp', createdAt: h.createdAt ?? Date.now(), ...(h.parent ? { parentSession: h.parent } : {}), ...(h.origin ? { origin: h.origin } : {}) } },
         ctx: {
           tools: { register: (t) => { agent.registered.push(t); return () => {} }, restrict: (r) => { agent.restricted.push(r); return () => {} }, guard: (fn) => { agent.guards.push(fn); return () => { agent.guards = agent.guards.filter((g) => g !== fn) } } },
           systemPrompt: { section: () => () => {}, context: (c) => { agent.contexts.push(c); return () => {} } },
@@ -190,7 +192,6 @@ function fakeDsh() {
       set(agent, names) { this.sets.set(agent.id, names) }
     },
     createUserMessage: (m) => ({ ...m, id: `msg_${++msgN}` }),
-    extractTextContent: (content, { separator = '' } = {}) => content.filter((b) => b?.type === 'text').map((b) => String(b.text ?? '')).join(separator),
     setApprovalPolicy: (session, policy) => {
       // Like DSH: a session cannot append while it is publishing an event.
       if (env.emitting) throw new Error('append during event publication')
@@ -407,7 +408,7 @@ async function deliverSnapshot({ rt, f, store, main }, source = 'report', relays
   return msg.content[0].text
 }
 
-test('报告单独开启主轮，按快照汇入所有可见文字，不提前出队', async (t) => {
+test('报告单独开启主轮，按快照汇入插件提示和最终回答，不提前出队', async (t) => {
   const env = await setup(t)
   const { rt, f, child, chId, store } = env
   const p = rt.wakeChannel(chId, wakeInput)
@@ -422,15 +423,17 @@ test('报告单独开启主轮，按快照汇入所有可见文字，不提前�
   assert.equal(f.env.steers.length + f.env.injects.length, 0)
   assert.equal(store.getState().pendingRelays.length, 1)
   const text = await deliverSnapshot(env)
-  assert.match(text, new RegExp(`<channel-report channel="${chId}" name="T" at="[^"]+" started="plugin">\\nFound PR #12.\\n\\nIt needs a review.\\n</channel-report>`))
+  assert.match(text, new RegExp(`<channel-report channel="${chId}" name="T" at="[^"]+" started="plugin">\\nPlugin: `))
+  assert.match(text, /Channel: It needs a review\.\n<\/channel-report>/)
+  assert.doesNotMatch(text, /Found PR/)
   assert.match(text, /Plugin wake \(report\)/)
   assert.equal(store.getState().pendingRelays.length, 1)
 })
 
-test('用户渠道轮、空报告和错误随反馈轮合批', async (t) => {
+test('用户渠道轮连同原话和回答回传；空轮和错误不回传', async (t) => {
   const env = await setup(t)
   const { store, rt, f, child } = env
-  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' }, content: [{ type: 'text', text: 'Any news?' }] })
   f.env.call(child, n, {}, 'Here is what I found.')
   f.env.endTurn(child, n)
   const n2 = f.env.startTurn(child, { id: 'u2', source: { kind: 'user', rpcId: 'gui' } })
@@ -440,9 +443,8 @@ test('用户渠道轮、空报告和错误随反馈轮合批', async (t) => {
   await rt.waitForRelays()
   assert.equal(calls(store), 0)
   const text = await deliverSnapshot(env, 'feedback')
-  assert.match(text, /started="user">\nHere is what I found\./)
-  assert.match(text, /The turn ended without any text\./)
-  assert.match(text, /ended="error: rate_limit: slow down">\n\n<\/channel-report>/)
+  assert.equal(store.getState().pendingRelays.length, 1)
+  assert.match(text, /started="user">\nUser: Any news\?\n\nChannel: Here is what I found\./)
   assert.equal(f.env.followups.length, 1)
 })
 
@@ -461,6 +463,13 @@ test('relay: td_channel_ask returns the whole turn\'s text as the answer and is 
   await rt.waitForRelays()
   assert.deepEqual(store.getState().pendingRelays, [])
   assert.equal(f.env.steers.length, 0)
+  const next = f.env.startTurn(child, { id: 'u', source: { kind: 'user' }, content: [{ type: 'text', text: 'Which?' }] })
+  f.env.call(child, next, {}, 'A and B.')
+  f.env.endTurn(child, next)
+  await rt.waitForRelays()
+  assert.deepEqual(store.getState().pendingRelays.map(r => r.text), [
+    `Main agent: ${f.env.followups[0].msg.content[0].text}\n\nChannel: Both new.\n\nUser: Which?\n\nChannel: A and B.`,
+  ])
 })
 
 async function report({ rt, f, store }, id, text, { batch = true, quiet = false } = {}) {
@@ -508,7 +517,7 @@ test('渠道背景工具无参数，有新内容的背景报告保留正文并�
   const [r] = store.getState().pendingRelays
   assert.equal(r.background, true)
   assert.ok(!r.quiet && !r.urgent)
-  assert.equal(r.text, '团队新增了一份参考文档。')
+  assert.equal(r.text, 'Channel: 团队新增了一份参考文档。')
   assert.equal(store.getChannel(chId).lastNewReportAt, r.at)
   assert.equal(f.env.steers.length + f.env.injects.length, 0)
 })
@@ -528,7 +537,7 @@ test('渠道加急工具要求事实和原件，截止时间选填；加急仍�
   await rt.waitForRelays()
   const [r] = store.getState().pendingRelays
   assert.equal(r.urgent, true)
-  assert.match(r.text, /负责人等答复\nSource: m1\nDeadline: 今日 16:00\n\n确认面试时间/)
+  assert.match(r.text, /负责人等答复\nSource: m1\nDeadline: 今日 16:00\n\nChannel: 确认面试时间/)
   assert.equal(f.env.steers.length + f.env.injects.length, 0)
 })
 
@@ -554,7 +563,7 @@ test('relay: td_nothing_new is registered in every channel and quiets only its o
   await rt.refreshBinding()
   await tick()
   assert.equal(f.env.steers.length + f.env.injects.length, 0)
-  assert.deepEqual(store.getState().pendingRelays.map(r => Boolean(r.quiet)), [true, false, true, false])
+  assert.deepEqual(store.getState().pendingRelays.map(r => Boolean(r.quiet)), [true, false])
 })
 
 test('a channel report opens an unattended main turn: approval never, metered, restored once', async (t) => {
@@ -815,6 +824,92 @@ test('binding: never created; a log that disappeared is detected', async (t) => 
 // ---------------------------------------------------------------------------
 // model sync
 
+test('model sync: quick effort reset wins before the first write commits', async t => {
+  const { main, child, cfg, store, chId, f } = await setup(t)
+  for (const agent of [main, child]) {
+    agent.model.select({ ...MODEL, reasoningEffort: 'high' })
+    agent.model.select(MODEL)
+  }
+  await cfg.update({})
+  await store.transact(() => {})
+  await tick()
+  assert.deepEqual(cfg.get().mainModel, MODEL)
+  assert.deepEqual(store.getChannel(chId).model ?? cfg.get().channelModel, MODEL)
+  assert.deepEqual([main.model.current(), child.model.current()], [MODEL, MODEL])
+  assert.equal(f.env.selections.length, 4, 'intermediate writes must not replay old selections')
+})
+
+test('model sync: a late main restore reads the latest effort', async t => {
+  const { f, cfg, main } = await setup(t)
+  const restore = Promise.withResolvers()
+  f.env.live.delete('s_main')
+  f.services.sessionController.resolveAgent = () => restore.promise
+  await cfg.update({ mainModel: { ...MODEL, reasoningEffort: 'high' } })
+  f.env.live.set('s_main', main)
+  await cfg.update({ mainModel: MODEL })
+  restore.resolve({ agent: main })
+  await tick()
+  assert.deepEqual(main.model.current(), MODEL)
+  assert.deepEqual(cfg.get().mainModel, MODEL)
+  assert.deepEqual(f.env.selections, [])
+})
+
+test('model sync: channel creation uses the effort chosen while awaiting creation', async t => {
+  const { rt, f, cfg, store } = await setup(t)
+  const { channel } = await ops.createChannelOp(store, { body: { name: 'new' } })
+  const created = Promise.withResolvers(), started = Promise.withResolvers()
+  f.services.sessionController.create = () => { started.resolve(); return created.promise }
+  const opening = rt.ensureChannelSession(channel.id)
+  await started.promise
+  const high = { ...MODEL, reasoningEffort: 'high' }
+  await cfg.update({ channelModel: high })
+  created.resolve({ sessionId: 's_new' })
+  const { agent } = await opening
+  assert.deepEqual(agent.model.current(), high)
+  assert.equal(store.getChannel(channel.id).model, null)
+})
+
+test('model sync: effort-only switches round-trip once, including reset to the adapter default', async t => {
+  const { cfg, f, main, child, chId, store } = await setup(t)
+  const high = { ...MODEL, reasoningEffort: 'high' }
+  const low = { ...MODEL, reasoningEffort: 'low' }
+  const writes = t.mock.method(cfg, 'update')
+  await cfg.update({ mainModel: high, channelModel: low })
+  await waitFor(() => main.model.current().reasoningEffort === 'high')
+  assert.deepEqual(main.model.current(), high)
+  assert.deepEqual(child.model.current(), low)
+  assert.equal(store.getChannel(chId).model, null)
+  assert.equal(writes.mock.callCount(), 1)
+  main.model.select(low)
+  child.model.select(high)
+  await waitFor(() => cfg.get().mainModel.reasoningEffort === 'low' && store.getChannel(chId).model?.reasoningEffort === 'high')
+  assert.deepEqual(cfg.get().mainModel, low)
+  assert.deepEqual(store.getChannel(chId).model, high)
+  assert.equal(writes.mock.callCount(), 2)
+  await cfg.update({ mainModel: MODEL })
+  await waitFor(() => !main.model.current().reasoningEffort)
+  assert.deepEqual(f.env.selections.filter(([id]) => id === 's_main').map(([, sel]) => sel), [high, low, MODEL])
+  assert.equal(writes.mock.callCount(), 3)
+})
+
+test('model catalog: unsupported effort is unavailable on both defaults and channel overrides', async t => {
+  const { rt, f, cfg, store, chId } = await setup(t)
+  const reasoning = { efforts: [{ id: 'low' }, { id: 'custom-X' }] }
+  f.services.modelController = { catalog: async () => ({ groups: [{ id: 'p', models: [{ id: 'm', reasoning }] }] }) }
+  const [entry] = await rt.listModels()
+  assert.deepEqual(entry.reasoningEfforts, ['low', 'custom-X'])
+  assert.ok(rt.isModelAvailable({ ...MODEL, reasoningEffort: 'custom-X' }))
+  const invalid = { ...MODEL, reasoningEffort: 'high' }
+  await cfg.update({ mainModel: invalid, channelModel: invalid })
+  await ops.updateChannelOp(store, { id: chId, body: { model: invalid } })
+  const problems = rt.problems().filter(p => p.code === 'model-unavailable')
+  assert.equal(problems.length, 3)
+  for (const p of problems) {
+    assert.match(p.message, /high/)
+    assert.equal(p.reasoningEffort, 'high')
+  }
+})
+
 test('model sync: settings switch the loaded conversations; a cold channel switches when it next comes up; user switches are written back', async (t) => {
   const { store, f, main, chId, cfg } = await setup(t)
   const B = { provider: 'p', model: 'b' }
@@ -1002,7 +1097,7 @@ test('超长报告截断后持久化；主对话忙时不注入、不出队', as
   f.env.endTurn(main, turn)
 })
 
-test('relay: turns the plugin itself cancels (reload, deletion) are not relayed; the guard stop is, quietly, also from the queue', async (t) => {
+test('relay: turns the plugin itself cancels (reload, deletion) and guard stops have no final answer', async (t) => {
   const { store, rt, f, child } = await setup(t)
   for (const why of ['plugin stopping', 'channel deleted']) {
     const n = f.env.startTurn(child, { id: `u${why}`, source: { kind: 'user', rpcId: 'gui' } })
@@ -1015,11 +1110,11 @@ test('relay: turns the plugin itself cancels (reload, deletion) are not relayed;
   await rt.refreshBinding()
   const n = f.env.startTurn(child, { id: 'g', source: { kind: 'user', rpcId: 'gui' } })
   f.env.endTurn(child, n, 'aborted', { reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } })
-  await waitFor(() => (store.getState().pendingRelays ?? []).length)
-  assert.equal(store.getState().pendingRelays[0].quiet, true)
+  await rt.waitForRelays()
+  assert.deepEqual(store.getState().pendingRelays, [])
 })
 
-test('relay: a channel switched off midway relays what it wrote; the wake is not a failure', async (t) => {
+test('relay: a channel switched off midway does not relay partial text; the wake is not a failure', async (t) => {
   const { store, rt, f, child, chId } = await setup(t)
   const p = rt.wakeChannel(chId, wakeInput)
   await waitFor(() => f.env.followups.length)
@@ -1030,9 +1125,7 @@ test('relay: a channel switched off midway relays what it wrote; the wake is not
   const r = await p
   assert.equal(r.ok, true)
   await rt.waitForRelays()
-  const [r0] = store.getState().pendingRelays
-  assert.equal(r0.error, 'stopped: the channel was switched off during the turn')
-  assert.equal(r0.text, 'first part')
+  assert.deepEqual(store.getState().pendingRelays, [])
 })
 
 test('ask: a question that outlives the wait is relayed when it ends; a stop during an ask is not relayed', async (t) => {
@@ -1321,12 +1414,12 @@ test('start: missing DSH modules or services are checked once and reported; noth
   const f = fakeDsh()
   const main = f.env.agent('s_main')
   delete f.services.workingDirectory
-  const { extractTextContent: _drop, ...modules } = f.dshModules
+  const { createUserMessage: _drop, ...modules } = f.dshModules
   const rt = createAgentRuntime({ ctx: f.ctx, store, config: createConfigService({ backend: storeConfigBackend(store) }), logger: {}, dataDir: '/tmp/td-rt-missing', dshModules: modules })
   t.after(() => rt.stop())
   await rt.start()
   const p = rt.problems().find((x) => x.code === 'preset-failed')
-  assert.match(p?.message ?? '', /extractTextContent/)
+  assert.match(p?.message ?? '', /createUserMessage/)
   assert.match(p?.message ?? '', /service workingDirectory/)
   assert.equal(rt.facts().presetFailed, true)
   assert.equal(main.guards.length, 0, 'the main agent was not armed')

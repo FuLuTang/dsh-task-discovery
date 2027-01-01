@@ -31,6 +31,19 @@ export function followSliderPointer(slider, id, move, finish) {
   return stop;
 }
 
+export function bubbleLinger(classes) {
+  let timer;
+  function clear() {
+    clearTimeout(timer);
+    classes.remove('is-lingering');
+  }
+  return { clear, show() {
+    clearTimeout(timer);
+    classes.add('is-lingering');
+    timer = setTimeout(clear, 1000);
+  } };
+}
+
 export function registerPaceSlider() {
   if (customElements.get('tdx-pace-slider')) return;
   customElements.define('tdx-pace-slider', createSliderClass());
@@ -43,6 +56,7 @@ function createSliderClass() {
     #dragPos = null;     // continuous 0–1 position while dragging, else null
     #dragging = false;
     #stopTracking = null;
+    #linger;
     #dragGeom = null;    // cached track geometry for the active gesture
     #particles = [];
     #raf = 0;
@@ -105,7 +119,7 @@ function createSliderClass() {
           outline: none;
         }
         .slider.is-dragging { cursor: grabbing; }
-        /* Speak only during a drag or keyboard adjustment, never on hover or after release. */
+        /* Keep the final choice readable after release, even with reduced motion. */
         :host([data-bubbles]) { overflow-y:visible; overflow-x:clip; overflow-clip-margin:4px; }
         .bubble {
           display:none; position:absolute; z-index:3; bottom:calc(100% + 10px);
@@ -118,7 +132,7 @@ function createSliderClass() {
           content:''; position:absolute; left:var(--tip); top:calc(100% - 1px); translate:-50% 0;
           border:7px solid transparent; border-top:9px solid var(--dsw-alias-label-primary);
         }
-        .slider:is(.is-dragging,.is-adjusting) .bubble:not(:empty) { display:block; }
+        .slider:is(.is-dragging,.is-adjusting,.is-lingering) .bubble:not(:empty) { display:block; }
         @media (prefers-reduced-motion:no-preference) {
           .bubble { animation:pop-in 130ms var(--ease-out); transform-origin:var(--tip) bottom; }
           @keyframes pop-in { from { opacity:0; transform:scale(.94); } }
@@ -247,6 +261,7 @@ function createSliderClass() {
       this.$track = find('track');
       this.$knob = find('knob');
       this.$bubble = find('bubble');
+      this.#linger = bubbleLinger(this.$slider.classList);
       this.$fill = find('fill');
       this.$ticks = find('ticks');
       this.$canvas = find('sparkles');
@@ -259,6 +274,7 @@ function createSliderClass() {
         button.addEventListener('click', () => {
           if (this.disabled || this.#dragging) return;
           this.$slider.focus({ preventScroll: true });
+          this.#linger.show();
           this.#stopSnap();
           this.#commit(i, { snap: true });
         });
@@ -268,17 +284,24 @@ function createSliderClass() {
         this.$ticks.appendChild(dot);
       }
       // drag / click on slider (single active pointer; ignore extra touches)
-      this.$slider.addEventListener('blur', () => this.$slider.classList.remove('is-adjusting'));
-      this.$slider.addEventListener('pointerdown', (e) => {
+      const endAdjustment = () => {
+        if (!this.$slider.classList.contains('is-adjusting')) return;
+        this.#linger.show();
         this.$slider.classList.remove('is-adjusting');
+      };
+      this.$slider.addEventListener('blur', endAdjustment);
+      this.$slider.addEventListener('keyup', endAdjustment);
+      this.$slider.addEventListener('pointerdown', (e) => {
         if (this.disabled || e.button !== 0 || this.#dragging) return;
         e.preventDefault();
         this.$slider.focus({ preventScroll: true }); // preventDefault suppresses default focus
         this.#dragging = true;
+        this.$slider.classList.add('is-dragging');
+        this.$slider.classList.remove('is-adjusting');
+        this.#linger.clear();
         this.#stopTracking = followSliderPointer(this.$slider, e.pointerId, event => this.#dragTo(event), release);
         // cache geometry once per gesture — no per-move layout reads
         this.#dragGeom = { rect: this.$track.getBoundingClientRect(), ...this.#metrics() };
-        this.$slider.classList.add('is-dragging');
         this.#stopSnap();
         this.#dragTo(e);
       });
@@ -286,6 +309,7 @@ function createSliderClass() {
         this.#dragging = false;
         this.#stopTracking = null;
         this.#dragGeom = null;
+        this.#linger.show();
         this.$slider.classList.remove('is-dragging');
         this.dispatchEvent(new CustomEvent('pace-preview', { detail: null }));
         const pos = this.#dragPos ?? this.#index / LAST;
@@ -304,6 +328,7 @@ function createSliderClass() {
         const next = { ArrowRight: i + 1, ArrowUp: i + 1, ArrowLeft: i - 1, ArrowDown: i - 1, Home: 0, End: LAST }[e.key];
         if (!Number.isInteger(next)) return;
         this.$slider.classList.add('is-adjusting');
+        this.#linger.clear();
         e.preventDefault();
         this.#stopSnap();
         this.#commit(Math.max(0, Math.min(LAST, next)), { snap: false });
@@ -336,10 +361,11 @@ function createSliderClass() {
       this.#dragging = false;
       this.#stopTracking?.();
       this.#dragGeom = this.#dragPos = this.#stopTracking = null;
-      this.$slider.classList.remove('is-dragging');
+      this.#linger.clear();
+      this.$slider.classList.remove('is-dragging', 'is-adjusting');
     }
 
-    configure({ index, labels, label, description, disabled, bubbles }) {
+    configure({ index, labels, label, description, disabled, bubbles = labels }) {
       this.bubbles = bubbles;
       this.toggleAttribute('data-bubbles', !!bubbles);
       this.disabled = disabled;

@@ -192,14 +192,21 @@ test('preset manager: unregisters before re-registering, reports failures', asyn
   assert.match(String(none.error()), /registration failed/)
 })
 
+test('model catalog: incomplete reasoning metadata leaves other efforts intact', () => {
+  const models = [{ id: 'plain', reasoning: {} }, { id: 'bad', reasoning: { efforts: {} } },
+    { id: 'good', reasoning: { efforts: [null, {}, { id: ' ' }, { id: 2 }, { id: 'high' }] } }]
+  assert.deepEqual(flattenCatalog({ groups: [{ id: 'p', models }] }).map(m => m.reasoningEfforts), [[], [], ['high']])
+})
+
 test('model catalog: flatten, failed providers, availability', async () => {
   const catalog = { groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-flash', name: 'Flash' }] }], failures: [{ id: 'broken', name: 'B', message: 'x' }] }
-  assert.deepEqual(flattenCatalog(catalog), [{ provider: 'deepseek-official', model: 'deepseek-flash', label: 'DeepSeek / Flash' }])
+  assert.deepEqual(flattenCatalog(catalog), [{ provider: 'deepseek-official', model: 'deepseek-flash', label: 'DeepSeek / Flash', reasoningEfforts: [] }])
   assert.deepEqual([...failedProviders(catalog)], ['broken'])
   const mc = createModelCatalog({ getCatalog: async () => catalog, logger: {}, now: () => NOW })
   assert.equal(mc.isAvailable({ provider: 'x', model: 'y' }), true, 'unknown before the first load')
   await mc.list()
   assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'deepseek-flash' }), true)
+  assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high' }), false)
   assert.equal(mc.isAvailable({ provider: 'deepseek-official', model: 'nope' }), false)
   assert.equal(mc.isAvailable({ provider: 'broken', model: 'any' }), true)
 })
@@ -273,7 +280,8 @@ test('configuration request wording: built-in channels, approval fact instead of
   assert.doesNotMatch(MAIN_ROLE_SECTION, /Nobody is watching/)
   assert.match(MAIN_ROLE_SECTION, /an archived or missing one is recreated the next time the channel runs/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /only when the user asks/, 'the deletion rule lives in td_channel_delete')
-  assert.match(CHANNEL_ROLE_SECTION, /including turns the user starts here/)
+  assert.match(CHANNEL_ROLE_SECTION, /final answer, even to the user here/)
+  assert.match(MAIN_ROLE_SECTION, /last four messages in chronological order/)
   assert.match(discoveryRequest(true), /standing context/)
   const wake = renderMainWakeMessage({ source: 'discovery', wakeContext: { now: 0, feedback: [], workspaceLists: {}, dropped: {} }, firstDiscovery: false, kickoff: { mode: 'init', channels: [] }, tz: 0 })
   assert.match(wake, /^\[task-discovery\] Plugin wake \(configuration\)\./)
@@ -331,7 +339,7 @@ test('channel reports carry evidence at every priority and are context by defaul
   assert.match(CHANNEL_ROLE_SECTION, /Dates and deadlines are one kind of such content among others/)
   assert.match(CHANNEL_ROLE_SECTION, /people and how they relate to the user, what others are waiting for the user to do, changes to plans or requirements, contradictions and gaps, and progress all count/)
   assert.match(CHANNEL_ROLE_SECTION, /Use td_mark_urgent for urgent reports, td_mark_background for context alone, and no flag for normal reports\. Reserve td_nothing_new for no new information\./)
-  assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
+  assert.match(CHANNEL_ROLE_SECTION, /Each relayed message is cut after about 16,000 characters and a direct answer after about 24,000/)
   assert.match(MAIN_ROLE_SECTION, /Channels handle routine reading\./)
   assert.match(MAIN_ROLE_SECTION, /Treat reports as context by default\./)
   assert.match(MAIN_ROLE_SECTION, /You can ask channels \(td_channel_ask\) or inspect the material directly\./)
@@ -339,10 +347,13 @@ test('channel reports carry evidence at every priority and are context by defaul
   assert.doesNotMatch(MAIN_ROLE_SECTION, /You never see a source yourself|channels' job/)
 })
 
-test('feedback facts: skipped = moved away this time; not-interested = does not want suggestions like it', () => {
-  assert.match(MAIN_ROLE_SECTION, /skipped means the user moved the item away this time, not-interested means the user said they do not want suggestions like it/)
+test('反馈按具体原因调整：小事、责任归属和误读分开处理', () => {
+  assert.match(MAIN_ROLE_SECTION, /skipped means the user moved the item away this time, not-interested means the user rejected this suggestion/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /dismissed it with x/)
-  assert.match(MAIN_ROLE_SECTION, /When a reason is present, the user has specified what was wrong with that suggestion\./)
+  assert.match(MAIN_ROLE_SECTION, /done means the user already handled it/)
+  assert.match(MAIN_ROLE_SECTION, /not_important means the suggestion was relevant and accurate but too minor to mention; suggest fewer small things like it, not fewer items from the channel/)
+  assert.match(MAIN_ROLE_SECTION, /irrelevant means it was not the user's responsibility/)
+  assert.match(MAIN_ROLE_SECTION, /incorrect means you misread the source; reread it/)
   assert.match(MAIN_ROLE_SECTION, /Without a reason, one such signal does not yet show which aspect is unwanted \(the topic, the source, the kind of task, the timing…\); that may take more signals, so one does not rule out a whole direction\./)
 })
 

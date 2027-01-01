@@ -17,18 +17,18 @@ test('reason choice resumes at the next visible suggestion or composer, never fo
 })
 
 test('only four reasons post, after acceptance; skip, preview and failures stay local', async () => {
-  assert.deepEqual(reasons, ['done', 'irrelevant', 'incorrect', 'bad_timing'])
+  assert.deepEqual(reasons, ['done', 'not_important', 'irrelevant', 'incorrect'])
   const calls = [], request = (...args) => calls.push(args)
   const feedback = { id: 'a/b', accepted: true }
-  for (const reason of ['skip', 'outdated', 'timing']) await sendReason(feedback, reason, request)
+  for (const reason of ['skip', 'bad_timing', 'outdated', 'timing']) await sendReason(feedback, reason, request)
   await sendReason({ ...feedback, sample: true }, 'done', request)
   await sendReason({ ...feedback, accepted: false }, 'incorrect', request)
   let accept
-  const pending = sendReason({ ...feedback, accepted: new Promise(resolve => { accept = resolve }) }, 'bad_timing', request)
+  const pending = sendReason({ ...feedback, accepted: new Promise(resolve => { accept = resolve }) }, 'not_important', request)
   assert.deepEqual(calls, [])
   accept(true)
   await pending
-  assert.deepEqual(calls, [['POST', 'items/a%2Fb/reason', { body: { reason: 'bad_timing' } }]])
+  assert.deepEqual(calls, [['POST', 'items/a%2Fb/reason', { body: { reason: 'not_important' } }]])
 })
 
 test('activity preference and current activity use distinct labels', () => {

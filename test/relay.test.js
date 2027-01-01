@@ -1,140 +1,53 @@
 // Channel turn collection for the relay to the main conversation (REVISION-4).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRelayCollector, describeTurnEnd, stoppedByGuard, turnTextsFromLog } from '../host/relay.js'
+import { createRelayCollector, recentMessages } from '../host/relay.js'
 import { parseTitleLinks, visibleTitle, validateEventInput, dshSessionOf } from '../host/core/events.js'
 import { parseInlineLinks, plainTitle } from '../client/src/dock/inline-links.js'
 
-const extract = (content) => content.filter((b) => b.type === 'text').map((b) => b.text).join('')
+const text = text => ({ type: 'text', text })
+const input = (value, source = { kind: 'user' }) => ({ type: 'user/message', data: { source, content: [text(value)] } })
+const reply = (turn, ...content) => ({ type: 'assistant/message', data: { turn, message: { content } } })
+const end = (turn, kind = 'completed') => ({ type: 'turn/end', data: { turn, reason: { kind } } })
 
-function harness({ info = () => ({ skip: false, origin: 'plugin' }), log = null } = {}) {
-  const out = []
-  let n = 0
-  const c = createRelayCollector({
-    channelOf: (sid) => (sid === 's_ch' ? { id: 'ch_1', name: 'GitHub' } : undefined),
-    turnInfo: info,
-    readTurnTexts: () => log,
-    extractText: extract,
-    now: () => 1000,
-    newId: () => `r${++n}`,
-    onRelay: (r, ctx) => out.push({ ...r, ...ctx }),
-  })
-  const ev = (sid, type, data) => c.onEvent({ id: sid }, { type, data })
-  return { out, ev, c }
-}
-
-const msg = (turn, ...blocks) => ({ turn, message: { content: blocks } })
-const text = (t) => ({ type: 'text', text: t })
-
-test('one relay per turn: all visible texts in order, no thinking or tools', () => {
-  const h = harness()
-  h.ev('s_ch', 'turn/start', { turn: 3 })
-  h.ev('s_ch', 'assistant/message', msg(3, { type: 'thinking', thinking: 'hmm' }, text('First.'), { type: 'tool_use', name: 'read' }))
-  h.ev('s_ch', 'assistant/message', msg(3, text('  ')))
-  h.ev('s_ch', 'assistant/message', msg(3, text('Second.')))
-  h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'completed' } })
-  assert.equal(h.out.length, 1)
-  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', urgent: false, guardStopped: false, nothingNew: false })
+test('最近四条按时间顺序，用户、插件分开，不带思考、工具及中间回复', () => {
+  const events = [input('旧问题'), reply(1, text('旧回复')), end(1),
+    input('检查', { kind: 'task-discovery' }), reply(2, text('中间步骤')), reply(2, text('两封邮件')), end(2),
+    input('通知', { kind: 'schedule' }), input('谁发的？'), reply(3, text('查询'), { type: 'tool-call' }),
+    reply(3, { type: 'thinking', text: '思考' }, text('甲和乙')), end(3)]
+  assert.deepEqual(recentMessages(events, 3), { text: 'Plugin: 检查\n\nChannel: 两封邮件\n\nUser: 谁发的？\n\nChannel: 甲和乙', answer: '甲和乙' })
 })
 
-test('加急只认本轮工具标记，空报告、无变化和报错均不加急', () => {
-  const { c, ev, out } = harness()
-  assert.equal(c.markUrgent('s_ch', '依据'), false)
-  for (const turn of [1, 2, 3, 4, 5]) {
-    ev('s_ch', 'turn/start', { turn })
-    if (turn !== 2) assert.equal(c.markUrgent('s_ch', '依据'), true)
-    if (turn === 3) c.markNothingNew('s_ch')
-    if (turn !== 4) ev('s_ch', 'assistant/message', msg(turn, text('urgent')))
-    ev('s_ch', 'turn/end', { turn, reason: { kind: turn === 5 ? 'error' : 'completed' } })
+test('没有最终回答时不拿旧回答或工具前的文字补位', () => {
+  const events = [reply(1, text('旧回复')), end(1), input('新问题')]
+  for (const last of [[], [reply(2, text('查询'), { type: 'tool-call' })], [reply(2, text('中途')), reply(2, text(' '))]]) {
+    assert.equal(recentMessages([...events, ...last, end(2)], 2), null)
   }
-  assert.deepEqual(out.map(r => r.urgent), [true, false, false, false, false])
-  assert.equal(out[0].text, '依据\n\nurgent')
-  assert.equal(out[3].text, '')
+  assert.equal(recentMessages([...events, reply(2, text('中止')), end(2, 'aborted'), reply(3, text('完成'))], 3).text,
+    'Channel: 旧回复\n\nUser: 新问题\n\nChannel: 完成')
 })
 
-test('背景仅限本轮有效报告；急件优先，不受工具调用顺序影响', () => {
-  const { c, ev, out } = harness()
-  assert.equal(c.markBackground('s_ch'), false)
-  for (const turn of [1, 2, 3, 4, 5, 6, 7]) {
-    ev('s_ch', 'turn/start', { turn })
-    if (turn === 7) c.markUrgent('s_ch', '急件依据')
-    if (turn !== 2) assert.equal(c.markBackground('s_ch'), turn !== 7)
-    if (turn === 3) c.markNothingNew('s_ch')
-    if (turn === 6) c.markUrgent('s_ch', '急件依据')
-    if (turn !== 4) ev('s_ch', 'assistant/message', msg(turn, text('报告正文')))
-    ev('s_ch', 'turn/end', { turn, reason: { kind: turn === 5 ? 'error' : 'completed' } })
-  }
-  assert.deepEqual(out.filter(r => r.background).map(r => r.id), ['r1'])
-  assert.deepEqual(out.filter(r => r.urgent).map(r => r.id), ['r6', 'r7'])
+test('按单条截断，长问题不挤掉答案', () => {
+  const events = [input('x'.repeat(16001)), reply(1, text('y'.repeat(16002))), end(1)]
+  const { text: body } = recentMessages(events, 1)
+  assert.match(body, /User: x{16000}\n\n.*1 more characters; the full text is in the channel conversation/)
+  assert.match(body, /Channel: y{16000}\n\n.*2 more characters; the full text is in the channel conversation/)
 })
 
-test('迟到的追问答案带上原问题', () => {
-  const { ev, out } = harness({ info: () => ({ skip: false, origin: 'plugin', question: '谁在等？' }) })
-  ev('s_ch', 'turn/start', { turn: 1 })
-  ev('s_ch', 'assistant/message', msg(1, text('负责人。')))
-  ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
-  assert.equal(out[0].text, 'Question: 谁在等？\n\n负责人。')
-})
-
-test('errors are relayed with code and message; an empty turn is relayed too; blocked and ask turns are not', () => {
-  const h = harness({ info: (sid, turn) => ({ skip: turn === 9, origin: turn === 2 ? 'user' : 'plugin' }) })
-  h.ev('s_ch', 'turn/start', { turn: 1 })
-  h.ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'error', error: { code: 'insufficient_balance', message: 'top up' } } })
-  h.ev('s_ch', 'turn/start', { turn: 2 })
-  h.ev('s_ch', 'turn/end', { turn: 2, reason: { kind: 'completed' } })
-  h.ev('s_ch', 'turn/start', { turn: 8 })
-  h.ev('s_ch', 'turn/end', { turn: 8, reason: { kind: 'blocked' } })
-  h.ev('s_ch', 'turn/start', { turn: 9 })
-  h.ev('s_ch', 'assistant/message', msg(9, text('answer')))
-  h.ev('s_ch', 'turn/end', { turn: 9, reason: { kind: 'completed' } })
-  h.ev('other', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
-  assert.deepEqual(h.out.map((r) => [r.text, r.error, r.origin]), [['', 'error: insufficient_balance: top up', 'plugin'], ['', null, 'user']])
-})
-
-test('a turn that started before this instance is read from the log; the guard stop is flagged', () => {
-  const h = harness({ log: ['from log'] })
-  h.ev('s_ch', 'assistant/message', msg(5, text('late')))
-  h.ev('s_ch', 'turn/end', { turn: 5, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } } })
-  assert.equal(h.out[0].text, 'from log')
-  assert.equal(h.out[0].guardStopped, true)
-  assert.match(h.out[0].error, /aborted \(task-discovery: runaway guard\)/)
-})
-
-test('td_nothing_new marks only its own turn; an error or a guard stop is never nothing-new', () => {
-  const h = harness()
-  assert.equal(h.c.markNothingNew('s_ch'), false, 'no open turn')
-  h.ev('s_ch', 'turn/start', { turn: 1 })
-  h.ev('s_ch', 'assistant/message', msg(1, { type: 'tool_use', name: 'td_nothing_new' }))
-  assert.equal(h.c.markNothingNew('s_ch'), true)
-  h.ev('s_ch', 'assistant/message', msg(1, text('Nothing new.')))
-  h.ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
-  // the next turn does not inherit the mark
-  h.ev('s_ch', 'turn/start', { turn: 2 })
-  h.ev('s_ch', 'assistant/message', msg(2, text('PR #3 merged.')))
-  h.ev('s_ch', 'turn/end', { turn: 2, reason: { kind: 'completed' } })
-  // marked, then the turn fails
-  h.ev('s_ch', 'turn/start', { turn: 3 })
-  h.c.markNothingNew('s_ch')
-  h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'error', error: { code: 'rate_limit' } } })
-  // marked, then stopped by the guard: quiet for that reason only
-  h.ev('s_ch', 'turn/start', { turn: 4 })
-  h.c.markNothingNew('s_ch')
-  h.ev('s_ch', 'turn/end', { turn: 4, reason: { kind: 'aborted', reason: { kind: 'hook', reason: 'task-discovery: runaway guard' } } })
-  assert.deepEqual(h.out.map((r) => [r.text, r.nothingNew, r.guardStopped]), [['Nothing new.', true, false], ['PR #3 merged.', false, false], ['', false, false], ['', false, true]])
-})
-
-test('turn end descriptions and log reading', () => {
-  assert.equal(describeTurnEnd({ kind: 'completed' }), null)
-  assert.equal(describeTurnEnd({ kind: 'interrupted' }), 'interrupted')
-  assert.equal(describeTurnEnd({ kind: 'max-tokens' }), 'stopped at the output token limit')
-  assert.equal(stoppedByGuard({ kind: 'aborted', reason: { kind: 'user' } }), false)
-  const events = [
-    { type: 'turn/start', data: { turn: 1 } },
-    { type: 'assistant/message', data: { turn: 1, message: { content: [text('a')] } } },
-    { type: 'assistant/message', data: { turn: 2, message: { content: [text('b')] } } },
-  ]
-  assert.deepEqual(turnTextsFromLog(events, 1, extract), ['a'])
-  assert.equal(turnTextsFromLog(events, 7, extract), null)
+test('静默优先于急件，急件优先于背景，标记只在本轮生效', () => {
+  const c = createRelayCollector()
+  c.start('a')
+  assert.ok(c.markBackground('a'))
+  assert.ok(c.markUrgent('a', '急'))
+  assert.equal(c.markBackground('a'), false)
+  assert.deepEqual(c.finish('a'), { urgentNote: '急' })
+  c.start('a')
+  c.markUrgent('a', '急')
+  c.markNothingNew('a')
+  assert.equal(c.markUrgent('a', '急'), false)
+  assert.deepEqual(c.finish('a'), { nothingNew: true })
+  assert.equal(c.markNothingNew('a'), false)
+  assert.deepEqual(c.finish('a'), {})
 })
 
 test('event titles: inline http(s) links, several allowed, length counted on visible text', () => {

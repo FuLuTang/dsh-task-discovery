@@ -21,8 +21,10 @@ const AUDIT_DELAY_MS = 5_000
  */
 export const CHANNEL_COMPACTION_THRESHOLD_RATIO = 0.25
 
+/** @typedef {import('./core/types.js').TdModelRef} TdModelRef */
+
 /**
- * @param {{provider:string, model:string}|null} summaryModel
+ * @param {TdModelRef|null} summaryModel
  * @param {{thresholdRatio?:number}} [opts]
  */
 function compactionGroup(summaryModel, { thresholdRatio } = {}) {
@@ -46,7 +48,7 @@ function compactionGroup(summaryModel, { thresholdRatio } = {}) {
 }
 
 /**
- * @param {{provider:string, model:string}|null} summaryModel the configured channel model
+ * @param {TdModelRef|null} summaryModel the configured channel model
  * @param {{win?:boolean}} [opts]
  */
 export function buildPresetDefinitions(summaryModel, { win = IS_WIN } = {}) {
@@ -89,7 +91,8 @@ export function buildPresetDefinitions(summaryModel, { win = IS_WIN } = {}) {
   return { main, channel }
 }
 
-/** @param {{provider:string, model:string}|null|undefined} m */
+// DSH exposes only the summary route, so effort-only switches need no preset reload.
+/** @param {TdModelRef|null|undefined} m */
 const modelKey = (m) => (m ? `${m.provider}\u0000${m.model}` : '')
 
 /**
@@ -121,7 +124,7 @@ export function createPresetManager({ getPresets, logger, auditDelayMs = AUDIT_D
     }
   }
 
-  /** @param {{provider:string, model:string}|null} summaryModel */
+  /** @param {TdModelRef|null} summaryModel */
   async function doSync(summaryModel) {
     if (stopped) return
     const key = modelKey(summaryModel)
@@ -155,7 +158,7 @@ export function createPresetManager({ getPresets, logger, auditDelayMs = AUDIT_D
   }
 
   return {
-    /** Register (or re-register for a new summary model). Serialized; never throws. @param {{provider:string, model:string}|null} summaryModel */
+    /** Register (or re-register for a new summary model). Serialized; never throws. @param {TdModelRef|null} summaryModel */
     sync(summaryModel) {
       chain = chain.then(() => doSync(summaryModel)).catch((err) => {
         error = String(err?.message ?? err)

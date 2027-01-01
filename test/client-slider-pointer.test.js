@@ -1,6 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { followSliderPointer } from '../client/src/vendor/chatgpt-model-selector.js'
+import { bubbleLinger, followSliderPointer } from '../client/src/vendor/chatgpt-model-selector.js'
+
+test('bubble lasts one second from the last release, cancels on re-grab and disconnect', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const classes = new Set()
+  const linger = bubbleLinger({ add: name => classes.add(name), remove: name => classes.delete(name) })
+  linger.show()
+  t.mock.timers.tick(500)
+  assert.ok(classes.has('is-lingering'))
+  linger.clear()
+  assert.equal(classes.size, 0)
+  linger.show()
+  t.mock.timers.tick(999)
+  assert.ok(classes.has('is-lingering'))
+  t.mock.timers.tick(1)
+  assert.equal(classes.size, 0)
+  linger.show()
+  linger.clear()
+  t.mock.timers.tick(1001)
+  assert.equal(classes.size, 0)
+})
 
 function gesture() {
   const view = new EventTarget()
