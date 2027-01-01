@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createFeedStore } from '../client/src/api/feed-store.js'
 import { createObservations, delayBucket, editCounts, observedFeed } from '../client/src/dock/telemetry.js'
 
 function setup(ctx) {
@@ -15,7 +16,7 @@ function setup(ctx) {
   })
   let observe
   const mocks = { document: doc, window: win, fetch: async (url, opts) => {
-    posts.push([url.pathname, JSON.parse(opts.body)])
+    posts.push([url.pathname, opts.body && JSON.parse(opts.body)])
     return { ok: true, text: async () => '{}' }
   }, IntersectionObserver: class {
     constructor(cb) { observe = ratio => cb([{ intersectionRatio: ratio, boundingClientRect: { width: 10, height: 10 } }]) }
@@ -31,6 +32,19 @@ function setup(ctx) {
   return { observations, node, win, doc, posts, listeners, expose: r => observe(r), tick: ms => ctx.mock.timers.tick(ms),
     send(submission) { if (submission) pendingSubmissions = [...pendingSubmissions, submission]; for (const fn of listeners) fn() } }
 }
+
+test('点击来源取跳转前页面；未加载不猜，落地失败不报', async ctx => {
+  const { posts } = setup(ctx)
+  const snap = { openState: 'open', blank: true }
+  const store = createFeedStore({ sessionFor: () => ({ getSnapshot: () => snap }) })
+  await store.clickAfter('a', 's', async () => { snap.blank = false; return true })
+  await store.markClicked('b', 's')
+  snap.openState = 'loading'
+  await store.markClicked('c', 's')
+  await store.clickAfter('d', 's', async () => false)
+  assert.deepEqual(posts.map(([, body]) => body), [{ page: 'new' }, { page: 'existing' }, undefined])
+  store.dispose()
+})
 
 test('exposure requires continuous 50% visibility for a foreground second; once per item', ctx => {
   const { observations, node, doc, posts, expose, tick } = setup(ctx)

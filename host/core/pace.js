@@ -1,133 +1,183 @@
-// Automatic pacing. Only `status` crosses the HTTP boundary; none of this is agent context.
-import { DAY } from './util.js'
-import { localDateKey, systemTzOffset } from './budget.js'
-import { discoverySkipStreak } from './events.js'
-import { reviewIntervalDays } from './due.js'
+// Automatic pacing. All time series stay local, outside the agent context.
+import { DAY, HOUR } from './util.js'
+import { localDateKey, systemTzOffset, dayUsage } from './budget.js'
+import { INTENSITY_PRESETS, INTENSITY_EXTRA_PRESETS } from './config-schema.js'
 
-const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
-const bounded = (base, target, cap) => clamp(target, base, Math.max(base, cap))
-const decay = (days, halfLife) => 2 ** (-Math.max(0, days) / halfLife)
-export const presenceFactor = days => 0.18 + 0.82 * decay(days - 0.5, 2.5)
-export const activityFactor = rate => clamp(Math.sqrt((rate + 0.5) / 2), 0.65, 1.35)
-export const batchHours = k => 36 * Math.max(0, (0.50 - k) / 0.40)
+const dateNumber = (now, tz) => Date.parse(localDateKey(now, tz)) / DAY
+const clamp01 = x => Math.max(0, Math.min(1, x))
 
-// Keep rates in events/day. A neutral prior fades from installation, not from each restart.
-function rates(prev, now, initial = 0, inc = 0) {
-  const days = (now - prev.at) / DAY
-  return {
-    at: now,
-    fast: (prev.fast ?? initial) * decay(days, 3) + inc * Math.LN2 / 3,
-    slow: (prev.slow ?? initial) * decay(days, 14) + inc * Math.LN2 / 14,
+// Keep one small bucket per observed day. Missing days after installation are zeros.
+function bucket(state, now, tz) {
+  const day = dateNumber(now, tz)
+  const history = state.paceHistory ??= { since: day, days: {} }
+  if (!history.days[day]) {
+    for (const key of Object.keys(history.days)) if (+key < day - 32) delete history.days[key]
+    history.days[day] = { visits: 0, clicks: 0 }
   }
+  return history.days[day]
 }
 
-export function recordSignal(state, channelId, key, now) {
-  const all = state.paceRates ??= { at: now, channels: {} }
-  all[key] = rates(all[key] ?? all, now, 1.5, 1)
-  if (channelId) {
-    const local = all.channels[channelId] ??= { at: now }
-    local[key] = rates(local[key] ?? local, now, 0, 1)
-  }
+export function recordVisit(state, now, tz = systemTzOffset) {
+  const hour = Math.floor(now / HOUR)
+  if (state.lastVisitHour === hour) return
+  state.lastVisitHour = hour
+  const b = bucket(state, now, tz)
+  b.visits++
+  b.resultAgeMs = state.lastResultAt == null ? null : now - state.lastResultAt
 }
 
-export const sameContent = (a, b) => ['title', 'detail', 'prompt'].every(key => (a[key] ?? '') === (b[key] ?? ''))
-
-// One change per item per local day. A metadata refresh or a list move is not new information.
-export function recordChange(state, event, previous, now) {
-  const day = localDateKey(now, systemTzOffset)
-  if (previous && sameContent(event, previous)) return
-  if (state.changeDay !== day) {
-    state.changeDay = day
-    state.changedIds = []
-  }
-  if (state.changedIds.includes(event.id)) return
-  state.changedIds.push(event.id)
-  recordSignal(state, event.channelId, 'changes', now)
+export function recordExposure(state, now, tz = systemTzOffset) {
+  bucket(state, now, tz).shown = true
 }
 
-export function markPresent(state, now, reviews = true) {
+export function recordClick(state, now, tz = systemTzOffset) {
+  bucket(state, now, tz).clicks++
+}
+
+export function markPresent(state, now, reviews = true, tz = systemTzOffset) {
   const previous = state.lastUserSeenAt ?? now
   if (!reviews) state.catchUp = null
   else if (now - previous >= DAY) state.catchUp = { since: state.catchUp?.since ?? previous, at: now, roundDone: false }
   if (!state.catchUp) state.awayReports = []
   state.lastUserSeenAt = now
+  bucket(state, now, tz).present = true
 }
 
-export function feedbackFactor(events, now) {
-  let positive = 2, total = 6
-  for (const e of events) {
-    if (e.status !== 'clicked' && e.status !== 'skipped') continue
-    const weight = decay((now - e.statusAt) / DAY, 14)
-    if (e.status === 'clicked') positive += weight
-    total += weight * (e.status === 'clicked' ? 1 : e.statusReason === 'not-interested' ? 1.5 : 0.5)
+export const sameContent = (a, b) => ['title', 'detail', 'prompt'].every(key => (a[key] ?? '') === (b[key] ?? ''))
+
+// A re-verification or list move is not a new result. Results never count as visits.
+export function recordChange(state, event, previous, now) {
+  if (previous && sameContent(event, previous)) return
+  state.lastResultAt = now
+}
+
+// One observation per successful local day, OR-ing later discoveries into that day.
+// A failed probe, downtime, or an unobserved day is not evidence of silence.
+export function recordSupply(state, id, now, fresh, tz = systemTzOffset) {
+  const channels = (state.paceRates ??= { at: now, channels: {} }).channels
+  const local = channels[id] ??= {}
+  const day = dateNumber(now, tz)
+  if (local.day !== day) {
+    local.day = day
+    local.before = local.heat ?? 1
+    local.fresh = false
   }
-  return clamp(3 * positive / total, 0.55, 1.35)
+  local.fresh ||= fresh
+  const keep = 2 ** (-1 / 3)
+  local.heat = keep * local.before + (1 - keep) * Number(local.fresh)
 }
 
-export function staleFactor(shown, occupied, cap) {
-  if (!shown.length || occupied * 3 < cap * 2) return 1
-  const share = shown.filter(e => e.shownDays >= 4).length / shown.length
-  return 1 - 0.5 * Math.max(0, share - 0.5)
+function signals(state, now, tz) {
+  const today = dateNumber(now, tz)
+  const { since, days } = state.paceHistory ?? { since: today, days: {} }
+  let covered = 0, weight = 0, repeat = 0, clicks = 0, mass = 0, count = 0
+  let exposures = 0, clicked = false
+  for (let age = 1; age <= 32; age++) {
+    const day = today - age
+    const b = days[day]
+    if (age <= 16) {
+      const w = 2 ** -Math.floor((age - 1) / 4)
+      const seen = day < since ? 2 / 3 : Number(Boolean(b?.present || b?.visits || b?.clicks))
+      covered += w * seen
+      weight += w
+      repeat += w * seen * 4 ** (1 - (b?.visits || 1))
+    }
+    if (day < since) continue
+    count += b?.clicks ?? 0
+    if (age <= 28) {
+      const w = 2 ** (-age / 7)
+      clicks += w * (b?.clicks ?? 0)
+      mass += w
+    }
+    clicked ||= Boolean(b?.clicks)
+    if (age <= 10 && !clicked && b?.shown) exposures++
+  }
+  const observed = Math.min(32, Math.max(0, today - since))
+  const prior = Math.max(0, 2 - observed)
+  return {
+    d: covered / weight, f: covered ? repeat / covered : 1,
+    c: (clicks + prior / 3) / (mass + prior),
+    cr: (count + Math.max(0, 8 - observed) / 8) / Math.max(8, observed),
+    e: days[today]?.clicks ? 0 : clamp01((exposures - 4) / 6),
+  }
 }
 
-const ratio = (reports, changes) => (reports + 2) / (changes + 2)
-export function channelFactors(ch, local, slope, now) {
-  const streak = Math.max(local?.quiet ?? 0, ch.failStreak ?? 0)
-  const r = ratio(local?.reports ? rates(local.reports, now).fast : 0, local?.changes ? rates(local.changes, now).fast : 0)
-  const noise = slope > 0.2 || r > 1.5 ? 1 / clamp(1 + Math.max(0, slope) + 0.35 * Math.max(0, r - 1.5), 1, 3) : 1
-  return { noise, factor: Math.max(0.25, noise * 2 ** -Math.min(2, streak)) }
+// Hours. Coverage sets the time scale; repeat visits and clicks have diminishing returns.
+export function intervals({ d = 1, n = 1.5, f = 4 ** (1 - n), c = 2 / 3, cr = c, e = 0, z = 0, u = 1 } = {}) {
+  const a = (1 - d) ** 4
+  const g = 1 / (1 + 3 * c)
+  // Review depth is not a popularity contest: one click in eight days is already on the plateau.
+  const low = Math.max(0, 1 - 8 * cr) ** 2
+  const M = Math.min(168, u * (14 + 2*f + 8*g) * (1 + .25*e) + 168*a)
+  return {
+    S: Math.min(72, u * (1 + .10*f + .12*g) * (1 + .2*e) * (1 + .4*z) + 120*a),
+    P: Math.min(72, u * (8 + f + 2*g) * (1 + .4*e) + 120*a),
+    Q: Math.min(168, u * (12 + 1.6*f + 2*g) * (1 + .4*e) * (1 + 4*z) + 120*a),
+    M, R: Math.min(168, u * (24 + 2*f + 12*low) + 128*a),
+    F: Math.max(M, u * (72 + 6*f) + 24*a),
+  }
 }
 
-export function reviewPace(perDay, k, streak, dueLead) {
-  if (!perDay) return { quota: 0, days: 0 }
-  const q = perDay * k
-  const interval = q < 0.6 ? clamp(Math.round(1 / q), 2, dueLead ? 4 : 7) : 1
-  return { quota: q >= 1.35 ? 2 : 1, days: Math.max(interval, reviewIntervalDays(streak)) }
+// Scheduling only: stretch future intervals, never interrupt a turn or put the budget in a prompt.
+export function paceMultiplier({ used, limit, dayFraction }) {
+  if (!limit) return 1
+  const ahead = Math.max(0, used / limit - dayFraction)
+  return 1 + 3 * ahead ** 2 / (ahead ** 2 + .25 ** 2)
 }
 
-export function computePace({ state, cfg, events, channels, leads, now, tz = systemTzOffset }) {
-  const awayDays = Math.max(0, now - (state.lastUserSeenAt ?? now)) / DAY
-  const presence = presenceFactor(awayDays)
-  const all = state.paceRates ?? { at: now, channels: {} }
-  const changes = rates(all.changes ?? all, now, 1.5)
-  const reports = rates(all.reports ?? all, now, 1.5)
-  const slope = Math.log(ratio(reports.fast, changes.fast) / ratio(reports.slow, changes.slow))
-  const activity = activityFactor(changes.fast)
-  const fb = feedbackFactor(events, now)
-  const ids = new Set(state.lists.global)
-  const stale = staleFactor(events.filter(e => ids.has(e.id) && e.shownDays > 0), ids.size, cfg.listCap)
-  const coefficient = feedback => clamp(0.70 * presence * activity * clamp(feedback * stale, 0.45, 1.35), 0.10, 1)
-  const k = coefficient(fb)
-  const discoveries = events.filter(e => e.kind === 'discovery' && (e.status === 'skipped' || e.status === 'clicked'))
-  const reviewK = discoveries.length ? coefficient(feedbackFactor(discoveries, now)) : k
-  const today = localDateKey(now, tz)
-  const dueLead = awayDays <= 0.5 && leads.some(l => l.status === 'open' && (!l.notBefore || l.notBefore <= today))
-  const review = reviewPace(cfg.investigationsPerDay, reviewK, discoverySkipStreak(discoveries), dueLead)
-  const machine = channels.some(c => c.builtin === 'machine' && c.enabled && !c.deleted && c.scripts.length)
-  const discoveryEveryDays = bounded(cfg.discoveryIntervalDays, Math.round(cfg.discoveryIntervalDays * (machine ? 2 : 1) / k), 30)
-  const scriptIntervalMin = bounded(cfg.scriptIntervalMin, Math.round(cfg.scriptIntervalMin / Math.sqrt(k)), 240)
-  const feedbackWakeHours = state.feedbackQueue.some(f => f.reason === 'not-interested') ? cfg.feedbackWakeHours : bounded(cfg.feedbackWakeHours, cfg.feedbackWakeHours / k, 24)
-  const conversationWakeHours = bounded(cfg.conversationWakeHours, cfg.conversationWakeHours / k, 48)
-  const windowHours = batchHours(k)
+const range = (xs, fallback) => xs.length ? [Math.min(...xs), Math.max(...xs)] : [fallback, fallback]
+
+export function computePace({ state, cfg, channels, now, tz = systemTzOffset }) {
+  const input = { ...signals(state, now, cfg.timeZone || tz), u: { frugal: 1.35, balanced: 1, active: .8 }[cfg.intensity] }
+  const manual = key => cfg.paceOverrides?.includes(key)
+  // Advanced settings are explicit overrides, not floors on the automatic curve.
+  const choose = (key, hours) => manual(key) ? cfg[key] : Math.max(cfg[key], hours)
+  const global = intervals(input)
   const localPace = ch => {
-    const { noise, factor } = channelFactors(ch, all.channels[ch.id], slope, now)
-    const quietWakeHours = bounded(cfg.quietWakeHours, cfg.quietWakeHours / (k * factor), 48)
-    const minWakeIntervalMin = bounded(ch.minWakeIntervalMin, ch.minWakeIntervalMin / noise, 48 * 60)
-    return { quietWakeHours, conversationWakeHours, minWakeIntervalMin, noise }
+    const z = 1 - (state.paceRates?.channels[ch.id]?.heat ?? 1)
+    const { S, P, Q } = intervals({ ...input, z })
+    return {
+      scriptIntervalMin: choose('scriptIntervalMin', Math.round(S * 60)),
+      quietWakeHours: choose('quietWakeHours', Q),
+      minWakeIntervalMin: Math.max(ch.minWakeIntervalMin ?? 0, P * 60),
+      conversationWakeHours: choose('conversationWakeHours', P),
+    }
   }
-  const checks = channels.filter(c => !c.builtin && c.enabled && !c.deleted).map(localPace)
-  const baseHours = bounded(cfg.quietWakeHours, cfg.quietWakeHours / k, 48)
-  const channelCheckHours = checks.length ? checks.reduce((sum, c) => sum + c.quietWakeHours, 0) / checks.length : baseHours
-  const level = channelCheckHours <= 4 ? 5 : channelCheckHours <= 8 ? 4 : channelCheckHours <= 16 ? 3 : channelCheckHours <= 30 ? 2 : 1
-  const reasons = [
-    [presence, awayDays >= 7 ? 'absent_long' : 'absent_short'],
-    [activity, activity > 1 ? 'busy_engaged' : 'quiet_sources'],
-    [fb, fb > 1 ? 'busy_engaged' : 'low_feedback'], [stale, 'queue_stale'],
-    [baseHours / channelCheckHours, checks.some(c => c.noise < 1) ? 'noisy_channels' : 'quiet_sources'],
-  ]
-  const impact = pair => Math.abs(Math.log(pair[0]))
-  const top = reasons.sort((a, b) => impact(b) - impact(a))[0]
-  const reason = impact(top) < 0.01 ? 'steady' : top[1]
-  const effective = { scriptIntervalMin, channelCheckHours, reviewEveryDays: review.days, discoveryEveryDays }
-  return { status: { k, level, reason, awayDays, effective }, localPace, feedbackWakeHours, windowHours, review }
+  const base = localPace({})
+  const active = channels.filter(ch => ch.enabled && !ch.deleted)
+  const scripts = [], pending = [], quiet = []
+  for (const ch of active) {
+    const p = localPace(ch)
+    const conversation = ch.builtin === 'conversation'
+    if (conversation || ch.scripts.length) {
+      scripts.push(p.scriptIntervalMin)
+      pending.push(conversation ? p.conversationWakeHours : p.minWakeIntervalMin / 60)
+    }
+    if (!ch.builtin) quiet.push(p.quietWakeHours)
+  }
+  const quota = cfg.investigationsPerDay
+  const R = !quota ? 0 : manual('investigationsPerDay') ? 24 / quota : global.R
+  const F = !cfg.discoveryIntervalDays ? 0 : choose('discoveryIntervalDays', global.F / 24) * 24
+  const factor = paceMultiplier(dayUsage({ usage: state.usage, config: cfg, now, tz }))
+  const awayDays = Math.max(0, now - (state.lastUserSeenAt ?? now)) / DAY
+  const level = [14, 17, 24, 48].filter(bound => global.M <= bound).length + 1
+  const reason = input.d < .5 ? (awayDays >= 7 ? 'absent_long' : 'absent_short') : input.e ? 'low_feedback'
+    : quiet.some(q => q > base.quietWakeHours) ? 'quiet_sources' : input.d > .9 && input.c > .5 ? 'busy_engaged' : 'steady'
+  const scriptIntervalRangeMin = range(scripts, base.scriptIntervalMin)
+  const effective = {
+    scriptIntervalMin: scriptIntervalRangeMin[0], scriptIntervalRangeMin,
+    channelCheckHours: quiet.length ? quiet.reduce((x, y) => x + y, 0) / quiet.length : base.quietWakeHours,
+    channelQuietRangeHours: range(quiet, base.quietWakeHours), channelPendingRangeHours: range(pending, global.P),
+    mainWakeHours: global.M, reviewEveryHours: R, discoveryEveryHours: F, paceMultiplier: factor,
+    reviewEveryDays: R / 24, discoveryEveryDays: F / 24,
+  }
+  // Only status serialization needs slider previews, never a heartbeat.
+  function preview() {
+    return Object.fromEntries(Object.keys(INTENSITY_PRESETS).map(intensity => {
+      const preset = { ...cfg, intensity, ...INTENSITY_PRESETS[intensity], ...INTENSITY_EXTRA_PRESETS[intensity], paceOverrides: [] }
+      return [intensity, computePace({ state, cfg: preset, channels, now, tz }).status.effective]
+    }))
+  }
+  return { status: { k: 1 / factor, level, reason, awayDays, effective, get preview() { return preview() } }, localPace,
+    feedbackWakeHours: cfg.feedbackWakeHours, review: { quota, hours: R } }
 }

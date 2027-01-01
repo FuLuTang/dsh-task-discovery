@@ -33,7 +33,46 @@ test('one relay per turn: all visible texts in order, no thinking or tools', () 
   h.ev('s_ch', 'assistant/message', msg(3, text('Second.')))
   h.ev('s_ch', 'turn/end', { turn: 3, reason: { kind: 'completed' } })
   assert.equal(h.out.length, 1)
-  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', guardStopped: false, nothingNew: false })
+  assert.deepEqual(h.out[0], { id: 'r1', channelId: 'ch_1', name: 'GitHub', at: 1000, text: 'First.\n\nSecond.', error: null, origin: 'plugin', urgent: false, guardStopped: false, nothingNew: false })
+})
+
+test('加急只认本轮工具标记，空报告、无变化和报错均不加急', () => {
+  const { c, ev, out } = harness()
+  assert.equal(c.markUrgent('s_ch', '依据'), false)
+  for (const turn of [1, 2, 3, 4, 5]) {
+    ev('s_ch', 'turn/start', { turn })
+    if (turn !== 2) assert.equal(c.markUrgent('s_ch', '依据'), true)
+    if (turn === 3) c.markNothingNew('s_ch')
+    if (turn !== 4) ev('s_ch', 'assistant/message', msg(turn, text('urgent')))
+    ev('s_ch', 'turn/end', { turn, reason: { kind: turn === 5 ? 'error' : 'completed' } })
+  }
+  assert.deepEqual(out.map(r => r.urgent), [true, false, false, false, false])
+  assert.equal(out[0].text, '依据\n\nurgent')
+  assert.equal(out[3].text, '')
+})
+
+test('背景仅限本轮有效报告；急件优先，不受工具调用顺序影响', () => {
+  const { c, ev, out } = harness()
+  assert.equal(c.markBackground('s_ch'), false)
+  for (const turn of [1, 2, 3, 4, 5, 6, 7]) {
+    ev('s_ch', 'turn/start', { turn })
+    if (turn === 7) c.markUrgent('s_ch', '急件依据')
+    if (turn !== 2) assert.equal(c.markBackground('s_ch'), turn !== 7)
+    if (turn === 3) c.markNothingNew('s_ch')
+    if (turn === 6) c.markUrgent('s_ch', '急件依据')
+    if (turn !== 4) ev('s_ch', 'assistant/message', msg(turn, text('报告正文')))
+    ev('s_ch', 'turn/end', { turn, reason: { kind: turn === 5 ? 'error' : 'completed' } })
+  }
+  assert.deepEqual(out.filter(r => r.background).map(r => r.id), ['r1'])
+  assert.deepEqual(out.filter(r => r.urgent).map(r => r.id), ['r6', 'r7'])
+})
+
+test('迟到的追问答案带上原问题', () => {
+  const { ev, out } = harness({ info: () => ({ skip: false, origin: 'plugin', question: '谁在等？' }) })
+  ev('s_ch', 'turn/start', { turn: 1 })
+  ev('s_ch', 'assistant/message', msg(1, text('负责人。')))
+  ev('s_ch', 'turn/end', { turn: 1, reason: { kind: 'completed' } })
+  assert.equal(out[0].text, 'Question: 谁在等？\n\n负责人。')
 })
 
 test('errors are relayed with code and message; an empty turn is relayed too; blocked and ask turns are not', () => {

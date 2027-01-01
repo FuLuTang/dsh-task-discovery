@@ -2,7 +2,7 @@
 // daily limit, and the rest under "More settings". Every change saves immediately with an
 // optimistic update that rolls back on failure.
 
-import { useCallback, useId, useState, useSyncExternalStore } from 'react'
+import { useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
@@ -11,10 +11,10 @@ import { TelemetryCard } from './TelemetryCard.jsx'
 import { BASE_FIELDS } from '../presets.js'
 import { modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
-import { knownText, tc } from '../format.js'
+import { knownText, tc, zoneLabel } from '../format.js'
 import { createFeedback } from '../kickoff.js'
 import { takeoverCountOf } from '../channel-card.js'
-import { AsyncBlock, FieldRow, Section } from '../controls/layout.jsx'
+import { AsyncBlock, FieldRow } from '../controls/layout.jsx'
 import { NumberField } from '../controls/NumberField.jsx'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { ModelPicker } from './ModelPicker.jsx'
@@ -40,87 +40,51 @@ function useConfigWriter(config, onConfigChanged) {
   }, [config, onConfigChanged, actions])
 }
 
-export function Settings({ setup, firstUse = false, status, defaultOpen, onConfigChanged }) {
-  const { t, err, rev } = useAdmin()
-  const [othersOpen, setOthersOpen] = useState(false)
-  // Models switched inside a conversation are written back to the config, which bumps rev.
-  const config = useResource(adminApi.config, { rev })
+export function Settings({ compatible, setup, firstUse, status, config, advanced, onConfigChanged, children }) {
+  const { t, err } = useAdmin()
   const models = useResource(adminApi.models)
   const write = useConfigWriter(config, onConfigChanged)
-
+  const needsMain = status.data?.main?.state !== 'ok'
   return (
-    <Section title={t('settings.title')} defaultOpen={defaultOpen}>
-      <AsyncBlock resource={config} t={t} errorText={err}>
-        {cfg => (
-          <>
-            {/* First use: one path only, step 1 (models) then step 2 (create); the rest folds. */}
-            {firstUse ? <p className="tda-step">{t('settings.firstUse.step1')}</p> : null}
-            <ModelsBlock
-              cfg={cfg}
-              models={models}
-              write={write}
-              emphasize={setup || !cfg.mainModel || !cfg.channelModel}
-              firstUse={firstUse}
-            />
-            {firstUse ? <p className="tda-step">{t('settings.firstUse.step2')}</p> : null}
-            {firstUse ? <MainBinding status={status} onChanged={onConfigChanged} emphasize /> : null}
-            {firstUse ? (
-              <button type="button" className="tda-disclosure" aria-expanded={othersOpen} onClick={() => setOthersOpen(v => !v)}>
-                <ChevronGlyph className="tda-section-chevron" />
-                {t('settings.firstUse.other')}
-              </button>
-            ) : null}
-            {!firstUse || othersOpen ? (
-              <>
-                <div className="tda-subhead tda-subhead-title">{t('settings.operation')}</div>
-                <div className="tda-settings-grid tda-operation">
-                  <div className="tda-rows">
-                    {!firstUse ? <MainBinding status={status} onChanged={onConfigChanged} emphasize={setup} /> : null}
-                    <ToggleRow cfg={cfg} write={write} />
-                    <NumberRow field="budgetDaily" cfg={cfg} write={write} />
-                  </div>
-                  <PaceCard cfg={cfg} write={write} pace={status?.data?.pace} />
-                </div>
-                <div className="tda-subhead tda-subhead-title">{t('settings.display')}</div>
-                <div className="tda-settings-grid tda-display">
-                  <BadgesRow />
-                  <RemoteIconsRow />
-                  <PreviewRow />
-                </div>
-                <MoreSettings cfg={cfg} write={write} />
-              </>
-            ) : null}
-            <TelemetryCard cfg={cfg} write={write} />
-          </>
-        )}
-      </AsyncBlock>
-    </Section>
+    <AsyncBlock resource={config} t={t} errorText={err}>
+      {cfg => advanced ? (
+        <MoreSettings compatible={compatible} cfg={cfg} write={write} />
+      ) : (
+        <div className="tda-general">
+          {compatible && !firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
+          {firstUse && <p className="tda-step">{t('settings.firstUse.step1')}</p>}
+          <ModelsBlock cfg={cfg} models={models} write={write} emphasize={setup || !cfg.mainModel || !cfg.channelModel} />
+          {firstUse && <p className="tda-step">{t('settings.firstUse.step2')}</p>}
+          {needsMain && <MainBinding status={status} onChanged={onConfigChanged} emphasize />}
+          {compatible && firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
+          <div className="tda-rows">
+            <ToggleRow cfg={cfg} write={write} />
+            {compatible && <NumberRow field="budgetUnits" cfg={cfg} write={write} />}
+          </div>
+          {children}
+          <div className="tda-rows">
+            <BadgesRow />
+            <RemoteIconsRow />
+            <PreviewRow />
+          </div>
+          <TelemetryCard cfg={cfg} write={write} />
+        </div>
+      )}
+    </AsyncBlock>
   )
 }
 
-function ModelsBlock({ cfg, models, write, emphasize, firstUse }) {
+function ModelsBlock({ cfg, models, write, emphasize }) {
   const { t } = useAdmin()
-  const level = cfg.intensity
   return (
     <div className="tda-models" data-emphasize={emphasize ? 'true' : undefined}>
       <div className="tda-subhead">
         <span className="tda-subhead-title">{t('settings.models.title')}</span>
-        <span className="tda-subhead-desc">{t(cfg.mainModel && cfg.channelModel ? 'settings.models.descReady' : 'settings.models.desc')}</span>
       </div>
       <div className="tda-settings-grid">
         <ModelRow cfg={cfg} models={models} write={write} field="mainModel" />
         <ModelRow cfg={cfg} models={models} write={write} field="channelModel" />
       </div>
-      {firstUse ? (
-        <div className="tda-after">
-          <span className="tda-strong">{t('settings.after.title')}</span>
-          <ul>
-            <li>{t('settings.after.create')}</li>
-            <li>{t('settings.after.run', { level: t(`intensity.${level}`), budget: cfg.budgetDaily })}</li>
-            <li>{t('settings.after.conversations')}</li>
-          </ul>
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -133,9 +97,6 @@ function ModelRow({ cfg, models, write, field }) {
   return (
     <FieldRow
       label={t(`settings.${field}.label`)}
-      description={t(`settings.${field}.desc`)}
-      details={t(`settings.${field}.syncNote`)}
-      detailsLabel={t('common.more')}
       render={ids => (
         <ModelPicker
           models={models}
@@ -228,7 +189,7 @@ function MainBinding({ status, onChanged, emphasize }) {
           </span>
         ) : null}
       />
-      {ok ? null : <p className="tda-effects">{effects.join(' ')}</p>}
+      {ok || state === 'never-created' ? null : <p className="tda-effects">{effects.join(' ')}</p>}
     </div>
   )
 }
@@ -239,7 +200,6 @@ function PreviewRow() {
   return (
     <FieldRow
       label={t('preview.label')}
-      description={t('preview.desc')}
       render={ids => <Switch checked={!!on} onChange={value => actions.setPreview(value)} labelledBy={ids.labelId} describedBy={ids.descId} />}
     />
   )
@@ -251,7 +211,6 @@ function BadgesRow() {
   return (
     <FieldRow
       label={t('badges.label')}
-      description={t('badges.desc')}
       render={ids => <Switch checked={!!on} onChange={value => actions.setBadges(value)} labelledBy={ids.labelId} describedBy={ids.descId} />}
     />
   )
@@ -265,7 +224,6 @@ function RemoteIconsRow() {
   return (
     <FieldRow
       label={t('remoteIcons.label')}
-      description={t('remoteIcons.desc')}
       render={ids => <Switch checked={on} onChange={value => flag.set(value)} labelledBy={ids.labelId} describedBy={ids.descId} />}
     />
   )
@@ -277,7 +235,6 @@ function ToggleRow({ cfg, write }) {
   return (
     <FieldRow
       label={t('settings.enabled.label')}
-      description={t('settings.enabled.desc')}
       render={ids => (
         <Switch
           checked={cfg.enabled !== false}
@@ -291,16 +248,28 @@ function ToggleRow({ cfg, write }) {
   )
 }
 
+function ZoneRow({ cfg, write }) {
+  const { t, err, localeId } = useAdmin()
+  const [save, run] = useSaveState()
+  const zone = cfg.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  const options = useMemo(() => [...new Set([zone, 'UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])]
+    .map(value => ({ value, label: zoneLabel(value, localeId) })), [zone, localeId])
+  return <FieldRow label={t('usage.zone')} render={ids => (
+    <Select value={zone} labelledBy={ids.labelId} options={options} onChange={timeZone => run(() => write({ timeZone }))} />
+  )} aside={<SaveState state={save} t={t} errorText={err} />} />
+}
+
 function NumberRow({ field, cfg, write }) {
   const { t, err } = useAdmin()
   const [save, run] = useSaveState()
   return (
     <FieldRow
-      label={t(`field.${field}.label`)}
-      description={t(`field.${field}.desc`)}
+      label={cfg.paceOverrides?.includes(field) ? t('pace.manual', { label: t(`field.${field}.label`) }) : t(`field.${field}.label`)}
       render={ids => (
         <NumberField
           field={field}
+          commitEqual={BASE_FIELDS.includes(field)}
+          disabled={save.phase === 'saving' && BASE_FIELDS.includes(field)}
           value={cfg[field]}
           t={t}
           labelledBy={ids.labelId}
@@ -308,12 +277,17 @@ function NumberRow({ field, cfg, write }) {
           onCommit={value => run(() => write({ [field]: value })).then((ok) => { if (!ok) throw new Error('save failed') })}
         />
       )}
-      aside={<SaveState state={save} t={t} errorText={err} />}
+      aside={<>
+        {cfg.paceOverrides?.includes(field) && <button type="button" className="tda-link" disabled={save.phase === 'saving'}
+          aria-label={t('pace.resume', { label: t(`field.${field}.label`) })}
+          onClick={() => run(() => write({ restorePace: field }))}>{t('pace.reset')}</button>}
+        <SaveState state={save} t={t} errorText={err} />
+      </>}
     />
   )
 }
 
-function MoreSettings({ cfg, write }) {
+function MoreSettings({ compatible, cfg, write }) {
   const { t, err } = useAdmin()
   const [open, setOpen] = useState(false)
   const [langSave, runLang] = useSaveState()
@@ -326,17 +300,16 @@ function MoreSettings({ cfg, write }) {
       </button>
       {open ? (
         <div id={bodyId} className="tda-settings-grid">
-          <details className="tda-base-pace">
+          {compatible && <details className="tda-base-pace">
             <summary>{t('pace.base')}</summary>
             <div className="tda-settings-grid tda-rows-nested">
-              <span className="tda-row-desc">{t('pace.baseHint')}</span>
               {BASE_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
             </div>
-          </details>
+          </details>}
           {MORE_NUMBER_KEYS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
+          {compatible && <ZoneRow cfg={cfg} write={write} />}
           <FieldRow
             label={t('field.outputLanguage.label')}
-            description={t('field.outputLanguage.desc')}
             render={ids => (
               <Select
                 value={cfg.outputLanguage ?? 'auto'}

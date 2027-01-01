@@ -14,7 +14,7 @@ import { useEffect, useId, useRef, useState } from 'react'
  */
 export function TextField({
   value, parse, onCommit, multiline = false, rows = 3, disabled, placeholder, label, labelledBy, describedBy,
-  className, inputMode, monospace = false, width,
+  className, inputMode, monospace = false, width, commitEqual = false,
 }) {
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState(null)
@@ -30,7 +30,8 @@ export function TextField({
   const shown = draft ?? value
 
   const commit = async () => {
-    if (draft === null || draft === value) {
+    if (committing.current) return
+    if (draft === null || (!commitEqual && draft === value)) {
       setDraft(null)
       setError(null)
       return
@@ -76,7 +77,8 @@ export function TextField({
         setError(null)
       } else if (event.key === 'Enter' && (!multiline || event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
         event.preventDefault()
-        void commit()
+        if (commitEqual) event.currentTarget.blur()
+        else void commit()
       }
     },
   }

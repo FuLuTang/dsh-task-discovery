@@ -10,7 +10,7 @@
 
 /**
  * @typedef {import('./core/types.js').TdRelay} TdRelay
- * @typedef {{turn:number, texts:string[], seenStart:boolean, nothingNew?:boolean}} TurnBuf
+ * @typedef {{turn:number, texts:string[], seenStart:boolean, nothingNew?:boolean, urgentNote?:string, background?:boolean}} TurnBuf
  */
 
 /** Most characters of one relayed turn's text; the rest stays in the channel conversation. */
@@ -80,10 +80,10 @@ export function stoppedByGuard(reason) {
 /**
  * @param {object} deps
  * @param {(sid:string)=>{id:string, name:string}|undefined} deps.channelOf channel whose conversation this is
- * @param {(sid:string, turn:number)=>{skip:boolean, origin:'plugin'|'user'|'other', batch?:boolean}} deps.turnInfo read before the turn's end is processed elsewhere
+ * @param {(sid:string, turn:number)=>{skip:boolean, origin:'plugin'|'user'|'other', question?:string}} deps.turnInfo read before the turn's end is processed elsewhere
  * @param {(sid:string, turn:number)=>string[]|null} [deps.readTurnTexts] texts of a turn from the session log (turns that started before this instance)
  * @param {(content:any)=>string} deps.extractText text blocks of an assistant message
- * @param {(relay:TdRelay, ctx:{guardStopped:boolean, nothingNew:boolean, batch?:boolean})=>void} deps.onRelay
+ * @param {(relay:TdRelay, ctx:{guardStopped:boolean, nothingNew:boolean})=>void} deps.onRelay
  * @param {()=>number} deps.now
  * @param {()=>string} deps.newId
  */
@@ -137,22 +137,40 @@ export function createRelayCollector(deps) {
     // one switched off midway relays what it had already written.
     if (reason?.kind === 'blocked' && !texts.length) return
     const error = describeTurnEnd(reason)
+    const nothingNew = Boolean(buf?.nothingNew && buf.turn === data.turn && !error)
+    const marked = !error && !nothingNew && texts.length && buf?.turn === data.turn ? buf : undefined
+    const note = marked?.urgentNote
+    const body = [note, info.question && `Question: ${info.question}`, ...texts].filter(Boolean).join('\n\n')
     const relay = {
       id: deps.newId(),
       channelId: channel.id,
       name: channel.name,
       at: deps.now(),
-      text: clipRelayText(texts.join('\n\n')),
+      text: clipRelayText(body),
+      urgent: Boolean(note),
+      ...(marked?.background && !note ? { background: true } : {}),
       error,
       origin: info.origin,
     }
-    // td_nothing_new holds only for a turn that ended normally.
-    const nothingNew = Boolean(buf?.nothingNew && buf.turn === data.turn && !error)
-    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason), nothingNew, ...(info.batch ? { batch: true } : {}) })
+    deps.onRelay(relay, { guardStopped: stoppedByGuard(reason), nothingNew })
   }
 
   return {
     onEvent,
+    /** @param {string} sid */
+    markBackground(sid) {
+      const buf = turns.get(sid)
+      if (!buf || buf.nothingNew || buf.urgentNote) return false
+      buf.background = true
+      return true
+    },
+    /** @param {string} sid @param {string} note */
+    markUrgent(sid, note) {
+      const buf = turns.get(sid)
+      if (!buf || buf.nothingNew || !note.trim()) return false
+      buf.urgentNote = note
+      return true
+    },
     /**
      * td_nothing_new: mark the session's running turn (its tool call is
      * already logged, so the turn is known). False when no turn is open.

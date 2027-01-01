@@ -93,13 +93,14 @@ export function inSafeTriangle(p, apex, a, b) {
 
 /**
  * Bridge triangle from the point where the pointer left the row to the card's near edge. The
- * card starts 12px right of the pointer, so the edge is widened leftwards to the leave point:
- * a straight-down or diagonal crossing of the 4px gap is covered too.
+ * card starts 12px beside the pointer (right or flipped left), so the near edge is widened
+ * across the leave point on both sides: a straight-down or diagonal crossing of the 4px gap is
+ * covered regardless of which side the card landed on.
  * @returns {[{x:number,y:number},{x:number,y:number},{x:number,y:number}]}
  */
 export function bridgeTriangle(apex, cardRect, anchorRect) {
   const [a, b] = nearEdge(cardRect, anchorRect)
-  return [apex, { x: Math.min(a.x, apex.x - 4), y: a.y }, b]
+  return [apex, { x: Math.min(a.x, apex.x - 4), y: a.y }, { x: Math.max(b.x, apex.x + 4), y: b.y }]
 }
 
 /** The card edge facing the row (top edge when the card is below, bottom edge when above). */

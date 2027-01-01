@@ -71,9 +71,10 @@ export function Dock(props) {
   const [feedback, setFeedback] = useState(null)
   const closeFeedback = useCallback(() => setFeedback(null), [])
   useEffect(closeFeedback, [sessionId, preview, closeFeedback])
-  const reasons = feedback && Portal ? <ReasonRow key={feedback.id} feedback={feedback} Portal={Portal} t={t} close={closeFeedback} /> : null
-
   const focusComposer = useCallback(() => actions.focusInput(sessionId), [actions, sessionId])
+  const presenceRef = useRef(null)
+  const reasons = feedback && Portal ? <ReasonRow key={feedback.id} feedback={feedback} Portal={Portal} t={t} close={closeFeedback}
+    dockRef={presenceRef} focusComposer={focusComposer} /> : null
 
   // After a removal the next entry slides under the resting pointer; pointer clicks on entry
   // bodies are briefly ignored (rules in ui/input-guard.js). × and ↗ stay live.
@@ -128,7 +129,7 @@ export function Dock(props) {
 
   // A quick second click right after a removal lands on the row that slid into place: ignore
   // pointer clicks on × too, with the same rule as the fill button (keyboard never blocked).
-  const dismiss = useCallback((item, _index, info) => {
+  const dismiss = useCallback((item, index, info) => {
     if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
       return false
     }
@@ -143,7 +144,7 @@ export function Dock(props) {
     }
     const accepted = !item.sample && actions.markSkipped(item.id, sessionId, info?.reason === 'not-interested' ? 'not-interested' : 'skip')
     if (info?.reason === 'not-interested' && info.rect) {
-      setFeedback({ id: item.id, accepted, rect: info.rect, sample: item.sample, keyboard: info.keyboard })
+      setFeedback({ id: item.id, index, accepted, rect: info.rect, sample: item.sample, keyboard: info.keyboard })
     }
     if (item.sample) {
       // Removal demo: the next sample from the reserve slides in (cycling).
@@ -198,7 +199,6 @@ export function Dock(props) {
     return () => clearTimeout(timer)
   }, [presence])
   // flex gap of DSH's composer stack: collapsed, the wrapper also takes back its gap.
-  const presenceRef = useRef(null)
   const [stackGap, setStackGap] = useState(0)
   useLayoutEffectSafe(() => {
     const parent = presenceRef.current?.parentElement

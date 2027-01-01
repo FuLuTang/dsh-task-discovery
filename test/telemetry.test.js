@@ -191,12 +191,16 @@ test('当天点踩立即记结局，原因合并；七天后仍只计快照，�
   assert.equal(store.getEvent(second.id).status, 'active')
   await service.observe(second, { action: 'seen' })
   await service.observe(second, { action: 'link_click' })
+  await service.observe(second, { action: 'link_click' })
+  service.count('clicks_new_chat'); service.count('clicks_existing_chat')
   await ops.transitionEventOp(store, { id: second.id, to: 'invalid', reason: 'closed-by-agent', closeReason: 'done' })
   clock.at += DAY; await service.tick()
   const end = daily(posts[2]); assert.equal(end.items.length, 1)
   assert.equal(end.items[0].verified_days, '8_plus'); assert.equal(end.items[0].seen_count, 2)
   assert.equal(end.items[0].close_reason, 'done'); assert.equal(end.items[0].outcome, 'closed_by_agent')
   assert.equal(end.items[0].link_click, true); assert.equal(end.discovery_clicked, 0)
+  assert.equal(end.title_link_clicks, 2); assert.equal(end.link_clicks, 1)
+  assert.equal(end.clicks_new_chat, 1); assert.equal(end.clicks_existing_chat, 1)
 })
 
 test('列表/池满与复推、线索转条目、空转、回顾和队列增量只计事实', async t => {
@@ -225,7 +229,7 @@ test('列表/池满与复推、线索转条目、空转、回顾和队列增量�
   assert.equal(d.feedbackDropped, 4); assert.equal(d.pendingRelaysDropped, 4)
   assert.equal(d.channels.find(c => c.kind === 'conversation').quiet_reports, 1)
   assert.deepEqual(d.review_calls, { opening: 5 }); assert.equal(d.review_asks, 2)
-  assert.equal(d.intensity, 'balanced'); assert.equal(d.budget_daily, 300)
+  assert.equal(d.intensity, 'balanced'); assert.equal(d.budget_units, 13_000_000)
   for (const k of ['guard_time', 'other_ws_open_failed', 'main_compactions', 'reserve_throttled']) assert.equal(d[k], 1)
   assert.doesNotMatch(JSON.stringify(d), /Private|clean_status/)
 })
@@ -321,12 +325,18 @@ test('等待模型时关闭：取消清洗，迟到的结果不能发出或恢�
 test('大包拆分后按白名单剥离未知字段，保留每行一次和首片总计', async t => {
   const { read } = await setup(t)
   const day = (await read()).days['2026-12-31']
+  day.schema = 'NEVER_SEND'
+  const [whole] = batches(day)
+  assert.equal(daily(whole).schema, 1)
+  assert.ok(whole.some(e => e.event === 'td_milestone'))
+  for (const e of whole) if (e.event === 'td_milestone') assert.ok(!('schema' in e.properties))
   for (let i = 0; i < 1800; i++) day.items[i] = { trigger: 'NEVER_SEND', prompt: 'NEVER_SEND', outcome: 'clicked', kind: 'discovery' }
   const chunks = batches(day)
   assert.ok(chunks.length > 1)
   assert.equal(chunks.reduce((sum, c) => sum + daily(c).items.length, 0), 1800)
   assert.equal(daily(chunks[0]).discovery_clicked, 1800)
   for (const chunk of chunks) {
+    assert.equal(daily(chunk).schema, 1)
     assert.ok(Buffer.byteLength(JSON.stringify(chunk)) + 128 <= 512 * 1024)
     assert.doesNotMatch(JSON.stringify(chunk), /NEVER_SEND/)
   }

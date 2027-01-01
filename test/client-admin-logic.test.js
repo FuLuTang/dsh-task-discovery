@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { EXTRA_PRESETS, INTENSITY_EXTRA_KEYS, INTENSITY_KEYS, PRESETS } from '../client/src/admin/presets.js'
+import { EXTRA_PRESETS, INTENSITY_EXTRA_KEYS, INTENSITY_KEYS, PRESETS, presetChanges } from '../client/src/admin/presets.js'
 import { INTENSITY_EXTRA_KEYS as HOST_EXTRA_KEYS, INTENSITY_EXTRA_PRESETS as HOST_EXTRA_PRESETS, INTENSITY_KEYS as HOST_INTENSITY_KEYS, INTENSITY_PRESETS as HOST_PRESETS } from '../host/core/config-schema.js'
 import {
   NUMBER_UNITS, dateInputToEpoch, formatArgv, modelKey, newScriptId,
@@ -19,6 +19,12 @@ test('presets match the CONTRACT table and the Host', () => {
   assert.deepEqual(PRESETS, HOST_PRESETS)
   assert.deepEqual(INTENSITY_EXTRA_KEYS, HOST_EXTRA_KEYS)
   assert.deepEqual(EXTRA_PRESETS, HOST_EXTRA_PRESETS)
+})
+
+test('preset confirmation notices same-value manual edits for same-preset reset', () => {
+  const config = { ...PRESETS.balanced, ...EXTRA_PRESETS.balanced, paceOverrides: ['scriptIntervalMin'] }
+  assert.deepEqual(presetChanges(config, 'balanced'), [{ key: 'scriptIntervalMin', from: 60, to: 60 }])
+  assert.deepEqual(presetChanges(config, 'active').map(row => row.key), ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'investigationsPerDay'])
 })
 
 test('parseNumberField reads integers; the range is the Host\'s', () => {
@@ -113,10 +119,8 @@ test('queue scopes skip excluded and internal workspaces but keep orphan lists',
   assert.equal(scopes[2].title, 'w3')
 })
 
-import { presetChanges } from '../client/src/admin/presets.js'
-
 test('presetChanges lists only the values a level would overwrite', () => {
-  const cfg = { ...PRESETS.balanced, ...EXTRA_PRESETS.balanced, quietWakeHours: 9, budgetDaily: 500 }
+  const cfg = { ...PRESETS.balanced, ...EXTRA_PRESETS.balanced, quietWakeHours: 9, budgetUnits: 500 }
   assert.deepEqual(presetChanges(cfg, 'balanced'), [
     { key: 'quietWakeHours', from: 9, to: 6 },
   ])

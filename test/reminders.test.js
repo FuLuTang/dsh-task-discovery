@@ -46,7 +46,7 @@ async function setup({ userTurn = false, dir = '/ws' } = {}) {
 test('writing rules live on the suggestion tools and their fields; the role section does not repeat them', async () => {
   const { spec } = await setup()
   const c = spec('td_event_create')
-  for (const rule of [/One suggestion per task/, /a weekday is enough within a week; use a date beyond it/, /Avoid relative dates/, /rewrite the title and detail from scratch/, /check what it found against the original item/]) {
+  for (const rule of [/One suggestion per task/, /a weekday is enough within a week; use a date beyond it/, /Avoid relative dates/, /rewrite the title and detail from scratch/, /Verify uncertain claims against the original or another reliable source/]) {
     assert.match(c.description, rule)
   }
   assert.doesNotMatch(c.parameters.title.description, /200 visible characters/)

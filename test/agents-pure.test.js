@@ -16,7 +16,7 @@ import { buildMainWakeContext } from '../host/core/wake.js'
 import { defaultState } from '../host/store.js'
 
 const NOW = Date.UTC(2026, 11, 4, 12)
-const CFG = { budgetDaily: 10, guardCalls: 3, guardMin: 40 }
+const CFG = { budgetUnits: 10, guardCalls: 3, guardMin: 40 }
 
 test('output language: explicit setting wins, auto follows host zh*, else English', () => {
   assert.equal(resolveOutputLanguage('en', 'zh'), 'en')
@@ -43,6 +43,12 @@ test('plugin wake message: feedback only (state lives in the standing context); 
   assert.doesNotMatch(text, /Discovery request/)
   const disc = renderMainWakeMessage({ source: 'discovery', wakeContext, firstDiscovery: true, tz: 0 })
   assert.match(disc, /first run/)
+  for (const [source, firstDiscovery] of [['discovery', true], ['discovery', false], ['report', false], ['feedback', false]]) {
+    const feedback = [...wakeContext.feedback, { kind: 'skipped', eventId: 'ev_2', reason: 'not-interested', downReason: 'timing', at: NOW, linkOpenedAt: NOW - 3600000 }]
+    const message = renderMainWakeMessage({ source, firstDiscovery, wakeContext: { ...wakeContext, feedback }, tz: 0 })
+    assert.equal(message.split('clicked ev_1').length, 2)
+    assert.equal(message.split('not-interested ev_2 linkOpenedAt="2026-12-04 11:00" (1h ago) reason=timing').length, 2)
+  }
   assert.notEqual(discoveryRequest(true), discoveryRequest(false))
   assert.ok(discoveryRequest(false).includes(DISCOVERY_REACH))
   const ctx = renderMainContext({ notes: 'n', language: 'zh', maxItems: 3, listCap: 6 })
@@ -71,22 +77,19 @@ test('channel instructions', () => {
   assert.match(renderChannelInstructions({ name: 'Conv', instructions: '', builtin: 'conversation' }), /built-in conversation channel/)
 })
 
-test('usage delta and turn meter: guard by calls, wrap-up notice once', () => {
-  assert.deepEqual(usageDelta({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 100 }), { calls: 1, inputTokens: 10, outputTokens: 5, cacheReadTokens: 100 })
-  assert.deepEqual(usageDelta(undefined), { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 })
+test('usage delta and turn meter: only the single-turn guard can cancel', () => {
+  assert.deepEqual(usageDelta({ inputTokens: 10, outputTokens: 5, cacheReadTokens: 100 }), { calls: 1, inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 0, unknown: 0 })
+  assert.deepEqual(usageDelta(undefined), { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, unknown: 1 })
   let m = newTurnMeter(NOW)
-  let r = meterAssistantMessage(m, { usage: { inputTokens: 1, outputTokens: 1 }, now: NOW, dailyCallsBefore: 8, config: CFG })
+  let r = meterAssistantMessage(m, { usage: { inputTokens: 1, outputTokens: 1 }, now: NOW, config: CFG })
   assert.equal(r.cancel, false)
-  assert.equal(r.wrapUp, false)
-  r = meterAssistantMessage(r.meter, { usage: {}, now: NOW, dailyCallsBefore: 9, config: CFG })
-  assert.equal(r.wrapUp, true, 'crossing the daily cap asks to wrap up')
+  r = meterAssistantMessage(r.meter, { usage: { inputTokens: 10 }, now: NOW, config: CFG })
   assert.equal(r.cancel, false, 'the daily cap never cancels')
-  r = meterAssistantMessage(r.meter, { usage: {}, now: NOW, dailyCallsBefore: 9, config: CFG })
-  assert.equal(r.wrapUp, false, 'only once')
+  r = meterAssistantMessage(r.meter, { usage: { inputTokens: 1 }, now: NOW, config: CFG })
   assert.equal(r.cancel, true, 'guardCalls=3 reached')
   assert.equal(r.meter.guardTripped, 'calls')
   m = r.meter
-  r = meterAssistantMessage(m, { usage: {}, now: NOW, dailyCallsBefore: 0, config: CFG })
+  r = meterAssistantMessage(m, { usage: {}, now: NOW, config: CFG })
   assert.equal(r.cancel, false, 'cancel is requested once')
 })
 
@@ -290,11 +293,11 @@ test('revision 5 prompts: channels are sources of information, the main agent co
   assert.match(MAIN_ROLE_SECTION, /join facts from several sources/)
   assert.match(MAIN_ROLE_SECTION, /Discoveries tell the user something they would not look at themselves but that would change what they do next/)
   assert.match(MAIN_ROLE_SECTION, /confirmed by reading the material, not guessed/)
-  assert.match(MAIN_ROLE_SECTION, /not the end when the change may bear on something else/)
+  assert.match(MAIN_ROLE_SECTION, /Open leads inform reviews without setting the agenda/)
   assert.match(CHANNEL_ROLE_SECTION, /read what changed/)
   assert.match(MAIN_ROLE_SECTION, /link it on the words of the title/)
-  assert.match(MAIN_ROLE_SECTION, /ask the channels that hold the material \(td_channel_ask; when it spans several, ask each, at the same time if you like\) and compare their answers yourself/)
-  assert.match(MAIN_ROLE_SECTION, /Material that no channel holds you can look at yourself; when you keep needing the same material, make it a channel/)
+  assert.match(MAIN_ROLE_SECTION, /Connect findings across sources\./)
+  assert.match(MAIN_ROLE_SECTION, /Make recurring sources into channels\./)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)
   assert.match(MAIN_ROLE_SECTION, /archived main conversation never fires/)
   assert.match(MAIN_ROLE_SECTION, /Do not create scheduled tasks for any other conversation/)
@@ -322,15 +325,17 @@ test('material sources are sources; credential files are not read', () => {
 test('equipping and trying a channel: tools for its content, text-only file reading, retry after any change', () => {
 })
 
-test('channel reports carry the content itself, not only conclusions or dates; length follows the content', () => {
+test('channel reports carry evidence at every priority and are context by default', () => {
   assert.match(CHANNEL_ROLE_SECTION, /The main agent mostly does not read this source itself; your reports are most of what it knows of it/)
   assert.match(CHANNEL_ROLE_SECTION, /a report carries the content itself, not only your conclusions: who said what, the exact requests and conditions, numbers, decisions, open questions, the key passages/)
   assert.match(CHANNEL_ROLE_SECTION, /Dates and deadlines are one kind of such content among others/)
   assert.match(CHANNEL_ROLE_SECTION, /people and how they relate to the user, what others are waiting for the user to do, changes to plans or requirements, contradictions and gaps, and progress all count/)
-  assert.match(CHANNEL_ROLE_SECTION, /Its length follows the content: much new content makes a long report; when nothing is new that the main agent needs to know, call td_nothing_new and end with one sentence\. If anything is new, even something that needs no action from the user, write the report as usual and do not call it\./)
+  assert.match(CHANNEL_ROLE_SECTION, /Use td_mark_urgent for urgent reports, td_mark_background for context alone, and no flag for normal reports\. Reserve td_nothing_new for no new information\./)
   assert.match(CHANNEL_ROLE_SECTION, /cut after about 16,000 characters and an answer after about 24,000/)
-  assert.match(MAIN_ROLE_SECTION, /Reading the content is mostly left to the channels, because they read it cheaply and the raw content stays out of your conversation/)
-  assert.match(MAIN_ROLE_SECTION, /When you need to check the original, you can look at it yourself\./)
+  assert.match(MAIN_ROLE_SECTION, /Channels handle routine reading\./)
+  assert.match(MAIN_ROLE_SECTION, /Treat reports as context by default\./)
+  assert.match(MAIN_ROLE_SECTION, /You can ask channels \(td_channel_ask\) or inspect the material directly\./)
+  assert.match(MAIN_ROLE_SECTION, /Opening a title link counts as use/)
   assert.doesNotMatch(MAIN_ROLE_SECTION, /You never see a source yourself|channels' job/)
 })
 

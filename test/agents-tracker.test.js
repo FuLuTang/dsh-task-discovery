@@ -11,7 +11,7 @@ import { fitList } from '../host/tools-channel.js'
 import { defaultState } from '../host/store.js'
 import { newChannel } from '../host/core/channels.js'
 
-const CFG = { budgetDaily: 100, guardCalls: 100, guardMin: 40 }
+const CFG = { budgetUnits: 100, guardCalls: 100, guardMin: 40 }
 
 function harness(headers = {}) {
   let t = 1000
@@ -21,7 +21,6 @@ function harness(headers = {}) {
   const tracker = createTurnTracker({
     now: () => t,
     onUsage: (d) => usage.push(d),
-    todayCalls: () => usage.length,
     cancel: (sid) => cancelled.push(sid),
     onEnd: (r) => ended.push(r.sessionId),
   })

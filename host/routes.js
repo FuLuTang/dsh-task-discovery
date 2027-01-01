@@ -3,6 +3,7 @@
 // becomes a JSON error response; nothing propagates to the web server.
 
 import { computeConfigState, runsScriptRounds } from './core/config-schema.js'
+import { API_REVISION } from './core/api-revision.js'
 import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
 import { DETAIL_TIMES, SENT_DELAYS } from './core/telemetry-fields.js'
@@ -11,7 +12,7 @@ import { activeRules } from './core/cli-allow.js'
 import { findBrandIcon, findColorIcon, iconAssets } from './icon-assets.js'
 import { i18nAsset } from './i18n-assets.js'
 import { dailyStatus, systemTzOffset, usageReport } from './core/budget.js'
-import { nextScriptRoundAt } from './core/due.js'
+import { earliestProbeAt } from './core/due.js'
 import { isFiniteNumber, isPlainObject, makeId } from './core/util.js'
 import { ConfigValidationError } from './config.js'
 import { StoreError } from './store.js'
@@ -466,6 +467,8 @@ export function createApiHandler(deps) {
       path: new RegExp(`^/items/([^/]+)/${action}$`),
       async handle(/** @type {RouteCtx} */ { params, url, store, body, config }) {
         const id = decodeParam(params[0])
+        const epoch = [2, 3].includes(config.get().telemetryLevel) ? consentEpoch : -1
+        const page = action === 'click' ? asObject(await body()).page : undefined
         const workspaceId = await sessionWorkspace(url)
         // skip: reason 'skip' (default, also with no body) or 'not-interested'.
         let reason = null
@@ -476,6 +479,10 @@ export function createApiHandler(deps) {
         }
         const res = await ops.transitionEventOp(store, { id, to: action === 'click' ? 'clicked' : 'skipped', reason, workspaceId, actor: 'ui' })
         if (!res.ok) throw opError(res)
+        if (res.changed && epoch === consentEpoch && [2, 3].includes(config.get().telemetryLevel)) {
+          if (page === 'new') hooks.telemetry?.count?.('clicks_new_chat')
+          if (page === 'existing') hooks.telemetry?.count?.('clicks_existing_chat')
+        }
         const early = earlySends.get(id)
         if (early && res.event.status === 'clicked' && res.changed) {
           await ops.observeOp(store, { id, ...early.observation, tz })
@@ -500,7 +507,9 @@ export function createApiHandler(deps) {
     },
     {
       method: 'POST', path: /^\/presence$/,
-      async handle({ store }) {
+      async handle({ store, config, body }) {
+        const { timeZone } = asObject(await body())
+        if (timeZone && !config.get().timeZone) await config.update({ timeZone }, { actor: 'system' })
         await ops.presenceOp(store, true)
         return { ok: true }
       },
@@ -512,19 +521,25 @@ export function createApiHandler(deps) {
         const st = status(store, config)
         const s = store.getState()
         const t = now()
-        const pace = ops.currentPace(store, st.cfg, t, tz).status
+        const pace = ops.currentPace(store, st.cfg, t, tz)
+        // Quiet and background relays are context, not reports waiting for action.
+        const pending = s.pendingRelays.filter(r => !r.quiet && !r.background && Number.isFinite(r.at))
         return {
-          pace,
+          pace: pace.status,
+          oldestPendingAt: pending.length ? Math.min(...pending.map(r => r.at)) : null,
           state: st.state,
           problems: st.problems,
-          budgetExhausted: dailyStatus(s.usage, st.cfg.budgetDaily, t, tz).exhausted,
+          budgetExhausted: dailyStatus(s.usage, st.cfg.budgetUnits, t, st.cfg.timeZone || tz).exhausted,
+          lastCompaction: s.lastCompaction,
+          mainLastCompactedAt: s.mainLastCompactedAt,
           mainSessionId: s.mainSessionId,
           main: mainOf(s),
           frozen: mainOf(s).state !== 'ok',
           lastScriptRoundAt: s.lastScriptRoundAt,
-          nextScriptRoundAt: nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace.effective.scriptIntervalMin, now: t, operational: runsScriptRounds(st.state, st.problems) }),
+          nextScriptRoundAt: runsScriptRounds(st.state, st.problems) ? earliestProbeAt(store.listChannels(), s, pace, t) : null,
           lastDiscoveryAt: s.lastDiscoveryAt,
           roundRunning: st.roundRunning,
+          api: API_REVISION,
           version,
         }
       },
@@ -662,7 +677,20 @@ export function createApiHandler(deps) {
     {
       method: 'GET',
       path: /^\/channels$/,
-      handle: ({ store }) => ({ channels: store.listChannels().filter((c) => !c.deleted).sort((a, b) => a.createdAt - b.createdAt).map(channelView) }),
+      handle: ({ store, config }) => {
+        const { localPace } = ops.currentPace(store, config.get(), now(), tz)
+        const channels = store.listChannels().filter(c => !c.deleted).sort((a, b) => a.createdAt - b.createdAt)
+        return { channels: channels.map(c => {
+          const pace = localPace(c)
+          const conversation = c.builtin === 'conversation'
+          const probes = conversation || c.scripts.length > 0
+          const effectivePendingHours = conversation ? pace.conversationWakeHours : probes ? pace.minWakeIntervalMin / 60 : null
+          const effectiveQuietHours = c.builtin ? null : pace.quietWakeHours
+          return { ...channelView(c), effectiveScriptMin: probes ? pace.scriptIntervalMin : null,
+            effectivePendingHours, effectiveQuietHours,
+            effectiveWakeHours: c.builtin || c.pending.length ? effectivePendingHours : effectiveQuietHours }
+        }) }
+      },
     },
     {
       method: 'POST',
@@ -770,7 +798,7 @@ export function createApiHandler(deps) {
     {
       method: 'GET',
       path: /^\/usage$/,
-      handle: ({ store, config }) => usageReport(store.getState().usage, config.get().budgetDaily, now(), tz),
+      handle: ({ store, config }) => usageReport(store.getState().usage, config.get().budgetUnits, now(), config.get().timeZone || tz),
     },
     {
       method: 'GET',

@@ -2,12 +2,34 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { createApiHandler, API_PREFIX } from '../host/routes.js'
+import { API_REVISION } from '../host/core/api-revision.js'
 import { createStore, createMemoryBackend } from '../host/store.js'
 import { createConfigService, storeConfigBackend } from '../host/config.js'
 import * as ops from '../host/ops.js'
+import { eventOutcome } from '../host/core/events.js'
 
 const NOW = Date.UTC(2026, 11, 4, 12)
 const MODEL = { provider: 'p', model: 'm' }
+
+test('点击来源只在已授权且首次转为 clicked 时计数，旧链接与跳过可并存', async t => {
+  const counts = []
+  const { call, store, config } = await setup(t, { config: { telemetryLevel: 2 }, hooks: { telemetry: { count: k => counts.push(k) } } })
+  for (const page of ['existing', 'new', 'private', 'off']) {
+    if (page === 'off') await config.update({ telemetryLevel: 1 })
+    const { id } = (await devEvent(call, { title: page })).body
+    for (let i = 0; i < 2; i++) await call('POST', `/items/${id}/click`, { page: page === 'off' ? 'new' : page })
+    assert.ok(!('page' in store.getEvent(id)))
+  }
+  assert.deepEqual(counts, ['clicks_existing_chat', 'clicks_new_chat'])
+  const { id } = (await devEvent(call, { title: 'legacy' })).body
+  await store.transact(tx => tx.putEvent({ ...tx.getEvent(id), linkClicked: true }))
+  await call('POST', `/items/${id}/observe`, { action: 'link_click' })
+  await call('POST', `/items/${id}/skip`)
+  assert.equal(eventOutcome(store.getEvent(id)), 'link_opened')
+  assert.equal(store.getEvent(id).status, 'skipped')
+  assert.equal(store.getEvent(id).linkOpenedAt, undefined)
+  assert.deepEqual(store.getState().feedbackQueue.filter(f => f.eventId === id).map(f => f.kind), ['skipped'])
+})
 
 /**
  * @param {import('node:test').TestContext} t
@@ -99,12 +121,15 @@ test('关闭遥测仍校验观察并在本地记录看到、直点链接和点�
   assert.equal(store.getEvent(id).firstShownAt, NOW)
   for (let i = 0; i < 2; i++) assert.deepEqual((await post({ action: 'link_click' })).body, { ok: true })
   assert.equal(store.getEvent(id).status, 'active')
-  assert.equal(store.getEvent(id).linkClicked, true)
+  assert.equal(store.getEvent(id).linkOpenedAt, NOW)
+  assert.equal(store.getState().feedbackQueue[0].linkOpenedAt, NOW)
+  assert.equal(eventOutcome(store.getEvent(id)), 'link_opened')
   assert.deepEqual(store.getState().feedbackQueue.map(f => f.kind), ['link_click'])
   await call('POST', `/items/${id}/click`)
   assert.equal(store.getState().feedbackQueue.at(-1).sent, true)
   assert.deepEqual((await post(sent)).body, { ok: true })
   assert.equal(store.getEvent(id).sentAfterClick, true)
+  assert.equal(eventOutcome(store.getEvent(id)), 'sent')
   const queue = store.getState().feedbackQueue
   assert.deepEqual(queue.map(f => f.kind), ['link_click', 'clicked'])
   assert.deepEqual([queue[1].sent, queue[1].sent_chars_added, queue[1].sent_chars_removed], [true, 0, 3])
@@ -359,6 +384,7 @@ test('items and status when unconfigured / disabled / store failed', async (t) =
   assert.equal(st.body.state, 'unconfigured')
   assert.equal(st.body.nextScriptRoundAt, null, 'like the scheduler: nothing runs while unconfigured')
   assert.equal(st.body.version, '9.9.9')
+  assert.equal(st.body.api, API_REVISION)
 
   const off = await setup(t, { config: { enabled: false } })
   assert.equal((await off.call('GET', '/items')).body.state, 'disabled')
@@ -379,14 +405,37 @@ test('status fields and facts', async (t) => {
   assert.equal(st.body.roundRunning, true)
   assert.equal(st.body.budgetExhausted, false)
   assert.equal(st.body.mainSessionId, null)
-  assert.deepEqual(Object.keys(st.body).sort(), ['budgetExhausted', 'frozen', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainSessionId', 'nextScriptRoundAt', 'pace', 'problems', 'roundRunning', 'state', 'version'])
-  assert.deepEqual(st.body.pace, { k: 0.7, level: 3, reason: 'steady', awayDays: 0, effective: { scriptIntervalMin: 72, channelCheckHours: 6 / 0.7, reviewEveryDays: 1, discoveryEveryDays: 4 } })
+  assert.deepEqual(Object.keys(st.body).sort(), ['api', 'budgetExhausted', 'frozen', 'lastCompaction', 'lastDiscoveryAt', 'lastScriptRoundAt', 'main', 'mainLastCompactedAt', 'mainSessionId', 'nextScriptRoundAt', 'oldestPendingAt', 'pace', 'problems', 'roundRunning', 'state', 'version'])
+  assert.equal(st.body.lastCompaction, null)
+  assert.equal(st.body.mainLastCompactedAt, null)
+  const { effective, preview, ...pace } = st.body.pace
+  assert.deepEqual(preview.balanced, effective)
+  assert.ok(preview.active.mainWakeHours < effective.mainWakeHours && effective.mainWakeHours < preview.frugal.mainWakeHours)
+  assert.deepEqual(pace, { k: 1, level: 3, reason: 'steady', awayDays: 0 })
+  assert.equal(effective.paceMultiplier, 1)
+  assert.ok(effective.mainWakeHours > 17 && effective.mainWakeHours <= 24)
+  assert.equal(effective.scriptIntervalMin, effective.scriptIntervalRangeMin[0])
+  assert.equal(effective.reviewEveryDays * 24, effective.reviewEveryHours)
+  assert.equal(effective.discoveryEveryDays * 24, effective.discoveryEveryHours)
+  assert.ok(effective.channelPendingRangeHours[0] < effective.channelQuietRangeHours[0])
   assert.equal(st.body.frozen, true, 'no main conversation: frozen')
   // models unavailable with a main conversation: scripts still run, so the next round is a real time
   const down = await setup(t, { config: { mainModel: { provider: 'p', model: 'm' }, channelModel: { provider: 'p', model: 'm' } }, deps: { facts: () => ({ modelAvailable: () => false, mainState: 'ok' }) } })
+  const row = { at: NOW, source: 'auto', target: 'main', status: 'success', beforeTokens: 50000, afterTokens: 20000, error: null, reason: null }
+  await ops.recordCompactionOp(down.store, row)
   const ds = await down.call('GET', '/status')
+  assert.deepEqual(ds.body.lastCompaction, row)
+  assert.equal(ds.body.mainLastCompactedAt, NOW)
   assert.deepEqual([ds.body.state, ds.body.problems.map((p) => p.code)], ['error', ['model-unavailable', 'model-unavailable']])
   assert.equal(typeof ds.body.nextScriptRoundAt, 'number')
+  await down.store.transact(tx => {
+    tx.state.lastScriptRoundAt = NOW
+    tx.state.paceRates.channels.conversation = { scriptAt: NOW - 600000 }
+  })
+  const next = (await down.call('GET', '/status')).body
+  assert.equal(next.nextScriptRoundAt, NOW - 600000 + next.pace.effective.scriptIntervalMin * 60000)
+  await down.store.transact(tx => tx.putChannel({ ...tx.getChannel('conversation'), enabled: false }))
+  assert.equal((await down.call('GET', '/status')).body.nextScriptRoundAt, null)
   assert.deepEqual(st.body.main, { sessionId: null, state: 'never-created' })
 })
 
@@ -477,17 +526,22 @@ test('config get/put with validation', async (t) => {
   const { call } = await setup(t)
   const g = await call('GET', '/config')
   assert.equal(g.body.maxItems, 3)
-  assert.equal(Object.keys(g.body).length, 25)
+  assert.equal(Object.keys(g.body).length, 27)
+  assert.equal(g.body.budgetUnits, 13_000_000)
+  assert.equal((await call('PUT', '/config', { timeZone: 'Invalid/Fake' })).status, 400)
+  await call('POST', '/presence', { timeZone: 'Europe/Paris' })
+  await call('POST', '/presence', { timeZone: 'Asia/Shanghai' })
+  assert.equal((await call('GET', '/usage')).body.timeZone, 'Europe/Paris')
   assert.ok([1, 2].includes(g.body.telemetryLevel))
   assert.equal(g.body.telemetryUserSet, false)
   assert.equal(g.body.compactMinPercent, 40)
   assert.equal(g.body.listCap, 6)
   assert.equal(g.body.intensity, 'balanced')
   const preset = await call('PUT', '/config', { intensity: 'frugal' })
-  assert.deepEqual([preset.body.intensity, preset.body.budgetDaily, preset.body.scriptIntervalMin], ['frugal', 300, 120])
-  const custom = await call('PUT', '/config', { budgetDaily: 200 })
+  assert.deepEqual([preset.body.intensity, preset.body.budgetUnits, preset.body.scriptIntervalMin], ['frugal', 13_000_000, 120])
+  const custom = await call('PUT', '/config', { budgetUnits: 200 })
   assert.equal(custom.body.intensity, 'frugal')
-  assert.equal((await call('PUT', '/config', { intensity: 'active' })).body.budgetDaily, 200)
+  assert.equal((await call('PUT', '/config', { intensity: 'active' })).body.budgetUnits, 200)
   const p = await call('PUT', '/config', { maxItems: 2, outputLanguage: 'zh' })
   assert.equal(p.status, 200)
   assert.equal(p.body.maxItems, 2)
@@ -543,6 +597,29 @@ test('missing hooks answer 501; present hooks are used', async (t) => {
   assert.equal((await call('POST', '/channels/ch_nope/run')).status, 404)
 })
 
+test('status shows only the oldest actionable report; successful reads survive failures', async t => {
+  const { call, store } = await setup(t)
+  const oldest = async () => (await call('GET', '/status')).body.oldestPendingAt
+  const read = async () => (await call('GET', '/channels')).body.channels.find(c => c.id === 'conversation').lastReadAt
+  assert.equal(await oldest(), null)
+  assert.equal(await read(), null)
+  const relay = { id: 'a', channelId: 'conversation', name: 'chat', at: NOW - 300, origin: 'plugin', error: null, text: '' }
+  await ops.queueRelayOp(store, { ...relay, quiet: true })
+  await ops.queueRelayOp(store, { ...relay, id: 'bg', background: true })
+  assert.equal(await oldest(), null)
+  await ops.queueRelayOp(store, { ...relay, id: 'b', text: 'latest', at: NOW - 100 })
+  await ops.queueRelayOp(store, { ...relay, id: 'c', text: 'first', at: NOW - 200 })
+  assert.equal(await oldest(), NOW - 200)
+  await ops.takeRelaysOp(store, { ids: ['b', 'c'] })
+  assert.equal(await oldest(), null)
+  await ops.recordReportOp(store, relay, true)
+  assert.equal(await read(), relay.at)
+  await ops.recordReportOp(store, { ...relay, at: NOW, error: 'failed', text: 'partial' }, false)
+  assert.equal(await read(), relay.at)
+  await ops.recordReportOp(store, { ...relay, at: NOW, text: 'ok' }, false)
+  assert.equal(await read(), NOW)
+})
+
 test('channels CRUD', async (t) => {
   const deleted = []
   const { call, store } = await setup(t, {
@@ -557,11 +634,19 @@ test('channels CRUD', async (t) => {
   const list0 = await call('GET', '/channels')
   assert.deepEqual(list0.body.channels.map(c => c.builtin), ['conversation', 'machine'])
   assert.equal(list0.body.channels[0].pendingCount, 0)
+  assert.ok(list0.body.channels[0].effectiveScriptMin > 0)
+  assert.equal(list0.body.channels[0].effectiveQuietHours, null)
+  assert.equal(list0.body.channels[0].effectiveWakeHours, list0.body.channels[0].effectivePendingHours)
+  assert.equal(list0.body.channels[1].effectiveScriptMin, null)
+  assert.equal(list0.body.channels[1].effectiveWakeHours, null)
   assert.ok(!('pending' in list0.body.channels[0]))
   const created = await call('POST', '/channels', { name: 'GitHub', icon: 'github', scripts: [{ argv: ['gh', 'pr', 'list'] }], tools: ['web_fetch'] })
   assert.equal(created.status, 200, JSON.stringify(created.body))
   assert.equal(created.body.id, 'ch_2')
   assert.equal(created.body.scripts[0].id, 'sc_1')
+  const actual = (await call('GET', '/channels')).body.channels.find(c => c.id === created.body.id)
+  assert.ok(actual.effectivePendingHours < actual.effectiveQuietHours)
+  assert.equal(actual.effectiveWakeHours, actual.effectiveQuietHours)
   const bad = await call('POST', '/channels', { name: '', builtin: 'conversation' })
   assert.equal(bad.status, 400)
   assert.equal(bad.body.error.code, 'invalid-input')
@@ -620,7 +705,9 @@ test('queue, close, tombstones, purge, usage, dev gating', async (t) => {
   const usage = (await call('GET', '/usage')).body
   assert.equal(usage.days.length, 30)
   assert.equal(usage.days.at(-1).date, '2026-12-04')
-  assert.deepEqual(usage.today, { date: '2026-12-04', calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, limit: 300 })
+  assert.deepEqual(usage.today, { ...usage.days.at(-1), limit: 13_000_000, resetsAt: Date.UTC(2026, 11, 5) })
+  assert.equal(usage.today.used, 0)
+  assert.equal(usage.resetsAt, usage.today.resetsAt)
   await config.update({ debug: false })
   assert.equal((await devEvent(call, { title: 'x' })).status, 404)
 })

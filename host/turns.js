@@ -1,25 +1,23 @@
 // Pure accounting for one plugin-initiated turn: usage deltas per
-// `assistant/message`, the single-turn runaway guard, the one-time wrap-up
-// notice when the daily cap is crossed, and the classification of how a turn
+// `assistant/message`, the single-turn runaway guard and the classification of how a turn
 // ended. Also: tool-whitelist filtering for channel agents and the
 // plugin-turn / user-turn distinction. No DSH imports, no clock.
 
-import { checkGuard, crossedDailyLimit } from './core/budget.js'
+import { checkGuard } from './core/budget.js'
 
 /** Tool names that give a channel agent a shell. Denied unless `shell` is on. */
 export const SHELL_TOOL_NAMES = Object.freeze(['bash', 'pwsh', 'terminal_open', 'terminal_send', 'terminal_read', 'terminal_signal', 'terminal_close', 'terminal_list'])
 
 /**
  * Usage numbers of one assistant/message event (TokenUsage: inputTokens is
- * uncached input; cacheReadTokens is separate). Missing usage counts one call
- * with zero tokens.
+ * uncached input; cacheReadTokens is separate). Count missing samples explicitly, retaining any known token fields.
  * @param {unknown} usage
- * @returns {{calls:number, inputTokens:number, outputTokens:number, cacheReadTokens:number}}
  */
 export function usageDelta(usage) {
   const n = (/** @type {unknown} */ v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0)
   const u = /** @type {any} */ (usage ?? {})
-  return { calls: 1, inputTokens: n(u.inputTokens), outputTokens: n(u.outputTokens), cacheReadTokens: n(u.cacheReadTokens) }
+  return { calls: 1, inputTokens: n(u.inputTokens), outputTokens: n(u.outputTokens), cacheReadTokens: n(u.cacheReadTokens),
+    cacheWriteTokens: n(u.cacheWriteTokens), unknown: Number(![u.inputTokens, u.outputTokens].every(v => Number.isFinite(v) && v >= 0)) }
 }
 
 /**
@@ -29,13 +27,12 @@ export function usageDelta(usage) {
  * @property {number} inputTokens
  * @property {number} outputTokens
  * @property {number} cacheReadTokens
- * @property {boolean} wrapUpSent
  * @property {'calls'|'time'|null} guardTripped
  */
 
 /** @param {number} startedAt @returns {TurnMeter} */
 export function newTurnMeter(startedAt) {
-  return { startedAt, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, wrapUpSent: false, guardTripped: null }
+  return { startedAt, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, guardTripped: null }
 }
 
 /**
@@ -44,11 +41,10 @@ export function newTurnMeter(startedAt) {
  * @param {object} args
  * @param {unknown} args.usage
  * @param {number} args.now
- * @param {number} args.dailyCallsBefore today's plugin calls before this message
- * @param {{budgetDaily:number, guardCalls:number, guardMin:number}} args.config
- * @returns {{meter:TurnMeter, delta:ReturnType<typeof usageDelta>, cancel:boolean, wrapUp:boolean}}
+ * @param {{guardCalls:number, guardMin:number}} args.config
+ * @returns {{meter:TurnMeter, delta:ReturnType<typeof usageDelta>, cancel:boolean}}
  */
-export function meterAssistantMessage(meter, { usage, now, dailyCallsBefore, config }) {
+export function meterAssistantMessage(meter, { usage, now, config }) {
   const delta = usageDelta(usage)
   const next = {
     ...meter,
@@ -57,8 +53,6 @@ export function meterAssistantMessage(meter, { usage, now, dailyCallsBefore, con
     outputTokens: meter.outputTokens + delta.outputTokens,
     cacheReadTokens: meter.cacheReadTokens + delta.cacheReadTokens,
   }
-  const wrapUp = !meter.wrapUpSent && crossedDailyLimit(dailyCallsBefore, dailyCallsBefore + delta.calls, config.budgetDaily)
-  if (wrapUp) next.wrapUpSent = true
   let cancel = false
   if (!next.guardTripped) {
     const g = checkGuard({ calls: next.calls, startedAt: meter.startedAt, now, config })
@@ -67,7 +61,7 @@ export function meterAssistantMessage(meter, { usage, now, dailyCallsBefore, con
       cancel = true
     }
   }
-  return { meter: next, delta, cancel, wrapUp }
+  return { meter: next, delta, cancel }
 }
 
 /**

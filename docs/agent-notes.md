@@ -9,7 +9,7 @@
 | `host/agents.js` | `createAgentRuntime(deps)`：CONTRACT 第 7 节全部方法，另加 `askChannel`、`releaseChannel`、`ownSessionIds`、`channelDirs`、`facts`、`language` 和几个诊断方法 |
 | `host/presets.js` | 两个预设的定义（纯函数）与注册管理（先注销再注册，串行，失败记错误） |
 | `host/prompts.js` | 角色段落、渠道说明、笔记 context、唤醒消息渲染、输出语言判定（纯函数） |
-| `host/turns.js` | 回合记账、失控保护、收尾提示、WakeResult、白名单过滤、插件回合/用户回合判定（纯函数） |
+| `host/turns.js` | 回合记账、失控保护、WakeResult、白名单过滤、插件回合/用户回合判定（纯函数） |
 | `host/models.js` | 模型目录（`sessionController.modelCatalog()`，缓存 60 秒，同步可用性判断） |
 | `host/tools-main.js` / `host/tools-channel.js` | 工具定义（普通对象，`agents.js` 用 `defineTool` 包装） |
 | `host/ops.js` 新增 | `writeNotesOp`、`patchChannelRuntimeOp`、`patchStateRuntimeOp`、`appendReportOp`、`recordUsageOp`（后四个 silent，不涨 rev） |
@@ -24,7 +24,7 @@
 - **审批**：插件回合前若有效策略不是 `never`，用 `setApprovalPolicy(session,'never')`，结束后写回原有效值。会话日志里只多 `approval/policy` 事件，无通知消息。注意：原来没有覆盖时，恢复后会留下一条与默认值相同的覆盖（有效值不变）。
 - **插件回合与用户回合**：插件发起的回合登记在内存 `turns` 表里（按会话 id），主会话的唤醒来源另存。工具调用时据此给出 `turnSource`；`feedback` 唤醒记为 `report`（`TdLogEntry.turnSource` 没有 feedback 这一项）。用户回合不记账、不设保护、不改审批。
 - **用户最后发消息时间**：监听主会话 `user/message` 且 `source.kind === 'user'`；启动时从 live 会话的 `snapshotEvents()` 或 `sessionQuery.readSession` 补一次。插件自己的消息 `source.kind = 'task-discovery'`。
-- **记账与保护**：全局一个 `session/event` 监听，只处理插件回合内 `seq ≥ 起始 seq` 的事件。每条 `assistant/message` 记 1 次调用和 token（`inputTokens` 不含缓存），立刻写库。达到 `guardCalls` 或 `guardMin`（每 15 秒检查一次）就 `agent.cancel({kind:'hook'})`，结果 `stopped:'guard'`。当日上限在回合中被越过时 `agent.inject` 一条收尾提示，只发一次，不取消。压缩成功记 1 次调用。
+- **记账与保护**：按插件回合实际 token 记份量，新读（含写入缓存）×1、写出×4、缓存读×0.1，压缩也记账。用量时区本地午夜换日。每日上限只拦新自动轮，越额不提示收尾、不中断。单轮达到 `guardCalls` 或 `guardMin` 仍会被独立保护取消。
 - **渠道 Agent（装配与主会话同一机制）**：渠道会话按会话 id 识别（渠道记录的 `sessionId`），在 `agent/created` 里装配，不管实例是谁建的——插件自己、会话控制器（用户在界面里点开）、宿主重启后的冷恢复。装配内容：在 agent 作用域 `tools.register` 汇报工具（对话渠道另加两个读会话工具）、角色 section、渠道说明 context（文本函数读库）、按白名单 `restrict`、沙箱 `workspace-write`、审批 `never`、额外可写目录、模型。唤醒时先找活实例（`ctx.agents.get`），没有再 `ctx.agents.resume`，从未有过会话才 `ctx.agents.create({meta:{cwd: 状态目录, origin:'side', agentPreset}})`；插件自己的 setup 只做 `installModelSelection` 和 `presets.mount`。每次唤醒前重新应用白名单（先撤旧限制，再用 `tools.getAll(agent)` 过滤不存在的名字；自己注册的工具不受限制所以不放进 allow；`shell:false` 时 deny `bash` `pwsh` `terminal_*`）、可写目录和模型。渠道停用、删除或插件卸载时撤掉插件挂上的东西；实例是插件建的或恢复的才 `dispose()`，控制器持有的实例留给控制器。
 - **沙箱**：DSH 会话级沙箱只有模式（`setSandboxMode`），工作区根固定为会话的 cwd（`dsh-sandbox-policy/src/index.ts:230`），没有“指定根目录”的参数。所以用“把渠道会话的 cwd 设为状态目录”实现根目录。额外可写目录用 `sandboxPolicy.registerWritableRoot(session, dir)`，这是运行时登记、不写日志，resume 后要重登，且执行时会拒绝不存在的目录，所以只登记已存在的目录。Windows 上进程沙箱忽略额外目录（仅文件工具遵守）。
 - **压缩**：`agentPresets.serviceFor(agent,'compaction').compactNow()`。DSH 的手动压缩对两三轮的会话也会真的压缩，所以运行时自己加了两道门：上次压缩后没有新活动 → 不压；`tokenMeter.contextPressure` 低于 `compactMinTokens` → 不压。两种都返回 `{ok:true, compacted:false}`。注意 `contextPressure` 是最近一次请求的提示长度，压缩后要等下一次请求才更新。
@@ -62,8 +62,8 @@
 - **待处理内容**：调度器每次唤醒只取前 `PENDING_ITEMS_MAX`（50）条交付，成功后只清这些，其余留到下次。
 - **审批恢复**：切换前把 `{sessionId, policy, hadOverride}` 写进 state 的 `approvalRestore`，回合结束后恢复并清除；插件启动时主会话一出现就恢复遗留的设置。DSH 没有“清除单独设置”的写法，原来没有单独设置时写回默认值（生效值相同，日志里多一条 `approval/policy`）。
 - **队列上限**：汇报 50、反馈 100，超出丢最旧并累计 `reportsDropped` / `feedbackDropped`，下一次投递时作为事实告诉主 Agent，投递成功后清零。渲染时汇报最多 50 条、每条 4000 字。
-- **`td_config`**：非用户回合拒绝修改 `budgetDaily` `guardCalls` `guardMin` `intensity` `debug`。
-- **提示词**：角色段补齐状态含义、不过期、`verified` 刷新、显示事实、反馈字段、外部数据；输出语言和显示条数放进常驻 context（与笔记同一段）；唤醒消息只出现一次额度/触发/失败渠道，事件时间改为相对时长，零值省略，排除类工作区合并一行；汇报和待处理内容用 `<report …>…</report>`、`<item …>…</item>` 包住并转义闭合标记；脚本约定只写在 `td_channel_upsert.scripts` 一处；`td_event_search` 默认 10 条、提示词截到 200 字；`td_channel_list` 默认每渠道一行，带 `id` 才给完整设置。
+- **`td_config`**：非用户回合拒绝修改 `budgetUnits` `guardCalls` `guardMin` `intensity` `investigationsPerDay` `debug`。
+- **提示词**：角色段补齐状态含义、不过期、`verified` 刷新、显示事实、反馈字段、外部数据；输出语言和显示条数放进常驻 context（与笔记同一段）；唤醒消息说明触发和失败渠道，不向模型透露额度，事件时间改为相对时长，零值省略，排除类工作区合并一行；汇报和待处理内容用 `<report …>…</report>`、`<item …>…</item>` 包住并转义闭合标记；脚本约定只写在 `td_channel_upsert.scripts` 一处；`td_event_search` 默认 10 条、提示词截到 200 字；`td_channel_list` 默认每渠道一行，带 `id` 才给完整设置。
 - **对话渠道**：默认白名单 `[]`。
 - **热重载**：dispose 时先注销预设、关 API，然后依次停调度器、运行时，最后关 store；完成的 Promise 挂在 `globalThis[Symbol.for('dsh-task-discovery.shutdown')]`，新实例 load store 前等它（最多 60 秒）。init 的每个 await 后检查是否已 dispose。
 - **开发令牌**：只接受来自回环地址且没有转发头的请求；`/dev/agent` 的会话类动作只能操作插件自己的会话，删除了 `create-session`。
@@ -173,7 +173,7 @@
 - 「用户本人的消息」：`source.kind === 'user'`，没有 `principal`，且 `rpcId` 不以 `td-wake-` 开头。
 
 **常驻上下文**
-- 状态块（全局列表、工作区索引、渠道及其子代理名）和额度块，取代唤醒消息里的这些数据。
+- 状态块（全局列表、工作区索引、渠道及其子代理名），取代唤醒消息里的这些数据。
 - 状态块按存储变化去抖重算。
 
 **模型同步**
@@ -209,7 +209,7 @@
   - 时间只写日期；去掉待处理条数；失败渠道只标 `failing`；
   - 引号内的值一律转义；
   - 工作区按最近活跃排序，最多 40 个，超出时写明省略了多少、用 `td_workspace_list` 取全量；
-  - 额度块按 10 取整，额度用完时单独说明。
+  - 0.7 不向模型展示额度块。
 - **用户本人的回合**：
   - 用户本人的消息包括 `source.kind === 'retry'`（界面「重试」，不带 `principal`）。
   - 热重载时如果主对话或渠道子代理正处在一个回合中，用 `openTurnFromLog(session.snapshotEvents())` 重建该回合的来源；读不到就不切审批、不计量。
@@ -227,7 +227,7 @@
   - 从未配置过：完整的首次配置目标。
   - 重新创建：列出各渠道及其新子代理名字，目标是核对现有渠道、找新来源、补全未分类的工作区。
 - 这一回合：
-  - 不受每日上限阻挡，运行中也不会因跨过上限收到收尾提示（`budgetDaily` 视为无限）；
+  - 首次配置不受每日份量上限阻挡；所有在途轮均不受每日上限打断；
   - 不受用户活跃让路限制，失控保护照常生效；
   - 计入用量，`turnSource` 为 discovery。
 - 标记的了结规则：
@@ -261,9 +261,9 @@
   - 按会话记录本轮各条 `assistant/message` 的文字块（`extractTextContent`），在 `turn/end` 时组装一条。
   - 以下回合不回传：`blocked`，以及 `td_channel_ask` 发起的回合（`rec.meta.source === 'ask'`）。
   - 回合是本实例启动前开始的，就从会话日志补读正文。
-  - 投递：主对话有效时 `steer`，来源 `{kind: 'task-discovery', form: 'notice', summary}`；当日额度用完或回合被失控保护中止时 `inject`；主对话无效、总开关关闭或欠着开始配置时，进 `state.pendingRelays`。
-  - 排队的回传在三个时机交付：心跳（没有欠着开始配置时）、主对话恢复时、开始配置消息里。
-  - 回传不受让路限制。
+  - 除配置过程中试跑的直接交付外，报告先入 `state.pendingRelays`。普通报告按主对话工作段成批处理，背景和静默报告不单独唤醒，结构化急件可提前处理。
+  - 主对话忙碌、用户正在交互或份量用完时等待；只确认处理成功的报告。
+  - 反馈区分预填、打开标题链接和发送；后续跳过不抹去打开记录。
 - **停用渠道**：插件的 `agent/pre-step` 对该对话返回 `reject`，回合以 `blocked` 结束，不调用模型。可见提示（`inject` 一条通知）由 `setDisabledNotice('inject')` 打开，默认关闭；是否采用以实测为准。
 - **删除**：`deleteChannel` 依次取消进行中的回合、`archiveSession({stopActivity: true})`、`deleteChannelOp`（转墓碑；带 `mergeInto` 时迁移事件）、删除 `workspace/channels/<id>`（id 经白名单校验，路径限定在 channels 目录内）。
 - **合并脚本**：`moveScripts` 把脚本连同进度、最近结果和待处理条目搬到目标渠道。脚本 argv 里指向源渠道目录内的文件复制到目标渠道的相同位置，绝对路径改写为新位置。

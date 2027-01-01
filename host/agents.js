@@ -18,12 +18,12 @@ import { randomUUID } from 'node:crypto'
 import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from 'node:path'
 import * as ops from './ops.js'
 import { MACHINE_CHANNEL_ID } from './core/channels.js'
-import { dailyStatus, systemTzOffset } from './core/budget.js'
+import { dailyStatus, systemTzOffset, units } from './core/budget.js'
 import { buildMainWakeContext, renderStandingContext } from './core/wake.js'
 import { createPresetManager, MAIN_PRESET_ID, CHANNEL_PRESET_ID } from './presets.js'
 import { createModelCatalog } from './models.js'
 import {
-  CHANNEL_ROLE_SECTION, MAIN_ROLE_SECTION, MESSAGE_SOURCE_KIND, WRAP_UP_NOTICE,
+  CHANNEL_ROLE_SECTION, MAIN_ROLE_SECTION, MESSAGE_SOURCE_KIND,
   relaySummary, renderChannelAskMessage, renderChannelInstructions, renderChannelWakeMessage, renderMainWakeMessage, renderMainContext,
   renderRelayMessage, renderSourcesContext, resolveOutputLanguage, renderReviewWakeMessage,
 } from './prompts.js'
@@ -35,7 +35,7 @@ import { activeRules } from './core/cli-allow.js'
 import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
 import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
-import { gapTools, leadAddTool, nothingNewTool, sessionReadTools } from './tools-channel.js'
+import { backgroundTool, gapTools, leadAddTool, nothingNewTool, sessionReadTools, urgentTool } from './tools-channel.js'
 import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
 export { MAIN_PRESET_ID, CHANNEL_PRESET_ID }
@@ -52,8 +52,6 @@ const STOP_CREATION_WAIT_MS = 15_000
 const CONTEXT_SOURCE_KINDS = new Set(['working-directory', 'runtime-context', 'time-context', 'task-discovery'])
 /** Tools only the main conversation has (its preset or the plugin): never offered to channels. */
 export const MAIN_ONLY_TOOL_RE = /^(td_|schedule_)/
-/** Characters of channel reports per message when queued reports are delivered. */
-const RELAY_BATCH_CHARS = 32_000
 /** DSH module exports the runtime cannot work without (checked once at start). */
 const REQUIRED_MODULES = ['defineTool', 'AgentToolRegistry', 'createUserMessage', 'extractTextContent', 'setApprovalPolicy', 'setSandboxMode']
 /** DSH services the runtime cannot work without (checked once at start). */
@@ -162,7 +160,7 @@ export function createAgentRuntime(deps) {
   const armed = new Map()
 
   /** Calls counted but not yet written to the store. */
-  let unsavedCalls = 0
+  let pendingTenths = 0
   /**
    * Synchronous reservations: 'main' or 'ch:<id>' -> token. Taken before the
    * first await of a wake / compaction, released only by its owner.
@@ -262,19 +260,19 @@ export function createAgentRuntime(deps) {
     return Boolean(sid && tracker.openTurn(sid)?.origin === 'user')
   }
 
-  /** Today's calls including writes still in flight. */
-  function todayCalls() {
-    return dailyStatus(store.getState().usage, cfg().budgetDaily, now(), tz).calls + unsavedCalls
+  /** Today's units including writes still in flight. */
+  function todayUsed() {
+    return dailyStatus(store.getState().usage, cfg().budgetUnits, now(), cfg().timeZone || tz).used + pendingTenths / 10
   }
 
   /** @param {{calls?:number,inputTokens?:number,outputTokens?:number,cacheReadTokens?:number}} delta */
   function saveUsage(delta) {
     if (store.failure) return
-    const calls = delta.calls ?? 0
-    unsavedCalls += calls
-    ops.recordUsageOp(store, { delta, tz })
+    const tenths = Math.round(units(delta) * 10)
+    pendingTenths += tenths
+    ops.recordUsageOp(store, { delta, tz, at: now() })
       .catch((err) => logger.warn?.(`[task-discovery] usage write failed: ${msg(err)}`))
-      .finally(() => { unsavedCalls -= calls })
+      .finally(() => { pendingTenths -= tenths })
   }
 
   /** @param {string} text @param {string} [notice] */
@@ -391,16 +389,8 @@ export function createAgentRuntime(deps) {
         logger.warn?.(`[task-discovery] removing the queued plugin message failed: ${msg(err)}`)
       }
     },
-    todayCalls: () => todayCalls(),
     cancel: cancelSession,
     isRunning: (sid) => svc('agents').get(sid)?.status === 'running',
-    onWrapUp: (rec) => {
-      try {
-        svc('agents').get(rec.sessionId)?.inject(userMessage(WRAP_UP_NOTICE, 'wrap-up'))
-      } catch (err) {
-        logger.warn?.(`[task-discovery] wrap-up notice failed: ${msg(err)}`)
-      }
-    },
     // turn/end is observed while the session is publishing that event; a
     // session append (such as the approval restore) must wait until it is done.
     onEnd: (rec) => {
@@ -443,7 +433,7 @@ export function createAgentRuntime(deps) {
 
   const guardConfig = () => {
     const c = cfg()
-    return { budgetDaily: c.budgetDaily, guardCalls: c.guardCalls, guardMin: c.guardMin }
+    return { guardCalls: c.guardCalls, guardMin: c.guardMin }
   }
 
   // ---------------------------------------------------------------------------
@@ -456,6 +446,9 @@ export function createAgentRuntime(deps) {
       if (!sid || !event) return
       const isMain = sid === mainId()
       const channel = isMain ? undefined : channelOfSession(sid)
+      if ((isMain || channel) && (event.type === 'compaction/start' || event.type === 'compaction/end')) {
+        observeCompaction(session, event, channel?.id ?? 'main')
+      }
       if (event.type === 'user/message' && isOwnerMessage(event.data)) {
         if (isMain) lastUserMessageAt = typeof event.time === 'number' ? event.time : now()
         if (!store.failure) ops.presenceOp(store).catch(() => {})
@@ -479,8 +472,11 @@ export function createAgentRuntime(deps) {
         } catch (err) {
           logger.warn?.(`[task-discovery] collecting a channel turn failed: ${msg(err)}`)
         }
-        // Automatic compaction of a channel conversation is a model call the plugin causes (unless the user's own turn triggered it).
-        if (event.type === 'compaction/summary' && tracker.openTurn(sid)?.origin !== 'user') saveUsage(usageDelta(event.data?.usage))
+      }
+      if ((isMain || channel) && event.type === 'compaction/summary' && tracker.openTurn(sid)?.origin !== 'user') {
+        const delta = { ...usageDelta(event.data?.usage), source: 'compaction', compactions: 1 }
+        if (isMain && mainCompaction) mainSummary = delta
+        else saveUsage(delta)
       }
       tracker.onEvent(session, event)
       // Turns started by td_channel_ask, remembered (once admitted) past the tracker record for the relay.
@@ -622,15 +618,15 @@ export function createAgentRuntime(deps) {
    * no user input can slip in between.
    * @param {any} agent
    * @param {string} text
-   * @param {{signal?:AbortSignal, meta?:any, beforeSend?:()=>void, onSent?:()=>void, guard?:{budgetDaily:number, guardCalls:number, guardMin:number}}} [opts]
+   * @param {{signal?:AbortSignal, meta?:any, beforeSend?:()=>void, onSent?:()=>void}} [opts]
    * @returns {Promise<WakeResult & {text:string, texts?:string[]}>}
    */
-  async function runTurn(agent, text, { signal, meta = null, beforeSend, onSent, guard } = {}) {
+  async function runTurn(agent, text, { signal, meta = null, beforeSend, onSent } = {}) {
     const t0 = now()
     if (!idleNow(agent)) return { ...busyResult(now()), text: '' }
     if (signal?.aborted) return { ...wakeResult({ meter: newTurnMeter(t0), reason: null, now: now(), aborted: true, error: 'aborted before start' }), text: '' }
     const message = userMessage(text)
-    const rec = tracker.register({ sessionId: agent.id, agent, messageId: message.id, config: guard ?? guardConfig(), meta })
+    const rec = tracker.register({ sessionId: agent.id, agent, messageId: message.id, config: guardConfig(), meta })
     try {
       beforeSend?.()
       agent.followup(message)
@@ -685,11 +681,7 @@ export function createAgentRuntime(deps) {
         }
         if (state === 'ok') {
           scheduleStandingRefresh()
-          // Valid again (e.g. unarchived): queued channel reports go in, conversations that never existed are created.
-          if (!first) {
-            void flushPendingRelays()
-            void ensureMissingSessions()
-          }
+          if (!first) void ensureMissingSessions()
         }
       }
       await refreshChannelSessions()
@@ -916,9 +908,10 @@ export function createAgentRuntime(deps) {
       let text = input.source === 'review'
         ? renderReviewWakeMessage({ ...input.review, wakeContext: input.wakeContext, now: now(), tz })
         : renderMainWakeMessage({ source: input.source, wakeContext: input.wakeContext, firstDiscovery: Boolean(input.firstDiscovery), kickoff: input.kickoff ?? null, needsMachineScript: machine?.enabled && machine.scripts.length === 0, lang: language(), tz })
-      // Catch-up with feedback already includes the full wake notice.
-      if (input.source === 'review' && input.wakeContext?.classificationStats && !(input.review?.catchUp && input.wakeContext.feedback.length)) {
-        text += `\n\n${input.wakeContext.classificationStats}`
+      // Attach only the scheduler's snapshot, atomically with the wake. A busy
+      // or aborted turn must not leave injected fragments in the main inbox.
+      if (input.relays?.length || input.relaysDropped) {
+        text = `${relayText(input.relays ?? [], input.relaysDropped)}\n\n${text}`
       }
       const session = agent.session
       const prev = approvalOf(session)
@@ -945,8 +938,6 @@ export function createAgentRuntime(deps) {
           if (input.kickoff) kickoffTurnRunning = true
           input.onSent?.()
         },
-        // A turn the user's click started (configuration request) is not cut by the daily cap; the runaway guard stays.
-        guard: input.ignoreDailyCap ? { ...guardConfig(), budgetDaily: Number.MAX_SAFE_INTEGER } : undefined,
       })
       if (input.kickoff && !res.ok) kickoffTurnRunning = false
       // Not sent: nothing was switched.
@@ -1057,6 +1048,8 @@ export function createAgentRuntime(deps) {
       const arm = { channelId, sessionId: agent.id, agent, dispose: [], restrict: null, roots: [], ownTools: [] }
       const own = [
         nothingNewTool({ mark: () => relay.markNothingNew(agent.id) }),
+        backgroundTool({ mark: () => relay.markBackground(agent.id) }),
+        urgentTool({ mark: note => relay.markUrgent(agent.id, note) }),
         leadAddTool({
           add: (input) => ops.addLeadOp(store, { input: { ...input, from: { kind: 'channel', channelId } }, actor: 'system' }),
           whenFull: 'Do not add it now; if it matters more than the open leads, say so in your report.',
@@ -1357,6 +1350,8 @@ export function createAgentRuntime(deps) {
         },
       })
       const res = await runTurn(agent, text, { signal, meta })
+      // Direct questions bypass the channel report queue and its read timestamp.
+      if (source === 'ask' && res.ok) await ops.patchChannelRuntimeOp(store, { id: channelId, patch: { lastReadAt: now() } }).catch(() => {})
       // Switched off during the turn (its next step was blocked): not a failure of the channel.
       if (!res.ok && res.endKind === 'blocked' && !store.getChannel(channelId)?.enabled) {
         return { ...res, ok: true, stopped: null, error: undefined, code: 'ok' }
@@ -1388,7 +1383,7 @@ export function createAgentRuntime(deps) {
       tz,
     })
     const reason = ['quiet', 'no-script', 'overview'].includes(input?.reason) ? input.reason : 'pending'
-    const meta = { reason, batch: input?.batch ? relayBatch : null }
+    const meta = { reason }
     const { text: _t, texts: _x, code: _c, endKind: _k, stillRunning: _r, ...out } = await channelTurn(channelId, text, { signal: input?.signal, source: 'channel', meta })
     return out
   }
@@ -1402,7 +1397,7 @@ export function createAgentRuntime(deps) {
    */
   async function askChannel(channelId, question, signal) {
     if (!question.trim()) return { ok: false, answer: '', error: 'empty question', calls: 0, code: 'invalid-input' }
-    const meta = { source: 'ask' }
+    const meta = { source: 'ask', question }
     const res = await channelTurn(channelId, renderChannelAskMessage({ question }), { signal, source: 'ask', meta })
     // Still running after the wait: from now on it is an ordinary channel turn, relayed when it ends.
     if (res.stillRunning) meta.source = 'channel'
@@ -1616,18 +1611,8 @@ export function createAgentRuntime(deps) {
   let kickoffTurnRunning = false
 
   // turn/end starts delivery synchronously but the report and queue writes outlive the turn.
-  /** @type {Promise<unknown>[] | null} */
-  let relayBatch = null
-  function beginRelayBatch() {
-    relayBatch = flushing ? [flushing] : []
-  }
-
-  async function endRelayBatch() {
-    if (!relayBatch) return 'none'
-    for (const delivery of relayBatch) await delivery
-    relayBatch = null
-    return flushPendingRelays(true)
-  }
+  const relayWrites = new Set(/** @type {Promise<void>[]} */ ([]))
+  const waitForRelays = () => Promise.all([...relayWrites])
 
   /** Turns started by td_channel_ask, by `<session>#<turn>` -> the turn's meta (kept past the tracker record). @type {Map<string, any>} */
   const askTurns = new Map()
@@ -1642,9 +1627,9 @@ export function createAgentRuntime(deps) {
     const rec = tracker.record(sid)
     if (rec && rec.turn === turn) {
       if (rec.meta?.source === 'ask') return { skip: true, origin: /** @type {const} */ ('plugin') }
-      return { skip: false, batch: Boolean(relayBatch && rec.meta?.batch === relayBatch), origin: rec.meta?.unattended ? /** @type {const} */ ('other') : /** @type {const} */ ('plugin') }
+      return { skip: false, question: ask?.question, origin: rec.meta?.unattended ? /** @type {const} */ ('other') : /** @type {const} */ ('plugin') }
     }
-    if (ask) return { skip: false, origin: /** @type {const} */ ('plugin') }
+    if (ask) return { skip: false, question: ask.question, origin: /** @type {const} */ ('plugin') }
     const open = tracker.openTurn(sid)
     return { skip: false, origin: open?.origin === 'user' ? /** @type {const} */ ('user') : /** @type {const} */ ('other') }
   }
@@ -1667,68 +1652,45 @@ export function createAgentRuntime(deps) {
     onRelay: (r, info) => {
       guard(() => deps.telemetry?.report?.(r.channelId, info.nothingNew))
       const delivery = deliverRelay(r, info)
-      if (info.batch) relayBatch?.push(delivery)
+      relayWrites.add(delivery)
+      void delivery.finally(() => relayWrites.delete(delivery))
     },
   })
 
-  /** True when today's budget is used up: reports that would wake the main conversation wait in the queue. */
-  const budgetSpent = () => dailyStatus(store.getState().usage, cfg().budgetDaily, now(), tz).remaining <= 0
-
-  /**
-   * Put relays into the main conversation as a notice: steered (visible at
-   * the next step; wakes it when idle), or, when quiet (guard-stopped or
-   * td_nothing_new turns), injected without waking.
-   * @param {any} main
-   * @param {import('./core/types.js').TdRelay[]} relays
-   * @param {{dropped?:number, quiet?:boolean}} [opts]
-   */
-  function sendRelays(main, relays, { dropped = 0, quiet = false } = {}) {
-    const lang = language()
+  /** @param {import('./core/types.js').TdRelay[]} relays */
+  function relayText(relays, dropped = 0) {
     const missing = new Set(relays.map((r) => r.channelId).filter((id) => { const c = store.getChannel(id); return Boolean(c && !c.deleted && missingHowToUse(c)) }))
-    const text = renderRelayMessage({ relays, dropped, tz, missingHowToUse: missing })
-    const message = dsh.createUserMessage({ content: [{ type: 'text', text }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', summary: relaySummary(relays, lang) } })
-    armMain(main)
-    if (quiet) main.inject(message)
-    else main.steer(message)
-    return quiet ? 'injected' : 'steered'
+    return renderRelayMessage({ relays, dropped, tz, missingHowToUse: missing })
   }
 
   /**
-   * Deliver one channel turn's result: to the valid main conversation at once
-   * (not held back by the user-activity yield), otherwise into the persistent
-   * queue that the next main conversation's configuration request carries.
+   * Only a running configuration turn takes live reports. All other reports,
+   * including quiet ones, wait for a scheduler-owned snapshot.
    * @param {import('./core/types.js').TdRelay} r
-   * @param {{guardStopped:boolean, nothingNew?:boolean, batch?:boolean}} info
+   * @param {{guardStopped:boolean, nothingNew?:boolean}} info
    */
   async function deliverRelay(r, info) {
-    // Kept with the relay: a guard-stopped or td_nothing_new turn is delivered without waking, even later from the queue.
     const quiet = info.guardStopped || Boolean(info.nothingNew)
-    const relayRec = quiet ? { ...r, quiet: true } : r
+    const kickoff = kickoffTurnRunning
     if (r.kind !== 'script-blocked') await ops.recordReportOp(store, r, info.nothingNew).catch(() => {})
     try {
-      const st = /** @type {any} */ (store.getState())
-      // While the configuration request is owed but not yet running, reports wait for it; once its turn runs they go straight in.
-      const kickoffOwed = Boolean(st.kickoffPending) && !kickoffTurnRunning
-      // A report that would wake the main conversation waits in the (persisted) queue while the budget is used up.
-      const defer = info.batch && !kickoffTurnRunning
-      const backlog = !relayBatch && !kickoffTurnRunning && (st.pendingRelays ?? []).length
-      if (defer || stopped || !cfg().enabled || mainBinding().state !== 'ok' || kickoffOwed || backlog || (!quiet && budgetSpent())) {
-        await ops.queueRelayOp(store, relayRec)
-        if (!stopped && mainBinding().state === 'ok' && !st.kickoffPending && cfg().enabled) void flushPendingRelays()
-        return
+      if (kickoff && kickoffTurnRunning && !stopped && cfg().enabled && (quiet || todayUsed() < cfg().budgetUnits)) {
+        const binding = mainBinding()
+        const main = binding.state === 'ok' && binding.sessionId && svc('agents').get(binding.sessionId)
+        if (main) {
+          const message = dsh.createUserMessage({ content: [{ type: 'text', text: relayText([r]) }], source: { kind: MESSAGE_SOURCE_KIND, form: 'notice', summary: relaySummary([r], language()) } })
+          armMain(main)
+          if (quiet) main.inject(message)
+          else main.steer(message)
+          return
+        }
       }
-      const main = await liveMain()
-      // The check before a wake: an idle main conversation may be compacted first; a running one is steered at once.
-      try {
-        await compactMainIfDue(main)
-      } catch (err) {
-        logger.warn?.(`[task-discovery] compaction before a relay failed: ${msg(err)}`)
-      }
-      sendRelays(main, [r], { quiet })
     } catch (err) {
-      logger.warn?.(`[task-discovery] relaying a turn of ${r.channelId} failed (${msg(err)}); queued`)
-      await ops.queueRelayOp(store, relayRec).catch(() => {})
+      logger.warn?.(`[task-discovery] relaying a turn of ${r.channelId} failed (${msg(err)}); queuing`)
     }
+    await ops.queueRelayOp(store, quiet ? { ...r, quiet: true } : r).catch(err => {
+      logger.warn?.(`[task-discovery] queuing a turn of ${r.channelId} failed: ${msg(err)}`)
+    })
   }
 
   /**
@@ -1743,87 +1705,6 @@ export function createAgentRuntime(deps) {
     /** @type {import('./core/types.js').TdRelay} */
     const r = { id: `rl_${randomUUID().replace(/-/g, '').slice(0, 12)}`, channelId, name: ch.name, at: now(), text, error: null, origin: 'plugin', kind: 'script-blocked' }
     await deliverRelay(r, { guardStopped: false })
-  }
-
-  /**
-   * Split relays into messages of at most about RELAY_BATCH_CHARS characters,
-   * quiet ones (to be injected) apart from the others.
-   * @param {any[]} relays
-   */
-  function relayBatches(relays) {
-    /** @type {{quiet:boolean, relays:any[]}[]} */
-    const out = []
-    for (const quiet of [false, true]) {
-      let cur = /** @type {any[]} */ ([])
-      let size = 0
-      for (const r of relays.filter((x) => Boolean(x.quiet) === quiet)) {
-        const n = String(r.text ?? '').length + 300
-        if (cur.length && size + n > RELAY_BATCH_CHARS) {
-          out.push({ quiet, relays: cur })
-          cur = []
-          size = 0
-        }
-        cur.push(r)
-        size += n
-      }
-      if (cur.length) out.push({ quiet, relays: cur })
-    }
-    return out
-  }
-
-  /** @type {Promise<'none'|'held'|'steered'|'injected'> | null} */
-  let flushing = null
-  async function flushPendingRelays(singleWake = false) {
-    if (relayBatch || flushing) return 'held'
-    flushing = flushQueue(singleWake)
-    try {
-      return await flushing
-    } finally {
-      flushing = null
-    }
-  }
-  /**
-   * Deliver the queued relays to the valid main conversation (not while a
-   * configuration request is owed: that message carries them).
-   * @param {boolean} singleWake
-   * @returns {Promise<'none'|'held'|'steered'|'injected'>}
-   */
-  async function flushQueue(singleWake) {
-    try {
-      const st = /** @type {any} */ (store.getState())
-      const q = Array.isArray(st.pendingRelays) ? st.pendingRelays : []
-      const dropped = Number(st.pendingRelaysDropped ?? 0)
-      if (!q.length && !dropped) return 'none'
-      if (stopped || !cfg().enabled || mainBinding().state !== 'ok' || st.kickoffPending) return 'held'
-      // While the budget is used up only quiet reports go in; the others stay queued.
-      let spent = budgetSpent()
-      const batches = relayBatches(q)
-      if (!batches.length) batches.push({ quiet: false, relays: [] })
-      if (spent && !batches.some(b => b.quiet)) return 'held'
-      const main = await liveMain()
-      if (singleWake && !spent && batches.some(b => !b.quiet)) {
-        await compactMainIfDue(main).catch(err => logger.warn?.(`[task-discovery] compaction before a relay failed: ${msg(err)}`))
-        spent = budgetSpent()
-      }
-      const send = batches.filter((b) => b.quiet || !spent)
-      if (!send.length) return 'held'
-      // Respect the message size limit without waking once per fragment.
-      const wakeIndex = send.filter((b) => !b.quiet).length - 1
-      /** @type {'none'|'steered'|'injected'} */
-      let how = 'none'
-      for (const [i, b] of send.entries()) {
-        if (relayBatch) return 'held'
-        // The dropped count goes with the first waking message (kept while the budget is used up).
-        const told = i === 0 && !spent ? dropped : 0
-        const r = sendRelays(main, b.relays, { dropped: told, quiet: b.quiet || (singleWake && i !== wakeIndex) })
-        if (how !== 'steered') how = r
-        await ops.takeRelaysOp(store, { ids: b.relays.map((/** @type {any} */ x) => x.id), droppedTold: told })
-      }
-      return how
-    } catch (err) {
-      logger.warn?.(`[task-discovery] delivering queued channel reports failed: ${msg(err)}`)
-      return 'held'
-    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1842,8 +1723,34 @@ export function createAgentRuntime(deps) {
   /** Last compaction outcome (diagnostics). @type {Map<string, {at:number, result:any}>} */
   const compactLog = new Map()
 
-  /** In-flight compaction of the main conversation (relays wait for it). @type {Promise<unknown>|null} */
+  /** In-flight compaction of the main conversation. @type {Promise<unknown>|null} */
   let mainCompaction = null
+  let mainSummary = null
+
+  // contextPressure is the last request, unchanged by a checkpoint. Only
+  // measure the replaced surface when a compaction actually finishes.
+  function afterTokens(session) {
+    try { return svc('tokenMeter')?.measure?.(session)?.totalTokens ?? null }
+    catch (err) { logger.warn?.(`[task-discovery] compaction measurement failed: ${msg(err)}`); return null }
+  }
+
+  const shortError = err => msg(err).split(/[\r\n]/)[0].slice(0, 160)
+  const hostStarts = new Map()
+  function observeCompaction(session, event, target) {
+    // compactNow emits the same events, but its final promise also covers commit errors.
+    if (target === 'main' && mainCompaction) return
+    if (event.type === 'compaction/start') {
+      hostStarts.set(session.id, contextTokens(target))
+      return
+    }
+    const beforeTokens = hostStarts.get(session.id) ?? null
+    hostStarts.delete(session.id)
+    const error = event.data.error ? shortError(event.data.error) : null
+    ops.recordCompactionOp(store, { at: event.time ?? now(), target, beforeTokens,
+      source: event.data.sourceCommandId ? 'manual' : 'host', status: error ? 'failed' : 'success',
+      afterTokens: error ? null : afterTokens(session), error, reason: null })
+      .catch(err => logger.warn?.(`[task-discovery] compaction write failed: ${msg(err)}`))
+  }
 
   /**
    * Compact the main conversation now (channel conversations compact
@@ -1851,12 +1758,15 @@ export function createAgentRuntime(deps) {
    * (compactMainIfDue); a manual request compacts unconditionally.
    * @param {'main'|string} target
    */
-  async function compact(target) {
+  async function compact(target, source = 'manual', extraDay = undefined) {
     if (target !== 'main') return { ok: false, compacted: false, error: 'channel conversations compact automatically' }
     const token = reserve('main')
-    if (!token) return { ok: false, compacted: false, error: 'agent busy' }
+    if (!token) {
+      await ops.recordCompactionOp(store, { at: now(), target, source, status: 'skipped', beforeTokens: contextTokens(target), afterTokens: null, error: null, reason: 'busy' })
+      return { ok: false, compacted: false, error: 'agent busy' }
+    }
     try {
-      const job = doCompactMain()
+      const job = Promise.resolve().then(() => doCompactMain(source, extraDay))
       mainCompaction = job
       const res = await job.finally(() => { if (mainCompaction === job) mainCompaction = null })
       compactLog.set(target, { at: now(), result: res })
@@ -1866,24 +1776,33 @@ export function createAgentRuntime(deps) {
     }
   }
 
-  async function doCompactMain() {
+  async function doCompactMain(source, extraDay) {
+    mainSummary = null
+    const beforeTokens = contextTokens('main')
+    let reason = null, error = null, after = null, started
     try {
       const agent = liveAgentOf('main')
-      if (!agent) return { ok: false, compacted: false, error: 'agent not in memory' }
-      if (!idleNow(agent)) return { ok: false, compacted: false, error: 'agent busy' }
-      const engine = svc('agentPresets').serviceFor(agent, 'compaction')
-      if (!engine?.compactNow) return { ok: false, compacted: false, error: 'no compaction service for this agent' }
-      const result = await engine.compactNow(agent, AbortSignal.timeout(COMPACT_TIMEOUT_MS))
-      if (result) {
-        saveUsage({ calls: 1 })
-        guard(() => deps.telemetry?.count?.('main_compactions'))
-        await ops.patchStateRuntimeOp(store, { mainLastCompactedAt: now() }).catch(() => {})
+      if (!agent) reason = 'not-live'
+      else if (!idleNow(agent)) reason = 'busy'
+      else {
+        const engine = svc('agentPresets').serviceFor(agent, 'compaction')
+        if (!engine?.compactNow) throw new Error('no compaction service for this agent')
+        started = now()
+        const result = await engine.compactNow(agent, AbortSignal.timeout(COMPACT_TIMEOUT_MS))
+        if (!result) reason = 'no-range'
+        else after = afterTokens(agent.session)
       }
-      return { ok: true, compacted: Boolean(result) }
     } catch (err) {
-      logger.warn?.(`[task-discovery] compaction of main failed: ${msg(err)}`)
-      return { ok: false, compacted: false, error: msg(err) }
+      error = shortError(err)
+      logger.warn?.(`[task-discovery] compaction of main failed: ${error}`)
     }
+    const status = error !== null ? 'failed' : reason ? 'skipped' : 'success'
+    const charge = started !== undefined && !reason && (mainSummary || extraDay || status === 'success')
+    await ops.recordCompactionOp(store, { at: now(), target: 'main', source, status, beforeTokens, afterTokens: after, error, reason },
+      charge ? { chargeAt: started, tz, extraDay, delta: mainSummary } : {})
+    if (status === 'success') guard(() => deps.telemetry?.count?.('main_compactions'))
+    if (reason === 'busy' || reason === 'not-live') error = reason === 'busy' ? 'agent busy' : 'agent not in memory'
+    return { ok: error === null, compacted: status === 'success', ...(error !== null && { error }), ...(reason && { reason }) }
   }
 
   /** @param {'main'|string} target */
@@ -1911,10 +1830,19 @@ export function createAgentRuntime(deps) {
     }
   }
 
-  /**
-   * Load the main conversation into memory (no model call) so its context
-   * size can be read before a wake.
-   */
+  // A summary cannot shrink system prompts or tool definitions. Counting them
+  // toward either threshold can repeatedly compact an almost empty conversation.
+  function compactableContext(session, info) {
+    try {
+      const projection = svc('sessionProjections')?.getProjections(session, ['contextBreakdown'])
+      const parts = projection?.values.contextBreakdown
+      if (!parts || projection.meta?.contextBreakdown?.error) return info
+      const { messageTokens, systemTokens, toolsTokens } = parts
+      if (![messageTokens, systemTokens, toolsTokens].every(Number.isFinite)) return info
+      return { tokens: messageTokens, window: info.window == null ? null : info.window - systemTokens - toolsTokens }
+    } catch { return info } // Older hosts may only expose whole-prompt pressure.
+  }
+
   async function ensureMainLive() {
     const agent = await liveMain()
     armMain(agent)
@@ -1922,29 +1850,41 @@ export function createAgentRuntime(deps) {
   }
 
   /**
-   * The check before a wake: compact the main conversation when it is idle
-   * and compactionDecision says so (plugin-started compaction).
+   * Idle maintenance only. The scheduler checks the provider cache horizon;
+   * never compact as a prerequisite to waking the main conversation.
    * @param {any} agent live main agent
    * @returns {Promise<{compacted:boolean, reason:string|null, windowUnknown?:boolean}>}
    */
-  async function compactMainIfDue(agent) {
+  async function compactMainIfDue(agent, { idleCheck = false } = {}) {
     if (mainCompaction) {
-      await mainCompaction.catch(() => {})
+      await mainCompaction
       return { compacted: false, reason: 'in-progress' }
     }
     const c = cfg()
     const st = store.getState()
     const info = contextInfo('main')
+    const messages = compactableContext(agent.session, info)
     const d = compactionDecision({
       inMemory: Boolean(agent), idle: !reserved.has('main') && idleNow(agent),
       lastActivityAt: st.mainLastActivityAt, lastCompactedAt: st.mainLastCompactedAt,
-      contextTokens: info.tokens, contextWindow: info.window,
+      contextTokens: messages.tokens, contextWindow: messages.window,
       idleCompactMin: c.idleCompactMin, compactMinTokens: c.compactMinTokens, compactMinPercent: c.compactMinPercent, now: now(),
     })
-    if (!d.due) return { compacted: false, reason: d.reason }
+    const day = dailyStatus(st.usage, c.budgetUnits, now(), c.timeZone || tz)
+    const over = day.used + pendingTenths / 10 >= day.limit
+    const reason = !d.due ? d.reason : over && (!idleCheck || st.extraCompactionDay === day.date) ? 'daily-limit' : null
+    if (reason) {
+      // Waiting for activity/idle isn't a compression attempt. Don't replace a
+      // completed result every heartbeat while waiting for the next turn.
+      if (['too-small', 'below-ratio', 'daily-limit'].includes(reason)) {
+        await ops.recordCompactionOp(store, { at: now(), target: 'main', source: 'auto', status: 'skipped',
+          beforeTokens: info.tokens, afterTokens: null, error: null, reason })
+      }
+      return { compacted: false, reason }
+    }
     if (d.windowUnknown) logger.info?.('[task-discovery] main context window unknown: compacting by the other conditions only')
-    const res = await compact('main')
-    return { compacted: Boolean(res?.compacted), reason: null, ...(d.windowUnknown ? { windowUnknown: true } : {}) }
+    const res = await compact('main', 'auto', over ? day.date : undefined)
+    return { compacted: res.compacted, reason: res.reason ?? res.error ?? null, ...(d.windowUnknown ? { windowUnknown: true } : {}) }
   }
 
   function mainStatus() {
@@ -2093,10 +2033,9 @@ export function createAgentRuntime(deps) {
         }
         if (changed.includes('mainModel')) void syncMainModel()
         if (changed.includes('channelModel') || changed.includes('mainModel')) models.refresh()
-        // Switched back on, or configured: missing conversations, queued channel reports.
+        // Switched back on, or configured: create missing conversations.
         if (['channelModel', 'mainModel', 'enabled'].some((k) => changed.includes(k)) && c.enabled && c.mainModel && c.channelModel) {
           void ensureMissingSessions()
-          void flushPendingRelays()
         }
         scheduleStandingRefresh()
       })
@@ -2276,7 +2215,6 @@ export function createAgentRuntime(deps) {
     void initLastUserMessage()
     void refreshStanding()
     void ensureMissingSessions()
-    void flushPendingRelays()
   }
 
   async function stop() {
@@ -2303,6 +2241,7 @@ export function createAgentRuntime(deps) {
       }
     }
     mainRegistry = null
+    await waitForRelays()
     await presets.stop()
   }
 
@@ -2337,9 +2276,7 @@ export function createAgentRuntime(deps) {
     deleteChannel,
     moveScripts,
     askChannel,
-    beginRelayBatch,
-    endRelayBatch,
-    flushPendingRelays,
+    waitForRelays,
     /** The scheduler's per-channel lock (scripts, wakes, moves and deletions do not overlap). @param {any} fn */
     setChannelLock: (/** @type {any} */ fn) => { if (typeof fn === 'function') channelLock = fn },
     wakeChannel,

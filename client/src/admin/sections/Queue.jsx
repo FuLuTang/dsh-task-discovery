@@ -9,21 +9,21 @@ import { moveAcross, moveWithin, queueScopes } from '../queue-ops.js'
 import { Button, Select } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
 import { Icon } from '../../ui/Icon.jsx'
+import { plainTitle } from '../../dock/inline-links.js'
 import { Tombstones } from './Tombstones.jsx'
 
-export function Queue({ defaultOpen }) {
+export function Queue({ defaultOpen, queue }) {
   const { t } = useAdmin()
   return (
     <Section title={t('q.title')} description={t('q.desc')} defaultOpen={defaultOpen}>
-      <QueueLists />
+      <QueueLists queue={queue} />
       <Tombstones />
     </Section>
   )
 }
 
-function QueueLists() {
+function QueueLists({ queue }) {
   const { t, err, rev } = useAdmin()
-  const queue = useResource(adminApi.queue, { rev })
   const workspaces = useResource(adminApi.workspaces, { rev })
   const config = useResource(adminApi.config, { rev })
   const channels = useResource(adminApi.channels, { rev })
@@ -125,7 +125,7 @@ function QueueList({ scope, title, scopes, titleOf, listCap, channelIcons, putLi
                 <div className="tda-item-line">
                   <span className="tda-item-icon"><Icon name={event.icon} fallback={channelIcons.get(event.channelId)} size={16} /></span>
                   <div className="tda-item-main">
-                    <span className="tda-item-title-text">{event.title}</span>
+                    <span className="tda-item-title-text">{plainTitle(event.title)}</span>
                     <span className="tda-item-meta">
                       <span>{t('q.created', { time: formatRelative(event.createdAt, now, localeId) })}</span>
                       <span>{t('q.verified', { time: formatRelative(event.verifiedAt, now, localeId) })}</span>

@@ -29,11 +29,28 @@ async function tmp(t) {
 test('旧条目和主对话待收反馈读取时合并过时和时机不对', async () => {
   const events = ['outdated', 'timing'].map(downReason => ev(downReason, { status: 'skipped', statusReason: 'not-interested', statusAt: T0, downReason }))
   const feedbackQueue = events.map(({ id, downReason }) => ({ eventId: id, kind: 'skipped', reason: 'not-interested', downReason }))
-  const store = createStore({ backend: createMemoryBackend({ events, state: { feedbackQueue } }) })
+  const store = createStore({ now: () => T0, backend: createMemoryBackend({ events, state: { feedbackQueue } }) })
   await store.load()
   assert.deepEqual(store.listEvents().map(e => e.downReason), ['bad_timing', 'bad_timing'])
   assert.deepEqual(store.getState().feedbackQueue.map(f => f.downReason), ['bad_timing', 'bad_timing'])
   await store.close()
+})
+
+test('重启后保留压缩摘要、操作日志、超额日期和调用用量', async t => {
+  const dir = await tmp(t)
+  const open = () => createStore({ backend: createJsonFileBackend({ dir }), now: () => T0 })
+  const store = open()
+  await store.load()
+  const row = { at: T0, target: 'main', source: 'auto', status: 'success', beforeTokens: 50000, afterTokens: 9000, reason: null, error: null }
+  await ops.recordCompactionOp(store, row, { chargeAt: T0, tz: 0, extraDay: '2026-11-20' })
+  await store.close()
+  const next = open()
+  await next.load()
+  assert.deepEqual(next.getState().lastCompaction, row)
+  assert.deepEqual(next.listLog().items[0].compaction, row)
+  assert.equal(next.getState().extraCompactionDay, '2026-11-20')
+  assert.equal(next.getState().usage['2026-11-20'].calls, 1)
+  await next.close()
 })
 
 test('memory store: transaction, rev bump, frozen reads, subscribe', async () => {
@@ -255,9 +272,9 @@ test('load repairs lists: dangling ids dropped, unlisted actives relisted up to 
   const backend = createMemoryBackend({
     state: { lists: { global: ['gone', 'a'], workspaces: {} }, rev: 7 },
     config: { listCap: 2 },
-    events: [ev('a'), ev('b', { createdAt: T0 + 1 }), ev('c'), ev('s', { status: 'clicked' })],
+    events: [ev('a'), ev('b', { createdAt: T0 + 1 }), ev('c'), ev('s', { status: 'clicked', statusAt: T0 })],
   })
-  const store = createStore({ backend })
+  const store = createStore({ backend, now: () => T0 })
   await store.load()
   assert.equal(store.getState().rev, 7)
   const global = store.getState().lists.global
@@ -374,15 +391,46 @@ test('ops: create/update by anchor, feedback, workspace removal, purge, builtin 
   assert.equal(revival.relatedTombstones[0].id, e1.event.id)
 
   await ops.syncWorkspacesOp(store, { workspaces: [] })
-  assert.equal(store.getEvent(e2.event.id).status, 'invalid')
-  assert.equal(store.getEvent(e2.event.id).statusReason, 'workspace-removed')
+  assert.equal(store.getEvent(e2.event.id), undefined)
   assert.deepEqual(store.getState().lists.global, [revival.event.id], 'nothing migrated to global')
 
   const upd = await ops.updateEventOp(store, { id: revival.event.id, patch: { title: 'renamed' } })
   assert.equal(upd.event.title, 'renamed')
   const purged = await ops.purgeTombstonesOp(store, { before: T0 + 1, actor: 'ui' })
-  assert.equal(purged.removed, 2)
+  assert.equal(purged.removed, 1)
+  assert.deepEqual(store.getState().feedbackQueue, [])
   assert.equal(store.listEvents().length, 1)
+})
+
+test('旧关闭记录和到期墓碑从磁盘与待交付反馈同步删除，保留笔记与活动卡', async t => {
+  const dir = await tmp(t)
+  let now = T0
+  const open = () => createStore({ backend: createJsonFileBackend({ dir }), now: () => now })
+  const store = open()
+  await store.load()
+  await store.transact(tx => {
+    tx.state.notes = 'kept'
+    for (const id of ['legacy', 'link', 'click', 'skip', 'down', 'unseen', 'active']) {
+      tx.putEvent(ev(id, id === 'active' ? {} : { status: id === 'click' ? 'clicked' : ['skip', 'down'].includes(id) ? 'skipped' : 'invalid', statusAt: T0,
+        statusReason: id === 'down' ? 'not-interested' : null, linkClicked: id === 'legacy', linkOpenedAt: id === 'link' ? T0 : undefined }))
+      tx.state.feedbackQueue.push({ eventId: id, kind: 'link_click' })
+    }
+  })
+  await store.close()
+  now += 14 * 86400000 - 1
+  const again = open()
+  await again.load()
+  assert.equal(again.listEvents().length, 6)
+  assert.equal(again.getEvent('unseen'), undefined)
+  now++
+  await again.transact(() => {})
+  assert.deepEqual(again.listEvents().map(e => e.id), ['active'])
+  await again.close()
+  const last = open()
+  await last.load()
+  assert.equal(last.getState().notes, 'kept')
+  assert.deepEqual(last.getState().feedbackQueue.map(f => f.eventId), ['active'])
+  await last.close()
 })
 
 test('close refuses new transactions at once and waits for queued ones (nothing is written after it)', async () => {

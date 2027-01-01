@@ -210,11 +210,11 @@ export function createFeedStore(options = {}) {
   }
 
   /** POST a mark with bounded retries. */
-  const mark = async (kind, id, sessionId, reason) => {
+  const mark = async (kind, id, sessionId, reason, page = null) => {
     for (let attempt = 0; ; attempt += 1) {
       try {
         // Idempotent on the Host (CONTRACT §4): a tombstone also answers 200.
-        await apiRequest('POST', `items/${encodeURIComponent(id)}/${kind}`, { query: { sessionId }, body: reason ? { reason } : undefined })
+        await apiRequest('POST', `items/${encodeURIComponent(id)}/${kind}`, { query: { sessionId }, body: reason ? { reason } : page ? { page } : undefined })
         return true
       } catch (error) {
         if (disposed) return true
@@ -229,9 +229,16 @@ export function createFeedStore(options = {}) {
     }
   }
 
-  const markClicked = async (id, sessionId) => {
+  function sourcePage(sessionId) {
+    try {
+      const snap = options.sessionFor?.(sessionId)?.getSnapshot()
+      if (snap?.openState === 'open' && typeof snap.blank === 'boolean') return snap.blank ? 'new' : 'existing'
+    } catch { /* Missing bindings must not block a prefill. */ }
+    return null
+  }
+  const markClicked = async (id, sessionId, page = sourcePage(sessionId)) => {
     setHidden(id, true, true)
-    const ok = await mark('click', id, sessionId)
+    const ok = await mark('click', id, sessionId, undefined, page)
     if (!ok) options.onMarkFailed?.('click', sessionId)
     else void refreshWatched(false)
   }
@@ -273,6 +280,8 @@ export function createFeedStore(options = {}) {
      * @returns {Promise<boolean>}
      */
     async clickAfter(id, sessionId, work) {
+      // Capture the source before navigation, not the destination of the draft.
+      const page = sourcePage(sessionId)
       setHidden(id, true, true)
       let landed = false
       try { landed = (await work()) === true } catch { /* treated as a failure */ }
@@ -280,7 +289,7 @@ export function createFeedStore(options = {}) {
         setHidden(id, false, true)
         return false
       }
-      await markClicked(id, sessionId)
+      await markClicked(id, sessionId, page)
       return true
     },
 

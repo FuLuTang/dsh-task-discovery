@@ -348,6 +348,11 @@ test('hover bridge: the path from the row down-right to the card is inside the s
   assert.equal(inSafeTriangle({ x: 301, y: 342 }, apex2, a2, b2), true, 'diagonal at 45° through the gap')
   assert.equal(inSafeTriangle({ x: 300, y: 343 }, apex2, a2, b2), true, 'straight down through the gap')
   assert.equal(inSafeTriangle({ x: 300, y: 330 }, apex2, a2, b2), false, 'back up into the row (towards its ×)')
+  // Flipped to the pointer's left: crossing the 4px gap straight down or diagonally left is covered too.
+  const leftCard = { left: 20, top: 344, right: 288, bottom: 576 }
+  const [apexL, aL, bL] = bridgeTriangle(apex, leftCard, row)
+  assert.equal(inSafeTriangle({ x: 299, y: 342 }, apexL, aL, bL), true, 'diagonal left through the gap')
+  assert.equal(inSafeTriangle({ x: 300, y: 343 }, apexL, aL, bL), true, 'straight down through the gap when flipped left')
   // A card above the row uses its bottom edge.
   const up = { left: 312, top: 60, right: 672, bottom: 296 }
   assert.deepEqual(nearEdge(up, row)[0], { x: 312, y: 296 })

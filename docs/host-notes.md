@@ -38,8 +38,8 @@
 7. **链接**：事件的 `anchor.url` 只接受 http / https（`util.isHttpUrl`），否则返回 400。脚本输出里非 http(s) 的 url 直接置为 null，不让整轮失败。
 8. **图标**：事件和渠道的图标都只做基本检查（非空、不超过 64 字符、无控制字符），不用白名单；认不出的值由前端回退。
 9. **渠道**：`tools: null` 表示不限制，新建渠道默认就是 null。`writablePaths` 要求绝对路径，POSIX、`C:\` 或 UNC 都可以，不含 NUL，最多 50 条，自动去重；目录是否存在不检查。内置对话渠道的最短唤醒间隔取 `config.conversationWakeHours`，记录里的 `minWakeIntervalMin` 被忽略。
-10. **用量**：每天的记录含 `cacheReadTokens`；`pruneUsage` 默认保留 30 天；`/usage` 返回近 30 个本地日（按日历日倒推，DST 下也连续），没有用量的日期补零。函数有 `remainingToday`、`canStartWake`（手动运行不受限）、`checkGuard`（`guardCalls` / `guardMin`）、`crossedDailyLimit`（本次计数刚好用完时提示回合收尾，不中断）。
-11. **投递判断**（`due.deliveryDecision`）：汇报队列非空，或者反馈队列非空且距 `mainLastWakeAt` 已满 `feedbackWakeHours`（从未唤醒过也算满足）。之后再要求主 Agent 空闲、用户不活跃、预算允许。返回里的 `trigger` 为 `reports` 或 `feedback`。
+10. **用量**：`/usage` 提供最近 30 个本地日，按小时和活动分类。新读（含缓存写入）×1、写出×4、缓存读×0.1；在用量时区的本地午夜换日，夏令时切换日可能为 23 或 25 小时。
+11. **投递判断**：`due.windowPlan` 将普通报告、反馈、回顾和找新渠道合并到主对话工作段。首份普通报告收集 30 分钟，并受普通段间隔限制；急件可提前，背景和静默报告不单独唤醒。
 12. **唤醒数据**（新模块 `host/core/wake.js`）：`buildMainWakeContext` 生成结构化对象，`renderMainWakeContext` 渲染成英文标签的紧凑文本，`makeReport` 校验自由文本汇报。
     - 事件事实里不放 prompt，以节省上下文。
     - 工作区索引的标题和 `lastUserMessageAt` 由调用方传入。
@@ -59,11 +59,11 @@
 
 - `index.js` 中的 `hooks`：`runNow`（scheduler）、`runChannel`（probe）、`openMain` / `openChannel`（agents）、`listModels`。这些钩子缺失时，对应接口返回 501。
 - `facts()`：以后接入 `roundRunning`、`modelAvailable`、`sandboxAvailable`、`presetFailed`。
-- scheduler 心跳：用 `due.isScriptRoundDue`、`channelWakeReason`、`deliveryDecision`、`discoveryDecision` 判断该做什么（压缩是否到时由 `agents.compactMainIfDue` 里的 `compactionDecision` 一处判断）；脚本结果交给 `script-io.evaluateRun` / `foldRunResult` / `applyRoundOutcome`，再用 `events.applyAnchorStates` 处理锚点。已经没有过期清扫。
+- scheduler 心跳：各渠道的脚本和对话独立计时，自动渠道对话启动位间隔 15 分钟。`events.applyAnchorStates` 处理锚点；未操作即失效的条目当场删除，已操作的关闭后保留 14 天，删除时同步清掉待发反馈。
 - 唤醒主 Agent：`wake.buildMainWakeContext` 生成内容后用 `renderMainWakeContext` 渲染；投递成功后清空 `reportQueue` / `feedbackQueue`，并写入 `mainLastWakeAt`。
 - 主 Agent 工具直接复用 `ops.js` 的 `createEventOp` / `updateEventOp` / `transitionEventOp`（`closed-by-agent`）/ `setListOp` 等，传入 `actor:'main-agent'`。
 - 渠道汇报：`wake.makeReport` 校验后 push 到 `state.reportQueue`。
-- 预算：在 `assistant/message` 处调 `recordUsage`（含 `cacheReadTokens`），用 `checkGuard` 判断是否 cancel，用 `crossedDailyLimit` 判断是否提示收尾；定期执行 `pruneUsage`。
+- 预算：份量消耗快于日内进度时逐步拉长自动开工间隔；`canStartWake` 只拦新自动轮，不给在途轮注入消息或取消。`checkGuard` 另管单轮调用和时长。
 
 ## 5. 调度、脚本执行、对话探测（第三批）
 
@@ -94,7 +94,7 @@
   - 每次最多读 20 个会话，剩下的留到下一轮。读到最后事件不足 30 分钟的会话，不推进它的水位线。
   - 每个有变化的会话产出一条 pending：`externalId` 为会话 id，`text` 包含标题、所在工作区、两个信号和最后一轮对话。
 - **投递 / 发现**：失败且原因不是 `busy` 时，只在内存里退避，投递 15 分钟、发现 60 分钟。发现同样要求主 Agent 空闲、用户不活跃、当日额度未用完。
-- **压缩**：只压缩主会话（渠道会话由预设自动压缩）。两个触发点都调 `agents.compactMainIfDue`，由它按 `core/due.compactionDecision` 判断：每分钟一次（主会话已在内存里时；当日额度用完时不做），以及每次插件唤醒主会话之前（先把主会话载入内存，不调模型；载入失败只记警告，唤醒照常）。成功后由 agents 记 `mainLastCompactedAt`（silent 写入）。DSH 自带的自动压缩（dsh-compaction-basic，接近上下文上限的 80% 时在 pre-step 触发）另外照常生效；插件这里是空闲时按较低比例（compactMinPercent）提前压缩以省用量。
+- **压缩**：主对话在内存中空闲满 50 分钟、缓存尚热且预计一小时缓存期内不再唤醒，才由 `agents.compactMainIfDue` 检查消息长度与占可用窗口的比例。每日份量用完后仍可额外空闲压缩一次。不做唤醒前检查，渠道仍走 DSH 自动压缩。
 - **runNow**：插件状态不是 ok、已有一轮在跑、或调度已停止时，返回 `{started:false, reason}`；否则等这一轮跑完再返回 `{started:true}`。手动轮的唤醒不受每日上限阻挡。
 
 ### 5.3 接线（index.js 需要做的事）

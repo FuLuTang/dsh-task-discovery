@@ -29,6 +29,18 @@ export function nextScriptRoundAt({ lastScriptRoundAt, scriptIntervalMin, now, o
   return Math.max(now, lastScriptRoundAt + scriptIntervalMin * MINUTE)
 }
 
+export const probes = ch => ch.builtin === 'conversation' || ch.scripts.length > 0
+
+export function channelProbeAt(ch, state, pace, now) {
+  const last = state.paceRates.channels[ch.id]?.scriptAt ?? (ch.builtin === 'conversation' ? state.lastScriptRoundAt : null)
+  return last == null ? now : last + pace.localPace(ch).scriptIntervalMin * MINUTE
+}
+
+export function earliestProbeAt(channels, state, pace, now) {
+  const times = channels.filter(ch => ch.enabled && !ch.deleted && probes(ch)).map(ch => channelProbeAt(ch, state, pace, now))
+  return times.length ? Math.max(now, Math.min(...times)) : null
+}
+
 /**
  * @typedef {'pending'|'self-check'|'no-script'|'overview'} WakeReason
  */
@@ -198,3 +210,44 @@ export function reviewDecision({ quota, reviewAts, mainBusy, mainLastUserMessage
 
 /** Review times kept in state (enough for any quota). */
 export const REVIEW_TIMES_KEEP = 4
+
+// The virtual clock measures only automated model intervals. Real time still
+// governs script runs, user activity, compression, and local-day boundaries.
+export function advanceClock(previous, now, multiplier) {
+  const elapsed = previous ? previous.elapsed + Math.max(0, now - previous.at) / previous.rate : now
+  return { at: now, elapsed, rate: multiplier }
+}
+
+// Batch related work to wake main less often, not to reserve a gap for compression.
+export function windowPlan({ state: s, cfg, pace, now, clock, tz, openingReady }) {
+  const last = s.mainSlot ?? s.mainLastWakeAt ?? -Infinity
+  const { mainWakeHours, discoveryEveryHours } = pace.status.effective
+  const { quota, hours } = pace.review
+  const waiting = quota && s.catchUp && !s.catchUp.roundDone
+  const today = localDateKey(now, tz)
+  const times = s.reviewAts ?? []
+  const reviewsLeft = times.filter(t => localDateKey(t, tz) === today).length < quota
+  const reviewIn = (s.reviewSlot ?? times.at(-1) ?? -Infinity) + hours * HOUR - clock
+  const ordinary = clock - last >= mainWakeHours * HOUR
+  const opening = Boolean(quota && (s.openingReviewOwed || (s.catchUp?.roundDone && ordinary)))
+  const review = opening ? openingReady : !s.catchUp && reviewsLeft && reviewIn <= 0
+  const first = !s.firstDiscoveryDone
+  const discovery = first || (discoveryEveryHours > 0 && clock - (s.discoverySlot ?? s.lastDiscoveryAt ?? -Infinity) >= discoveryEveryHours * HOUR)
+  // The cooldown gates feedback-only wakes, never delivery alongside other work.
+  const feedback = s.feedbackQueue.length && clock - last >= pace.feedbackWakeHours * HOUR
+  // Background reports build familiarity and supply leads for deeper reviews.
+  // Deliver them with other work; they aren't a reason to wake main on their own.
+  const reports = s.pendingRelays.filter(r => !r.quiet && !r.background)
+  // Only a channel can judge urgency. No keyword, deadline or collection delay here.
+  const urgent = reports.some(r => r.urgent)
+  const collect = reports.some(r => now - r.at >= 30 * MINUTE)
+  const manual = key => cfg.paceOverrides?.includes(key)
+  // A reset restores eligibility, not a start signal. Collect the backlog for half an hour.
+  const recovering = now >= s.exhaustedUntil && now - s.exhaustedUntil < 30 * MINUTE
+  const planned = !waiting && !recovering && (!opening || openingReady) && (review || first || (discovery && (ordinary || manual('discoveryIntervalDays'))) ||
+    (feedback && (ordinary || manual('feedbackWakeHours'))) || (ordinary && collect))
+  if (!planned && !urgent) return null
+  return { review: planned && review, opening, discovery: planned && discovery, urgentOnly: !planned,
+    feedback: [...s.feedbackQueue],
+    relays: planned ? [...s.pendingRelays] : reports.filter(r => r.urgent) }
+}

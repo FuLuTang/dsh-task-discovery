@@ -30,24 +30,28 @@ export function TelemetryCard({ cfg, write }) {
   const [open, setOpen] = useState(false)
   const [save, run] = useSaveState()
   const [pending, setPending] = useState(null)
+  const [preview, setPreview] = useState(null)
   const index = pending ?? ([2, 3].includes(cfg.telemetryLevel) ? cfg.telemetryLevel - 1 : 0)
   const choose = async next => {
     setPending(next)
     await run(() => write({ telemetryLevel: next + 1 }))
     setPending(null)
   }
-  const description = t(`telemetry.level${index + 1}`)
+  const level = (preview ?? index) + 1
+  const description = t(`telemetry.summary${level}`)
   return <div className="tda-telemetry">
     <div className="tda-pace-line">
       <span className="tda-subhead-title">{t('telemetry.title')}</span>
       <SaveState state={save} t={t} errorText={err} />
     </div>
-    <div className="tda-row-desc">{t('telemetry.privacy')}</div>
     <PaceSlider index={index} choose={choose} disabled={pending !== null} label={t('telemetry.title')}
+      bubbles={[1, 2, 3].map(n => t(`telemetry.bubble${n}`))} onPreview={setPreview}
       labels={['off', 'basic', 'more'].map(k => t(`telemetry.${k}`))} description={description} />
     <div aria-live="polite">{description}</div>
     <details onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>{t('telemetry.preview')}</summary>
+      <div>{t('telemetry.privacy')}</div>
+      <div>{t(`telemetry.level${level}`)}</div>
       <div className="tda-row-desc">{t('telemetry.local')}</div>
       {open && <LocalSamples />}
     </details>

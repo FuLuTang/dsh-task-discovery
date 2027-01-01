@@ -12,7 +12,7 @@ import { deepClone, deepFreeze, isPlainObject, randomString, stableStringify } f
 import { emptyLists, repairLists, addToList, GLOBAL_SCOPE } from './core/lists.js'
 import { normalizeConfig } from './core/config-schema.js'
 import { LEAD_STATUSES } from './core/leads.js'
-import { normalizeDownReason } from './core/events.js'
+import { normalizeDownReason, tombstonesBefore, KIND_STATS_DAYS, hasOpenedLink } from './core/events.js'
 
 /** @template {{downReason?:string}} T @param {T} row */
 function readDownReason(row) {
@@ -55,6 +55,8 @@ export function defaultState() {
     mainLastWakeAt: null,
     mainLastActivityAt: null,
     mainLastCompactedAt: null,
+    lastCompaction: null,
+    extraCompactionDay: null,
     feedbackQueue: [],
     feedbackDropped: 0,
     pendingRelays: [],
@@ -137,6 +139,7 @@ export function normalizeState(raw) {
  * @property {boolean} state
  * @property {boolean} config
  * @property {string[]} events
+ * @property {Map<string,TdEvent>} [closed] ephemeral close facts for subscribers, never stored
  * @property {string[]} channels
  * @property {boolean} gaps
  * @property {string[]} leads  ids of leads added, changed or cut (the lead pool is not shown anywhere, so it never bumps rev)
@@ -203,6 +206,13 @@ class Transaction {
   /** @param {string} id */
   deleteEvent(id) {
     this._events.set(id, null)
+  }
+
+  /** @param {number} before */
+  purgeTombstones(before) {
+    const ids = tombstonesBefore(this.events(), before)
+    for (const id of ids) this.deleteEvent(id)
+    return ids
   }
 
   /** @param {string} id @returns {TdChannel|undefined} */
@@ -281,6 +291,7 @@ class Transaction {
       targetId: entry.targetId,
       action: entry.action,
       summary: entry.summary ?? '',
+      ...(entry.compaction && { compaction: entry.compaction }),
     })
   }
 
@@ -299,6 +310,7 @@ class StoreImpl {
     /** @type {TdState} */ this._state = deepFreeze(defaultState())
     /** @type {Record<string, unknown>} */ this._config = deepFreeze({})
     /** @type {Map<string, TdEvent>} */ this._events = new Map()
+    this.nextPurge = 0
     /** @type {Map<string, TdChannel>} */ this._channels = new Map()
     /** @type {readonly TdLead[]} */ this._leads = deepFreeze([])
     /** @type {readonly TdGap[]} */ this._gaps = deepFreeze([])
@@ -352,6 +364,7 @@ class StoreImpl {
       this.markFailed(`Corrupt or unreadable store files (kept on disk): ${data.problems.map((p) => `${p.file}: ${p.message}`).join('; ')}`)
     }
     this.loaded = true
+    if (!this.failure && this._events.size) await this.transact(() => {})
   }
 
   /** Enter read-only failed mode. @param {string} message */
@@ -460,6 +473,23 @@ class StoreImpl {
     const tx = new Transaction(this, opts.now ?? this.now())
     const result = await body(tx)
 
+    // Untouched closures have no feedback value. Keep user actions for two weeks
+    // for statistics and late reasons, not as permanent recommendation history.
+    const retention = KIND_STATS_DAYS * 86_400_000
+    const sweep = tx.now >= this.nextPurge
+    const closed = new Map()
+    let nextPurge = sweep ? Infinity : this.nextPurge
+    let expired = false
+    for (const e of sweep ? tx.events() : tx._events.values()) {
+      if (!e || e.status === 'active') continue
+      if (e.status === 'invalid' && e.statusReason !== 'closed-by-user' && !hasOpenedLink(e)) {
+        if (this._events.get(e.id)?.status === 'active') closed.set(e.id, e)
+        tx.deleteEvent(e.id)
+      } else if ((e.statusAt ?? 0) + retention <= tx.now) expired = true
+      else nextPurge = Math.min(nextPurge, (e.statusAt ?? 0) + retention)
+    }
+    if (expired) tx.purgeTombstones(tx.now - retention + 1)
+
     /** @type {string[]} */
     const eventsPut = []
     /** @type {string[]} */
@@ -480,6 +510,9 @@ class StoreImpl {
         if (base) channelsDeleted.push(id)
       } else if (!base || stableStringify(base) !== stableStringify(ch)) channelsPut.push(id)
     }
+    if (tx._events.size > eventsPut.length) {
+      tx.state.feedbackQueue = tx.state.feedbackQueue.filter(f => tx._events.get(f.eventId) !== null)
+    }
     const leadsChanged = tx._leads !== null && stableStringify(tx._leads) !== stableStringify(this._leads)
     const gapsChanged = tx._gaps !== null && stableStringify(tx._gaps) !== stableStringify(this._gaps)
     const configChanged = tx._config !== null && stableStringify(tx._config) !== stableStringify(this._config)
@@ -492,7 +525,7 @@ class StoreImpl {
       stateChanged = true
     }
     const nothing = !stateChanged && !configChanged && !leadsChanged && !gapsChanged && !eventsPut.length && !eventsDeleted.length && !channelsPut.length && !channelsDeleted.length && !tx._log.length
-    if (nothing) return result
+    if (nothing) { this.nextPurge = nextPurge; return result }
 
     /** @type {CommitView} */
     const view = {
@@ -523,6 +556,7 @@ class StoreImpl {
     }
 
     for (const id of eventsPut) this._events.set(id, deepFreeze(/** @type {TdEvent} */ (tx._events.get(id))))
+    this.nextPurge = nextPurge
     for (const id of eventsDeleted) this._events.delete(id)
     for (const id of channelsPut) this._channels.set(id, deepFreeze(/** @type {TdChannel} */ (tx._channels.get(id))))
     for (const id of channelsDeleted) this._channels.delete(id)
@@ -551,6 +585,7 @@ class StoreImpl {
       state: stateChanged,
       config: configChanged,
       events: [...eventsPut, ...eventsDeleted],
+      ...(closed.size ? { closed } : {}),
       channels: [...channelsPut, ...channelsDeleted],
       gaps: gapsChanged,
       leads: leadIds,

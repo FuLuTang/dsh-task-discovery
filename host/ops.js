@@ -1,15 +1,15 @@
 // Store-level operations shared by the HTTP routes and (later) the main-agent
 // tools: each runs one transaction combining pure core logic with logging.
 
-import { createEvent, CLOSE_REASONS, DOWN_REASONS, normalizeDownReason, transitionEvent, tombstonesBefore, makeFeedback, recordShown, updateEvent } from './core/events.js'
+import { createEvent, CLOSE_REASONS, DOWN_REASONS, normalizeDownReason, transitionEvent, makeFeedback, hasOpenedLink, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { expireOffer, reviewGaps } from './core/gaps.js'
 import { findScope, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId, HOUR } from './core/util.js'
-import { computePace, markPresent, recordChange, recordSignal, sameContent } from './core/pace.js'
+import { computePace, markPresent, recordChange, recordVisit, recordClick, recordExposure, recordSupply, sameContent } from './core/pace.js'
 import { NOTES_MAX, replaceSection } from './core/notes.js'
-import { pruneUsage, recordUsage, USAGE_KEEP_DAYS } from './core/budget.js'
+import { DEFAULT_BUDGET, dailyStatus, pruneUsage, recordUsage, systemTzOffset, USAGE_KEEP_DAYS } from './core/budget.js'
 import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
 
 /** @typedef {import('./store.js').Store} Store */
@@ -38,10 +38,11 @@ export function currentPace(store, cfg, now, tz) {
 }
 
 export function presenceOp(store, hourly = false) {
-  const sameHour = (last, now) => hourly && Math.floor(last / HOUR) === Math.floor(now / HOUR)
-  if (sameHour(store.getState().lastUserSeenAt, store.now())) return Promise.resolve()
+  if (hourly && store.getState().lastVisitHour === Math.floor(store.now() / HOUR)) return Promise.resolve()
   return store.transact(tx => {
-    if (!sameHour(tx.state.lastUserSeenAt, tx.now)) markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
+    const cfg = tx.getConfig()
+    if (hourly) recordVisit(tx.state, tx.now, cfg?.timeZone || systemTzOffset)
+    markPresent(tx.state, tx.now, cfg?.investigationsPerDay !== 0, cfg?.timeZone || systemTzOffset)
   }, { silent: true })
 }
 
@@ -120,7 +121,7 @@ export function respondGapOp(store, id, action) {
       return { ok: true }
     }
     tx.putGap({ ...gap, status: action === 'open' ? 'accepted' : 'declined', statusAt: tx.now, statusReason: action })
-    markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
+    markPresent(tx.state, tx.now, tx.getConfig()?.investigationsPerDay !== 0, tx.getConfig()?.timeZone || systemTzOffset)
     tx.bumpRev()
     return { ok: true }
   })
@@ -131,14 +132,14 @@ export function recordReportOp(store, relay, nothingNew) {
     const ch = tx.getChannel(relay.channelId)
     if (!ch || ch.deleted) return
     const state = tx.state
-    const local = state.paceRates.channels[ch.id] ??= { at: tx.now }
-    if (nothingNew || !relay.text.trim()) {
-      local.quiet = Math.min(2, (local.quiet ?? 0) + 1)
-      return
-    }
-    local.quiet = 0
-    recordSignal(state, ch.id, 'reports', tx.now)
-    tx.putChannel({ ...ch, lastNewReportAt: relay.at })
+    const fresh = !nothingNew && Boolean(relay.text.trim())
+    if (!ch.scripts.length && !ch.builtin && !relay.error) recordSupply(state, ch.id, tx.now, fresh, tx.getConfig()?.timeZone || systemTzOffset)
+    // A successful empty check is still a read. Partial text from a failed turn is not.
+    if (fresh || !relay.error) tx.putChannel({ ...ch,
+      ...(!relay.error ? { lastReadAt: Math.max(ch.lastReadAt ?? 0, relay.at) } : {}),
+      ...(fresh ? { lastNewReportAt: relay.at } : {}),
+    })
+    if (!fresh) return
     // Keep a bounded digest, not a second copy of the conversation history.
     if (tx.getConfig()?.investigationsPerDay === 0) return
     const report = { channelId: ch.id, name: ch.name, at: relay.at, text: relay.text.slice(0, 480) }
@@ -212,8 +213,9 @@ export function transitionEventOp(store, { id, to, reason = null, closeReason, w
     const state = tx.state
     const res = transitionEvent({ event: ev, to, reason, lists: state.lists, now: tx.now })
     if (!res.ok) return res
-    if (to !== 'invalid') markPresent(state, tx.now, tx.getConfig()?.investigationsPerDay !== 0)
+    if (to !== 'invalid') markPresent(state, tx.now, tx.getConfig()?.investigationsPerDay !== 0, tx.getConfig()?.timeZone || systemTzOffset)
     if (res.changed) {
+      if (to === 'clicked') recordClick(state, tx.now, tx.getConfig()?.timeZone || systemTzOffset)
       if (reason === 'not-interested') res.event.downContext = { scope: res.scope ?? 'global', workspaceId }
       if (to === 'clicked') res.event.clickContext = { scope: res.scope ?? 'global', workspaceId }
       if (reason === 'closed-by-agent' && closeReason && CLOSE_REASONS.includes(closeReason)) res.event.closeReason = closeReason
@@ -260,10 +262,11 @@ export async function observeOp(store, { id, action, tz, sent, sent_chars_added,
   return store.transact(tx => {
     const event = tx.getEvent(id)
     if (!event) return { ok: false, code: 'not-found' }
-    if (action === 'link_click' && event.status === 'active' && !event.linkClicked) {
-      tx.putEvent({ ...event, linkClicked: true })
+    if (action === 'link_click' && event.status === 'active' && !hasOpenedLink(event)) {
+      const opened = { ...event, linkOpenedAt: tx.now }
+      tx.putEvent(opened)
       const scope = findScope(tx.state.lists, id)
-      enqueueFeedback(tx.state, makeFeedback({ event, kind: 'link_click', scope, workspaceId: null, now: tx.now }))
+      enqueueFeedback(tx.state, makeFeedback({ event: opened, kind: 'link_click', scope, workspaceId: null, now: tx.now }))
     }
     if (action === 'sent' && sent === true && event.status === 'clicked' && !event.sentAfterClick) {
       tx.putEvent({ ...event, sentAfterClick: true })
@@ -303,6 +306,7 @@ export async function recordShownOp(store, { ids, tz, now }) {
         n++
       }
     }
+    if (n) recordExposure(tx.state, tx.now, tx.getConfig()?.timeZone || tz)
     return n
   }, { now: t, silent: true })
 }
@@ -480,7 +484,7 @@ export function moveScriptsOp(store, { from, to, scriptIds, rewriteArgv = (a) =>
 }
 
 /** Relays waiting for a valid main conversation; the oldest are dropped beyond this. */
-export const RELAY_QUEUE_MAX = 50
+export const RELAY_QUEUE_MAX = 256
 
 /**
  * Queue a channel turn's result for a later main conversation.
@@ -521,8 +525,7 @@ export function takeRelaysOp(store, { ids, droppedTold = 0 }) {
  */
 export function purgeTombstonesOp(store, { before, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
-    const ids = tombstonesBefore(tx.events(), before)
-    for (const id of ids) tx.deleteEvent(id)
+    const ids = tx.purgeTombstones(before)
     if (ids.length) tx.log({ actor, turnSource, target: 'tombstone', targetId: '*', action: 'purge', summary: `removed ${ids.length} before ${new Date(before).toISOString()}` })
     return { removed: ids.length }
   })
@@ -639,12 +642,13 @@ export function setLeadEventOp(store, { id, eventId, actor = 'system', turnSourc
  * Record a channel's conversation and/or activity timestamps. Silent: no
  * rev bump (bookkeeping, not display).
  * @param {Store} store
- * @param {{id:string, patch:Partial<Pick<TdChannel,'sessionId'|'sessionTitle'|'lastActivityAt'|'lastNewReportAt'>>}} args
+ * @param {{id:string, patch:Partial<Pick<TdChannel,'sessionId'|'sessionTitle'|'lastActivityAt'|'lastNewReportAt'|'lastReadAt'>>}} args
  */
 export function patchChannelRuntimeOp(store, { id, patch }) {
   return store.transact((tx) => {
     const ch = tx.getChannel(id)
     if (!ch) return false
+    if (patch.lastReadAt != null) patch = { ...patch, lastReadAt: Math.max(ch.lastReadAt ?? 0, patch.lastReadAt) }
     tx.putChannel({ ...ch, ...patch })
     return true
   }, { silent: true })
@@ -674,14 +678,49 @@ export function patchStateRuntimeOp(store, patch) {
   }, { silent: true })
 }
 
+// A charge can land after the last heartbeat before midnight. Commit the
+// recovery boundary with it, including charges for main compaction.
+function chargeUsage(tx, sample, at, tz) {
+  const cfg = tx.getConfig()
+  const zone = cfg.timeZone || tz
+  const s = tx.state
+  s.usage = pruneUsage(recordUsage(s.usage, sample, at, zone), USAGE_KEEP_DAYS + 5, tx.now, zone)
+  const day = dailyStatus(s.usage, cfg.budgetUnits ?? DEFAULT_BUDGET, at, zone)
+  if (day.exhausted && day.resetsAt > (s.exhaustedUntil ?? 0)) s.exhaustedUntil = day.resetsAt
+}
+
+/** @param {Store} store
+ * @param {import('./core/types.js').TdCompaction} row
+ * @param {{chargeAt?:number,tz?:import('./core/budget.js').TzOffset,extraDay?:string,delta?:object|null}} [usage] */
+export function recordCompactionOp(store, row, { chargeAt, tz = systemTzOffset, extraDay, delta } = {}) {
+  return store.transact(tx => {
+    const s = tx.state
+    const prev = s.lastCompaction
+    // The same idle check runs every heartbeat. Log a decision once per quiet period.
+    if (row.source === 'auto' && row.status === 'skipped' && prev?.source === 'auto' &&
+        prev.reason === row.reason && prev.beforeTokens === row.beforeTokens && prev.at >= (s.mainLastActivityAt ?? 0)) return
+    s.lastCompaction = row
+    if (row.target === 'main' && row.status === 'success') s.mainLastCompactedAt = row.at
+    if (extraDay) s.extraCompactionDay = extraDay
+    if (chargeAt !== undefined) {
+      const sample = delta ?? { source: 'compaction', calls: 1, compactions: 1, unknown: 1 }
+      chargeUsage(tx, sample, chargeAt, tz)
+    }
+    const detail = row.error ?? row.reason ?? `${row.beforeTokens ?? '?'} → ${row.afterTokens ?? '?'} tokens`
+    tx.log({ at: row.at, target: 'compaction', targetId: row.target, action: row.status, compaction: row,
+      summary: `${row.source} ${row.status}: ${detail}` })
+    tx.bumpRev()
+  })
+}
+
 /**
  * Add usage to today's bucket (and prune buckets past the retention).
  * @param {Store} store
- * @param {{delta:{calls?:number,inputTokens?:number,outputTokens?:number,cacheReadTokens?:number}, tz:import('./core/budget.js').TzOffset}} args
+ * @param {{delta:Partial<import('./core/types.js').TdUsageDay> & {source?:string}, at?:number, tz:import('./core/budget.js').TzOffset}} args
  */
-export function recordUsageOp(store, { delta, tz }) {
+export function recordUsageOp(store, { delta, tz, at }) {
   return store.transact((tx) => {
-    tx.state.usage = pruneUsage(recordUsage(tx.state.usage, delta, tx.now, tz), USAGE_KEEP_DAYS + 5, tx.now, tz)
+    chargeUsage(tx, delta, at ?? tx.now, tz)
   }, { silent: true })
 }
 

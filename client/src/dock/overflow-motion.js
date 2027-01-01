@@ -2,6 +2,18 @@
 // meet at rest. Cap long horizontal moves so the bounce never exceeds 4px.
 const smooth = t => t * t * (3 - 2 * t)
 
+export const COLLAPSED_TOGGLE_WIDTH = 34
+
+// Anchor the toggle to the suggestions, not the available composer space. Open, every row
+// takes one width: the widest chip, or the last chip plus the collapse button beside it.
+export function groupWidths(widths, natural, available, gap) {
+  const rows = natural.naturals
+  return {
+    folded: Math.min(available, widths.reduce((total, width) => total + width + gap, natural.moreWidth)),
+    expanded: Math.min(available, Math.max(...rows.slice(0, -1), rows.at(-1) + gap + COLLAPSED_TOGGLE_WIDTH)),
+  }
+}
+
 export function settle(from, to, time) {
   const delta = to - from
   const peak = to + Math.sign(delta) * Math.min(4, Math.abs(delta) * 0.04)

@@ -7,7 +7,7 @@ import { gzip } from 'node:zlib'
 import { atomicWriteFile } from './store.js'
 import { currentPace, watchCapacity } from './ops.js'
 import { DAY, HOUR } from './core/util.js'
-import { localDateKey, systemTzOffset } from './core/budget.js'
+import { dailyStatus, localDateKey, systemTzOffset } from './core/budget.js'
 import { findScope } from './core/lists.js'
 import { batches, COUNTERS, STAGES, turnFields } from './core/telemetry-bundle.js'
 import { channelFields, commandClass, itemFields, dayBucket, DETAIL_TIMES } from './core/telemetry-fields.js'
@@ -103,7 +103,7 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
     d.leadsOpen = store.listLeads().filter(l => l.status === 'open').length
     const { level, reason, awayDays } = currentPace(store, cfg, now(), tz).status
     d.pace = { level, reason, awayDays }
-    d.exhausted ||= d.calls >= cfg.budgetDaily || (store.getState().usage[d.date]?.calls ?? 0) >= cfg.budgetDaily
+    d.exhausted ||= dailyStatus(store.getState().usage, cfg.budgetUnits, now(), cfg.timeZone || tz).exhausted
     d.channels = store.listChannels().filter(c => !c.deleted).map(c => {
       const totals = { reports: 0, quietReports: 0, items: 0, failures: 0 }
       for (const rows of Object.values(data.week)) {
@@ -166,6 +166,7 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
       if (pending && !pending.sealed) outcome(event, pending, obs)
     } else if (event.status === 'active') {
       if (action === 'link_click') {
+        inc(d, 'title_link_clicks')
         obs.linkClick = true
         if (obs.linkDay !== d.date) inc(d, 'link_clicks')
         obs.linkDay = d.date
@@ -193,7 +194,7 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
     if (!change.events.length && !change.channels.length && !change.leads.length && !change.gaps) return
     const d = day()
     for (const id of change.events) {
-      const e = store.getEvent(id)
+      const e = store.getEvent(id) ?? change.closed?.get(id)
       if (!e) { delete data.observed[id]; continue }
       if (e.status === 'active') {
         if (!data.observed[id]) {
@@ -208,6 +209,7 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
         const pending = data.days[obs.closed]
         if (pending && !pending.sealed) outcome(e, pending, obs)
         if (e.status === 'clicked') milestone('first_click')
+        if (change.closed?.has(id)) delete data.observed[id]
       }
     }
     for (const id of change.leads) {

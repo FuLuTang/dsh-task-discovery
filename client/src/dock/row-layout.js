@@ -3,9 +3,8 @@
 //
 // Rules (the user's wording: titles in full when they fit; otherwise the hovered one in full;
 // the others keep at least the measured readable width):
-//  - Everything fits at natural width: show it all (planRow).
-//  - Otherwise shrink every entry in proportion to its natural width, never below its minimum.
-//  - When the minimums do not fit, keep the longest ranked prefix plus a +N chip.
+//  - At rest, pack in rank order; only the last visible title may be shortened (planStrip).
+//  - For hover redistribution use the proportional planner (planRow).
 //  - The entry under the pointer (immediately) or keyboard focus takes its full width and all others shrink
 //    towards their minimums on both sides (focusLayout). For a pointer the layout is accepted
 //    only if the pointer still lies on that entry's main body afterwards (expandUnderPointer);
@@ -51,7 +50,7 @@ export function shrinkProportional(naturals, mins, budget) {
  * @param {number} input.available - container content width in px.
  * @param {number} input.gap - gap between entries in px.
  * @param {number[]} input.naturals - each entry's full width in px.
- * @param {number|number[]} input.minWidth - width of icon + ~6 CJK characters (incl. padding and
+ * @param {number|number[]} input.minWidth - width of icon + 15 CJK characters (incl. padding and
  *   trailing buttons) in px; one value for all entries or one per entry.
  * @returns {{collapsed: boolean, fits: boolean, widths: number[], base: number[]}}
  *   `fits`: nothing is truncated. `base`: widths without hover, for hit-testing.
@@ -79,13 +78,24 @@ export function planRow({ available, gap, naturals, minWidth }) {
 /** Reserve the measured toggle and its gap only when something is actually hidden.
  * Even below one readable title, keep the first suggestion rather than just a button. */
 export function planStrip({ available, gap, naturals, minWidth, moreWidth }) {
-  for (let count = naturals.length; count > 0; count--) {
-    const hidden = naturals.length - count
-    const room = hidden ? Math.max(0, available - moreWidth - gap) : available
-    const plan = planRow({ available: room, gap, naturals: naturals.slice(0, count), minWidth: count === 1 ? 0 : minWidth })
-    if (!plan.collapsed) return { ...plan, hidden }
+  // Try without a toggle first: its space may be exactly what the final title needs.
+  for (const budget of [available, available - moreWidth - gap]) {
+    const widths = []
+    let remaining = Math.max(0, budget)
+    for (const [i, natural] of naturals.entries()) {
+      const minimum = Array.isArray(minWidth) ? minWidth[i] : minWidth
+      if (i && remaining < Math.min(natural, minimum)) break
+      const width = Math.min(remaining, natural)
+      widths.push(width)
+      if (width < natural) break
+      remaining -= width + gap
+    }
+    const hidden = naturals.length - widths.length
+    if (!hidden || budget < available) {
+      const fits = !widths.length || widths.at(-1) === naturals[widths.length - 1]
+      return { collapsed: false, fits, widths, base: widths, hidden }
+    }
   }
-  return { ...planRow({ available, gap, naturals: [], minWidth }), hidden: 0 }
 }
 
 // Measure the optional trailing reminder, but never reserve a +N toggle for it.
@@ -158,8 +168,24 @@ export function onBody(widths, gap, index, x, actionWidth) {
  * @param {number[]} input.actionWidths - per entry trailing-button zone widths.
  * @returns {number[]|null}
  */
-export function expandUnderPointer({ naturals, minWidth, available, gap, index, x, actionWidths }) {
-  const widths = focusLayout({ naturals, minWidth, available, gap, index })
+export function expandUnderPointer({ naturals, minWidth, available, gap, index, x, actionWidths, baseWidths }) {
+  // The resting strip is packed by rank, not proportionally. Borrow only what
+  // the target needs, from the right first to keep its left edge stationary.
+  let widths
+  if (baseWidths && x != null && index >= 0 && index < baseWidths.length) {
+    widths = baseWidths.slice()
+    let needed = naturals[index] - widths[index]
+    for (let i = widths.length - 1; i >= 0 && needed > 0; i--) {
+      if (i === index) continue
+      const floor = Array.isArray(minWidth) ? minWidth[i] : minWidth
+      const take = Math.min(needed, Math.max(0, widths[i] - floor))
+      widths[i] -= take
+      widths[index] += take
+      needed -= take
+    }
+  } else {
+    widths = focusLayout({ naturals, minWidth, available, gap, index })
+  }
   if (!widths) return null
   if (x === null || x === undefined) return widths
   return onBody(widths, gap, index, x, actionWidths[index] ?? 0) ? widths : null

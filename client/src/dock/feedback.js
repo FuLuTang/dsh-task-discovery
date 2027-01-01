@@ -2,6 +2,14 @@ import { apiRequest } from '../api/http.js'
 
 export const reasons = ['done', 'irrelevant', 'incorrect', 'bad_timing']
 
+// Only keyboard choices resume at the dismissed suggestion's slot, or the composer if it is empty.
+export function focusAfterReason(detail, dock, index, focusComposer) {
+  if (detail !== 0) return
+  const next = dock?.querySelectorAll('[role="listitem"] .tdx-item-hit:not([tabindex="-1"]):not([inert] *)')[index]
+  if (next) next.focus({ preventScroll: true })
+  else focusComposer()
+}
+
 export async function sendReason({ sample, id, accepted }, reason, request = apiRequest) {
   if (sample || !reasons.includes(reason)) return
   try {

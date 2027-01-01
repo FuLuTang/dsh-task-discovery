@@ -4,6 +4,7 @@
 
 import { applyConfigPatch, normalizeConfig } from './core/config-schema.js'
 import { defaultTelemetryLevel } from './core/telemetry-default.js'
+import { changeUsageZone, systemTzOffset } from './core/budget.js'
 
 /** @typedef {import('./core/types.js').TdConfig} TdConfig */
 /** @typedef {import('./store.js').Store} Store */
@@ -35,6 +36,10 @@ export function storeConfigBackend(store) {
     read: () => store.getConfigRaw(),
     write: (next, meta) =>
       store.transact((tx) => {
+        const previous = tx.getConfig()?.timeZone
+        if (meta.changed.includes('timeZone') && previous !== next.timeZone) {
+          changeUsageZone(tx.state, tx.now, previous || systemTzOffset, next.timeZone || systemTzOffset)
+        }
         tx.setConfig({ ...next })
         if (next.investigationsPerDay === 0) {
           tx.state.catchUp = null
@@ -64,11 +69,16 @@ export function createConfigService({ backend, logger, telemetryDefault = defaul
   const load = () => {
     const raw = backend.read()
     const { config, dropped } = normalizeConfig(raw)
-    if (!raw || typeof raw !== 'object' || ![1, 2, 3].includes(raw.telemetryLevel)) {
+    const initTelemetry = !raw || typeof raw !== 'object' || ![1, 2, 3].includes(raw.telemetryLevel)
+    if (initTelemetry) {
       config.telemetryLevel = telemetryDefault()
       config.telemetryUserSet = false
-      pendingDefaultWrite = backend.write(Object.freeze(config), { actor: 'system', turnSource: null, changed: ['telemetryLevel', 'telemetryUserSet'], initialization: true }).catch((err) => {
-        logger?.warn?.(`[task-discovery] default telemetry preference could not be saved: ${err?.message ?? err}`)
+    }
+    const migrate = raw && Object.hasOwn(raw, 'budgetDaily')
+    if (initTelemetry || migrate) {
+      const changed = [...(initTelemetry ? ['telemetryLevel', 'telemetryUserSet'] : []), ...(migrate ? ['budgetUnits'] : [])]
+      pendingDefaultWrite = backend.write(Object.freeze(config), { actor: 'system', turnSource: null, changed, initialization: true }).catch((err) => {
+        logger?.warn?.(`[task-discovery] initial configuration could not be saved: ${err?.message ?? err}`)
       })
     }
     if (dropped.length) logger?.warn?.(`[task-discovery] ignored invalid stored config: ${dropped.map((d) => `${d.key}: ${d.reason}`).join('; ')}`)

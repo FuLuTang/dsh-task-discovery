@@ -332,13 +332,26 @@ export function transitionEvent({ event, to, reason = null, lists, now }) {
   return { ok: true, event: next, lists: removeFromAllLists(lists, event.id).lists, changed: true, scope }
 }
 
+/** @param {{linkOpenedAt?:number, linkClicked?:boolean}} event */
+export function hasOpenedLink(event) {
+  return Number.isFinite(event.linkOpenedAt) || event.linkClicked === true
+}
+
+// Engagement is not lifecycle status: dismissal never erases a link open,
+// and only a send after prefill outranks it. Keep the actual action too.
+/** @param {Pick<TdEvent, 'status'|'sentAfterClick'|'linkOpenedAt'|'linkClicked'>} event */
+export function eventOutcome(event) {
+  return event.sentAfterClick === true ? 'sent' : hasOpenedLink(event) ? 'link_opened' : event.status
+}
+
 /**
  * Feedback record for a click / skip (CONTRACT TdFeedback).
  * @param {{event:TdEvent, kind:'clicked'|'skipped'|'link_click', scope:string|null, workspaceId:string|null, now:number, notInterested?:boolean}} args
  * @returns {TdFeedback}
  */
 export function makeFeedback({ event, kind, scope, workspaceId, now, notInterested = false }) {
-  return { at: now, kind, ...(kind === 'skipped' ? { reason: notInterested ? 'not-interested' : 'skip' } : {}), ...(notInterested && event.downReason ? { downReason: event.downReason } : {}), eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
+  const link = Number.isFinite(event.linkOpenedAt) ? { linkOpenedAt: event.linkOpenedAt } : event.linkClicked === true ? { linkClicked: true } : {}
+  return { at: now, kind, ...link, ...(kind === 'skipped' ? { reason: notInterested ? 'not-interested' : 'skip' } : {}), ...(notInterested && event.downReason ? { downReason: event.downReason } : {}), eventId: event.id, title: event.title, scope: scope ?? 'global', workspaceId }
 }
 
 /**

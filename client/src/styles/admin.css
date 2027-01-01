@@ -526,7 +526,7 @@ textarea.tda-input {
 .tda-select-wide select { width: min(360px, 70cqi); }
 
 .tda-telemetry { border-top: 0.5px solid var(--dsw-alias-border-l2); padding: 14px 0 6px; }
-.tda-telemetry tdx-pace-slider { display: block; max-width: 420px; margin: 8px 0; }
+.tda-telemetry tdx-pace-slider { display: block; margin: 34px 0 4px; }
 .tda-telemetry summary { cursor: pointer; color: var(--dsw-alias-brand-primary); padding: 8px 0; width: fit-content; }
 .tda-comparison {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px;
@@ -551,6 +551,8 @@ textarea.tda-input {
   cursor: pointer;
 }
 .tda-current-pace { padding-top: 10px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.tda-compaction { margin-top: 6px; overflow-wrap: anywhere; }
+.tda-compaction > span:first-child { color: var(--dsw-alias-label-secondary); }
 .tda-signal { display: inline-flex; gap: 3px; cursor: default; }
 .tda-signal i { height: 7px; width: 13px; border-radius: 4px; background: color-mix(in srgb, var(--dsw-alias-label-secondary) 48%, transparent); }
 .tda-signal i[data-lit='true'] { background: var(--accent); }
@@ -743,7 +745,7 @@ textarea.tda-input {
 
 .tda-ch-card:hover { border-color: var(--dsw-alias-border-l2); }
 
-/* The whole card opens the editor; switch and delete sit above this button. */
+/* History and the switch sit above the card-wide editor button. */
 .tda-ch-card-hit {
   position: absolute;
   inset: 0;
@@ -760,10 +762,9 @@ textarea.tda-input {
 .tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
 .tda-ch-card-head,
-.tda-ch-card-meta,
-.tda-ch-card-foot { position: relative; z-index: 1; pointer-events: none; }
+.tda-ch-card-meta { position: relative; z-index: 1; pointer-events: none; }
 
-.tda-ch-card-foot > *,
+.tda-run-info,
 .tda-ch-card-meta a { pointer-events: auto; }
 
 .tda-ch-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -797,10 +798,9 @@ textarea.tda-input {
 .tda-ch-card-meta [data-session='archived'],
 .tda-ch-card-meta [data-session='missing'],
 .tda-ch-card-warn { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
-.tda-ch-card-tags { display: flex !important; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-
-.tda-ch-card-foot { display: flex; align-items: center; gap: 8px; }
-.tda-ch-card-delete { margin-inline-start: auto; color: var(--dsw-alias-state-error-primary); }
+.tda-ch-card-tags { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; margin-top:auto; overflow-wrap:anywhere; }
+.tda-ch-card-tags .tda-save:empty { display:none; }
+.tda-ch-card-delete { display:flex; margin-inline-start:auto; color:var(--dsw-alias-state-error-primary); }
 
 .tda-manual-mark {
   padding: 0 6px;
@@ -1077,3 +1077,99 @@ textarea.tda-input {
     scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent) transparent;
   }
 }
+
+/* Overview stays put while the adjacent editor changes topic. */
+.tda-split { display:grid; grid-template-columns: minmax(292px, 36%) minmax(0, 1fr); align-items:start; gap:26px; }
+.tda-overview { position:sticky; top:12px; min-width:0; padding:18px; border-radius:14px; background:var(--dsw-alias-bg-layer-1); border:1px solid var(--dsw-alias-border-l2); }
+.tda-overview .tda-banner { padding:0; border:0; background:none; }
+.tda-overview .tda-banner-text { flex-basis:190px; gap:5px; }
+.tda-overview .tda-banner-title { font-size:17px; font-weight:600; }
+.tda-overview .tda-banner-actions { justify-content:start; }
+.tda-overview .tda-banner-runhint { display:none; }
+.tda-rhythm, .tda-recent { border-top:1px solid var(--dsw-alias-border-l2); padding-top:16px; margin-top:16px; }
+.tda-rhythm .tda-current-pace { --accent:var(--dsw-alias-brand-primary); border:0; padding:0; margin:0; }
+.tda-rhythm .tda-signal { margin-inline-start:auto; }
+.tda-pace-heading { display:block; margin-top:14px; }
+.tda-rhythm dl, .tda-pace-preview dl { margin:8px 0 14px; display:grid; gap:6px; }
+.tda-rhythm dl div, .tda-pace-preview dl div { display:flex; justify-content:space-between; gap:8px; }
+.tda-rhythm dt, .tda-pace-preview dt { color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.tda-rhythm dd, .tda-pace-preview dd { margin:0; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tda-pace-preview b { color:var(--dsw-alias-brand-primary); font-weight:600; }
+.tda-recent { display:grid; gap:13px; }
+.tda-recent header { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; }
+.tda-pace-preview { background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent); border-radius:8px; padding:12px; margin-top:8px; }
+.tda-pace-preview dl { margin-bottom:0; }
+.tda-recent > div:not(.tda-state,.tda-skeleton) { display:grid; grid-template-columns:16px minmax(0, 1fr); gap:9px; overflow-wrap:anywhere; }
+.tda-topics { min-width:0; container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }
+.tda-tabs { display:flex; gap:4px; background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent); padding:4px; border-radius:11px; flex-wrap:wrap; }
+.tda-tabs button { flex:auto; padding:7px; border:none; font:inherit; border-radius:8px; background:none; color:var(--dsw-alias-label-secondary); cursor:pointer; }
+.tda-tabs button[aria-pressed=true] { background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); font-weight:600; }
+.tda-general { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
+.tda-general > * + * { border-top:1px solid var(--dsw-alias-border-l2); padding-top:8px; }
+.tda-general .tda-pace-card { border:0; padding:0; }
+/* Inset the whole control, not just the track: labels, bubbles and previews stay aligned. */
+.tda-general :is(.tda-pace-card, .tda-telemetry) { padding-inline:10%; min-width:0; }
+@container (max-width:380px) {
+  .tda-general :is(.tda-pace-card, .tda-telemetry) { padding-inline:5%; }
+}
+.tda-general .tda-row { box-sizing:border-box; padding:8px 0; min-height:46px; }
+.tda-general > .tda-rows .tda-row-text { flex-basis:145px; }
+.tda-general .tda-models { padding-top:16px; }
+.tda-general .tda-models .tda-subhead { border:0; padding:0; }
+.tda-general .tda-row-label, .tda-overview .tda-pace-line { font-size:13px; }
+@container (min-width:460px) {
+  .tda-general .tda-settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+}
+.tda-topics .tda-section-desc { display:none; }
+@container (max-width:740px) {
+  .tda-split { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .tda-overview { position:static; }
+  .tda-recent > div:nth-of-type(n+2) { display:none; }
+}
+
+.tda-skeleton { display:grid; gap:18px; }
+.tda-skeleton i { height:54px; border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent); }
+.tda-ch-card-head .tda-switch { margin-inline-start:auto; pointer-events:auto; }
+.tda-ch-card-meta { gap:5px; }
+.tda-ch-card-meta .tda-ch-recent { color:var(--dsw-alias-label-primary); }
+.tda-interval > span { white-space:nowrap; }
+.tda-run-info { min-width:0; max-width:100%; margin-inline-start:auto; align-self:flex-end; }
+.tda-run-info summary { cursor:pointer; width:fit-content; margin-inline-start:auto; }
+.tda-run-info[open] { flex-basis:100%; }
+@container (max-width:490px) {
+  .tda-card-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .tda-ch-card { padding:9px; gap:6px; min-height:108px; }
+  .tda-ch-card-head { gap:5px; }
+  .tda-ch-card-icon { width:20px; height:22px; border:none; }
+  .tda-ch-card-head .tda-tag, .tda-ch-card-tags .tda-manual-mark { display:none; }
+  .tda-ch-card-meta:has(.tda-ch-recent) > span:first-child { display:none; }
+  .tda-ch-card-delete { padding-inline:2px; }
+  .tda-run-info { font-size:12px; }
+}
+
+.tda-usage, .tda-breakdown { display:grid; gap:16px; font-variant-numeric:tabular-nums; min-width:0; grid-template-columns:minmax(0,1fr); }
+.tda-usage .tda-chart-head { align-items:center; }
+.tda-usage .tda-tabs button { padding:3px 9px; }
+.tda-usage .tda-progress { margin:0; }
+.tda-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; gap:10px; }
+.tda-totals dt { color:var(--dsw-alias-label-secondary); }
+.tda-totals dd { font-weight:600; font-size:21px; margin:4px 0 0; }
+.tda-columns, .tda-hours { display:flex; text-align:center; font-size:12px; gap:2px; padding:0 12px; }
+.tda-columns > *, .tda-hours > span { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; font:inherit; border:0; background:none; padding:0; white-space:nowrap; color:var(--dsw-alias-label-secondary); }
+.tda-columns button { cursor:pointer; }
+.tda-column-plot, .tda-hours > span { display:flex; flex-direction:column-reverse; align-items:center; width:100%; height:124px; border-bottom:1px solid var(--dsw-alias-border-l2); margin-bottom:4px; }
+.tda-columns[data-week=true] { padding:20px 0 0; }
+.tda-columns[data-compact=true] .tda-column-plot { height:42px; }
+.tda-columns i, .tda-hours i { display:block; width:80%; max-width:24px; flex:none; border-radius:3px 3px 0 0; background:color-mix(in srgb,var(--dsw-alias-brand-primary) 38%, transparent); }
+.tda-columns button:is(:hover,[aria-pressed=true]) i, .tda-columns > span:last-child i, .tda-hours i { background:var(--dsw-alias-brand-primary); }
+.tda-columns b { font-weight:500; color:var(--dsw-alias-label-primary); }
+.tda-breakdown { border-top:1px solid var(--dsw-alias-border-l2); padding-top:16px; gap:12px; }
+.tda-hours { margin-bottom:22px; }
+.tda-hours > span { position:relative; height:68px; }
+.tda-hours > span > span { position:absolute; top:100%; }
+.tda-source { display:grid; grid-template-columns:minmax(88px,25%) 1fr max-content; gap:12px; align-items:center; overflow-wrap:anywhere; }
+.tda-source > span:last-child { text-align:end; }
+.tda-daily-table summary { cursor:pointer; padding-block:6px; }
+.tda-daily-table :is(th,td) { text-align:end; white-space:nowrap; }
+.tda-daily-table th:first-child { text-align:start; }
+@media (prefers-reduced-motion:reduce) { .tda-progress-fill { transition:none; } }

@@ -4,16 +4,24 @@ import { planRow, planStrip, shrinkProportional } from '../client/src/dock/row-l
 
 const sum = a => a.reduce((x, y) => x + y, 0)
 
-test('strip keeps the longest readable prefix and charges +N only on overflow', () => {
+test('strip preserves earlier natural widths and only shortens the last visible title', () => {
   const strip = available => planStrip({ available, gap: 6, naturals: [300, 330, 350], minWidth: [233, 233, 233], moreWidth: 50 })
   for (const [available, hidden, widths] of [
-    [711, 0, [233, 233, 233]], [710, 1, [300, 330]],
-    [528, 1, [233, 233]], [527, 2, [300]], [240, 2, [184]],
+    [875, 0, [300, 330, 233]], [874, 1, [300, 330]],
+    [711, 1, [300, 330]], [595, 1, [300, 233]], [594, 2, [300]], [240, 2, [184]],
   ]) {
     const plan = strip(available)
     assert.equal(plan.hidden, hidden)
     assert.deepEqual(plan.widths, widths)
   }
+})
+
+test('wide strip spends remaining space on the next readable title, including short ones', () => {
+  const strip = naturals => planStrip({ available: 890, gap: 6, naturals, minWidth: 239, moreWidth: 51 })
+  assert.deepEqual(strip([577, 356, 343]).widths, [577, 250])
+  assert.deepEqual(strip([600, 135, 343]).widths, [600, 135])
+  assert.deepEqual(strip([600, 356]).widths, [600, 284])
+  assert.equal(strip([600, 356]).hidden, 0)
 })
 
 test('strip respects short titles and rank; a lone suggestion never gets a toggle', () => {
@@ -88,6 +96,14 @@ test('shrinkProportional hits the budget exactly before flooring', () => {
 })
 
 import { expandUnderPointer, focusLayout, leftEdges, onBody } from '../client/src/dock/row-layout.js'
+
+test('pointer expansion borrows only the missing width, from the right first', () => {
+  const input = { baseWidths: [356, 239, 283], naturals: [356, 259, 343], minWidth: 239,
+    available: 890, gap: 6, index: 1, x: 370, actionWidths: [27, 27, 27] }
+  assert.deepEqual(expandUnderPointer(input), [356, 259, 263])
+  assert.deepEqual(input.baseWidths, [356, 239, 283])
+  assert.equal(expandUnderPointer({ ...input, x: 608 }), null)
+})
 
 test('focusLayout gives the target its full width and folds every other entry back', () => {
   const input = { available: 600, gap: 6, naturals: [300, 300, 300], minWidth: 110 }

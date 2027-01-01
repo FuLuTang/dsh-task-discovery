@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mainToolSpecs } from '../host/tools-main.js'
-import { gapTools, leadAddTool, nothingNewTool, sessionReadTools } from '../host/tools-channel.js'
+import { backgroundTool, gapTools, leadAddTool, nothingNewTool, sessionReadTools, urgentTool } from '../host/tools-channel.js'
 
 // DSH docs/subsystems/tools.md:185–216. CI has no DSH installation, and our
 // mock defineTool does not validate the author-facing parameter schema.
@@ -46,6 +46,6 @@ function checkValue(node, path, property = false) {
 
 test('主对话与渠道交给 defineTool 的参数符合 DSH 声明规则', () => {
   // Only inspect definitions; no tool body or host service runs here.
-  const specs = [...mainToolSpecs({}), nothingNewTool({}), leadAddTool({}), ...sessionReadTools({}), ...gapTools()]
+  const specs = [...mainToolSpecs({}), nothingNewTool({}), urgentTool({}), backgroundTool({}), leadAddTool({}), ...sessionReadTools({}), ...gapTools()]
   for (const { name, parameters } of specs) checkProperties(parameters, `${name}.parameters`)
 })

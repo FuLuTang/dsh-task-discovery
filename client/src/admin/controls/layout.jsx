@@ -80,7 +80,7 @@ export function FieldRow({ label, description, details, detailsLabel, render, as
  */
 export function AsyncBlock({ resource, isEmpty, empty, t, errorText, children }) {
   if (resource.status === 'idle' || (resource.status === 'loading' && resource.data === null)) {
-    return <p className="tda-state" role="status">{t('common.loading')}</p>
+    return <div className="tda-skeleton" role="status"><span>{t('common.loading')}</span><i aria-hidden="true" /></div>
   }
   if (resource.status === 'error' && resource.data === null) {
     return (

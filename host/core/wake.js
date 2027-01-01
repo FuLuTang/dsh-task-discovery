@@ -26,6 +26,8 @@ import { ACTIONS, TRIGGERS, KIND_STATS_DAYS, eventKind, kindStats } from './even
  * @property {number|null} firstShownAt
  * @property {number|null} lastShownAt
  * @property {number} shownDays
+ * @property {number} [linkOpenedAt]
+ * @property {boolean} [linkClicked]
  */
 
 /**
@@ -66,6 +68,7 @@ export function eventFacts(e) {
     firstShownAt: e.firstShownAt,
     lastShownAt: e.lastShownAt,
     shownDays: e.shownDays,
+    ...(e.linkOpenedAt != null ? { linkOpenedAt: e.linkOpenedAt } : e.linkClicked ? { linkClicked: true } : {}),
   }
 }
 
@@ -172,8 +175,8 @@ export function formatLocalTime(ms, tz) {
   return new Date(ms + off * 60_000).toISOString().slice(0, 16).replace('T', ' ')
 }
 
-/** Max feedback rows rendered into one wake; max workspace rows in the standing context. */
-export const RENDER_LIMITS = Object.freeze({ feedback: 100, workspaces: 40 })
+/** Max workspace rows in the standing context. The caller acknowledges every feedback row. */
+export const RENDER_LIMITS = Object.freeze({ workspaces: 40 })
 
 /**
  * Relative age such as '5m ago', '3h ago', '2d ago' (or 'in 5m' for the future).
@@ -235,30 +238,39 @@ function sendFact(f) {
   return added || removed ? `sent after edits (+${added}/-${removed} characters)` : 'sent unchanged'
 }
 
+/** The action that removed an item need not be its strongest signal.
+ * @param {{linkOpenedAt?:number, linkClicked?:boolean}} item
+ * @param {number} now @param {TzOffset} tz */
+export function linkFact(item, now, tz) {
+  const at = item.linkOpenedAt
+  if (typeof at === 'number' && Number.isFinite(at)) return ` linkOpenedAt="${formatLocalTime(at, tz)}" (${formatAgo(at, now)})`
+  return item.linkClicked ? ' title link opened (time unknown)' : ''
+}
+
 /**
  * The part of a plugin wake message that is not standing state: user
  * feedback, drop counts and the lists of the workspaces this wake involves.
  * Empty when there is nothing to say.
  * @param {MainWakeContext} ctx
+ * @param {{tz?:TzOffset, includeKindStats?:boolean}} [options]
  * @returns {string}
  */
-export function renderWakeNotice(ctx) {
+export function renderWakeNotice(ctx, { tz = 0, includeKindStats = true } = {}) {
   const ago = (/** @type {number|null} */ ms) => formatAgo(ms, ctx.now)
   /** @type {string[]} */
   const lines = []
   if (ctx.dropped.feedback) lines.push(`${ctx.dropped.feedback} older feedback entries were dropped because the feedback queue was full.`)
   if (ctx.feedback.length) {
-    const shown = ctx.feedback.slice(-RENDER_LIMITS.feedback)
-    lines.push(`User feedback (${ctx.feedback.length}${shown.length < ctx.feedback.length ? `, newest ${shown.length} shown` : ''}):`)
+    const rank = (/** @type {TdFeedback} */ f) => f.sent ? 0 : f.linkOpenedAt != null || f.linkClicked || f.kind === 'link_click' ? 1 : 2
+    const shown = [...ctx.feedback].sort((a, b) => rank(a) - rank(b))
+    lines.push(`User feedback (${shown.length}):`)
     const label = (/** @type {any} */ f) => (f.kind === 'skipped' && f.reason === 'not-interested' ? 'not-interested' : f.kind)
     for (const f of shown) {
-      if (f.sentOnly) {
-        lines.push(`- ${f.eventId}: ${sendFact(f)}`)
-        continue
-      }
       const action = f.reasonOnly ? 'reason for earlier not-interested' : f.kind === 'link_click' ? 'user clicked a title link on' : label(f)
-      const sent = f.kind === 'clicked' ? ` (${sendFact(f)})` : ''
-      lines.push(`- ${ago(f.at)} ${action} ${f.eventId}${sent}${f.downReason ? ` reason=${f.downReason}` : ''} title=${q(f.title)} list=${f.scope}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
+      const fact = f.sentOnly ? `${f.eventId}: ${sendFact(f)}` : `${action} ${f.eventId}${f.kind === 'clicked' || f.sent ? ` (${sendFact(f)})` : ''}`
+      const reason = f.downReason ? ` reason=${escapeAttr(f.downReason)}` : ''
+      const title = f.title != null ? ` title=${q(f.title)}` : ''
+      lines.push(`- ${ago(f.at)} ${fact}${linkFact(f, ctx.now, tz)}${reason}${title}${f.scope ? ` list=${f.scope}` : ''}${f.workspaceId ? ` sessionWorkspace=${f.workspaceId}` : ''}`)
     }
     if (shown.some(f => label(f) === 'skipped')) lines.push(FEEDBACK_NOTE.skipped)
     if (shown.some(f => label(f) === 'not-interested' && !f.downReason)) lines.push(FEEDBACK_NOTE.notInterested)
@@ -267,7 +279,7 @@ export function renderWakeNotice(ctx) {
   }
   // Only worth the tokens once discoveries exist; then both kinds, for comparison.
   const ks = ctx.kindStats
-  if (ks && Object.values(ks.discovery).some((n) => n > 0)) {
+  if (includeKindStats && ks && Object.values(ks.discovery).some((n) => n > 0)) {
     lines.push('', `By kind, last ${KIND_STATS_DAYS} days (shown = first displayed; clicked, skipped, not-interested = acted on):`)
     for (const kind of /** @type {const} */ (['reminder', 'discovery'])) {
       const k = ks[kind]
@@ -277,7 +289,7 @@ export function renderWakeNotice(ctx) {
   if (ctx.classificationStats) lines.push(ctx.classificationStats)
   for (const [id, list] of Object.entries(ctx.workspaceLists)) {
     lines.push('', `Workspace list ${id} (${list.length}):`)
-    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}`)
+    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}${linkFact(e, ctx.now, tz)}`)
   }
   return lines.join('\n').trim()
 }
@@ -307,6 +319,8 @@ export function renderStandingContext(ctx, tz, { channelExtras = {}, maxWorkspac
     const parts = [`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}`]
     if (e.anchorId) parts.push(`anchor=${q(e.anchorId)}`)
     if (e.url) parts.push(`url=${q(e.url)}`)
+    if (e.linkOpenedAt != null) parts.push(`linkOpenedAt="${formatLocalTime(e.linkOpenedAt, tz)}"`)
+    else if (e.linkClicked) parts.push('title link opened (time unknown)')
     parts.push(`created=${d(e.createdAt)}`, `verified=${d(e.verifiedAt)}`)
     parts.push(e.firstShownAt !== null ? `firstShown=${d(e.firstShownAt)}` : 'never shown')
     return parts.join(' ')

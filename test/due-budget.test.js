@@ -4,7 +4,8 @@ import {
   isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, compactionDecision,
 } from '../host/core/due.js'
 import {
-  localDateKey, nextLocalMidnight, recordUsage, pruneUsage, dailyStatus, usageReport, canStartWake, checkGuard, remainingToday, crossedDailyLimit,
+  localDateKey, nextLocalMidnight, recordUsage, pruneUsage, dailyStatus, usageReport, canStartWake, checkGuard, remainingToday,
+  changeUsageZone, dayUsage,
 } from '../host/core/budget.js'
 import { newChannel, builtinConversationChannel } from '../host/core/channels.js'
 import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
@@ -104,17 +105,15 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   const afterMidnight = Date.UTC(2026, 11, 4, 23, 1) // 00:01 local next day
   let u = recordUsage({}, { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 }, lateUtc, tz)
   u = recordUsage(u, { calls: 1 }, afterMidnight, tz)
-  assert.deepEqual(u, {
-    '2026-12-04': { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 },
-    '2026-12-05': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 },
-  })
+  assert.equal(u['2026-12-04'].used, 145)
+  assert.equal(u['2026-12-05'].calls, 1)
   // old buckets without cacheReadTokens are upgraded on write
   assert.equal(recordUsage({ '2026-12-04': { calls: 1, inputTokens: 0, outputTokens: 0 } }, { cacheReadTokens: 2 }, lateUtc, tz)['2026-12-04'].cacheReadTokens, 2)
   assert.equal(dailyStatus(u, 3, lateUtc, tz).exhausted, true)
   assert.equal(dailyStatus(u, 3, afterMidnight, tz).exhausted, false, 'new local day resets')
   assert.equal(dailyStatus(u, 3, lateUtc, tz).resetsAt, Date.UTC(2026, 11, 4, 23, 0))
   assert.equal(dailyStatus({}, 0, T0, 0).exhausted, true, 'limit 0 blocks automation')
-  assert.equal(remainingToday(u, 10, lateUtc, tz), 7)
+  assert.equal(remainingToday(u, 152, lateUtc, tz), 7)
   assert.equal(remainingToday(u, 2, lateUtc, tz), 0, 'never negative')
   const old = { '2026-11-01': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, '2026-11-06': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
   const pruned = pruneUsage({ ...old, ...u }, undefined, afterMidnight, tz)
@@ -124,8 +123,10 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   assert.equal(rep.days[0].date, '2026-11-06')
   assert.equal(rep.days[29].date, '2026-12-05')
   assert.equal(rep.days[28].cacheReadTokens, 50)
-  assert.deepEqual(rep.days[10], { date: '2026-11-16', calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, 'gaps filled')
-  assert.deepEqual(rep.today, { date: '2026-12-05', calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, limit: 300 })
+  assert.equal(rep.days[10].date, '2026-11-16')
+  assert.equal(rep.days[10].hours, null)
+  assert.equal(rep.days[0].turns, null)
+  assert.equal(rep.today.limit, 300)
   // across a DST change the dates stay contiguous
   const dst = (/** @type {number} */ ms) => (ms >= Date.UTC(2026, 9, 25, 1) ? 60 : 120)
   const r2 = usageReport({}, 1, Date.UTC(2026, 10, 1, 12), dst).days.map((d) => d.date)
@@ -134,8 +135,35 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   assert.equal(r2[0], '2026-10-03')
 })
 
+test('Paris 23/25-hour days, repeated 02:00, separate follow-up and unknown summary', () => {
+  const config = { timeZone: 'Europe/Paris', budgetUnits: 50 }
+  for (const [at, hours] of [['2026-03-28T23:00Z',23], ['2026-10-24T22:00Z',25]]) {
+    const start = Date.parse(at)
+    assert.equal(nextLocalMidnight(start, config.timeZone), start + hours * HOUR)
+    assert.equal(dayUsage({ now: start + hours * HOUR / 2, config }).dayFraction, 0.5)
+    const usage = recordUsage({}, { inputTokens: 2 }, start, config.timeZone)
+    assert.equal(usageReport(usage, 50, start, config.timeZone).today.hours.length, hours)
+  }
+  const now = Date.parse('2026-10-25T01:10Z')
+  let u = recordUsage({}, { source: 'review', inputTokens: 10, outputTokens: 5, cacheWriteTokens: 2, turns: 1 }, now - HOUR, config.timeZone)
+  u = recordUsage(u, { source: 'ask', cacheReadTokens: 9, turns: 1 }, now, config.timeZone)
+  u = recordUsage(u, { source: 'compaction', compactions: 1, unknown: 1 }, now, config.timeZone)
+  const { today } = usageReport(u, 50, now, config.timeZone)
+  assert.deepEqual(today.hours.filter(h => h.hour === 2).map(h => h.offset), [120,60])
+  assert.deepEqual(today.sources.map(s => [s.name, s.used]), [['review',32],['ask',0.9],['compaction',0]])
+  assert.deepEqual([today.unknown,today.turns,today.compactions,today.used], [1,2,1,32.9])
+  assert.equal(dayUsage({ usage: u, config, now }).used, 32.9)
+  const state = { usage: u, extraCompactionDay: today.date }
+  changeUsageZone(state, now, config.timeZone, 'America/New_York')
+  assert.equal(state.extraCompactionDay, '2026-10-24')
+  assert.equal(dailyStatus(u, 32, now, 'America/New_York').exhausted, true)
+  changeUsageZone(state, now, 'America/New_York', config.timeZone)
+  assert.equal(dayUsage({ usage: u, config, now }).used, 32.9)
+  assert.equal(usageReport(u, 50, now, config.timeZone).today.sources[0].used, 32)
+})
+
 test('daily cap blocks new wakes only; single-turn runaway guard', () => {
-  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+  const usage = { [localDateKey(T0, 0)]: { calls: 1, inputTokens: 13000000, outputTokens: 0, cacheReadTokens: 0 } }
   assert.equal(canStartWake({ usage, config: DEFAULT_CONFIG, now: T0, tz: 0 }).allowed, false)
   assert.equal(canStartWake({ usage, config: DEFAULT_CONFIG, now: T0, tz: 0, manual: true }).allowed, true)
   assert.equal(canStartWake({ usage: {}, config: DEFAULT_CONFIG, now: T0, tz: 0 }).allowed, true)
@@ -143,9 +171,6 @@ test('daily cap blocks new wakes only; single-turn runaway guard', () => {
   assert.deepEqual(checkGuard({ ...c, calls: 99, now: T0 + 39 * MINUTE }), { exceeded: false, reason: null })
   assert.deepEqual(checkGuard({ ...c, calls: 100, now: T0 + MINUTE }), { exceeded: true, reason: 'calls' })
   assert.deepEqual(checkGuard({ ...c, calls: 1, now: T0 + 40 * MINUTE }), { exceeded: true, reason: 'time' })
-  assert.equal(crossedDailyLimit(299, 300, 300), true)
-  assert.equal(crossedDailyLimit(300, 301, 300), false)
-  assert.equal(crossedDailyLimit(10, 11, 300), false)
 })
 
 test('compaction decision: the share of the context window (compactMinPercent)', () => {

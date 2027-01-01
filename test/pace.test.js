@@ -1,97 +1,127 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultState, createMemoryBackend, createStore } from '../host/store.js'
-import { DEFAULT_CONFIG, INTENSITY_PRESETS } from '../host/core/config-schema.js'
-import { activityFactor, batchHours, channelFactors, computePace, feedbackFactor, markPresent, presenceFactor, recordChange, recordSignal, reviewPace, staleFactor } from '../host/core/pace.js'
+import { DEFAULT_CONFIG } from '../host/core/config-schema.js'
+import { computePace, intervals, paceMultiplier, recordChange, recordClick, recordExposure, recordSupply, recordVisit } from '../host/core/pace.js'
 import { DAY, HOUR } from '../host/core/util.js'
 import * as ops from '../host/ops.js'
 
-const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} vs ${b}`)
 const initial = () => ({ ...defaultState(), lastUserSeenAt: 0, paceRates: { at: 0, channels: {} } })
 const pace = (state, now, cfg = {}, more = {}) => computePace({ state, now, cfg: { ...DEFAULT_CONFIG, ...cfg }, events: [], channels: [], leads: [], tz: 0, ...more })
 
-test('presence is continuous after twelve hours, falls by half of the excess in 2.5 days, and restores on return', () => {
-  assert.equal(presenceFactor(0.5), 1)
-  near(presenceFactor(3), 0.59)
-  near(presenceFactor(140), 0.18)
+test('low-frequency visits produce a bounded multi-day main interval without an instant return reset', () => {
+  const baseline = intervals({ d: 0.25, n: 1, c: 0, cr: 0, e: 0, z: 0, u: 1 })
+  assert.ok(baseline.M >= 54 && baseline.M <= 90, `M=${baseline.M}`)
+  assert.ok(baseline.S <= baseline.M)
+  assert.ok(baseline.Q <= baseline.M)
+  assert.ok(baseline.R > 24 && baseline.F > baseline.M)
   const s = initial()
-  markPresent(s, DAY - 1)
-  assert.equal(s.catchUp, undefined)
-  markPresent(s, 2 * DAY - 1)
-  assert.equal(s.catchUp.since, DAY - 1)
-  markPresent(s, 2 * DAY)
-  assert.equal(s.catchUp.since, DAY - 1)
+  for (let i = 2; i < 30; i += 4) recordVisit(s, i * DAY, 0)
+  const before = pace(s, 30 * DAY).status.effective.mainWakeHours
+  recordVisit(s, 30 * DAY, 0)
+  const after = pace(s, 30 * DAY).status.effective.mainWakeHours
+  assert.ok(after >= 54 && after <= 90)
+  assert.equal(after, before)
 })
 
-test('feedback uses explicit actions only and decays the observations, not the prior', () => {
-  const click = { status: 'clicked', statusAt: 0 }
-  const skip = { status: 'skipped', statusAt: 0 }
-  const down = { ...skip, statusReason: 'not-interested' }
-  assert.equal(feedbackFactor([{ status: 'active' }, { status: 'invalid' }], 0), 1)
-  near(feedbackFactor([click], 0), 9 / 7)
-  near(feedbackFactor([click], 14 * DAY), 7.5 / 6.5)
-  near(feedbackFactor([skip, skip], 0), 6 / 7)
-  near(feedbackFactor([down, down, down], 0), 6 / 10.5)
-  assert.equal(feedbackFactor(Array(10).fill(down), 0), 0.55)
-  assert.equal(feedbackFactor([click, click], 0), 1.35)
-  const old = { shownDays: 4 }, recent = { shownDays: 1 }
-  assert.equal(staleFactor([old], 3, 6), 1)
-  assert.equal(staleFactor([old, recent], 4, 6), 1)
-  assert.equal(staleFactor([old, old], 4, 6), 0.75)
+test('daily visit frequency has diminishing returns and repeated or hidden visits do not inflate it', () => {
+  const curve = [1, 2, 3, 10, 20].map(n => intervals({ d: 1, n, c: 2 / 3, cr: 2 / 3, e: 0, z: 0, u: 1 }))
+  for (let i = 1; i < curve.length; i++) assert.ok(curve[i].M <= curve[i - 1].M)
+  const frequency = t => 24 / t
+  assert.ok(frequency(curve[3].M) / frequency(curve[1].M) < 1.15)
+  assert.ok(frequency(curve[3].M) / frequency(curve[2].M) < 1.15)
+  const s = initial()
+  recordVisit(s, 0, 0)
+  recordVisit(s, 20 * 60 * 1000, 0)
+  recordVisit(s, 0, 0)
+  assert.equal(s.paceHistory.days[0].visits, 1)
 })
 
-test('activity counts new content once per item per day, excluding re-verifications and unchanged copies', () => {
-  assert.deepEqual([0, 1.5, 4].map(activityFactor), [0.65, 1, 1.35])
-  const s = initial()
-  const item = { id: 'one', title: 'work', channelId: 'c' }
-  recordChange(s, item, null, 0)
-  recordChange(s, { ...item, title: 'edit' }, item, HOUR)
-  recordChange(s, { ...item, verifiedAt: DAY }, item, DAY)
-  recordChange(s, { ...item }, item, DAY)
-  near(s.paceRates.changes.fast, 1.5 + Math.LN2 / 3)
-  recordChange(s, { ...item, detail: 'new information' }, item, 3 * DAY)
-  near(s.paceRates.changes.fast, (1.5 + Math.LN2 / 3) / 2 + Math.LN2 / 3)
-  near(s.paceRates.channels.c.changes.fast, 1.5 * Math.LN2 / 3)
+test('typical feedback gives an approximately eighteen-hour main interval and sensible work ordering', () => {
+  const x = intervals({ d: 1, n: 1.5, c: 2 / 3, cr: 2 / 3, e: 0, z: 0, u: 1 })
+  assert.ok(x.M >= 14.4 && x.M <= 21.6, `M=${x.M}`)
+  assert.ok(x.P <= x.Q && x.Q < x.M && x.M <= x.R && x.R <= x.F)
+  assert.ok(x.S < x.P)
+  const generatedOnly = initial()
+  recordChange(generatedOnly, { id: 'generated', title: 'x', channelId: 'c' }, null, 0)
+  assert.equal(generatedOnly.lastResultAt, 0)
+  assert.equal(generatedOnly.paceRates?.changes, undefined)
 })
 
-test('14 days away keeps active checks and pending within two days; manual ceilings and disabled values win', () => {
-  const s = initial()
-  const now = 14 * DAY
-  const p = pace(s, now, { ...INTENSITY_PRESETS.active, investigationsPerDay: 2 })
-  assert.equal(p.status.k, 0.1)
-  assert.equal(p.status.reason, 'absent_long')
-  assert.equal(p.windowHours, 36)
-  assert.equal(batchHours(0.5), 0)
-  assert.deepEqual(p.status.effective, { scriptIntervalMin: 95, channelCheckHours: 30, reviewEveryDays: 5, discoveryEveryDays: 10 })
-  const slow = pace(s, now, { scriptIntervalMin: 1440, quietWakeHours: 80, conversationWakeHours: 70, feedbackWakeHours: 40, discoveryIntervalDays: 65 })
-  assert.equal(slow.status.effective.scriptIntervalMin, 1440)
-  assert.equal(slow.status.effective.channelCheckHours, 80)
-  assert.equal(slow.status.effective.discoveryEveryDays, 65)
-  assert.equal(slow.localPace({ id: 'c', minWakeIntervalMin: 4000 }).minWakeIntervalMin, 4000)
-  assert.equal(slow.localPace({ id: 'c' }).conversationWakeHours, 70)
-  assert.equal(slow.feedbackWakeHours, 40)
-  const off = pace(s, now, { investigationsPerDay: 0, discoveryIntervalDays: 0 })
-  assert.equal(off.status.effective.discoveryEveryDays, 0)
-  assert.equal(off.status.effective.reviewEveryDays, 0)
-  markPresent(s, now)
-  const back = pace(s, now, {}, { events: [{ status: 'clicked', statusAt: now }] })
-  near(back.status.k, 0.7 * 0.65 * 9 / 7)
-  assert.equal(back.windowHours, 0)
-  for (let i = 0; i < 20; i++) recordSignal(s, 'c', 'changes', now)
-  assert.equal(pace(s, now, {}, { events: [{ status: 'clicked', statusAt: now }] }).status.k, 1)
+test('click density speeds the main interval gradually without unbounded frequency', () => {
+  const rows = [0.6, 2 / 3, 1, 1.6].map(c => intervals({ d: 1, n: 1.5, c, cr: c, e: 0, z: 0, u: 1 }))
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].M <= rows[i - 1].M)
+  assert.ok(rows[0].M / rows[3].M < 1.25)
+  const oneBurst = intervals({ d: 1, n: 1.5, c: 1.6, cr: 1.6, e: 0, z: 0, u: 1 })
+  assert.ok(oneBurst.M >= 10, `M=${oneBurst.M}`)
 })
 
-test('local backoff, script presence, and review rest days use independent bounds', () => {
-  assert.equal(channelFactors({ failStreak: 1 }, {}, 0, 0).factor, 0.5)
-  assert.equal(channelFactors({}, { quiet: 2 }, 0, 0).factor, 0.25)
-  assert.equal(channelFactors({}, {}, 0.25, 0).noise, 0.8)
+test('sparse clicks remain distinct from no feedback and still keep the main interval within a day', () => {
+  const sparse = intervals({ d: 2 / 3, n: 1.5, c: 1 / 3, cr: 1 / 3, e: 0, z: 0, u: 1 })
+  const typical = intervals({ d: 2 / 3, n: 1.5, c: 2 / 3, cr: 2 / 3, e: 0, z: 0, u: 1 })
+  assert.ok(sparse.M > typical.M)
+  assert.ok(sparse.M <= 24, `M=${sparse.M}`)
+})
+
+test('real repeated exposure slows checks but not review; duplicate same-day display is deduped', () => {
+  const base = intervals({ d: 1, n: 1.5, c: 0, cr: 1 / 3, e: 0, z: 0, u: 1 })
+  const exposed = intervals({ d: 1, n: 1.5, c: 0, cr: 1 / 3, e: 1, z: 0, u: 1 })
+  assert.ok(exposed.S > base.S && exposed.Q > base.Q && exposed.M > base.M)
+  assert.equal(exposed.R, base.R)
   const s = initial()
-  const channels = [{ builtin: 'machine', enabled: true, scripts: [{}] }]
-  assert.equal(pace(s, 0, {}, { channels }).status.effective.discoveryEveryDays, 9)
-  assert.equal(reviewPace(1, 0.3, 6, false).days, 3)
-  assert.equal(reviewPace(1, 0.1, 0, true).days, 4)
-  assert.equal(reviewPace(1, 0.1, 0, false).days, 7)
-  assert.equal(reviewPace(2, 0.70, 0, false).quota, 2)
+  recordExposure(s, 0, 0)
+  recordExposure(s, HOUR, 0)
+  recordExposure(s, DAY, 0)
+  assert.equal(Object.values(s.paceHistory.days).filter(b => b.shown).length, 2)
+  const newlyClicked = intervals({ d: 1, n: 1.5, c: 1 / 3, cr: 1 / 3, e: 0, z: 0, u: 1 })
+  assert.ok(newlyClicked.M < intervals({ d: 1, n: 1.5, c: 0, cr: 1 / 3, e: 1, z: 0, u: 1 }).M)
+  assert.equal(newlyClicked.R, exposed.R)
+})
+
+test('review stays on a plateau through one click every eight days, independent of check pacing', () => {
+  const rates = [1, 5, 8, 16, Infinity].map(period => {
+    const s = initial()
+    for (let i = 0; i < 32; i++) {
+      recordVisit(s, i * DAY, 0)
+      if ((i + 1) % period === 0) recordClick(s, i * DAY, 0)
+    }
+    return pace(s, 32 * DAY).status.effective.reviewEveryHours
+  })
+  assert.ok(Math.max(...rates.slice(0, 3)) / Math.min(...rates.slice(0, 3)) < 1.15)
+  assert.ok(rates[2] < rates[3] && rates[3] < rates[4])
+})
+
+test('channel quiet days slow only that channel, successful fresh arrivals restore pending timing', () => {
+  const s = initial()
+  const now = 20 * DAY
+  const a = { id: 'a', enabled: true, scripts: [{}] }
+  const b = { id: 'b', enabled: true, scripts: [{}] }
+  for (let day = 0; day < 20; day++) recordVisit(s, day * DAY, 0)
+  const baseline = pace(structuredClone(s), now, {}, { channels: [a, b] })
+  for (let day = 0; day < 7; day++) recordSupply(s, 'a', now - (7 - day) * DAY, false, 0)
+  const quiet = pace(s, now, {}, { channels: [a, b] })
+  assert.ok(quiet.localPace(a).scriptIntervalMin >= baseline.localPace(a).scriptIntervalMin)
+  assert.ok(quiet.localPace(a).quietWakeHours >= baseline.localPace(a).quietWakeHours)
+  assert.equal(quiet.localPace(b).quietWakeHours, baseline.localPace(b).quietWakeHours)
+  assert.ok(quiet.localPace(a).quietWakeHours / baseline.localPace(a).quietWakeHours >= 2)
+  const ratio = p => 60 * p.localPace(a).quietWakeHours / p.localPace(a).scriptIntervalMin
+  assert.ok(ratio(baseline) > 8 && ratio(baseline) < 18)
+  assert.ok(ratio(quiet) > 25 && ratio(quiet) < 55 && ratio(quiet) > 2 * ratio(baseline))
+  const heat = s.paceRates.channels.a.heat
+  recordSupply(s, 'a', now, true, 0)
+  assert.ok(s.paceRates.channels.a.heat > heat)
+  const pending = pace(s, now, {}, { channels: [a, b] }).localPace(a)
+  assert.ok(pending.quietWakeHours <= quiet.localPace(a).quietWakeHours)
+  assert.ok(pending.scriptIntervalMin < quiet.localPace(a).scriptIntervalMin * 2)
+})
+
+test('usage multiplier is neutral at or behind schedule, rises smoothly, and stays finite', () => {
+  assert.equal(paceMultiplier({ used: 0.5, limit: 1, dayFraction: 0.5 }), 1)
+  const values = [0, 0.05, 0.1, 0.2, 1].map(ahead => paceMultiplier({ used: 0.5 + ahead, limit: 1, dayFraction: 0.5 }))
+  assert.equal(values[0], 1)
+  for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1])
+  assert.ok(values.every(value => Number.isFinite(value) && value < 4))
+  assert.equal(paceMultiplier({ used: .2, limit: 1, dayFraction: .5 }), 1)
 })
 
 test('legacy state starts now; explicit feedback persists presence across reload and is counted once', async () => {
@@ -118,19 +148,20 @@ test('a recreated copy does not count as a new development, but new consequences
   const input = { title: 'task', prompt: 'p', channelId: 'conversation', anchor: { externalId: 'stable' } }
   const add = () => ops.createEventOp(store, { input, scope: 'global', config: DEFAULT_CONFIG })
   const { event } = await add()
+  await ops.observeOp(store, { id: event.id, action: 'link_click' })
   await ops.transitionEventOp(store, { id: event.id, to: 'invalid', reason: 'anchor-closed' })
   now += DAY
   input.title = 'B'
   const second = await add()
   await ops.transitionEventOp(store, { id: second.event.id, to: 'invalid', reason: 'anchor-closed' })
-  const before = store.getState().paceRates.changes
-  assert.equal(before.at, now)
+  const before = store.getState().lastResultAt
+  assert.equal(before, now)
   now += DAY
   input.title = 'task'
   const copy = await add()
   assert.notEqual(copy.event.id, event.id)
-  assert.deepEqual(store.getState().paceRates.changes, before)
+  assert.equal(store.getState().lastResultAt, before)
   await ops.updateEventOp(store, { id: copy.event.id, patch: { detail: 'follow-up' } })
-  assert.equal(store.getState().paceRates.changes.at, now)
+  assert.equal(store.getState().lastResultAt, now)
   assert.equal(store.getEvent(event.id).status, 'invalid')
 })

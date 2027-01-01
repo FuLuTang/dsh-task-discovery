@@ -4,7 +4,7 @@
 
 import * as ops from './ops.js'
 import { HOW_TO_USE_REMINDER, channelReminders, cliRuleReminders, missingHowToUse, withReminders } from './core/reminders.js'
-import { ACTIONS, CLOSE_REASONS, TRIGGERS, URGENCIES, searchTombstones, normalizeText } from './core/events.js'
+import { ACTIONS, CLOSE_REASONS, TRIGGERS, URGENCIES, searchTombstones, normalizeText, eventOutcome } from './core/events.js'
 import { getList, GLOBAL_SCOPE, WORKSPACE_TYPES } from './core/lists.js'
 import { formatLocalTime, formatAgo } from './core/wake.js'
 import { ICON_NAMES } from './core/icon-names.generated.js'
@@ -46,7 +46,7 @@ import { checkScript } from './core/script-check.js'
  */
 
 /** Config keys that only a user-started turn may change (the user's commitments). */
-export const USER_ONLY_CONFIG_KEYS = Object.freeze(['budgetDaily', 'guardCalls', 'guardMin', 'intensity', 'investigationsPerDay', 'debug'])
+export const USER_ONLY_CONFIG_KEYS = Object.freeze(['budgetUnits', 'timeZone', 'guardCalls', 'guardMin', 'intensity', 'investigationsPerDay', 'debug'])
 
 /**
  * One-line channel summary for td_channel_list.
@@ -101,7 +101,7 @@ export function unknownToolNames(whitelist, available) {
 export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 'onenote', 'teams', 'onedrive', 'excel', 'word', 'powerpoint', 'sharepoint', 'microsoft-todo', 'microsoft', 'skype', 'slack', 'line', 'asana', 'todoist', 'evernote', 'wecom', 'dingtalk', 'feishu', 'lark'])
 
 /** pushGlobal parameter help (CONTRACT §19). */
-const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicked there, it opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
+const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicking the card there opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
 
 /** kind parameter help. */
 const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
@@ -116,7 +116,7 @@ function classificationFields(required) {
 }
 
 /** Field help shared by td_event_create and td_event_update: who reads each field. */
-const PROMPT_HELP = 'Pasted into the chat input when the user clicks; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
+const PROMPT_HELP = 'Pasted into the chat input when the user clicks the card; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
 const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or two plain sentences why this matters now: what the title leaves out — what is at stake, or what stays stuck until it is done — including any uncertainty that affects their choice. The card already shows the source channel and the verification date.'
 const TITLE_HELP = `${TITLE_TIMING} Give the user one short line they recognize at a glance. When it is not obvious, say what you found or what the user gains by acting. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin's conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.`
 const EVENT_WRITING = `One suggestion per task. ${CARD_DATES} When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.`
@@ -157,6 +157,8 @@ export function eventView(e, tz, { prompt = false, fullPrompt = false } = {}) {
   }
   v.created = t(e.createdAt)
   v.verified = t(e.verifiedAt)
+  const outcome = eventOutcome(e)
+  if (outcome !== e.status) v.outcome = outcome
   if (e.status === 'active') {
     v.firstShown = t(e.firstShownAt)
     v.lastShown = t(e.lastShownAt)
@@ -247,7 +249,7 @@ export function mainToolSpecs(deps) {
   const tools = [
     {
       name: 'td_event_create',
-      description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones. A channel may misread a message: check what it found against the original item or another source when you can. ${EVENT_WRITING}`,
+      description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones. Verify uncertain claims against the original or another reliable source. ${EVENT_WRITING}`,
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
         prompt: { type: 'string', description: PROMPT_HELP },
@@ -396,7 +398,7 @@ export function mainToolSpecs(deps) {
     },
     {
       name: 'td_list_set',
-      description: 'Set the complete order of one list; suggestions you confirmed against the original item can rank a little higher. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
+      description: 'Set the complete order of one list. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
       parameters: {
         scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
         eventIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Active event ids in display order.' },
@@ -444,7 +446,7 @@ Setting up a channel:
         howToUse: { type: 'string', description: 'For non-built-in channels, one line (at most 300 characters) for every other conversation: what the source holds and how to reach it. Shown with the channel name in their context while the channel is enabled.' },
         scripts: {
           type: 'array',
-          description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell. A script is a node or Python program (argv[0] "node" means the host Node; "python3" or "python") or a single allowed command; other interpreters (bash, sh, ruby, perl…) are refused, because the runtime protection fully covers only Node and Python. Working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
+          description: 'Complete script list (replaces the old one). Scripts run every script round without a model, as argv without a shell. A script is a node or Python program (argv[0] "node" means the host Node; "python3" or "python") or a single allowed command; other interpreters (bash, sh, ruby, perl…) are refused, because the runtime protection fully covers only Node and Python. Working directory channels/<id>/, sandboxed: writes allowed only in the state directory and writablePaths. stdin is JSON {progress, anchors:[{externalId,url}], now} (times are epoch milliseconds). json mode prints {"items":[{"externalId","url","time","text"}], "anchors":{"<externalId>":"open"|"closed"|"unknown"}, "progress":<any>}: items are new findings (empty = nothing new); anchors omitted = no change, closed removes the event, open marks it verified; progress is passed back next run. Emit integers outside the JavaScript safe integer range as JSON strings. snapshot mode prints any text; the first run only records its hash, a later change becomes one item. A failed run (non-zero exit, timeout, invalid JSON, output over 256 KB) does not advance progress. Every run that reports new items starts a turn in the channel conversation and spends model calls, so a script that always reports something is a timer; channels without scripts are woken every quiet interval anyway.',
           items: {
             type: 'object',
             additionalProperties: false,
@@ -615,7 +617,7 @@ Setting up a channel:
         let wake
         if (a.wake) {
           const w = deps.trialWake(a.id)
-          const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's model-call budget is used up", concurrency: 'the most channels allowed at once are already running; it keeps its findings and is woken at the next script round, and channel reports reach your current turn by themselves, so there is no need to wait (no sleep)', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
+          const why = { stopped: 'the plugin is stopping', 'main-missing': 'there is no main conversation', disabled: 'the channel is switched off', gone: 'the channel no longer exists', budget: "today's weighted token budget is used up", concurrency: 'the most channels allowed at once are already running; it keeps its findings and is woken at the next script round, and channel reports reach your current turn by themselves, so there is no need to wait (no sleep)', busy: 'the channel conversation is already running a turn', nothing: 'it has nothing to handle', unavailable: 'waking is not available' }
           wake = w.woken ? { woken: true, reason: w.reason, note: 'its result arrives as a channel report' } : { woken: false, reason: w.reason, why: /** @type {any} */ (why)[w.reason] ?? w.reason }
         }
         return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) })
@@ -692,7 +694,7 @@ Setting up a channel:
     },
     {
       name: 'td_config',
-      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetDaily, guardCalls, guardMin, intensity, investigationsPerDay and debug are the user\'s limits: they can be changed only in a turn the user started.',
+      description: 'Read the plugin configuration; with patch, change keys first and return the new configuration. budgetUnits (weighted tokens per day), timeZone (IANA), guardCalls, guardMin, intensity, investigationsPerDay and debug are the user\'s limits: they can be changed only in a turn the user started.',
       parameters: {
         patch: {
           type: 'object',

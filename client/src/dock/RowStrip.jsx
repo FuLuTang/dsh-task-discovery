@@ -1,7 +1,7 @@
 // Single-row layout for conversations that already have turns.
 //
 // A hidden measuring layer renders every chip at natural width plus a probe chip whose
-// title is twelve CJK characters; planStrip() reserves a +N toggle only on overflow.
+// title is fifteen CJK characters; planStrip() reserves a +N toggle only on overflow.
 //
 // Expansion (the user's rule): show every title in full when it fits; otherwise give the chip
 // under the pointer (or keyboard focus) its full width while the others shrink towards icon +
@@ -35,20 +35,27 @@ function useNaturalWidths(items, measureEl, containerWidth, toggleCount) {
     if (!layer) return
     const nodes = [...layer.children]
     if (nodes.length !== items.length + 2) return
-    const read = el => Math.ceil(el.getBoundingClientRect().width)
-    const probe = read(nodes[items.length])
+    // ResizeObserver reports layout pixels, not the zoomed viewport rectangle.
+    // Round up before layout floors widths: losing even 1px can ellipsize a title that fits.
+    const read = el => Math.ceil(parseFloat(getComputedStyle(el).width))
+    const probe = nodes[items.length]
     // Trailing-button zone of each chip (↗, ×, end padding): the pointer must not land there.
     const actionZone = (el) => {
       const first = el.querySelector('.tdx-item-action')
-      return first ? Math.ceil(el.getBoundingClientRect().right - first.getBoundingClientRect().left) : 0
+      if (!first) return 0
+      const box = el.getBoundingClientRect()
+      return box.width ? (box.right - first.getBoundingClientRect().left) * read(el) / box.width : 0
     }
+    const style = getComputedStyle(probe)
     const next = {
       naturals: nodes.slice(0, items.length).map(read),
-      minWidth: probe,
+      minWidth: read(probe),
+      dismissSpace: Math.max(0, actionZone(probe) + parseFloat(style.columnGap)
+        - parseFloat(style.paddingInlineEnd) - parseFloat(style.borderInlineEndWidth)),
       moreWidth: read(nodes[items.length + 1]),
       actions: nodes.slice(0, items.length).map(actionZone),
     }
-    const same = prev => prev && prev.minWidth === next.minWidth && prev.moreWidth === next.moreWidth && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join()
+    const same = prev => prev && prev.minWidth === next.minWidth && prev.dismissSpace === next.dismissSpace && prev.moreWidth === next.moreWidth && prev.naturals.join() === next.naturals.join() && prev.actions.join() === next.actions.join()
     setWidths(prev => (same(prev) ? prev : next))
   }, [items, measureEl])
 
@@ -81,8 +88,16 @@ export function RowStrip({ items: candidates, env }) {
   const layoutInput = plan && !plan.hidden
     ? { naturals: natural.naturals, minWidth: natural.minWidth, available: width, gap: GAP_PX, actionWidths: natural.actions }
     : null
+  // Let neighbours on both sides make room for × through the same hover expansion
+  // as a truncated title. Only the target width changes, not the layout algorithm.
+  const expandAt = (index, x) => expandUnderPointer({
+    ...layoutInput,
+    baseWidths: plan.widths,
+    naturals: env.hoverCapable ? layoutInput.naturals.map((n, i) => (i === index ? n + natural.dismissSpace : n)) : layoutInput.naturals,
+    index, x,
+  })
   const expandedWidths = layoutInput && expandedIndex >= 0
-    ? expandUnderPointer({ ...layoutInput, index: expandedIndex, x: expanded.x })
+    ? expandAt(expandedIndex, expanded.x)
     : null
   const widths = plan && !plan.fits && !plan.hidden ? (expandedWidths ?? plan.widths) : null
 
@@ -200,7 +215,7 @@ export function RowStrip({ items: candidates, env }) {
 
   const tryExpand = (index, x, target) => {
     if (!layoutInput || index < 0 || index >= items.length) return
-    if (!expandUnderPointer({ ...layoutInput, index, x })) return
+    if (!expandAt(index, x)) return
     if (x !== null && widths) deadZone.current = actionZone(widths, GAP_PX, index, natural.actions[index] ?? 0)
     recheck.current = x !== null && target && lastPoint.current
       ? { index, before: pointerTarget(target), point: { ...lastPoint.current } }
@@ -293,7 +308,7 @@ export function RowStrip({ items: candidates, env }) {
   // be tapped, so no pointer check applies; the next press outside that chip folds it back.
   const onLongPress = (index) => {
     if (!layoutInput || index < 0 || index >= items.length) return
-    if (expandUnderPointer({ ...layoutInput, index, x: null })) setExpanded({ id: items[index].id, x: null, touch: true })
+    if (expandAt(index, null)) setExpanded({ id: items[index].id, x: null, touch: true })
   }
   // A touch expansion stays until a new press elsewhere (another chip, the page) or a scroll; the
   // release events of the long press itself (pointerup, click, contextmenu) never fold it.
@@ -321,10 +336,15 @@ export function RowStrip({ items: candidates, env }) {
   // The two layouts mount different lists. Keep the identity, not the old
   // index, and don't steal focus if the user moved outside the strip.
   const focused = useRef(null)
+  const [hoverId, setHoverId] = useState(null)
+  const [focusId, setFocusId] = useState(null)
+  const active = env.hoverCapable ? items.findIndex(item => item.id === (hoverId ?? focusId)) : -1
+  const dismissSpace = active >= 0 ? natural?.dismissSpace ?? 0 : 0
   const rememberFocus = event => {
     const node = event.target
     if (!event.currentTarget.contains(node)) return
     const chip = node.closest('[data-chip-index]')
+    setFocusId(chip && node.matches(':focus-visible') ? items[Number(chip.dataset.chipIndex)]?.id : null)
     const id = chip ? items[Number(chip.dataset.chipIndex)]?.id : items[plan?.widths.length]?.id
     focused.current = { node, id, strip: event.currentTarget }
   }
@@ -362,10 +382,19 @@ export function RowStrip({ items: candidates, env }) {
     return true
   }
 
+  // Keep the open list mounted during the pre-paint measurement of a changed item count.
+  const previousOverflow = useRef(null)
+  useIsoLayoutEffect(() => {
+    if (plan) previousOverflow.current = plan.hidden ? body : null
+  })
   let body = null
   if (plan?.hidden) {
-    body = <OverflowRow items={items} env={env} plan={plan} width={width} moreWidth={natural.moreWidth} gap={GAP_PX} roving={roving} dismiss={dismiss} />
+    body = <OverflowRow items={items} env={env} plan={plan} width={width} natural={natural} gap={GAP_PX} roving={roving} dismiss={dismiss} active={active} dismissSpace={dismissSpace} />
+  } else if (!plan && previousOverflow.current) {
+    body = previousOverflow.current
   } else {
+    // Keep the entry point fixed. Only spend space to the right of a locked row.
+    const extra = plan?.fits ? Math.min(dismissSpace, Math.max(0, width - contentWidth - (lockPad ?? 0))) : 0
     body = (
       <div
         ref={rowEl}
@@ -385,7 +414,7 @@ export function RowStrip({ items: candidates, env }) {
             item={item}
             index={index}
             variant="chip"
-            width={widths ? widths[index] : undefined}
+            width={widths ? widths[index] : plan ? plan.widths[index] + (active === index ? extra : 0) : undefined}
             t={env.t}
             localeId={env.localeId}
             hoverCapable={env.hoverCapable}
@@ -430,8 +459,15 @@ export function RowStrip({ items: candidates, env }) {
 
   return (
     <div ref={rootRef} className="tdx-strip" onPointerEnter={markInside} onPointerMoveCapture={markInside}
-      onPointerLeave={onPointerLeave} onFocusCapture={rememberFocus}
+      onPointerOver={event => {
+        if (env.hoverCapable && event.pointerType !== 'touch' && event.currentTarget.contains(event.target)) {
+          const chip = event.target.closest('[data-chip-index]')
+          setHoverId(chip ? items[Number(chip.dataset.chipIndex)]?.id : null)
+        }
+      }}
+      onPointerLeave={event => { setHoverId(null); onPointerLeave(event) }} onFocusCapture={rememberFocus}
       onBlurCapture={event => {
+        setFocusId(null)
         const node = event.target
         // A detached node may blur during the layout swap itself.
         queueMicrotask(() => { if (focused.current?.node === node && document.activeElement !== node) focused.current = null })

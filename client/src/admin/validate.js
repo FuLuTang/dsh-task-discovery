@@ -2,6 +2,12 @@
 // Ranges and field rules are the Host's (host/core/config-schema.js, host/core/channels.js);
 // a value it refuses comes back as the save error.
 
+export function parseBudget(raw) {
+  const text = raw.trim().replace(',', '.')
+  if (!/^\d+(?:\.\d{1,4})?$/.test(text)) return { ok: false, error: 'not-number' }
+  return parseNumberField(String(Math.round(Number(text) * 10_000)))
+}
+
 /** Unit label key of each numeric field. */
 export const NUMBER_UNITS = Object.freeze({
   scriptIntervalMin: 'unit.min',
@@ -9,7 +15,7 @@ export const NUMBER_UNITS = Object.freeze({
   conversationWakeHours: 'unit.hour',
   feedbackWakeHours: 'unit.hour',
   discoveryIntervalDays: 'unit.day',
-  budgetDaily: 'unit.call',
+  budgetUnits: 'unit.tenThousand',
   investigationsPerDay: 'unit.times',
   maxItems: 'unit.item',
   listCap: 'unit.item',

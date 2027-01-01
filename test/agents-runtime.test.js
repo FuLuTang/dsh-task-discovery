@@ -2,7 +2,7 @@
 // conversations in the plugin workspace. Turns follow the real log protocol:
 // turn/start, admitted user/message events, assistant/message with the turn
 // number, turn/end. Each channel turn is relayed to the main conversation
-// (steer; inject for quiet turns; queued while the budget is used up); unattended main turns are
+// (queued until the scheduler starts a main turn, except during configuration); unattended main turns are
 // adopted in agent/pre-step.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -240,7 +240,7 @@ async function waitFor(fn) {
   for (let i = 0; i < 100 && !fn(); i++) await tick()
 }
 const wakeInput = { reason: 'no-script', pending: [], anchors: [], remainingBudget: 10 }
-const ctxOf = (store) => buildMainWakeContext({ state: store.getState(), eventsById: new Map(), channels: [], dshWorkspaces: [], config: { budgetDaily: 300 }, now: Date.now(), tz: 0 })
+const ctxOf = (store) => buildMainWakeContext({ state: store.getState(), eventsById: new Map(), channels: [], dshWorkspaces: [], config: { budgetUnits: 300 }, now: Date.now(), tz: 0 })
 const steerText = (f, i = 0) => f.env.steers[i]?.msg.content[0].text ?? ''
 
 // ---------------------------------------------------------------------------
@@ -327,15 +327,17 @@ test('遥测只记录插件轮次计数、成功产出和新报告渠道，不�
 })
 
 test('wake: a plugin message in the channel conversation; the turn that admits it is metered; context notices do not make it busy', async (t) => {
-  const { store, rt, f, child, chId } = await setup(t)
+  const { store, rt, f, child, chId } = await setup(t, { config: { budgetUnits: 1 } })
   child.inbox.nextStep.push({ id: 'wd', source: { kind: 'working-directory' } })
   const p = rt.wakeChannel(chId, wakeInput)
   await waitFor(() => f.env.followups.length)
   const m = f.env.followups[0].msg
   assert.equal(m.source.kind, 'task-discovery')
   const n = f.env.startTurn(child, m)
-  f.env.call(child, n)
-  f.env.call(child, n)
+  f.env.call(child, n, { inputTokens: 2, outputTokens: 1 })
+  f.env.call(child, n, { inputTokens: 3, outputTokens: 1 })
+  assert.deepEqual(f.env.injects, [], 'crossing the daily cap must not inject a notice')
+  assert.deepEqual(f.env.cancels, [])
   f.env.endTurn(child, n)
   const r = await p
   assert.equal(r.ok, true)
@@ -391,8 +393,23 @@ test('a disabled channel does not run: its steps are stopped before any model ca
 // ---------------------------------------------------------------------------
 // relaying channel turns
 
-test('relay: a scheduled channel turn is steered into the main conversation as one notice with all its text', async (t) => {
-  const { rt, f, child, chId } = await setup(t)
+async function deliverSnapshot({ rt, f, store, main }, source = 'report', relays = store.getState().pendingRelays) {
+  const start = f.env.followups.length
+  const wake = rt.deliverToMain({ source, wakeContext: ctxOf(store), relays, relaysDropped: store.getState().pendingRelaysDropped })
+  await waitFor(() => f.env.followups.length > start)
+  const { id, msg } = f.env.followups[start]
+  assert.equal(id, 's_main')
+  const turn = f.env.startTurn(main, msg)
+  assert.equal(rt.currentTurnSourceForTest(), source)
+  f.env.call(main, turn)
+  f.env.endTurn(main, turn)
+  assert.equal((await wake).ok, true)
+  return msg.content[0].text
+}
+
+test('报告单独开启主轮，按快照汇入所有可见文字，不提前出队', async (t) => {
+  const env = await setup(t)
+  const { rt, f, child, chId, store } = env
   const p = rt.wakeChannel(chId, wakeInput)
   await waitFor(() => f.env.followups.length)
   const n = f.env.startTurn(child, f.env.followups[0].msg)
@@ -401,35 +418,36 @@ test('relay: a scheduled channel turn is steered into the main conversation as o
   f.env.call(child, n, {}, 'It needs a review.')
   f.env.endTurn(child, n)
   await p
-  await waitFor(() => f.env.steers.length)
-  assert.equal(f.env.steers.length, 1)
-  assert.equal(f.env.steers[0].id, 's_main')
-  const m = f.env.steers[0].msg
-  assert.deepEqual(m.source, { kind: 'task-discovery', form: 'notice', summary: 'Channel "T" report' })
-  assert.match(steerText(f), new RegExp(`<channel-report channel="${chId}" name="T" at="[^"]+" started="plugin">\\nFound PR #12.\\n\\nIt needs a review.\\n</channel-report>`))
+  await rt.waitForRelays()
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  assert.equal(store.getState().pendingRelays.length, 1)
+  const text = await deliverSnapshot(env)
+  assert.match(text, new RegExp(`<channel-report channel="${chId}" name="T" at="[^"]+" started="plugin">\\nFound PR #12.\\n\\nIt needs a review.\\n</channel-report>`))
+  assert.match(text, /Plugin wake \(report\)/)
+  assert.equal(store.getState().pendingRelays.length, 1)
 })
 
-test('relay: the user\'s own turn in a channel conversation is relayed; an empty turn says so; an error is stated', async (t) => {
-  const { store, f, child } = await setup(t)
+test('用户渠道轮、空报告和错误随反馈轮合批', async (t) => {
+  const env = await setup(t)
+  const { store, rt, f, child } = env
   const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
   f.env.call(child, n, {}, 'Here is what I found.')
   f.env.endTurn(child, n)
-  await waitFor(() => f.env.steers.length)
-  assert.match(steerText(f), /started="user">\nHere is what I found\./)
-  await tick()
-  assert.equal(calls(store), 0, "the user's own turn is not metered")
   const n2 = f.env.startTurn(child, { id: 'u2', source: { kind: 'user', rpcId: 'gui' } })
   f.env.endTurn(child, n2)
-  await waitFor(() => f.env.steers.length === 2)
-  assert.match(steerText(f, 1), /The turn ended without any text\./)
   const n3 = f.env.startTurn(child, { id: 'u3', source: { kind: 'user', rpcId: 'gui' } })
   f.env.endTurn(child, n3, 'error', { error: { code: 'rate_limit', message: 'slow down' } })
-  await waitFor(() => f.env.steers.length === 3)
-  assert.match(steerText(f, 2), /ended="error: rate_limit: slow down">\n\n<\/channel-report>/)
+  await rt.waitForRelays()
+  assert.equal(calls(store), 0)
+  const text = await deliverSnapshot(env, 'feedback')
+  assert.match(text, /started="user">\nHere is what I found\./)
+  assert.match(text, /The turn ended without any text\./)
+  assert.match(text, /ended="error: rate_limit: slow down">\n\n<\/channel-report>/)
+  assert.equal(f.env.followups.length, 1)
 })
 
 test('relay: td_channel_ask returns the whole turn\'s text as the answer and is not relayed again', async (t) => {
-  const { rt, f, child, chId } = await setup(t)
+  const { rt, f, child, chId, store } = await setup(t)
   const p = rt.askChannel(chId, 'How many items?')
   await waitFor(() => f.env.followups.length)
   assert.match(f.env.followups[0].msg.content[0].text, /Question from the main agent/)
@@ -440,36 +458,9 @@ test('relay: td_channel_ask returns the whole turn\'s text as the answer and is 
   const r = await p
   assert.equal(r.ok, true)
   assert.equal(r.answer, 'Two.\n\nBoth new.')
-  await tick()
-  assert.equal(f.env.steers.length, 0)
-})
-
-test('relay: while today\'s budget is used up a report waits in the queue (not injected); quiet ones still go in; delivered when the budget is back', async (t) => {
-  const { store, rt, f, child, cfg } = await setup(t, { config: { budgetDaily: 1 } })
-  await ops.recordUsageOp(store, { delta: { calls: 1 }, tz: 0 })
-  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n, {}, 'x')
-  f.env.endTurn(child, n)
-  await waitFor(() => (store.getState().pendingRelays ?? []).length)
-  await tick()
-  assert.equal(f.env.steers.length + f.env.injects.length, 0)
-  assert.equal(store.getState().pendingRelays[0].text, 'x')
-  assert.equal(await rt.flushPendingRelays(), 'held')
-  // a quiet report goes in at once, the waiting one stays
-  const td = child.registered.find((x) => x.name === 'td_nothing_new')
-  const n2 = f.env.startTurn(child, { id: 'u2', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n2, {}, null)
-  await td.execute({})
-  f.env.call(child, n2, {}, 'Nothing new.')
-  f.env.endTurn(child, n2)
-  await waitFor(() => f.env.injects.length)
-  assert.equal(f.env.steers.length, 0)
-  assert.deepEqual(store.getState().pendingRelays.map((r) => r.text), ['x'])
-  await cfg.update({ budgetDaily: 5 }, { actor: 'ui', turnSource: null })
-  await rt.flushPendingRelays()
-  assert.equal(f.env.steers.length, 1)
-  assert.match(steerText(f), /\nx\n/)
+  await rt.waitForRelays()
   assert.deepEqual(store.getState().pendingRelays, [])
+  assert.equal(f.env.steers.length, 0)
 })
 
 async function report({ rt, f, store }, id, text, { batch = true, quiet = false } = {}) {
@@ -484,49 +475,61 @@ async function report({ rt, f, store }, id, text, { batch = true, quiet = false 
   await wake
 }
 
-test('低频自动轮：多渠道先持久化再一次唤醒，静默只注入，手动不被积压挡住', async (t) => {
-  const env = await setup(t)
-  const { rt, f, store, chId } = env
-  rt.beginRelayBatch()
-  await report(env, chId, '第一条')
-  await waitFor(() => store.getState().pendingRelays.length)
-  assert.deepEqual(store.getState().pendingRelays.map(r => r.text), ['第一条'])
-  assert.equal(await rt.flushPendingRelays(), 'held')
-  await report(env, chId, '手动检查', { batch: false })
-  await waitFor(() => f.env.steers.length)
-  assert.match(steerText(f), /手动检查/)
-  assert.doesNotMatch(steerText(f), /第一条/)
-  await Promise.all([report(env, 'conversation', '第二条'), report(env, 'machine', '无更新', { quiet: true })])
-  assert.equal(f.env.steers.length, 1)
-  assert.equal(f.env.injects.length, 0)
-  assert.equal(await rt.endRelayBatch(), 'steered')
-  assert.equal(f.env.steers.length, 2)
-  assert.match(steerText(f, 1), /第一条[\s\S]*第二条/)
-  assert.doesNotMatch(steerText(f, 1), /无更新/)
-  assert.equal(f.env.injects.length, 1)
-  assert.match(f.env.injects[0].msg.content[0].text, /无更新/)
-  assert.deepEqual(store.getState().pendingRelays, [])
-  assert.equal(store.getState().paceRates.channels.machine.quiet, 1)
-  assert.equal(store.getState().awayReports.at(-1).text, '第二条')
-})
-
-test('低频自动轮：长报告分片仍只唤醒一次，预算用完则保留非静默报告', async (t) => {
+test('段外手动、普通、静默都排队；预算恢复、重新启用不旁路转交', async (t) => {
   const env = await setup(t)
   const { rt, f, store, chId, cfg } = env
-  rt.beginRelayBatch()
-  await Promise.all([report(env, chId, '甲'.repeat(16000)), report(env, 'conversation', '乙'.repeat(16000))])
-  await rt.endRelayBatch()
-  assert.equal(f.env.steers.length, 1)
-  assert.equal(f.env.injects.length, 1)
-  assert.deepEqual(store.getState().pendingRelays, [])
-  rt.beginRelayBatch()
-  await report(env, chId, '等明天')
-  await report(env, 'conversation', '静默', { quiet: true })
-  await cfg.update({ budgetDaily: 1 }, { actor: 'ui', turnSource: null })
-  assert.equal(await rt.endRelayBatch(), 'injected')
-  assert.equal(f.env.steers.length, 1)
-  assert.equal(f.env.injects.length, 2)
-  assert.deepEqual(store.getState().pendingRelays.map(r => r.text), ['等明天'])
+  await report(env, chId, '第一条')
+  await report(env, chId, '手动检查', { batch: false })
+  await rt.waitForRelays()
+  const snapshot = store.getState().pendingRelays.slice()
+  await Promise.all([report(env, 'conversation', '第二条'), report(env, 'machine', '无更新', { quiet: true })])
+  await rt.waitForRelays()
+  await cfg.update({ budgetUnits: 1, enabled: false }, { actor: 'ui', turnSource: null })
+  await cfg.update({ budgetUnits: 300, enabled: true }, { actor: 'ui', turnSource: null })
+  await tick()
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  assert.equal(store.getState().pendingRelays.find(r => r.channelId === 'machine').quiet, true)
+  assert.equal(store.getState().awayReports.at(-1).text, '第二条')
+  const text = await deliverSnapshot(env, 'report', snapshot)
+  assert.match(text, /第一条[\s\S]*手动检查/)
+  assert.doesNotMatch(text, /第二条|无更新/)
+  assert.equal(store.getState().pendingRelays.length, 4)
+})
+
+test('渠道背景工具无参数，有新内容的背景报告保留正文并排队', async (t) => {
+  const { child, f, rt, store, chId } = await setup(t)
+  const tool = child.registered.find(x => x.name === 'td_mark_background')
+  assert.deepEqual(tool.parameters, {})
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  await tool.execute({})
+  f.env.call(child, n, {}, '团队新增了一份参考文档。')
+  f.env.endTurn(child, n)
+  await rt.waitForRelays()
+  const [r] = store.getState().pendingRelays
+  assert.equal(r.background, true)
+  assert.ok(!r.quiet && !r.urgent)
+  assert.equal(r.text, '团队新增了一份参考文档。')
+  assert.equal(store.getChannel(chId).lastNewReportAt, r.at)
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+})
+
+test('渠道加急工具要求事实和原件，截止时间选填；加急仍排队', async (t) => {
+  const { child, f, rt, store } = await setup(t)
+  const tool = child.registered.find(x => x.name === 'td_mark_urgent')
+  assert.equal(tool.parameters.evidence.required, true)
+  assert.equal(tool.parameters.source.required, true)
+  assert.equal('required' in tool.parameters.deadline, false)
+  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  await assert.rejects(async () => tool.execute({ evidence: ' ', source: 'm1' }))
+  await assert.rejects(async () => tool.execute({ evidence: '等答复' }))
+  await tool.execute({ evidence: '负责人等答复', source: 'm1', deadline: '今日 16:00' })
+  f.env.call(child, n, {}, '确认面试时间')
+  f.env.endTurn(child, n)
+  await rt.waitForRelays()
+  const [r] = store.getState().pendingRelays
+  assert.equal(r.urgent, true)
+  assert.match(r.text, /负责人等答复\nSource: m1\nDeadline: 今日 16:00\n\n确认面试时间/)
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
 })
 
 test('relay: td_nothing_new is registered in every channel and quiets only its own, normally ended turn', async (t) => {
@@ -536,71 +539,22 @@ test('relay: td_nothing_new is registered in every channel and quiets only its o
   assert.ok(f.env.live.get('s_conv').registered.some((x) => x.name === 'td_nothing_new'), 'and in the conversation channel')
   // the whitelist ['read'] does not name it: it is the channel's own tool, left out of the allow list
   assert.ok(child.restricted.every((r) => !(r.allow ?? []).includes('td_nothing_new')))
-  // a scheduled turn that declares nothing new: injected, not steered
-  const p = rt.wakeChannel(chId, wakeInput)
-  await waitFor(() => f.env.followups.length)
-  const n = f.env.startTurn(child, f.env.followups[0].msg)
-  f.env.call(child, n, {}, null)
-  assert.match(await td.execute({}), /Noted/)
-  f.env.call(child, n, {}, 'Nothing new.')
-  f.env.endTurn(child, n)
-  await p
-  await waitFor(() => f.env.injects.length)
-  assert.equal(f.env.steers.length, 0)
-  assert.match(f.env.injects[0].msg.content[0].text, /Nothing new\./)
-  assert.equal(store.getChannel(chId).lastNewReportAt, undefined, 'a nothing-new report is not new')
-  // the next turn does not inherit it
-  const n2 = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n2, {}, 'New mail.')
-  f.env.endTurn(child, n2)
-  await waitFor(() => f.env.steers.length)
-  assert.equal(f.env.injects.length, 1)
-  assert.equal(typeof store.getChannel(chId).lastNewReportAt, 'number', 'a report with something new is recorded for the review')
-  // the user's own turn may use it too
-  const n3 = f.env.startTurn(child, { id: 'u3', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n3, {}, null)
-  await td.execute({})
-  f.env.endTurn(child, n3)
-  await waitFor(() => f.env.injects.length === 2)
-  // a turn that ends with an error is not quiet
-  const n4 = f.env.startTurn(child, { id: 'u4', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n4, {}, null)
-  await td.execute({})
-  f.env.endTurn(child, n4, 'error', { error: { code: 'rate_limit', message: 'slow down' } })
-  await waitFor(() => f.env.steers.length === 2)
-  assert.equal(f.env.injects.length, 2)
-  // queued (main conversation missing): kept quiet, injected from the queue
   f.env.archived.push('s_main')
   await rt.refreshBinding()
-  const n5 = f.env.startTurn(child, { id: 'u5', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n5, {}, null)
-  await td.execute({})
-  f.env.endTurn(child, n5)
-  await waitFor(() => (store.getState().pendingRelays ?? []).length)
-  assert.equal(store.getState().pendingRelays[0].quiet, true)
+  for (const [i, text] of ['Nothing new.', 'New mail.', '', ''].entries()) {
+    const n = f.env.startTurn(child, { id: `u${i}`, source: { kind: 'user', rpcId: 'gui' } })
+    if (i !== 1) assert.match(await td.execute({}), /Noted/)
+    if (text) f.env.call(child, n, {}, text)
+    f.env.endTurn(child, n, i === 3 ? 'error' : 'completed')
+    await rt.waitForRelays()
+    if (i === 0) assert.equal(store.getChannel(chId).lastNewReportAt, undefined)
+    if (i === 1) assert.equal(typeof store.getChannel(chId).lastNewReportAt, 'number')
+  }
   f.env.archived.length = 0
   await rt.refreshBinding()
-  await waitFor(() => f.env.injects.length === 3)
-  assert.equal(f.env.steers.length, 2)
-  assert.deepEqual(store.getState().pendingRelays, [])
-})
-
-test('relay: queued while the main conversation is missing; carried on when it is back', async (t) => {
-  const { store, rt, f, child } = await setup(t)
-  f.env.archived.push('s_main')
-  await rt.refreshBinding()
-  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n, {}, 'while frozen')
-  f.env.endTurn(child, n)
-  await waitFor(() => (store.getState().pendingRelays ?? []).length)
-  assert.equal(store.getState().pendingRelays[0].text, 'while frozen')
-  assert.equal(f.env.steers.length, 0)
-  f.env.archived.length = 0
-  await rt.refreshBinding()
-  await waitFor(() => f.env.steers.length)
-  assert.match(steerText(f), /while frozen/)
-  await waitFor(() => !(store.getState().pendingRelays ?? []).length)
-  assert.deepEqual(store.getState().pendingRelays, [])
+  await tick()
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  assert.deepEqual(store.getState().pendingRelays.map(r => Boolean(r.quiet)), [true, false, true, false])
 })
 
 test('a channel report opens an unattended main turn: approval never, metered, restored once', async (t) => {
@@ -955,10 +909,10 @@ test('时间保护在轮次遥测中与调用数保护分开统计', async t => 
 
 test('the configuration turn is not cut by the daily cap; the runaway guard applies; queued channel reports go with it', async (t) => {
   const turns = []
-  const { store, rt, f, main } = await setup(t, { config: { budgetDaily: 1, guardCalls: 3 }, telemetry: { turn: row => turns.push(row) } })
+  const { store, rt, f, main } = await setup(t, { config: { budgetUnits: 1, guardCalls: 3 }, telemetry: { turn: row => turns.push(row) } })
   let sent = false
   const relays = [{ id: 'r1', channelId: 'c', name: 'Mail', at: Date.now(), text: 'queued report', error: null, origin: 'user' }]
-  const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [], relays }, ignoreDailyCap: true, onSent: () => { sent = true } })
+  const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [], relays }, onSent: () => { sent = true } })
   await waitFor(() => f.env.followups.length)
   assert.equal(sent, true)
   const text = f.env.followups[0].msg.content[0].text
@@ -1014,20 +968,19 @@ test('deletion stops when the conversation cannot be archived; nothing is delete
   await stat(join(dir, 'workspace', 'channels', chId, 'scripts'))
 })
 
-test('relay: very long text is clipped with a note; queued reports are delivered in batches; quiet ones are injected', async (t) => {
-  const { store, rt, f, child } = await setup(t)
-  const n = f.env.startTurn(child, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
-  f.env.call(child, n, {}, 'x'.repeat(20_000))
-  f.env.endTurn(child, n)
-  await waitFor(() => f.env.steers.length)
-  assert.match(steerText(f), /truncated: 4000 more characters; the full text is in the channel conversation/)
-  const big = (i, quiet = false) => ({ id: `q${i}`, channelId: 'c', name: 'C', at: Date.now(), text: 'y'.repeat(15_000), error: null, origin: 'user', ...(quiet ? { quiet: true } : {}) })
-  await store.transact((tx) => { tx.state.pendingRelays = [big(1), big(2), big(3), big(4, true)] })
-  f.env.steers.length = 0
-  await rt.flushPendingRelays()
-  assert.equal(f.env.steers.length, 2, 'about 32k characters per message')
-  assert.equal(f.env.injects.length, 1, 'a quiet report is injected')
-  assert.deepEqual(store.getState().pendingRelays, [])
+test('超长报告截断后持久化；主对话忙时不注入、不出队', async (t) => {
+  const env = await setup(t)
+  const { store, rt, f, chId, main } = env
+  await report(env, chId, 'x'.repeat(20_000))
+  await rt.waitForRelays()
+  const relays = store.getState().pendingRelays
+  assert.match(relays[0].text, /truncated: 4000 more characters; the full text is in the channel conversation/)
+  const turn = f.env.startTurn(main, { id: 'u', source: { kind: 'user', rpcId: 'gui' } })
+  const res = await rt.deliverToMain({ source: 'report', relays, wakeContext: ctxOf(store) })
+  assert.equal(res.stopped, 'busy')
+  assert.equal(f.env.steers.length + f.env.injects.length, 0)
+  assert.deepEqual(store.getState().pendingRelays, relays)
+  f.env.endTurn(main, turn)
 })
 
 test('relay: turns the plugin itself cancels (reload, deletion) are not relayed; the guard stop is, quietly, also from the queue', async (t) => {
@@ -1057,8 +1010,10 @@ test('relay: a channel switched off midway relays what it wrote; the wake is not
   f.env.endTurn(child, n, 'blocked')
   const r = await p
   assert.equal(r.ok, true)
-  await waitFor(() => f.env.steers.length)
-  assert.match(steerText(f), /ended="stopped: the channel was switched off during the turn">\nfirst part/)
+  await rt.waitForRelays()
+  const [r0] = store.getState().pendingRelays
+  assert.equal(r0.error, 'stopped: the channel was switched off during the turn')
+  assert.equal(r0.text, 'first part')
 })
 
 test('ask: a question that outlives the wait is relayed when it ends; a stop during an ask is not relayed', async (t) => {
@@ -1172,7 +1127,7 @@ test('during the configuration turn channel reports go straight in; before it st
   await waitFor(() => (store.getState().pendingRelays ?? []).length)
   assert.equal(f.env.steers.length, 0, 'owed but not running: queued for the configuration message')
   await store.transact((tx) => { tx.state.pendingRelays = [] })
-  const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [] }, ignoreDailyCap: true })
+  const p = rt.deliverToMain({ source: 'discovery', reports: [], feedback: [], wakeContext: ctxOf(store), remainingBudget: 0, firstDiscovery: true, kickoff: { mode: 'init', channels: [] } })
   await waitFor(() => f.env.followups.length)
   const n = f.env.startTurn(main, f.env.followups[0].msg)
   const n1 = f.env.startTurn(child, { id: 'u1', source: { kind: 'user', rpcId: 'gui' } })
@@ -1201,11 +1156,12 @@ test('the main conversation and every channel conversation carry the state guard
 })
 
 test('a blocked-script notice reaches the main conversation like a channel report, marked as a plugin notice', async (t) => {
-  const { rt, f, store } = await setup(t)
+  const env = await setup(t)
+  const { rt, f, store } = env
   const ch = (await ops.createChannelOp(store, { body: { name: 'B站' } })).channel
   await rt.notifyScriptBlocked({ channelId: ch.id, scriptId: 'unread', error: 'execFileSync "bili feed replies" — not on the command allowlist.' })
-  await waitFor(() => f.env.steers.length)
-  const text = steerText(f)
+  assert.equal(f.env.steers.length, 0)
+  const text = await deliverSnapshot(env)
   assert.match(text, /<script-blocked channel="[^"]+" name="B站"/)
   assert.match(text, /Script "unread" of this channel was stopped: execFileSync "bili feed replies"/)
   assert.match(text, /td_cli_allow/)
@@ -1226,37 +1182,117 @@ test('binding: a new main conversation is pinned once; channel conversations are
   assert.equal(store.getState().mainSessionId, again.sessionId)
 })
 
-test('relay: an idle main conversation is compacted first when due (ratio met); a running one is steered without compaction', async (t) => {
-  const counts = []
-  const { rt, f, store, child, chId, main } = await setup(t, { telemetry: { count: key => counts.push(key) } })
+test('自动压缩只看消息和扣除固定提示、工具后的空间；投影不可用时回退', async t => {
+  const { rt, f, store, main } = await setup(t)
+  await ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() - 52 * 60000 })
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 85000, contextWindow: 100000 }) }
+  let messageTokens = 2000
+  f.services.sessionProjections = { getProjections: (session, keys) => {
+    assert.equal(session, main.session)
+    assert.deepEqual(keys, ['contextBreakdown'])
+    return { values: { contextBreakdown: { systemTokens: 30000, toolsTokens: 30000, messageTokens } } }
+  } }
+  const idle = () => rt.compactMainIfDue(main, { idleCheck: true })
+  assert.equal((await idle()).reason, 'too-small')
+  messageTokens = 15999
+  assert.equal((await idle()).reason, 'below-ratio')
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => ({ ok: true }) })
+  messageTokens++
+  assert.equal((await idle()).compacted, true)
+  await ops.patchStateRuntimeOp(store, { mainLastCompactedAt: null })
+  f.services.sessionProjections.getProjections = () => { throw new Error('unavailable') }
+  assert.equal((await idle()).compacted, true)
+})
+
+test('空闲压缩超额每天一次，跳过不耗机会，日志和用量只记一次', async t => {
+  const { rt, f, store, main, clock } = await setup(t, { config: { budgetUnits: 1 } })
+  const idle = () => rt.compactMainIfDue(main, { idleCheck: true })
+  const rows = () => store.listLog().items.filter(e => e.target === 'compaction')
+  const ago = () => ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() + clock.offset - 3600000 })
+  let tokens = 7000, runs = 0
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: tokens, contextWindow: 100000 }), measure: () => ({ totalTokens: 15000 }) }
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => {
+    runs++
+    f.env.emit(main.session, 'compaction/start', {})
+    f.env.emit(main.session, 'compaction/summary', { usage: { inputTokens: 3, outputTokens: 1, cacheReadTokens: 5 } })
+    f.env.emit(main.session, 'compaction/end', {})
+    return { ok: true }
+  } })
+  const noon = new Date(2026, 11, 30, 12).getTime() - Date.now()
+  clock.offset = noon
+  await store.transact(tx => { tx.state.usage['2026-12-30'] = { calls: 1, inputTokens: 1, outputTokens: 0, cacheReadTokens: 0 } })
+  await ago(); await idle(); await idle()
+  assert.equal(rows().length, 1); assert.equal(rows()[0].compaction.reason, 'too-small')
+  tokens = 39000; await idle(); assert.equal(store.getState().lastCompaction.reason, 'below-ratio')
+  tokens = 40000; assert.equal((await rt.compactMainIfDue(main)).reason, 'daily-limit')
+  assert.equal(store.getState().extraCompactionDay, null)
+  await Promise.all([idle(), idle()])
+  assert.equal(runs, 1); assert.equal(calls(store), 2)
+  assert.equal(store.getState().usage['2026-12-30'].sources.compaction.used, 7.5)
+  assert.equal(rows().filter(e => e.action === 'success').length, 1)
+  const row = store.getState().lastCompaction
+  assert.deepEqual(row, { at: store.getState().mainLastCompactedAt, source: 'auto', target: 'main', status: 'success', beforeTokens: 40000, afterTokens: 15000, error: null, reason: null })
+  assert.deepEqual(rows()[0].compaction, row)
+  await idle(); assert.deepEqual(store.getState().lastCompaction, row)
+  assert.equal(store.getState().extraCompactionDay, '2026-12-30')
+  await ops.patchStateRuntimeOp(store, { mainLastActivityAt: row.at + 1 })
+  clock.offset = noon + 3600000
+  assert.equal((await idle()).reason, 'daily-limit'); assert.equal(runs, 1)
+  clock.offset = noon + 86400000
+  await ago(); await idle(); assert.equal(calls(store), 3)
+  assert.equal(store.getState().extraCompactionDay, '2026-12-30')
+  clock.offset += 7200000
+  await ago()
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => { runs++; throw new Error('timeout') } })
+  assert.equal((await idle()).reason, 'timeout')
+  assert.equal(store.getState().lastCompaction.status, 'failed')
+  assert.equal(store.getState().extraCompactionDay, '2026-12-31')
+  assert.equal((await idle()).reason, 'daily-limit')
+  assert.equal(runs, 3); assert.equal(calls(store), 4)
+})
+
+test('宿主压缩记录渠道和主会话，命令标为手动；失败只保留短错误，不更新成功时间', async t => {
+  const { rt, f, store, main, child, chId } = await setup(t)
+  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 55000 }), measure: () => ({ totalTokens: 18000 }) }
+  f.env.emit(child.session, 'compaction/start', {})
+  f.env.emit(child.session, 'compaction/end', {})
+  await waitFor(() => store.getState().lastCompaction)
+  const row = store.getState().lastCompaction
+  assert.deepEqual(row, { at: row.at, source: 'host', target: chId, status: 'success', beforeTokens: 55000, afterTokens: 18000, error: null, reason: null })
+  assert.equal(store.getState().mainLastCompactedAt, null)
+  f.env.emit(main.session, 'compaction/start', { sourceCommandId: 'cmd' })
+  f.env.emit(main.session, 'compaction/end', { sourceCommandId: 'cmd' })
+  await waitFor(() => store.getState().mainLastCompactedAt)
+  const at = store.getState().mainLastCompactedAt
+  assert.equal(store.getState().lastCompaction.source, 'manual')
+  f.env.emit(main.session, 'compaction/end', { error: 'failed\nstack' })
+  await waitFor(() => store.getState().lastCompaction.status === 'failed')
+  assert.equal(store.getState().lastCompaction.error, 'failed')
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => { throw new Error('x'.repeat(200)) } })
+  assert.equal((await rt.compact('main')).ok, false)
+  assert.equal(store.getState().lastCompaction.error.length, 160)
+  assert.equal(store.getState().lastCompaction.source, 'manual')
+  assert.equal(store.getState().mainLastCompactedAt, at)
+  f.services.agentPresets.serviceFor = () => ({ compactNow: async () => null })
+  await rt.compact('main'); assert.equal(store.getState().lastCompaction.reason, 'no-range')
+  assert.equal(calls(store), 0)
+})
+
+test('报告到达和主轮本身不主动压缩；段前显式检查仍可压缩', async (t) => {
+  const env = await setup(t)
+  const { rt, f, store, chId, main } = env
   const order = []
   f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 60_000, contextWindow: 100_000 }) }
   f.services.agentPresets.serviceFor = () => ({ compactNow: async () => { order.push('compact'); return { ok: true } } })
   await ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() - 3 * 3600_000, mainLastCompactedAt: null })
-  const relayOnce = async (text) => {
-    const n0 = f.env.steers.length
-    const n = f.env.startTurn(child, { id: `u${n0}`, source: { kind: 'user', rpcId: 'gui' } })
-    f.env.call(child, n, {}, text)
-    f.env.endTurn(child, n)
-    await waitFor(() => f.env.steers.length > n0)
-    order.push('steer')
-  }
-  await relayOnce('first')
-  assert.deepEqual(order, ['compact', 'steer'], 'compacted before the report went in')
+  await report(env, chId, 'first')
+  await rt.waitForRelays()
+  assert.deepEqual(order, [])
+  assert.equal((await rt.compactMainIfDue(main)).compacted, true)
   assert.ok(store.getState().mainLastCompactedAt)
-  // below the ratio: no compaction
   await ops.patchStateRuntimeOp(store, { mainLastActivityAt: Date.now() - 2 * 3600_000, mainLastCompactedAt: Date.now() - 3 * 3600_000 })
-  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 20_000, contextWindow: 100_000 }) }
-  await relayOnce('second')
-  assert.deepEqual(order, ['compact', 'steer', 'steer'])
-  // running main conversation: steered at once
-  f.services.tokenMeter = { contextPressure: () => ({ pressureTokens: 90_000, contextWindow: 100_000 }) }
-  const nm = f.env.startTurn(main, { id: 'um', source: { kind: 'user', rpcId: 'gui' } })
-  await relayOnce('third')
-  assert.deepEqual(counts, ['main_compactions'])
-  assert.deepEqual(order, ['compact', 'steer', 'steer', 'steer'], 'busy: no compaction')
-  f.env.endTurn(main, nm)
-  void chId
+  await deliverSnapshot(env)
+  assert.deepEqual(order, ['compact'])
 })
 
 test('start: missing DSH modules or services are checked once and reported; nothing is armed', async (t) => {
@@ -1363,12 +1399,22 @@ test('the review is its own main wake message, with leads, channels and feedback
     kindStats: { reminder: { shown: 1, clicked: 0, skipped: 0, notInterested: 0 }, discovery: { shown: 0, clicked: 0, skipped: 0, notInterested: 0 } },
     kindStatsDays: 14,
   }
-  const wakeContext = { ...ctxOf(store), classificationStats: 'By trigger, last 14 days: incoming: shown 1', feedback: [{ at: Date.now(), kind: 'clicked', eventId: 'x', sentOnly: true, sent: true }] }
+  const wakeContext = { ...ctxOf(store), classificationStats: 'By trigger, last 14 days: incoming: shown 1', feedback: [
+    { at: Date.now(), kind: 'clicked', eventId: 'x', sentOnly: true, sent: true },
+    { at: Date.now(), kind: 'skipped', eventId: 'y', reason: 'not-interested', downReason: 'done', linkOpenedAt: Date.now() - 3_600_000 },
+  ] }
+  const checkFeedback = text => {
+    assert.equal(text.split(wakeContext.classificationStats).length, 2)
+    assert.equal(text.split('User feedback (2):').length, 2)
+    assert.equal(text.split('x: sent').length, 2)
+    assert.match(text, /not-interested y linkOpenedAt="[^"]+" \(1h ago\) reason=done/)
+    assert.match(text, /Open leads \(1\):\n- ld_1/)
+  }
   const p = rt.deliverToMain({ source: 'review', review, wakeContext })
   await waitFor(() => f.env.followups.length)
   const text = f.env.followups[0].msg.content[0].text
   assert.match(text, /Plugin wake \(review\)/)
-  assert.ok(text.includes(wakeContext.classificationStats))
+  checkFeedback(text)
   assert.match(text, /ld_1 question="Is the date still right\?" added 1d ago/)
   assert.match(text, /Channels \(/)
   assert.match(text, /- reminder: shown 1/)
@@ -1384,7 +1430,7 @@ test('the review is its own main wake message, with leads, channels and feedback
     const before = f.env.followups.length
     const next = rt.deliverToMain({ source: 'review', review: { ...review, opening: true, catchUp }, wakeContext })
     await waitFor(() => f.env.followups.length > before)
-    assert.equal(f.env.followups[before].msg.content[0].text.split(wakeContext.classificationStats).length, 2)
+    checkFeedback(f.env.followups[before].msg.content[0].text)
     f.env.endTurn(main, f.env.startTurn(main, f.env.followups[before].msg))
     assert.equal((await next).ok, true)
   }

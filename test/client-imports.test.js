@@ -40,8 +40,10 @@ function usesApi(code, name) {
   return new RegExp(`(^|[^.\\w$])${name}\\s*\\(|<${name}[\\s>/]|extends\\s+${name}\\b`).test(code)
 }
 
+import { fileURLToPath } from 'node:url'
+
 test('every React / ReactDOM API used in client/src is imported from its module', async () => {
-  const root = new URL('../client/src', import.meta.url).pathname
+  const root = fileURLToPath(new URL('../client/src', import.meta.url))
   for (const file of await files(root)) {
     const src = await readFile(file, 'utf8')
     const code = stripCode(src)

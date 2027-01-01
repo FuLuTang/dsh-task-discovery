@@ -36,6 +36,6 @@ export function presetChanges(config, name) {
   const preset = PRESETS[name] ? { ...PRESETS[name], ...EXTRA_PRESETS[name] } : null
   if (!preset) return []
   return BASE_FIELDS
-    .filter(key => config?.[key] !== preset[key])
+    .filter(key => config?.[key] !== preset[key] || config?.paceOverrides?.includes(key))
     .map(key => ({ key, from: config?.[key], to: preset[key] }))
 }

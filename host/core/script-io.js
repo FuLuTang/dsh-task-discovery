@@ -2,6 +2,7 @@
 // results into channel state (CONTRACT section 6).
 
 import { createHash } from 'node:crypto'
+import { lastReadAt } from './channels.js'
 import { isFiniteNumber, isHttpUrl, isNonEmptyString, isPlainObject, truncateUtf8 } from './util.js'
 
 /** @typedef {import('./types.js').TdScript} TdScript */
@@ -45,6 +46,7 @@ export function parseJsonOutput(stdout) {
   /** @type {unknown} */
   let data
   try {
+    // Large integer cursors must arrive as strings: JSON.parse rounds unsafe numbers before storage.
     data = JSON.parse(asText(stdout))
   } catch (err) {
     return { ok: false, code: 'invalid-json', message: `stdout is not valid JSON: ${/** @type {Error} */ (err).message}` }
@@ -191,7 +193,9 @@ export function foldRunResult(channel, scriptId, evaluation, now) {
       : s,
   )
   const pending = evaluation.ok && evaluation.pending.length ? mergePending(channel.pending, evaluation.pending) : channel.pending
-  return { ...channel, scripts, pending }
+  const previous = lastReadAt(channel)
+  const success = evaluation.ok && scripts.some(s => s.id === scriptId)
+  return { ...channel, scripts, pending, lastReadAt: success ? Math.max(previous ?? 0, now) : previous }
 }
 
 /**

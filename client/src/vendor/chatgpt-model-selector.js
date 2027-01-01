@@ -77,6 +77,24 @@ function createSliderClass() {
           outline: none;
         }
         .slider.is-dragging { cursor: grabbing; }
+        /* Speak only during a drag or keyboard adjustment, never on hover or after release. */
+        :host([data-bubbles]) { overflow-y:visible; overflow-x:clip; overflow-clip-margin:4px; }
+        .bubble {
+          display:none; position:absolute; z-index:3; bottom:calc(100% + 10px);
+          width:max-content; max-width:100%; box-sizing:border-box; padding:7px 12px;
+          color:var(--dsw-alias-bg-base); background:var(--dsw-alias-label-primary);
+          border-radius:14px; font-size:13px; line-height:19px; overflow-wrap:anywhere;
+          pointer-events:none; translate:calc(-1 * var(--tip)) 0;
+        }
+        .bubble::after {
+          content:''; position:absolute; left:var(--tip); top:calc(100% - 1px); translate:-50% 0;
+          border:7px solid transparent; border-top:9px solid var(--dsw-alias-label-primary);
+        }
+        .slider:is(.is-dragging,.is-adjusting) .bubble:not(:empty) { display:block; }
+        @media (prefers-reduced-motion:no-preference) {
+          .bubble { animation:pop-in 130ms var(--ease-out); transform-origin:var(--tip) bottom; }
+          @keyframes pop-in { from { opacity:0; transform:scale(.94); } }
+        }
         .slider:focus-visible::after {
           content: "";
           position: absolute;
@@ -191,6 +209,7 @@ function createSliderClass() {
               </div>
             </div>
             <div class="knob"></div>
+            <div class="bubble" aria-hidden="true"></div>
             <canvas class="confetti" aria-hidden="true"></canvas>
           </div>
           <div class="labels"></div>
@@ -199,6 +218,7 @@ function createSliderClass() {
       this.$slider = find('slider');
       this.$track = find('track');
       this.$knob = find('knob');
+      this.$bubble = find('bubble');
       this.$fill = find('fill');
       this.$ticks = find('ticks');
       this.$canvas = find('sparkles');
@@ -220,7 +240,9 @@ function createSliderClass() {
         this.$ticks.appendChild(dot);
       }
       // drag / click on slider (single active pointer; ignore extra touches)
+      this.$slider.addEventListener('blur', () => this.$slider.classList.remove('is-adjusting'));
       this.$slider.addEventListener('pointerdown', (e) => {
+        this.$slider.classList.remove('is-adjusting');
         if (this.disabled || e.button !== 0 || this.#activePointer !== null) return;
         this.#activePointer = e.pointerId;
         e.preventDefault();
@@ -242,6 +264,7 @@ function createSliderClass() {
         this.#activePointer = null;
         this.#dragGeom = null;
         this.$slider.classList.remove('is-dragging');
+        this.dispatchEvent(new CustomEvent('pace-preview', { detail: null }));
         const pos = this.#dragPos ?? this.#index / LAST;
         this.#dragPos = null;
         if (e.type !== 'pointerup') {
@@ -260,6 +283,7 @@ function createSliderClass() {
         const i = this.#index;
         const next = { ArrowRight: i + 1, ArrowUp: i + 1, ArrowLeft: i - 1, ArrowDown: i - 1, Home: 0, End: LAST }[e.key];
         if (!Number.isInteger(next)) return;
+        this.$slider.classList.add('is-adjusting');
         e.preventDefault();
         this.#stopSnap();
         this.#commit(Math.max(0, Math.min(LAST, next)), { snap: false });
@@ -294,7 +318,9 @@ function createSliderClass() {
       this.$slider.classList.remove('is-dragging');
     }
 
-    configure({ index, labels, label, description, disabled }) {
+    configure({ index, labels, label, description, disabled, bubbles }) {
+      this.bubbles = bubbles;
+      this.toggleAttribute('data-bubbles', !!bubbles);
       this.disabled = disabled;
       this.$slider.setAttribute('aria-disabled', String(disabled));
       this.$slider.setAttribute('aria-label', label);
@@ -333,6 +359,11 @@ function createSliderClass() {
       if (span <= 0) return;
       const cx = min + pos * span;
       this.$knob.style.left = cx + 'px';
+      if (this.bubbles) {
+        this.$bubble.style.left = cx + 'px';
+        // Keep the tip on the knob even when the bubble reaches either edge.
+        this.$bubble.style.setProperty('--tip', `calc(${pos * 100}% + ${min * (1 - 2 * pos)}px)`);
+      }
       this.$fill.style.width = (cx + K / 2) + 'px';
     }
 
@@ -361,7 +392,10 @@ function createSliderClass() {
       this.#positionKnob(pos);
       // live preview: nearest stop drives labels/theme while dragging
       const nearest = Math.round(pos * LAST);
-      if (nearest !== this.#preview) this.#renderState(nearest);
+      if (nearest !== this.#preview) {
+        this.#renderState(nearest);
+        this.dispatchEvent(new CustomEvent('pace-preview', { detail: nearest }));
+      }
     }
 
     #beginSnap() {
@@ -393,6 +427,7 @@ function createSliderClass() {
 
     #renderState(i = this.#index) {
       this.#preview = i;
+      if (this.bubbles) this.$bubble.textContent = this.bubbles[i];
       if (!this.#dragging) this.#positionKnob(i / LAST);
       this.$slider.classList.toggle('is-ultra', i === LAST);
       this.$slider.setAttribute('aria-valuenow', String(i));

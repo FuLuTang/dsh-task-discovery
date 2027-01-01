@@ -38,7 +38,7 @@ export const ADMIT_GRACE_MS = 3_000
  * @property {number} tools
  * @property {number} produced
  * @property {number} reviewAsks
- * @property {{budgetDaily:number, guardCalls:number, guardMin:number}} config
+ * @property {{guardCalls:number, guardMin:number}} config
  * @property {any} meta              caller data (wake source, ...)
  * @property {boolean} ended
  * @property {unknown} endReason
@@ -72,8 +72,7 @@ export function openTurnFromLog(events) {
 /**
  * @param {object} deps
  * @param {()=>number} deps.now
- * @param {(delta:ReturnType<typeof usageDelta>)=>void} deps.onUsage
- * @param {()=>number} deps.todayCalls
+ * @param {(delta:ReturnType<typeof usageDelta> & {source?:string, turns?:number})=>void} deps.onUsage
  * @param {(sid:string, why:string)=>void} deps.cancel  cancel the running turn, keeping queued input
  * @param {(sid:string)=>boolean} [deps.isRunning]
  * @param {(rec:PluginTurn, agent:any)=>boolean|null} [deps.inInbox] whether the plugin's message is still queued (null = unknown)
@@ -81,10 +80,9 @@ export function openTurnFromLog(events) {
  * @param {(sid:string)=>any} [deps.agentOf] live agent of a session (records may be registered before the agent exists)
  * @param {(sid:string)=>boolean} [deps.exempt] sessions never attributed to a plugin turn (channel conversations)
  * @param {(turn:PluginTurn)=>void} [deps.onEnd]
- * @param {(turn:PluginTurn)=>void} [deps.onWrapUp]
  */
 export function createTurnTracker(deps) {
-  const { now, onUsage, todayCalls, cancel } = deps
+  const { now, onUsage, cancel } = deps
   /** @type {Map<string, PluginTurn>} by session id */
   const records = new Map()
   /** Open turn per session: number and what its admitted messages show. @type {Map<string, {turn:number, plugin:boolean, user:boolean}>} */
@@ -228,7 +226,7 @@ export function createTurnTracker(deps) {
         if (!owner) break
         if (owner.ended) {
           // It called the model after the plugin turn ended: count it, stop it.
-          onUsage(usageDelta(data.usage))
+          onUsage({ ...usageDelta(data.usage), source: owner.meta?.source })
           cancel(sid, 'plugin turn ended')
         } else meter(owner, data, sid, true)
         break
@@ -260,13 +258,13 @@ export function createTurnTracker(deps) {
       rec.tools++
       if (!child && rec.meta?.source === 'review' && part.name === 'td_channel_ask') rec.reviewAsks++
     }
-    const res = meterAssistantMessage(rec.meter, { usage: data.usage, now: now(), dailyCallsBefore: todayCalls(), config: rec.config })
+    const res = meterAssistantMessage(rec.meter, { usage: data.usage, now: now(), config: rec.config })
     rec.meter = res.meter
-    onUsage(res.delta)
+    onUsage({ ...res.delta, source: rec.meta?.source, turns: Number(rec.meter.calls === 1) })
     if (res.cancel) {
       cancel(rec.sessionId, 'runaway guard')
       if (child) cancel(sid, 'runaway guard')
-    } else if (res.wrapUp) deps.onWrapUp?.(rec)
+    }
   }
 
   return {

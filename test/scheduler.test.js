@@ -27,9 +27,7 @@ function fakeAgents(over = {}) {
     mainStatus: () => a.main,
     channelStatus: (id) => a.channel[id] ?? { sessionId: null, live: false, idle: true },
     channelSessionState: () => 'ok',
-    async flushPendingRelays() {},
-    beginRelayBatch() {},
-    async endRelayBatch() {},
+    async waitForRelays() {},
     async notifyScriptBlocked() {},
     async wakeChannel(id, input) {
       a.calls.wake.push({ id, input })
@@ -48,7 +46,8 @@ function fakeAgents(over = {}) {
     },
     // Same decision as the runtime (agents.compactMainIfDue), over the fake state;
     // like the runtime, a call while one runs waits for it and does not compact again.
-    async compactMainIfDue() {
+    async compactMainIfDue(agent, options) {
+      a.lastCompactOptions = options
       if (a.compacting) {
         await a.compacting
         return { compacted: false, reason: 'in-progress' }
@@ -174,7 +173,7 @@ test('machine skips first, quiet and resume wakes without findings', async (t) =
 
 test('machine scripts send new sources through a pending wake, never an overview', async (t) => {
   const h = await setup(t)
-  h.agents.channelSessionState = () => 'none'
+  h.agents.channelSessionState = id => id === 'machine' ? 'none' : 'ok'
   await ops.updateChannelOp(h.store, { id: 'machine', body: { scripts: [script('probe')] } })
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'new', text: 'New source' }] }) })
   await beat(h)
@@ -284,8 +283,7 @@ test('script round: stdin, env, dirs, progress, pending, anchors, round timestam
   assert.deepEqual(after.pending.map((p) => p.externalId), ['i9'])
   assert.equal(after.failStreak, 0)
   assert.equal(h.store.getEvent(open.event.id).verifiedAt, T0 + 5 * MIN)
-  assert.equal(h.store.getEvent(closed.event.id).status, 'invalid')
-  assert.equal(h.store.getEvent(closed.event.id).statusReason, 'anchor-closed')
+  assert.equal(h.store.getEvent(closed.event.id), undefined)
   assert.deepEqual(h.store.getState().lists.global, [open.event.id])
   assert.equal(h.store.getState().lastScriptRoundAt, T0 + 5 * MIN)
   assert.equal(h.conversation.detects, 1, 'conversation probe runs in the same round')
@@ -370,7 +368,7 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
     return { ok: true, calls: 1, stopped: null }
   }
   h.clock.t = T0 + 6 * HOUR
-  await beat(h)
+  await h.sched.runNow()
   // Both channels are due after the probes finish.
   assert.deepEqual(h.agents.calls.wake.map((w) => [w.id, w.input.reason]).sort(), [[a.id, 'pending'], [b.id, 'no-script']].sort())
   assert.equal(max, 1)
@@ -383,23 +381,23 @@ test('channel wakes: reasons, pending cleanup, failures, busy, concurrency', asy
   // failure keeps content and counts; busy changes nothing
   h.agents.wakeChannel = async () => ({ ok: false, stopped: 'error', error: 'model down' })
   h.clock.t += HOUR
-  await beat(h)
+  await h.sched.runNow()
   assert.equal(h.store.getChannel(a.id).failStreak, 1)
   assert.ok(h.store.getChannel(a.id).pending.length >= 1)
   assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 7 * HOUR, 'unknown call count still rotates')
   h.agents.wakeChannel = async () => ({ ok: false, stopped: 'busy' })
   h.clock.t += HOUR
-  await beat(h)
+  await h.sched.runNow()
   assert.equal(h.store.getChannel(a.id).failStreak, 0, 'a clean script round resets it; busy adds nothing')
   assert.equal(h.store.getChannel(a.id).lastWakeAt, T0 + 7 * HOUR, 'busy does not rotate')
   h.agents.wakeChannel = async () => { throw new Error('agent crash') }
   h.clock.t += HOUR
-  await beat(h)
+  await h.sched.runNow()
   assert.equal(h.store.getChannel(a.id).failStreak, 1, 'a failed wake counts')
   assert.ok(h.logs.some((l) => /agent crash/.test(l)))
   h.agents.wakeChannel = async () => ({ ok: true })
   h.clock.t += HOUR
-  await beat(h)
+  await h.sched.runNow()
   assert.equal(h.store.getChannel(a.id).failStreak, 0)
 })
 
@@ -410,7 +408,7 @@ test('channel wake stopped by the runaway guard counts as delivered and is not r
   let n = 0
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: n++ < 2 ? [{ externalId: 'x', text: 'new' }] : [] }) })
   h.agents.wakeResult = (id) => (id === guarded.id ? { ok: false, calls: 40, stopped: 'guard', error: 'runaway guard (calls)' } : { ok: false, calls: 0, stopped: 'error', error: 'model down' })
-  await beat(h)
+  await h.sched.runNow()
   const wakes = (id) => h.agents.calls.wake.filter((w) => w.id === id).length
   assert.deepEqual([wakes(guarded.id), wakes(failing.id)], [1, 1])
   let g = h.store.getChannel(guarded.id)
@@ -427,31 +425,39 @@ test('channel wake stopped by the runaway guard counts as delivered and is not r
   assert.equal(g.lastWakeAt, T0)
 })
 
+async function tiedChannels(h, count) {
+  const rows = []
+  for (let i = 0; i < count; i++) rows.push(await h.addChannel({}))
+  return rows.sort((a, b) => a.id.localeCompare(b.id))
+}
+
 test('daily cap: next round wakes skipped channels first, never woken before oldest wake', async (t) => {
-  const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 6, quietWakeHours: 1 } })
-  const a = await h.addChannel({})
-  const b = await h.addChannel({})
+  const h = await setup(t, { config: { agentConcurrency: 1, budgetUnits: 6, quietWakeHours: 1 } })
+  const [a, b, never] = await tiedChannels(h, 3)
   const old = await h.addChannel({})
-  const never = await h.addChannel({})
   await h.store.transact((tx) => tx.putChannel({ ...old, lastWakeAt: T0 - 2 * HOUR }))
   h.agents.wakeResult = async () => {
-    await ops.recordUsageOp(h.store, { delta: { calls: 3 }, tz: 0 })
+    await ops.recordUsageOp(h.store, { delta: { calls: 3, inputTokens: 3 }, tz: 0 })
     return { ok: true, calls: 3 }
   }
   await beat(h)
+  h.clock.t += HOUR
+  await beat(h)
   assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [a.id, b.id])
   h.clock.t += 15 * HOUR // next UTC day; all four are due again
+  await beat(h)
+  h.clock.t += HOUR
   await beat(h)
   assert.deepEqual(h.agents.calls.wake.slice(2).map((w) => w.id), [never.id, old.id])
 })
 
 test('daily cap: a scripted overview gets the only wake ahead of a scriptless channel', async (t) => {
-  const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 5 } })
+  const h = await setup(t, { config: { agentConcurrency: 1, budgetUnits: 5 } })
   const normal = await h.addChannel({})
   const owed = await h.addChannel({ scripts: [script('s')] })
   h.agents.channelSessionState = (id) => id === owed.id ? 'missing' : 'ok'
   h.agents.wakeResult = async () => {
-    await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+    await ops.recordUsageOp(h.store, { delta: { calls: 5, inputTokens: 5 }, tz: 0 })
     return { ok: true, calls: 5 }
   }
   await beat(h)
@@ -461,15 +467,14 @@ test('daily cap: a scripted overview gets the only wake ahead of a scriptless ch
 
 for (const reason of ['pending', 'overview']) {
   test(`daily cap: a failed ${reason} wake that spent calls rotates behind another due channel`, async (t) => {
-    const h = await setup(t, { config: { agentConcurrency: 1, budgetDaily: 5 } })
-    const a = await h.addChannel({})
-    const b = await h.addChannel({})
+    const h = await setup(t, { config: { agentConcurrency: 1, budgetUnits: 5 } })
+    const [a, b] = await tiedChannels(h, 2)
     const pending = [{ scriptId: 's', at: T0, externalId: 'x', url: null, time: null, text: 'new' }]
     await h.store.transact((tx) => {
       for (const c of [a, b]) tx.putChannel({ ...c, pending, sessionId: c.id, briefedSessionId: reason === 'overview' ? null : c.id })
     })
     h.agents.wakeResult = async (id) => {
-      await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+      await ops.recordUsageOp(h.store, { delta: { calls: 5, inputTokens: 5 }, tz: 0 })
       return id === a.id ? { ok: false, calls: 5, stopped: 'error' } : { ok: true, calls: 5 }
     }
     await beat(h)
@@ -485,47 +490,45 @@ for (const reason of ['pending', 'overview']) {
 
 test('trial wake jumps ahead of queued ordinary round wakes', async (t) => {
   const h = await setup(t, { config: { agentConcurrency: 1 } })
-  const first = await h.addChannel({})
-  const waiting = await h.addChannel({})
+  const [first, waiting] = await tiedChannels(h, 2)
   const trial = await h.addChannel({})
   await h.store.transact((tx) => tx.putChannel({ ...trial, lastWakeAt: T0 }))
   h.agents.wakeResult = async (id) => {
     if (id === first.id) h.sched.trialWake(trial.id)
     return { ok: true, calls: 1 }
   }
-  await beat(h)
+  await h.sched.runNow()
   assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [first.id, trial.id, waiting.id])
 })
 
 test('round rechecks a queued channel after a trial wake handled it', async (t) => {
   const h = await setup(t, { config: { agentConcurrency: 1 } })
-  const a = await h.addChannel({})
-  const b = await h.addChannel({})
-  const c = await h.addChannel({})
+  const [a, b, c] = await tiedChannels(h, 3)
   let trial
   h.agents.wakeResult = (id) => {
     if (id === a.id) trial = h.sched.trialWake(b.id)
     return { ok: true, calls: 1 }
   }
-  await beat(h)
+  await h.sched.runNow()
   assert.deepEqual(trial, { woken: true, reason: 'no-script' })
   assert.deepEqual(h.agents.calls.wake.map((w) => w.id), [a.id, b.id, c.id])
 })
 
-test('daily cap blocks wakes, delivery, discovery and compaction; runNow bypasses for wakes', async (t) => {
-  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+test('daily cap blocks wakes, delivery and discovery but still checks idle compaction; runNow bypasses for wakes', async (t) => {
+  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 13000000, outputTokens: 0, cacheReadTokens: 0 } }
   const h = await setup(t, { state: { usage, feedbackQueue: [{ at: 1, kind: 'clicked', eventId: 'e', title: 't', scope: 'global', workspaceId: null }], mainLastWakeAt: 0 } })
   const ch = await h.addChannel({ scripts: [script('s')] })
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ text: 'new' }] }) })
   h.agents.main = { exists: true, live: true, idle: true, lastUserMessageAt: null }
   h.agents.tokens.main = 99999
-  await h.store.transact((tx) => { tx.state.mainLastActivityAt = T0 - 2 * HOUR })
+  await h.store.transact((tx) => { tx.state.mainLastActivityAt = T0 - 52 * MIN })
   await beat(h)
   assert.equal(h.runner.calls.length, 1, 'scripts still run')
   assert.equal(h.store.getChannel(ch.id).pending.length, 1, 'changes accumulate')
   assert.equal(h.agents.calls.wake.length, 0)
   assert.equal(h.agents.calls.deliver.length, 0)
-  assert.equal(h.agents.calls.compact.length, 0)
+  assert.deepEqual(h.agents.lastCompactOptions, { idleCheck: true })
+  assert.equal(h.agents.calls.compact.length, 1)
   const r = await h.sched.runNow()
   assert.deepEqual(r, { started: true })
   assert.equal(h.agents.calls.wake.length, 1)
@@ -536,7 +539,7 @@ test('投递中合并的发送和点踩原因只补发一次，失败时保留�
   for (const [ok, returning] of [[true, false], [true, true], [false, false]]) {
     const row = { at: T0, title: 'x', scope: 'global', workspaceId: null }
     const feedbackQueue = [{ ...row, kind: 'link_click', eventId: 'a' }, { ...row, kind: 'clicked', eventId: 'a' }, { ...row, kind: 'skipped', reason: 'not-interested', eventId: 'b' }]
-    const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { feedbackQueue, firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, ...(returning && { catchUp: { at: T0, since: T0 - HOUR, roundDone: true } }) } })
+    const h = await setup(t, { config: { investigationsPerDay: returning ? 1 : 0 }, state: { feedbackQueue, firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, ...(returning && { catchUp: { at: T0, since: T0 - HOUR, roundDone: true } }) } })
     h.agents.deliverResult = async () => {
       await h.store.transact(tx => {
         Object.assign(tx.state.feedbackQueue[1], { sent: true, sent_chars_removed: 2, sent_chars_added: 0 })
@@ -556,6 +559,7 @@ test('投递中合并的发送和点踩原因只补发一次，失败时保留�
 
 test('delivery to main: feedback only, user active, busy, failure back-off, feedback waiting', async (t) => {
   const h = await setup(t)
+  await h.cfg.update({ feedbackWakeHours: 6 }, { actor: 'ui', turnSource: null })
   await h.store.transact((tx) => {
     tx.state.feedbackQueue.push({ at: T0, kind: 'skipped', eventId: 'e', title: 'x', scope: 'global', workspaceId: 'w1' })
     tx.state.firstDiscoveryDone = true
@@ -667,7 +671,6 @@ test('kickoff: delivered at once without waiting for the turn; flag cleared and 
   assert.equal(input.kickoff.mode, 'init')
   assert.deepEqual(input.kickoff.channels.map((c) => c.id), ['conversation', 'machine'])
   assert.deepEqual(input.kickoff.relays, [])
-  assert.equal(input.ignoreDailyCap, true)
   assert.ok(h.store.getState().kickoffPending, 'still pending while the turn runs')
   finish()
   await h.settle()
@@ -678,7 +681,7 @@ test('kickoff: delivered at once without waiting for the turn; flag cleared and 
 })
 
 test('kickoff: busy is retried on the next heartbeat, ignoring the daily cap and the user-activity yield; channel wakes wait', async (t) => {
-  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
+  const usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 13000000, outputTokens: 0, cacheReadTokens: 0 } }
   const h = await setup(t, { state: kickoffState({ usage, firstDiscoveryDone: true }) })
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
   await h.addChannel({})
@@ -752,11 +755,11 @@ test('discovery: first run, interval, failure back-off', async (t) => {
   assert.equal(h.store.getState().lastDiscoveryAt, h.clock.t)
 })
 
-test('idle compaction of the main conversation only; pre-wake compaction of main after restart', async (t) => {
+test('idle compaction only while the main prefix is warm; never load it before a wake', async (t) => {
   const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
   const ch = await h.addChannel({})
   await h.store.transact((tx) => {
-    tx.state.mainLastActivityAt = T0 - 60 * MIN
+    tx.state.mainLastActivityAt = T0 - 50 * MIN
     const c = tx.getChannel(ch.id)
     tx.putChannel({ ...c, sessionId: 'sess-ch', lastActivityAt: T0 - 3 * HOUR, lastWakeAt: T0 })
   })
@@ -770,13 +773,12 @@ test('idle compaction of the main conversation only; pre-wake compaction of main
   h.clock.t += 3 * HOUR
   await beat(h)
   assert.deepEqual(h.agents.calls.compact, ['main'])
-  // pre-wake check of main after a restart: loaded, then compacted before the plugin wake
   const h2 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
   h2.agents.tokens.main = 20000
   h2.agents.main.live = false
   await beat(h2)
-  assert.equal(h2.agents.main.live, true, 'loaded first (no model call)')
-  assert.deepEqual(h2.agents.calls.compact, ['main'])
+  assert.equal(h2.agents.main.live, false, 'no pre-wake load')
+  assert.deepEqual(h2.agents.calls.compact, [])
   assert.equal(h2.agents.calls.deliver.length, 1, 'then the (discovery) wake')
 })
 
@@ -796,7 +798,7 @@ test('restart catch-up, re-entrancy and conversation pending', async (t) => {
   for (let i = 0; i < 100 && h.sched.isRoundRunning(); i++) await new Promise((r) => setTimeout(r, 5))
   assert.equal(h.runner.calls.length, 1, 'one round despite repeated ticks')
   assert.deepEqual(h.store.getChannel('conversation').pending.map((p) => p.externalId), ['s1'])
-  assert.equal(h.sched.nextScriptRoundAt(), T0 + 72 * MIN)
+  assert.equal(h.sched.nextScriptRoundAt(), T0 + ops.currentPace(h.store, h.cfg.get(), T0, 0).status.effective.scriptIntervalMin * MIN)
 })
 
 test('stop() cancels running scripts and waits; aborted runs are not recorded', async (t) => {
@@ -889,15 +891,145 @@ test('kickoff that fails after it was sent puts the reports back for the next re
   assert.equal(s.pendingRelaysDropped, 2)
 })
 
-test('queued channel reports are flushed on the heartbeat when no configuration request is owed', async (t) => {
-  let flushed = 0
-  const h = await setup(t, { state: { pendingRelays: [{ id: 'r1', channelId: 'c', name: 'C', at: T0, text: 't', error: null, origin: 'user' }], firstDiscoveryDone: true, lastDiscoveryAt: T0 } })
-  h.agents.flushPendingRelays = async () => { flushed++; return 'steered' }
-  await beat(h)
-  assert.equal(flushed, 1)
+const queuedReport = (id, extra = {}) => ({ id, channelId: 'conversation', name: 'C', at: T0, text: id, error: null, origin: 'plugin', ...extra })
+const reportState = (pendingRelays, extra = {}) => ({ pendingRelays, firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, ...extra })
+
+test('反馈未到单独唤醒时间时仍随回顾或急件交付，成功才出队', async t => {
+  for (const source of ['review', 'report']) {
+    const feedbackQueue = [{ at: T0, eventId: 'item', kind: 'skipped', title: 'old', downReason: 'done', linkOpenedAt: T0 - HOUR, scope: 'global' }]
+    const h = await setup(t, { state: reportState([], { mainSlot: T0 - HOUR, feedbackQueue }) })
+    await h.cfg.update({ feedbackWakeHours: 6 })
+    await beat(h)
+    assert.equal(h.agents.calls.deliver.length, 0)
+    if (source === 'review') await h.cfg.update({ investigationsPerDay: 1 })
+    else await ops.queueRelayOp(h.store, queuedReport('urgent', { urgent: true }))
+    h.agents.deliverResult = () => ({ ok: false, stopped: 'busy', calls: 0 })
+    await beat(h)
+    assert.deepEqual(h.store.getState().feedbackQueue, feedbackQueue)
+    h.agents.deliverResult = () => ({ ok: true, calls: 1 })
+    await beat(h)
+    assert.equal(h.agents.calls.deliver.length, 2)
+    for (const input of h.agents.calls.deliver) {
+      assert.equal(input.source, source)
+      assert.equal(input.wakeContext.feedback[0].linkOpenedAt, T0 - HOUR)
+      assert.equal(input.wakeContext.feedback[0].downReason, 'done')
+    }
+    assert.deepEqual(h.store.getState().feedbackQueue, [])
+  }
 })
 
-test('after the configuration turn a script round runs at once: channels it created are woken with their trial-run findings, not at the next scheduled round', async (t) => {
+test('背景报告不触发开工或提早普通报告，到期回顾一起交付', async t => {
+  const h = await setup(t, { state: reportState([queuedReport('hint', { background: true, at: T0 - HOUR })]) })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  await ops.queueRelayOp(h.store, queuedReport('new'))
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  await h.cfg.update({ investigationsPerDay: 1 })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver[0].source, 'review')
+  assert.deepEqual(h.agents.calls.deliver[0].relays.map(r => r.id), ['hint', 'new'])
+})
+
+test('花过调用的回顾失败保留反馈、离开报告与补课状态，成功重试才确认', async t => {
+  for (const returning of [false, true]) {
+    const feedbackQueue = [{ at: T0, eventId: 'item', kind: 'skipped', title: 'old', downReason: 'already done', scope: 'global' }]
+    const awayReports = [{ channelId: 'conversation', at: T0, name: 'C', text: 'still relevant' }]
+    const catchUp = returning ? { since: T0 - HOUR, at: T0, roundDone: true } : null
+    const h = await setup(t, { config: { investigationsPerDay: 1 }, state: reportState([], { feedbackQueue, awayReports, catchUp }) })
+    h.agents.deliverResult = () => ({ ok: false, calls: 2, stopped: 'error' })
+    await beat(h)
+    const state = h.store.getState()
+    assert.deepEqual(state.reviewAts ?? [], [])
+    assert.deepEqual(state.catchUp, catchUp)
+    assert.deepEqual(state.awayReports, awayReports)
+    assert.deepEqual(state.feedbackQueue, feedbackQueue)
+    h.clock.t += HOUR
+    h.agents.deliverResult = () => ({ ok: true, calls: 1 })
+    await beat(h)
+    assert.equal(h.agents.calls.deliver[1].source, 'review')
+    assert.equal(h.agents.calls.deliver[1].wakeContext.feedback[0].downReason, 'already done')
+    assert.deepEqual(h.store.getState().feedbackQueue, [])
+    assert.equal(h.store.getState().catchUp, null)
+    if (returning) assert.deepEqual(h.store.getState().awayReports, [])
+  }
+})
+
+test('最后一次心跳后用尽，跨日保留队列，首半小时不放出积压主段', async t => {
+  const h = await setup(t, { config: { budgetUnits: 5, investigationsPerDay: 1 }, state: reportState([queuedReport('old')]) })
+  h.clock.t = T0 + 14 * HOUR - 1
+  await ops.recordUsageOp(h.store, { delta: { calls: 1, inputTokens: 5 }, tz: 0 })
+  assert.equal(h.store.getState().exhaustedUntil, T0 + 14 * HOUR)
+  h.clock.t++
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  h.clock.t += 30 * MIN
+  await beat(h)
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review'])
+  assert.deepEqual(h.agents.calls.deliver[0].relays.map(r => r.id), ['old'])
+})
+
+test('静默报告不开段；首份普通报告收集半小时，新到报告不续延', async t => {
+  const h = await setup(t, { state: reportState([queuedReport('quiet', { quiet: true, at: T0 - HOUR })]) })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  await ops.queueRelayOp(h.store, queuedReport('first'))
+  h.clock.t += 29 * MIN
+  await ops.queueRelayOp(h.store, queuedReport('second', { at: h.clock.t }))
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  h.clock.t += MIN
+  await beat(h)
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['report'])
+  assert.deepEqual(h.agents.calls.deliver[0].relays.map(r => r.id), ['quiet', 'first', 'second'])
+  assert.deepEqual(h.store.getState().pendingRelays, [])
+})
+
+test('连续急件即到即办，既不等待压缩也不改普通段起点', async t => {
+  const h = await setup(t, { config: { idleCompactMin: 50 }, state: reportState([
+    queuedReport('ordinary', { text: 'urgent', at: T0 - HOUR }), queuedReport('urgent1', { urgent: true }),
+  ], { mainSlot: T0 - 2 * HOUR }) })
+  h.agents.deliverResult = () => { h.clock.t += 5 * MIN; return { ok: true, calls: 1 } }
+  await beat(h)
+  assert.equal(h.store.getState().mainWindowEnd, T0 + 5 * MIN)
+  await ops.queueRelayOp(h.store, queuedReport('urgent2', { urgent: true, at: h.clock.t }))
+  await beat(h)
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.relays.map(r => r.id)), [['urgent1'], ['urgent2']])
+  assert.equal(h.store.getState().mainSlot, T0 - 2 * HOUR)
+  assert.deepEqual(h.store.getState().pendingRelays.map(r => r.id), ['ordinary'])
+})
+
+test('32k 分组同段连轮，成功才确认；失败组、未开始组和段内新报告留队', async t => {
+  const relays = ['a', 'b', 'c', 'd'].map(id => queuedReport(id, { at: T0 - HOUR, text: id.repeat(16000) }))
+  const h = await setup(t, { state: reportState(relays, { pendingRelaysDropped: 3 }) })
+  const order = []
+  h.agents.compactMainIfDue = async (_, opts) => { if (!opts?.idleCheck) order.push('compact'); return { compacted: false } }
+  h.agents.deliverResult = async input => {
+    order.push(input.relays[0].id)
+    if (order.at(-1) === 'a') await ops.queueRelayOp(h.store, queuedReport('late'))
+    return { ok: order.at(-1) !== 'c', calls: 1 }
+  }
+  await beat(h)
+  assert.deepEqual(order, ['a', 'b', 'c'])
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.relaysDropped), [3, 0, 0])
+  assert.deepEqual(h.store.getState().pendingRelays.map(r => r.id), ['c', 'd', 'late'])
+  assert.equal(h.store.getState().pendingRelaysDropped, 0)
+  assert.equal(h.store.getState().mainSlot, T0)
+})
+
+test('主轮忙碌不消费快照和丢弃计数，下一心跳仍能重试', async t => {
+  const h = await setup(t, { state: reportState([queuedReport('r', { at: T0 - HOUR })], { pendingRelaysDropped: 2 }) })
+  h.agents.deliverResult = () => ({ ok: false, stopped: 'busy', calls: 0 })
+  await beat(h)
+  assert.equal(h.store.getState().pendingRelays.length, 1)
+  assert.equal(h.store.getState().pendingRelaysDropped, 2)
+  h.agents.deliverResult = () => ({ ok: true, calls: 1 })
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 2)
+  assert.deepEqual(h.store.getState().pendingRelays, [])
+})
+
+test('首配后立即启动一个渠道，下一位再交付另一路，试跑结果不丢', async (t) => {
   const h = await setup(t, { state: kickoffState({ lastScriptRoundAt: T0 }) })
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
   let finish
@@ -914,13 +1046,18 @@ test('after the configuration turn a script round runs at once: channels it crea
   const noScript = await h.addChannel({})
   assert.equal(h.agents.calls.wake.length, 0, 'nothing is woken while the turn runs')
   finish()
-  for (let i = 0; i < 50 && h.agents.calls.wake.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  await h.settle()
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 1)
+  h.clock.t += 15 * MIN
+  await beat(h)
   const woken = h.agents.calls.wake.map((w) => w.id).sort()
-  assert.deepEqual(woken, [withScript.id, noScript.id].sort(), 'both new channels are woken right after the turn')
+  assert.deepEqual(woken, [withScript.id, noScript.id].sort())
+  assert.equal(h.agents.calls.wake.find(w => w.id === withScript.id).input.pending[0].externalId, 'x')
   assert.ok(h.store.getState().lastScriptRoundAt > T0 || h.runner.calls.length > 0, 'it was an ordinary script round')
 })
 
-test('a round asked for while one is running follows right after it', async (t) => {
+test('首配后续轮重查到期条件，不重复刚执行的脚本', async (t) => {
   const h = await setup(t, { state: kickoffState() })
   h.agents.mainBinding = () => ({ sessionId: 's', state: 'ok' })
   const ch = await h.addChannel({ scripts: [script('s1')] })
@@ -936,9 +1073,9 @@ test('a round asked for while one is running follows right after it', async (t) 
   const first = h.sched.runNow()
   finish()
   await first
-  for (let i = 0; i < 10 && h.runner.calls.length < 2; i++) await new Promise((r) => setTimeout(r, 30))
-  assert.equal(h.runner.calls.length, 2, 'the configuration round ran after the one in progress')
-  void ch
+  await beat(h)
+  assert.equal(h.runner.calls.length, 1)
+  assert.equal(h.store.getState().paceRates.channels[ch.id].scriptAt, T0)
 })
 
 test('trial wake after a script run: wakes at once (also during the configuration turn), without waiting for the turn; says why not when it cannot', async (t) => {
@@ -968,7 +1105,7 @@ test('trial wake after a script run: wakes at once (also during the configuratio
   await ops.updateChannelOp(h.store, { id: noScript.id, body: { enabled: false } })
   assert.deepEqual(h.sched.trialWake(noScript.id), { woken: false, reason: 'disabled' })
   assert.deepEqual(h.sched.trialWake('nope'), { woken: false, reason: 'gone' })
-  await h.store.transact((tx) => { tx.state.usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } } })
+  await h.store.transact((tx) => { tx.state.usage = { [localDateKey(T0, 0)]: { calls: 300, inputTokens: 13000000, outputTokens: 0, cacheReadTokens: 0 } } })
   assert.deepEqual(h.sched.trialWake(ch.id), { woken: false, reason: 'budget' })
 })
 
@@ -1027,9 +1164,9 @@ test('an existing script with a refused interpreter is not run; the run fails wi
   assert.equal(notes.length, 1, 'told once')
 })
 
-test('plugin-started compaction needs the context at compactMinPercent of the window; a load failure does not stop the wake', async (t) => {
+test('plugin-started compaction needs the context at compactMinPercent of the window', async (t) => {
   // idle compaction: 30% of a 100k window is below 40%
-  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, mainLastActivityAt: T0 - 2 * HOUR } })
+  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, mainLastActivityAt: T0 - 51 * MIN } })
   h.agents.tokens.main = 30_000
   h.agents.windows.main = 100_000
   await beat(h)
@@ -1039,22 +1176,22 @@ test('plugin-started compaction needs the context at compactMinPercent of the wi
   assert.deepEqual(h.agents.calls.compact, ['main'], 'at 40%: compacted')
   await h.cfg.update({ compactMinPercent: 60 })
   assert.equal(h.cfg.get().compactMinPercent, 60)
-  // pre-wake path: unknown window falls back to the other conditions (decided and logged in agents.compactMainIfDue)
-  const h2 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
-  h2.agents.tokens.main = 20_000
-  await beat(h2)
-  assert.deepEqual(h2.agents.calls.compact, ['main'])
-  // pre-wake path: a load failure only warns, the wake goes on
-  const h3 = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
-  h3.agents.main.live = false
-  h3.agents.loadFails = true
-  await beat(h3)
-  assert.deepEqual(h3.agents.calls.compact, [])
-  assert.equal(h3.agents.calls.deliver.length, 1, 'the wake still happens')
-  assert.ok(h3.logs.some((l) => /loading the main conversation failed/.test(String(l))))
 })
 
-test('the check before a wake: due by the same rules when the main conversation is idle, skipped while it runs', async (t) => {
+test('只在缓存仍热且预计过期前没有工作时压缩', async t => {
+  for (const [idle, until, expected] of [[49, 20, 0], [50, 9, 0], [50, 10, 0], [50, 11, 1], [60, 15, 0]]) {
+    const h = await setup(t, { state: reportState([queuedReport('one', { at: T0 - (30 - until) * MIN })], { mainLastActivityAt: T0 - idle * MIN }) })
+    h.agents.tokens.main = 50000
+    await beat(h)
+    assert.equal(h.agents.calls.compact.length, expected, `idle ${idle}, wake in ${until}`)
+    h.clock.t += until * MIN
+    await beat(h)
+    assert.equal(h.agents.calls.deliver.length, 1)
+    assert.equal(h.agents.calls.compact.length, expected)
+  }
+})
+
+test('idle threshold check skips busy conversations', async (t) => {
   const h = await setup(t, { state: { mainLastActivityAt: T0 - 3 * HOUR } })
   h.agents.tokens.main = 50_000
   h.agents.windows.main = 100_000
@@ -1085,8 +1222,8 @@ for (const blocker of ['none', 'offered', 'cooldown']) test(`review includes onl
   } else assert.doesNotMatch(text, /td_gap_set|Missing source|<gap /)
 })
 
-test('review: also with no open lead; quota per day, the second at least 6 hours later; not while the user is active; failure backs off; data handed over', async (t) => {
-  const h = await setup(t, { config: { investigationsPerDay: 2 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+test('手调每日两次回顾：间隔十二小时，用户活跃让行，失败后退避', async (t) => {
+  const h = await setup(t, { config: { investigationsPerDay: 2, paceOverrides: ['investigationsPerDay'], discoveryIntervalDays: 0 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
   h.agents.main.lastUserMessageAt = T0 - 5 * MIN
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 0, 'the user is active')
@@ -1109,30 +1246,33 @@ test('review: also with no open lead; quota per day, the second at least 6 hours
   assert.equal(h.agents.calls.deliver.length, 2)
   assert.deepEqual(h.agents.calls.deliver[1].review.leads.map((l) => l.question), ['Q'])
   assert.deepEqual(h.store.getState().reviewAts, [h.clock.t])
-  h.clock.t += 2 * HOUR
+  h.clock.t += 12 * HOUR - MIN
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 2, 'the second of the day waits 6 hours')
-  h.clock.t += 4 * HOUR + MIN
+  assert.equal(h.agents.calls.deliver.length, 2, '还差一分钟')
+  h.clock.t += MIN
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 3, 'second review of the day (17:02)')
-  h.clock.t += 3 * HOUR
+  assert.equal(h.agents.calls.deliver.length, 3, '当天第二次回顾')
+  h.clock.t += 30 * MIN
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, 3, 'quota of 2 used (20:02, same day)')
+  assert.equal(h.agents.calls.deliver.length, 3)
   // next local day, quota 0: none
   h.clock.t = Date.parse(`${localDateKey(h.clock.t, 0)}T00:00:00Z`) + 24 * HOUR + MIN
   const before = h.agents.calls.deliver.length
   await h.cfg.update({ investigationsPerDay: 0 }, { actor: 'ui', turnSource: null })
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, before, 'quota 0: none')
-  await h.cfg.update({ investigationsPerDay: 1 }, { actor: 'ui', turnSource: null })
+  await h.cfg.update({ investigationsPerDay: 2 }, { actor: 'ui', turnSource: null })
   await beat(h)
-  assert.equal(h.agents.calls.deliver.length, before + 1, 'a new day, a new review')
+  assert.equal(h.agents.calls.deliver.length, before, '换日不重置间隔')
+  h.clock.t += 12 * HOUR
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, before + 1)
   assert.ok(h.store.getState().reviewAts.length <= 4)
 })
 
 test('review: held back by the daily cap like any unattended wake', async (t) => {
-  const h = await setup(t, { config: { investigationsPerDay: 1, budgetDaily: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
-  await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+  const h = await setup(t, { config: { investigationsPerDay: 1, budgetUnits: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
+  await ops.recordUsageOp(h.store, { delta: { calls: 5, inputTokens: 5 }, tz: 0 })
   await beat(h)
   assert.equal(h.agents.calls.deliver.length, 0)
 })
@@ -1185,7 +1325,12 @@ test('fresh start: after the configuration turn every channel gives its picture 
   // This channel's conversation already gave its picture to the previous main conversation.
   await h.store.transact((tx) => { const c = tx.getChannel(old.id); tx.putChannel({ ...c, sessionId: 'S-old', briefedSessionId: 'S-old' }) })
   assert.equal(await h.sched.kickoff(), 'started')
-  for (let i = 0; i < 50 && h.agents.calls.wake.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  await h.settle()
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 1)
+  assert.equal(h.agents.calls.deliver.filter(d => d.source === 'review').length, 0)
+  h.clock.t += 15 * MIN
+  await beat(h)
   await beat(h)
   const reasons = Object.fromEntries(h.agents.calls.wake.map((w) => [w.id, w.input.reason]))
   assert.deepEqual(reasons, { [old.id]: 'overview', conversation: 'overview' }, 'every channel reports its picture to the new main conversation')
@@ -1204,28 +1349,32 @@ test('fresh start: after the configuration turn every channel gives its picture 
   // A pause of more than a day between two rounds: pictures and an opening review again.
   h.clock.t += 26 * HOUR
   await beat(h)
+  assert.equal(reviews().length, 1)
+  h.clock.t += 15 * MIN
+  await beat(h)
   await beat(h)
   assert.equal(h.agents.calls.wake.filter((w, i) => i >= wakes && w.input.reason === 'overview').length, 2)
   assert.equal(reviews().length, 2)
   assert.equal(reviews()[1].review.opening, true)
 })
 
-test('opening review waits while the round runs or reports are queued, and is off when reviews are switched off', async (t) => {
+test('开场回顾与排队报告共用一轮；回顾关闭时不运行', async (t) => {
   const h = await setup(t, { config: { investigationsPerDay: 0 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, openingReviewOwed: true } })
   await beat(h)
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'reviews switched off')
   await h.cfg.update({ investigationsPerDay: 1 }, { actor: 'ui', turnSource: null })
   await h.store.transact((tx) => { tx.state.pendingRelays = [{ id: 'r', channelId: 'conversation', name: 'c', at: T0, text: 'x', error: null, origin: 'plugin' }] })
-  h.agents.flushPendingRelays = async () => {}
   await beat(h)
-  assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'a report is still on its way')
-  await h.store.transact((tx) => { tx.state.pendingRelays = [] })
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review'])
+  assert.equal(h.agents.calls.deliver[0].review.opening, true)
+  assert.deepEqual(h.agents.calls.deliver[0].relays.map(r => r.id), ['r'])
+  assert.deepEqual(h.store.getState().pendingRelays, [])
   await beat(h)
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 1)
 })
 
 test('fresh start fixes: a round waits for a trial overview in flight instead of repeating it; overviews skipped for the cap run before the opening review; a daily interval is not a pause', async (t) => {
-  const h = await setup(t, { config: { investigationsPerDay: 1, budgetDaily: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, openingReviewOwed: true } })
+  const h = await setup(t, { config: { investigationsPerDay: 1, budgetUnits: 5 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, openingReviewOwed: true } })
   h.agents.channelSessionState = (id) => (h.store.getChannel(id)?.sessionId ? 'ok' : 'none')
   let release
   h.agents.wakeChannel = async (id, input) => {
@@ -1235,13 +1384,13 @@ test('fresh start fixes: a round waits for a trial overview in flight instead of
     return h.agents.wakeResult(id, input)
   }
   // Cap used: the overview is skipped and owed.
-  await ops.recordUsageOp(h.store, { delta: { calls: 5 }, tz: 0 })
+  await ops.recordUsageOp(h.store, { delta: { calls: 5, inputTokens: 5 }, tz: 0 })
   h.clock.t += 75 * MIN
   await beat(h)
   assert.equal(h.agents.calls.wake.length, 0)
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 0, 'no opening review without the reports')
   // Cap lifted (next day): the owed overviews run first, then the review.
-  await h.cfg.update({ budgetDaily: 500 }, { actor: 'ui', turnSource: null })
+  await h.cfg.update({ budgetUnits: 500 }, { actor: 'ui', turnSource: null })
   const trial = h.sched.trialWake('conversation')
   assert.equal(trial.woken, true)
   await h.settle()
@@ -1255,10 +1404,12 @@ test('fresh start fixes: a round waits for a trial overview in flight instead of
   assert.equal(h.agents.calls.deliver.filter((d) => d.source === 'review').length, 1)
 })
 
-test('a once-a-day round interval is not taken for a pause', async (t) => {
+test('每天运行一次脚本且心跳持续不算中断；真正休眠超过一天才重做概览', async (t) => {
   const h = await setup(t, { config: { scriptIntervalMin: 24 * 60 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0 } })
   await h.store.transact((tx) => { const c = tx.getChannel('conversation'); tx.putChannel({ ...c, sessionId: 'S', briefedSessionId: 'S' }) })
-  h.clock.t += 24 * HOUR + 5 * MIN
+  h.clock.t += 12 * HOUR
+  await beat(h)
+  h.clock.t += 12 * HOUR + 5 * MIN
   await beat(h)
   assert.equal(h.store.getState().openingReviewOwed, false)
   h.clock.t += 49 * HOUR
@@ -1266,30 +1417,22 @@ test('a once-a-day round interval is not taken for a pause', async (t) => {
   assert.ok(h.agents.calls.wake.some((w) => w.input.reason === 'overview'), 'missed by more than a day: pictures again')
 })
 
-test('absence: scripts keep polling, zero-minimum channels share one window and never trigger a resume', async t => {
-  const h = await setup(t, { state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastUserSeenAt: T0 - 14 * 24 * HOUR, lastScriptRoundAt: T0, lastChannelBatchAt: T0 } })
-  const a = await h.addChannel({ scripts: [script('s')] })
-  const b = await h.addChannel({ scripts: [script('t')] })
-  const batches = []
-  h.agents.beginRelayBatch = () => batches.push([])
-  h.agents.endRelayBatch = async () => {}
-  h.agents.wakeResult = (id, input) => {
-    assert.equal(input.batch, true)
-    batches.at(-1).push(id)
-    return { ok: true, calls: 1 }
-  }
+test('离开期间脚本继续轮询，16 路同时有变化每 15 分钟只启动一路', async t => {
+  const h = await setup(t, { state: reportState([], { lastUserSeenAt: T0 - 14 * 24 * HOUR }) })
+  const ids = []
+  for (let i = 0; i < 16; i++) ids.push((await h.addChannel({ name: `渠道${i}`, scripts: [script(`s${i}`)] })).id)
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'x', text: 'change' }] }) })
-  for (let hour = 1; hour <= 44; hour++) {
-    h.clock.t += HOUR
+  for (let i = 0; i < 16; i++) {
+    h.clock.t = T0 + i * 15 * MIN
     await beat(h)
-    if (hour === 12) {
-      assert.ok(h.runner.calls.length >= 6)
-      assert.ok(h.store.getChannel(a.id).pending.length)
-      assert.equal(h.agents.calls.wake.length, 0)
-    }
+    assert.equal(h.agents.calls.wake.length, i + 1)
+    assert.equal(h.agents.calls.wake[i].input.reason, 'pending')
+    h.clock.t += 14 * MIN
+    await beat(h)
+    assert.equal(h.agents.calls.wake.length, i + 1)
   }
-  assert.deepEqual(batches.filter(x => x.length), [[a.id, b.id]])
-  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
+  assert.deepEqual(h.agents.calls.wake.map(w => w.id).sort(), ids.sort())
+  assert.ok(h.runner.calls.length >= 16)
   assert.equal(h.store.getState().openingReviewOwed, false)
   assert.equal(h.store.getChannel('machine').lastWakeAt, null)
 })
@@ -1307,7 +1450,7 @@ test('returning by visibility alone runs one catch-up review with reports and ac
   assert.equal(h.runner.calls.length, 0)
   h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'new', text: 'recent' }] }) })
   await beat(h)
-  assert.equal(h.agents.calls.wake[0].input.batch, true)
+  assert.equal(h.agents.calls.wake[0].input.reason, 'pending')
   await ops.presenceOp(h.store, true)
   await beat(h)
   await beat(h)
@@ -1315,9 +1458,10 @@ test('returning by visibility alone runs one catch-up review with reports and ac
   const { source, review } = h.agents.calls.deliver[0]
   assert.equal(source, 'review')
   const text = renderReviewWakeMessage({ ...review, now: T0, tz: 0 })
-  for (const fact of ['Earlier finding', 'Still active', 'Expired', 'make a new suggestion']) assert.ok(text.includes(fact))
+  for (const fact of ['Earlier finding', 'Still active', 'make a new suggestion']) assert.ok(text.includes(fact))
+  assert.ok(!text.includes('Expired'))
   assert.doesNotMatch(text, /absent_long|budget|interval|coefficient/)
-  assert.equal(h.store.getEvent(closed.event.id).status, 'invalid')
+  assert.equal(h.store.getEvent(closed.event.id), undefined)
   assert.equal(h.store.getEvent(active.event.id).status, 'active')
   assert.deepEqual(h.store.getState().feedbackQueue, [])
   assert.deepEqual(h.store.getState().paceRates.changes, before)
@@ -1353,27 +1497,37 @@ test('return waits for an in-flight trial, fences its report and delivers feedba
   assert.match(text, /User feedback/)
   assert.equal(wakeContext.feedback[0].reason, 'not-interested')
   assert.deepEqual(h.store.getState().feedbackQueue, [])
-  assert.equal(h.store.getState().lastChannelBatchAt, undefined)
+  assert.equal(h.store.getState().catchUp, null)
 })
 
-test('unstarted checks do not advance the batch; only deferred checks retry, not spent failures', async t => {
+test('补看等所有到期渠道成功，忙碌、零调用顺延，已花额度的失败占位但不算完成', async t => {
   const h = await setup(t, { config: { investigationsPerDay: 1 }, state: { firstDiscoveryDone: true, lastDiscoveryAt: T0, lastUserSeenAt: T0 - 24 * HOUR } })
-  const a = await h.addChannel({})
-  const b = await h.addChannel({})
+  for (let i = 0; i < 4; i++) await h.addChannel({ name: `渠道${i}` })
   await ops.presenceOp(h.store)
-  h.agents.wakeResult = id => ({ ok: false, stopped: id === a.id ? 'busy' : 'error', calls: 0 })
+  let attempts = 0
+  h.agents.wakeResult = () => {
+    attempts++
+    return { ok: false, stopped: attempts === 1 ? 'busy' : 'error', calls: attempts < 3 ? 0 : 1 }
+  }
   await beat(h)
-  assert.equal(h.store.getState().lastChannelBatchAt, undefined)
-  assert.equal(h.store.getState().catchUp.roundDone, false)
-  h.agents.wakeResult = id => ({ ok: false, stopped: id === a.id ? 'busy' : 'error', calls: id === a.id ? 0 : 1 })
+  assert.equal(attempts, 3)
+  assert.equal(h.store.getState().lastSlot, T0)
+  const spent = h.agents.calls.wake[2].id
+  assert.equal(h.store.getChannel(spent).lastWakeAt, T0)
   await beat(h)
-  assert.deepEqual(h.store.getState().catchUp.retry, [a.id])
-  assert.equal(h.store.getState().lastChannelBatchAt, T0)
+  assert.equal(attempts, 3)
+  assert.equal(h.agents.calls.deliver.length, 0)
   h.agents.wakeResult = () => ({ ok: true, calls: 1 })
+  for (let left = 4; left; left--) {
+    assert.equal(h.store.getState().catchUp.retry.length, left)
+    assert.equal(h.agents.calls.deliver.length, 0)
+    h.clock.t += 15 * MIN
+    await beat(h)
+  }
   await beat(h)
-  await beat(h)
-  assert.equal(h.agents.calls.wake.filter(w => w.id === b.id).length, 2)
-  assert.equal(h.agents.calls.deliver.length, 1)
+  assert.ok(h.agents.calls.deliver[0].review.catchUp)
+  assert.equal(h.store.getState().catchUp, null)
+  assert.equal(h.agents.calls.wake.filter(w => w.id === spent).length, 2)
   assert.equal(h.conversation.detects, 1)
 })
 
@@ -1395,19 +1549,24 @@ test('deleting channels purges their digest, disabling reviews drops catch-up an
   assert.deepEqual(h.store.getState().awayReports, [])
 })
 
-test('75% reserve defers checks and periodic discovery but lets pending and review through', async t => {
-  const counts = []
-  const h = await setup(t, { config: { budgetDaily: 20, investigationsPerDay: 1, discoveryIntervalDays: 1 }, state: { firstDiscoveryDone: true }, telemetry: { count: key => counts.push(key) } })
-  const quiet = await h.addChannel({})
-  const pending = await h.addChannel({ scripts: [script('s')] })
-  h.runner.behaviour = () => ({ exitCode: 0, stdout: JSON.stringify({ items: [{ externalId: 'a', text: 'change' }] }) })
-  await ops.recordUsageOp(h.store, { delta: { calls: 15 }, tz: 0 })
+test('75% spent slows the next slot without blocking discovery or checks; exhaustion blocks new starts', async t => {
+  const h = await setup(t, { config: { budgetUnits: 20, investigationsPerDay: 1, discoveryIntervalDays: 1 }, state: { firstDiscoveryDone: true } })
+  await h.addChannel({})
+  await h.addChannel({})
+  await h.addChannel({})
+  await ops.recordUsageOp(h.store, { delta: { calls: 1, inputTokens: 15 }, tz: 0 })
   await beat(h)
-  assert.deepEqual(h.agents.calls.wake.map(w => w.id), [pending.id])
-  assert.equal(h.store.getChannel(quiet.id).lastWakeAt, null)
-  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review'])
-  assert.deepEqual(counts, ['reserve_throttled', 'reserve_throttled'])
-  await ops.patchStateRuntimeOp(h.store, { lastDiscoveryAt: T0 })
+  assert.ok(h.store.getState().paceClock.rate > 1)
+  assert.equal(h.agents.calls.wake.length, 1)
+  assert.deepEqual(h.agents.calls.deliver.map(d => d.source), ['review', 'discovery'])
+  h.clock.t += 15 * MIN
   await beat(h)
-  assert.equal(counts.length, 2, '未到周期时不算限流')
+  assert.equal(h.agents.calls.wake.length, 1)
+  h.clock.t += 45 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 2)
+  await ops.recordUsageOp(h.store, { delta: { calls: 1, inputTokens: 5 }, tz: 0 })
+  h.clock.t += HOUR
+  await beat(h)
+  assert.equal(h.agents.calls.wake.length, 2)
 })

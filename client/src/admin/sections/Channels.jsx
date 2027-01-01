@@ -1,5 +1,4 @@
-// Channels as a grid of small cards (REVISION-4): icon + name, two or three lines of facts, and
-// at the bottom the enable switch (with a "Manual" mark when the user flipped it) and delete.
+// Channel wall: source and switch, latest active suggestion, check cadence and actions.
 // A disabled channel has a dashed border, a grey icon and a "Disabled" tag. Clicking the card
 // opens its editor in a dialog. The built-in conversation channel cannot be deleted.
 
@@ -8,18 +7,22 @@ import { Icon } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
+import { channelIntervals } from '../pace-display.js'
 import { useNow, useResource, useSaveState } from '../hooks.js'
 import { Button, SaveState, Switch, Tag } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
 import { Dialog } from '../controls/Dialog.jsx'
 import { DELETE_CONSEQUENCES, channelCard, deleteOutcome, shouldRefocusAfterDelete } from '../channel-card.js'
 import { ChannelEditor } from './ChannelEditor.jsx'
+import { plainTitle } from '../../dock/inline-links.js'
 
-export function Channels({ defaultOpen, reveal }) {
+export function Channels({ defaultOpen, reveal, queue }) {
   const { t } = useAdmin()
+  const newButton = useRef(null)
+  const [notice, setNotice] = useState(null)
   return (
-    <Section title={t('ch.title')} description={t('ch.desc')} defaultOpen={defaultOpen} reveal={reveal} count={null}>
-      <ChannelList />
+    <Section title={t('ch.title')} defaultOpen={defaultOpen} reveal={reveal} actions={<NewChannel buttonRef={newButton} onStart={() => setNotice(null)} />}>
+      <ChannelList {...{queue, newButton, notice, setNotice}} />
     </Section>
   )
 }
@@ -33,14 +36,19 @@ export function lastRun(channel) {
   return latest
 }
 
-function ChannelList() {
+function ChannelList({ queue, newButton, notice, setNotice }) {
   const { t, err, rev, Portal } = useAdmin()
   const resource = useResource(adminApi.channels, { rev })
   const [editing, setEditing] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const recent = new Map()
+  if (queue?.data) {
+    for (const event of [...queue.data.global, ...Object.values(queue.data.workspaces).flat()]) {
+      const last = recent.get(event.channelId)
+      if (!last || event.createdAt > last.createdAt) recent.set(event.channelId, event)
+    }
+  }
   // Card buttons by channel id, and the "New channel" button: focus targets after delete / close.
   const cardButtons = useRef(new Map())
-  const newButton = useRef(null)
   const focusAfter = useRef(null)
 
   const patchLocal = (id, next) => resource.setData(d => ({ ...d, channels: d.channels.map(c => (c.id === id ? { ...c, ...next } : c)) }))
@@ -85,6 +93,7 @@ function ChannelList() {
               <ChannelCard
                 key={channel.id}
                 channel={channel}
+                recommendation={recent.get(channel.id)?.title}
                 onOpen={() => { clearNotice(); setEditing(channel.id) }}
                 patchLocal={patchLocal}
                 removeLocal={removeLocal}
@@ -95,7 +104,6 @@ function ChannelList() {
           </ul>
         )}
       </AsyncBlock>
-      <NewChannel buttonRef={newButton} onStart={clearNotice} />
       {current ? (
         <Dialog
           Portal={Portal}
@@ -116,7 +124,7 @@ function sessionText(t, state) {
   return knownText(t, `ch.session.${state}`, '')
 }
 
-function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, buttonRef }) {
+function ChannelCard({ channel, recommendation, onOpen, patchLocal, removeLocal, onNotice, buttonRef }) {
   const { t, err, localeId, actions, confirm } = useAdmin()
   const now = useNow()
   const [save, run] = useSaveState()
@@ -172,7 +180,7 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
       data-enabled={card.enabled ? 'true' : 'false'}
       data-failing={card.failing === 'streak' ? 'true' : undefined}
     >
-      {/* The whole card opens the editor; the switch and delete sit above this button. */}
+      {/* Keep the switch and history interactive above the card-wide editor button. */}
       <button
         ref={buttonRef}
         type="button"
@@ -189,39 +197,42 @@ function ChannelCard({ channel, onOpen, patchLocal, removeLocal, onNotice, butto
         <span className="tda-ch-card-name">{card.title}</span>
         {card.builtin ? <Tag tone="info">{t('ch.builtin')}</Tag> : null}
         {!card.enabled ? <Tag>{t('ch.disabledTag')}</Tag> : null}
+        <Switch checked={card.enabled} onChange={setEnabled} label={t('ch.enabledLabel', { name: card.title })} />
       </div>
       <div className="tda-ch-card-meta">
-        <span data-error={latest?.lastError ? 'true' : undefined}>{runText}</span>
-        <span className="tda-ch-card-tags">
+        <span>{channel.instructions || (card.builtin ? t('wall.conversation') : channel.scripts?.[0]?.description)}</span>
+        {recommendation && <span className="tda-ch-recent">{t('wall.recent')}　{plainTitle(recommendation)}</span>}
+        {card.enabled && channelIntervals(channel, localeId, t).map(([key, text]) => (
+          <span key={key} className="tda-interval">{t(key)}　<span>{text}</span></span>
+        ))}
+        {latest?.lastError && <span data-error="true">{latest.lastError}</span>}
+        {session ? <span data-session={card.sessionState}>{session}</span> : null}
+        {channel.warnings?.map((w, i) => (
+          <span key={`${w?.code}-${i}`} className="tda-ch-card-warn">{knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? ''))}</span>
+        ))}
+        {/* Let history share the last line when it fits instead of reserving a footer. */}
+        <div className="tda-ch-card-tags">
+          {card.manual ? <span className="tda-manual-mark" title={t('ch.manualHint')}>{t('ch.manual')}</span> : null}
           {card.failing === 'streak'
             ? <Tag tone="error">{t('ch.failStreak', { count: channel.failStreak })}</Tag>
             : card.failing === 'once' ? <Tag tone="warn">{t('ch.failedOnce')}</Tag> : null}
           {channel.pendingCount > 0 ? <span>{tc(t, 'ch.pending', channel.pendingCount)}</span> : null}
-          <span>{channel.lastWakeAt ? t('ch.lastWake', { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</span>
-        </span>
-        {session ? <span data-session={card.sessionState}>{session}</span> : null}
-        {Array.isArray(channel.warnings) && channel.warnings.length > 0
-          ? channel.warnings.map((w, i) => (
-            <span key={`${w?.code}-${i}`} className="tda-ch-card-warn">{knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? ''))}</span>
-          ))
-          : null}
-      </div>
-      <div className="tda-ch-card-foot">
-        <Switch checked={card.enabled} onChange={setEnabled} label={t('ch.enabledLabel', { name: card.title })} />
-        {card.manual ? <span className="tda-manual-mark" title={t('ch.manualHint')}>{t('ch.manual')}</span> : null}
-        <SaveState state={save.phase === 'error' ? save : removing.phase === 'error' ? removing : save} t={t} errorText={err} />
-        {card.canDelete ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="tda-ch-card-delete"
-            onClick={remove}
-            disabled={removing.phase === 'saving'}
-            aria-label={t('ch.deleteLabel', { name: card.title })}
-          >
-            {t('common.delete')}
-          </Button>
-        ) : null}
+          {Number.isFinite(channel.lastReadAt)
+            ? <span>{t('wall.lastRead', { time: formatRelative(channel.lastReadAt, now, localeId) })}</span>
+            : !latest?.lastError && <span>{latest || channel.lastWakeAt ? t('wall.checked', { time: formatRelative(latest?.lastRunAt ?? channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</span>}
+          <SaveState state={save.phase === 'error' ? save : removing.phase === 'error' ? removing : save} t={t} errorText={err} />
+          <details className="tda-run-info">
+            <summary>{t('wall.record')}</summary>
+            <div>{runText}</div>
+            {channel.minWakeIntervalMin != null && <div>{t('field.minWakeIntervalMin.label')}　{channel.minWakeIntervalMin} {t('unit.min')}</div>}
+            <div>{channel.lastWakeAt ? t('ch.lastWake', { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</div>
+            {/* Keep destructive actions out of the way when scanning channels. */}
+            {card.canDelete && <Button size="sm" variant="ghost" className="tda-ch-card-delete" onClick={remove}
+              disabled={removing.phase === 'saving'} aria-label={t('ch.deleteLabel', { name: card.title })}>
+              {t('common.delete')}
+            </Button>}
+          </details>
+        </div>
       </div>
     </li>
   )

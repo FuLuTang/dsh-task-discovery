@@ -44,7 +44,8 @@ test/*.test.js              node --test
  * @property {string} [origin]           首次产生环节
  * @property {string} [downReason]       用户点 👎 后补的原因
  * @property {string} [closeReason]      主对话关闭原因，见 §31
- * @property {boolean} [linkClicked]     已反馈过标题直链
+ * @property {number} [linkOpenedAt]     标题链接首次打开的毫秒时间戳
+ * @property {boolean} [linkClicked]     旧记录仅知打开过，不补造时间
  * @property {boolean} [sentAfterClick]  已反馈点击后的首次发送
  * @property {{scope:string,workspaceId:string|null}} [clickContext] 仅供本地补反馈
  * @property {{scope:string,workspaceId:string|null}} [downContext] 仅供本地补反馈
@@ -124,7 +125,7 @@ test/*.test.js              node --test
  * @property {number} createdAt
  */
 
-/** @typedef {object} TdRelay           渠道回合自动回传（§10、§22）
+/** @typedef {object} TdRelay           渠道回合自动回传（§10、§22、§29）
  * @property {string} id
  * @property {string} name
  * @property {string|null} error
@@ -133,11 +134,15 @@ test/*.test.js              node --test
  * @property {string} channelId
  * @property {number} at
  * @property {string} text               自由文本
+ * @property {boolean} [urgent]         渠道确认需尽快处理的结构化急件（§29）
+ * @property {boolean} [background]     仅作印象与深挖线索，不单独触发主工作段（§29）
  */
 
 /** @typedef {object} TdFeedback        用户操作，攒着等主 Agent
  * @property {number} at
  * @property {'clicked'|'skipped'|'link_click'} kind
+ * @property {number} [linkOpenedAt]      标题链接首次打开的毫秒时间戳
+ * @property {boolean} [linkClicked]      兼容旧记录
  * @property {boolean} [sent]
  * @property {boolean} [sentOnly]         已反馈过点击，本次只补首次发送结果
  * @property {number} [sent_chars_added]
@@ -164,6 +169,8 @@ test/*.test.js              node --test
  * @property {number|null} mainLastWakeAt   主 Agent 上次被插件唤醒的时间
  * @property {number|null} mainLastActivityAt
  * @property {number|null} mainLastCompactedAt
+ * @property {TdCompaction|null} lastCompaction
+ * @property {string|null} extraCompactionDay   已使用额外空闲压缩的本地日期 YYYY-MM-DD
  * @property {TdRelay[]} pendingRelays     待投递给主 Agent 的回传（§10、§22）
  * @property {number} pendingRelaysDropped
  * @property {TdFeedback[]} feedbackQueue  待投递给主 Agent 的用户反馈
@@ -171,11 +178,13 @@ test/*.test.js              node --test
  * @property {number} rev              任何影响前端显示的变更都 +1
  */
 
+/** @typedef {{at:number,target:string,source:'auto'|'manual'|'host',status:'success'|'failed'|'skipped',beforeTokens:number|null,afterTokens:number|null,error:string|null,reason:string|null}} TdCompaction */
 /** @typedef {object} TdLogEntry       变更日志
  * @property {number} at
  * @property {'ui'|'main-agent'|'system'} actor
  * @property {'user'|'report'|'feedback'|'discovery'|null} turnSource   actor 为 main-agent 时所在回合的来源
- * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'} target
+ * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'|'compaction'} target
+ * @property {TdCompaction} [compaction]
  * @property {string} targetId
  * @property {string} action          如 'create' 'update' 'enable' 'disable' 'delete' 'purge'
  * @property {string} summary
@@ -194,7 +203,7 @@ test/*.test.js              node --test
 | `conversationWakeHours` | number | 6 |
 | `feedbackWakeHours` | number | 6 |
 | `discoveryIntervalDays` | number | 3（0 关闭） |
-| `budgetDaily` | number | 300 |
+| `budgetUnits` | number | 13,000,000（每日份量上限） |
 | `investigationsPerDay` | number | 1（每日回顾次数，0–2） |
 | `idleCompactMin` / `compactMinTokens` | number | 50 / 8000 |
 | `userActiveWindowMin` | number | 15 |
@@ -217,7 +226,7 @@ test/*.test.js              node --test
 | `discoveryIntervalDays` | 7 | 3 | 1 |
 | `investigationsPerDay` | 1 | 1 | 2 |
 
-补丁指定 `intensity` 时写入该档的六个基准值，覆盖补丁里的同名键；单独调整基准不改变所选档位。`budgetDaily` 独立于预设，只在补丁明确给出时改动。旧存档的 `custom` 按 `balanced` 显示，保留其实际设置。有效间隔见 §29。
+补丁指定 `intensity` 时写入该档的六个基准值，覆盖补丁里的同名键；单独调整基准不改变所选档位。`budgetUnits` 独立于预设，只在补丁明确给出时改动。旧配置仅有 `budgetDaily` 时按 `round(13000000 × budgetDaily / 300)` 折算；新读（含缓存写入）×1、写出×4、缓存读×0.1，按用量时区本地午夜换日。旧存档的 `custom` 按 `balanced` 显示，保留其实际设置。有效间隔见 §29。
 
 ## 3. 显示规则（由宿主计算，前端不复制）
 
@@ -238,7 +247,7 @@ test/*.test.js              node --test
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
 | GET `/items?sessionId=` | | `ItemsResponse` |
-| POST `/items/:id/click?sessionId=` | | `{ ok: true }`（幂等：已是墓碑也回 200） |
+| POST `/items/:id/click?sessionId=` | 可选 `{page:'new'或'existing'}`，指点击来源页 | `{ ok: true }`（幂等：仍是墓碑也回 200） |
 | POST `/items/:id/skip?sessionId=` | 👎 传 `{reason:'not-interested'}`，× 可不传 | `{ ok: true }`（幂等） |
 | POST `/items/:id/reason` | `{reason}`，仅已点 👎 的条目 | `{ok:true}`，见 §31 |
 | POST `/items/:id/observe` | `{action,...}`，见 §31 | `{ok:true}` |
@@ -295,7 +304,9 @@ test/*.test.js              node --test
  * @property {'ok'|'unconfigured'|'error'|'disabled'} state
  * @property {{code:string,message:string}[]} problems
  * @property {boolean} budgetExhausted
- * @property {{k:number, level:1|2|3|4|5, reason:string, awayDays:number, effective:{scriptIntervalMin:number, channelCheckHours:number, reviewEveryDays:number, discoveryEveryDays:number}}} pace 只读（§29）
+ * @property {TdCompaction|null} lastCompaction
+ * @property {number|null} mainLastCompactedAt
+ * @property {{level:1|2|3|4|5, reason:string, awayDays:number, k:number, preview:object, effective:{scriptIntervalMin:number, channelCheckHours:number, reviewEveryDays:number, discoveryEveryDays:number, mainWakeHours:number, reviewEveryHours:number, discoveryEveryHours:number, scriptIntervalRangeMin:[number,number], channelPendingRangeHours:[number,number], channelQuietRangeHours:[number,number], paceMultiplier:number}}} pace 只读（§29）；preview.frugal / balanced / active 分别为清空手调后同一状态下的 effective
  * @property {string|null} mainSessionId
  * @property {number|null} lastScriptRoundAt
  * @property {number|null} nextScriptRoundAt
@@ -310,7 +321,8 @@ test/*.test.js              node --test
 原则：代码只执行行为规则，不替主 Agent 做判断。除下面两条外，建事件一律成功，并在返回里给出相关事实。
 
 - `active → clicked`（用户点击）、`active → skipped`（用户点 ×）、`active → invalid`（锚点结束 / 主 Agent 关闭 / 用户在管理页关闭 / 所在工作区被删除）。
-- 墓碑不会回到 `active`，也不会被自动删除。
+- 墓碑不会回到 `active`。用户未操作的条目被模型、锚点、工作区移除或重建清空时，在关闭事务内物理删除；仅曝光不算操作。点击、×、👎、管理页主动关闭或曾打开标题链接的，从 `statusAt` 起留 14×24 小时供补选原因、分类统计和复推判断，到期后首次事务或加载时按日期物理删除。自动及手动清理均同步移除该条目的待发反馈，不改已交付的笔记。活动条目不受此期限影响。
+- 本地有效结局 `eventOutcome` 按 `sent`（点击后发送）> `link_opened`（打开过标题链接）> 原 `status`。主对话查询在前两档另带 `outcome`；后续跳过或失效仍记录实际动作与原因，不覆盖较高档。按动作统计的字段和日包关闭分类不改。
 - 进入墓碑状态时同时从所有列表移除，`rev` +1。点击和 × 另外往 `feedbackQueue` 追加一条。
 - 没有过期，没有相似度判断。
 
@@ -422,14 +434,15 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 ## 8. 实现过程中确定的补充（与前文冲突时以本节为准）
 
 - `TdState` 另有：`approvalRestore: {sessionId, policy, hadOverride}|null`（插件回合期间切换审批前的原值，崩溃后启动时据此恢复）、`reportsDropped` / `feedbackDropped`（队列溢出丢弃的条数，下次投递时告诉主 Agent 后清零）。
-- 队列上限：`reportQueue` 50、`feedbackQueue` 100，超出丢最旧。一次唤醒最多交付 50 条待处理内容，成功后只清掉已交付的。
+- 队列上限：`pendingRelays` 256、`feedbackQueue` 100，超出丢最旧并计数。主段按约 32,000 字符拆分报告，成功后只清掉已交付的。
 - `problems[].code` 另有 `sandbox-partial`：沙箱强制程度不完整的提示，不改变 `state`。`state` 为 `ok` 时 `problems` 也可能非空。
 - `GET /channels` 每项另有 `warnings: {code, message}[]`。目前只有 `writable-paths-ignored-by-scripts`。
+- `GET /channels` 每项按本渠道曲线给出探测分钟 `effectiveScriptMin`、有待办时冷却小时 `effectivePendingHours`、无待办自查小时 `effectiveQuietHours`。`effectiveWakeHours` 按当前待办选择后二者之一，内置渠道只取有变化的间隔。不适用为 `null`，均未叠加当日份量软配速。
 - `POST /run` 返回 `{ started: true }` 或 `{ started: false, reason }`。
 - 脚本 `timeoutSec` 上限 600。
 - 内置对话渠道默认 `tools: []`（只有插件提供的读会话工具、`td_gap_list`、`td_gap_note`、`td_lead_add` 与 `td_nothing_new`）。`tools: null` 表示不限制。
 - 新装和升级都会补齐内置渠道，可停用、不可删除。内置「本机环境」（`machine`）初始无脚本，只有脚本发现待处理变化时才自动唤醒，向主对话报告新增的工具与信息来源，由主对话判断是否建渠道。它不交初次或恢复后的全貌，不做静默自查，仍可手动唤醒。配置和渠道发现请求都带 `DISCOVERY_REACH`，仅在本机环境已启用且没有脚本时提醒主对话为它写脚本。
-- 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetDaily`、`guardCalls`、`guardMin`、`intensity`、`investigationsPerDay`、`debug`。
+- 主 Agent 的配置工具在不是用户发起的回合里拒绝修改 `budgetUnits`、`guardCalls`、`guardMin`、`intensity`、`investigationsPerDay`、`debug`。
 - 插件回合期间，由该会话派生的子会话（逐层）的模型调用计入该回合的用量和失控保护；渠道会话的后代沿用该渠道的工具限制。
 - 开发令牌：只对来自回环地址、不带转发头的请求生效；`/dev/*` 只在 `debug` 打开时存在，会话类动作只能操作插件自己的会话。
 - 配置存在插件自己的库里，不走 DSH 的插件 Config（阶段 0 第 5 项的退路）。存储用自带的 JSON 文件后端，位于 DSH 数据目录下 `dsh-task-discovery/store/`。
@@ -652,12 +665,13 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 ## 15b. 插件主动压缩：上下文占用比例与唤醒前检查（2026-12-05）
 
 - 新设置项 `compactMinPercent`：整数，范围 10–80，默认 40（%）。用整数百分比而不是 0.1–0.8 的小数，因为管理页的数值输入框只接受整数。管理页显示在「更多设置」里，紧跟「压缩起点」之后，单位为 %。
-- `compactionDecision`（host/core/due.js）新增参数 `contextWindow`、`compactMinPercent`，新原因码 `'below-ratio'`。判断顺序：not-live → busy → no-activity → recently-active → nothing-new → too-small（低于 compactMinTokens）→ 窗口已知且 `contextTokens * 100 < compactMinPercent * contextWindow` 时为 below-ratio。窗口未知（null 或 0）时只按前面的条件判断，返回 `{ due: true, reason: null, windowUnknown: true }`，调用方记一条 info 日志。
-- 上下文长度和窗口都取自 DSH tokenMeter 的 `contextPressure(session)`，即 `{ pressureTokens, contextWindow }`，通过 `agents.contextInfo(target)` 读取。
-- 适用范围：插件主动发起的压缩，即 scheduler 的空闲压缩（compactIdle）和唤醒前检查。渠道对话不由插件压缩，仍走 DSH 的自动压缩。
-- 唤醒前检查：
-  - 反馈、找新渠道和回顾唤醒之前（scheduler `compactMain({ load: true })`），先 `agents.ensureMainLive()` 把主对话加载进内存（`sessionController.resolveAgent`，不调用模型），再按上述条件判断。加载失败只记一条 warn，照常唤醒。原来「每个进程只检查一次」的限制已去掉，改为每次唤醒前都判断；「上次压缩后有新活动」和「空闲够久」两个条件保证不会重复压。
-  - 渠道回传送进主对话之前（agents `deliverRelay`）：主对话空闲时先按同样条件检查、按需压缩，再送回传；主对话正在跑时跳过压缩，直接 steer。若另一次压缩正在进行，回传先等它结束再送。
+- `compactionDecision` 用消息长度与可用窗口判断 `too-small` 和 `below-ratio`，窗口未知时仅跳过比例判断。
+- 压缩阈值只按对话消息计算：比例为 `messageTokens / (contextWindow - systemTokens - toolsTokens)`，绝对阈值 `compactMinTokens` 也只比较 `messageTokens`。优先从 DSH tokenMeter 取得分项；分项取不到时回退整段上下文口径。窗口未知时仍按已有规则只判断绝对阈值。
+- 分项长度与窗口优先取自 DSH tokenMeter 的上下文压力信息，通过 `agents.contextInfo(target)` 读取；不可用的分项按上一条回退规则处理。
+- 插件仅在主对话已加载、空闲满设定时长（默认 50 分钟）、距上次活动不足一小时且预计缓存失效前不会再唤醒时检查自动压缩。渠道对话仍走 DSH 自动压缩。
+- 每日份量用完后，主对话仍可由空闲心跳额外压缩一次，其他条件不变。按压缩开始时的本地自然日占用该次机会，实际用量按份量记账并保存 `extraCompactionDay`，调用抛错也占用该次，条件不满足、没有可压范围或服务不可用不占用。重启不重置，其他任务不借用该次。
+- `GET /status` 返回最近一条 `lastCompaction` 和主对话最近成功时间 `mainLastCompactedAt`（毫秒，无记录为 null）。日志 `target:compaction`、`targetId:main` 或渠道 ID、`action:success/failed/skipped`，附同形 `compaction`，更新 rev。插件空闲检查为 auto，插件手动或宿主带命令 ID 为 manual，其他宿主压缩为 host。宿主按 start/end 记，插件自己调用只按最终结果记一次。压前为最近请求压力，压后为 `tokenMeter.measure(session).totalTokens` 估算，未知为 null；失败只记错误首行最多 160 字。空闲检查不达 token、比例、额度条件分别记 too-small、below-ratio、daily-limit；无范围记 no-range。连续相同跳过合并；等待空闲或新活动不覆盖结果。手动忙或不在内存记 busy、not-live。
+- 自动唤醒和投递报告前都不再例行压缩，急件不等压缩。
 
 ## 16. 插件没有自带的品牌：theSVG（jsDelivr）与首字方块（2026-12-06）
 
@@ -740,6 +754,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 ## 22. 渠道声明「无新内容」：td_nothing_new；预算用完时报告留在队列（2026-12-16）
 
 - 每个渠道对话都注册 `td_nothing_new`（无参数，算渠道自己的工具，不受 tools 白名单限制）。渠道在本回合没有主对话需要知道的新内容时调用；只要有新内容（哪怕用户不用动手）就照常写报告、不调用。没有进行中的回合时工具报错。
+- 新增 `td_mark_background`（无参数，渠道自己的工具，不受 tools 白名单限制）。渠道可标记值得记住、但目前不需用户行动的内容；成功时本回合 relay 写 `background: true`。它只作为主对话的印象与深挖线索，不单独触发工作段，随下次其他普通工作或回顾一起交付；同批急件优先处理。无进行中的渠道回合时工具报错。
 - 标记存在 relay 收集器该会话当前回合的缓冲里，回合结束随缓冲删除；只有回合号一致且正常结束时 relay 才带 `nothingNew`。`quiet = guardStopped || nothingNew`，写进 relay 记录（`TdRelay.quiet`），排队后再投仍然静默：`inject`，不唤醒主对话。
 - 不是 `nothingNew`、正文非空、也不是 script-blocked 通知的 relay，在投递时记下 `channel.lastNewReportAt = relay.at`（静默写，不 bump rev），供每日回顾显示「上次报出新东西」。
 - 预算用完时，会唤醒主对话的报告不再 `inject`，而是进持久队列 `pendingRelays`；`flushPendingRelays` 在预算用完时只投 quiet 批次，其余留队（一条都投不出时返回 `held`），丢弃条数的通知随第一条会唤醒的消息一起发。预算恢复后下一次心跳 flush。
@@ -753,7 +768,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - `td_event_create` 新参数 `leadId`：创建或同锚点更新成功后用 `setLeadEventOp` 回填线索的 `eventId`。回填失败不回滚、不抛错，结果带 `leadLink: {leadId, linked:false, error}`。
 - 写法：一事一条，标题与说明用日期或星期代替相对时间；情况有变时，为第一次看到的人重写标题和说明，同步更新提示词（§20）。`pushGlobal` 也适用于值得在每个工作区看到的发现。
 - 按类型的反馈数字：`kindStats(events, now, 14)` 从事件本身统计。`shown` = `firstShownAt` 在窗口内；`clicked` / `skipped` / `notInterested` = `statusAt` 在窗口内的对应墓碑。`renderWakeNotice` 在有发现型数字非零时渲染「By kind, last 14 days」两行；每日回顾一律带这两行；常驻上下文不含。
-- `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。供回顾调频使用。
+- `discoverySkipStreak(events)`：发现型按 `statusAt` 从新到旧数连续 skipped（含不感兴趣），遇 clicked 停；其他结束方式不计也不打断。保留作发现反馈统计，不参与回顾调频或到期计算。
 - 显示顺序：`selectDisplayEvents` 保持 §19 的严格优先级，不为发现型预留位置。
 
 ## 24. 线索工具与每日回顾（2026-12-16；0.3 定稿时改写）
@@ -761,7 +776,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 主对话想弄清一件事时，问持有材料的渠道（`td_channel_ask`，涉及几个问几个，可同时问），自己比对下结论；材料不在任何渠道里时自己看（主对话工具集不收窄），反复要用的就建成渠道。没有任何「创建子代理」的工具。
 - **线索工具**：主对话有 `td_lead_add`（question、why、where、notBefore；from main）、`td_lead_list`（status `open`（默认）/ `closed` / `all`，可加 `query` 匹配 question、why、where、conclusion；每条给 id、status、question、why、where、notBefore、到期前的 `notYet`、from、added，关闭的带 closed 时间、outcome、conclusion 前 300 字、eventId）、`td_lead_close`（id、outcome、conclusion）。每个渠道对话注册 `td_lead_add`（渠道自己的工具，不受白名单限制，from 为该渠道）。池满时不报错，返回 `{added:false, openLeads, next}`。
 - **配置**：沿用 `investigationsPerDay`（0–2，默认 1），含义为每日常规回顾次数上限；随强度档位（frugal 1 / balanced 1 / active 2，在 `INTENSITY_EXTRA_KEYS`），单独修改不改变档位；属于用户专属配置（`USER_ONLY_CONFIG_KEYS`）。
-- **每日回顾**：心跳的主对话任务依次 deliver → discover → review。`reviewDecision`：定额（`reviewQuota(cfg)`）大于 0；今天的回顾次数（`state.reviewAts`，保留最近 4 个时间）小于定额；同一天第二次至少隔 `REVIEW_MIN_GAP_HOURS` = 6 小时；当天第一次需距上次回顾日满 `reviewIntervalDays(discoverySkipStreak(events))` = `min(4, 1 + floor(streak / 3))` 天（发现型每连续被跳过 3 条多隔一天，点击复位）；主对话空闲；用户在 `userActiveWindowMin` 内没在主对话发言。另外要过每日预算的常规检查（`wakeAllowed`），不另设门槛。**池子里没有线索时也唤醒**：没变的东西出了问题只有在回顾里才会被提出来。满足时以 `source:'review'` 唤醒主对话（`renderReviewWakeMessage`）。回合跑过（完成，或花了调用后被停）就记下时间，失败 1 小时内不重发。
+- **每日回顾**：心跳按各任务自己的到期点处理；回顾到期由 §29 的 R 间隔和 `investigationsPerDay` 每日配额共同约束，不再使用发现型连续跳过阶梯休息。到期回顾可独立开启主对话工作段，并与该段报告合并；回顾不因主对话普通间隔 M 取整而延后或翻倍。只有回顾成功完成才记完成并更新下一次回顾时间；失败或未完成时保留回顾待办及其原到期状态，之后重试。0 关闭回顾；工作段仍受忙碌、用户直接交互和用量限制。
 - **回顾消息**：先是目标和理由（`REVIEW_GOAL`）。回顾也要找出并阅读规定工作该怎么做、却从未与实际成果对照过的材料，核对成果是否符合要求，即使材料没有变化，也从未出现在笔记或报告里。随后是数据：开着的线索（id、问题、放了多久、是否还没到时候）；每个渠道（名称、是否启用、`lastNewReportAt`、`lastWakeAt`、脚本上次运行时间与失败的脚本）；按类型的反馈统计。末尾是 `SUGGESTION_REMINDER`。
 
 ## 25. 提示词与笔记分节（2026-12-16；0.3 定稿时改写）
@@ -769,7 +784,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - 主对话目标：了解用户（在忙什么、在意什么、和谁有关、材料在哪），有意识地在工作中形成并记在笔记里；建议分提醒与发现两类，发现的定义见 §23，不列固定的对照类型。「用户不用动手」不是终点：可能牵涉用户别的事时记成线索。
 - 读内容主要交给渠道（读得便宜、原始内容不占主对话），所以主对话对一个来源的了解主要来自报告和回答；需要复核原件时主对话可以自己直接看。
 - 渠道读变化的内容（消息的正文、文档的新内容、一次改动的内容），不只报状态；可能牵涉本来源以外的东西时在报告里说明并 `td_lead_add`。`td_channel_upsert` 的设置规则同步，并要求渠道指令写上渠道判断「什么对用户要紧」所需要知道的关于用户的事，情况变了就更新。内置对话渠道：用户想从某处取东西但本机读不到，记为缺口（§30）。渠道的「安静唤醒」消息说明脚本可能瞎了，要用脚本以外的办法核对来源。
-- **预算不告诉模型**：系统提示词、常驻上下文、渠道唤醒与提问消息、工具说明里都不出现剩余次数或「计入预算」；`task-discovery:budget` 常驻上下文已删除。预算机制本身不变：每日上限照常，到顶时 `WRAP_UP_NOTICE` 让当前回合收工；`td_channel_run_scripts` 被预算拦下时结果照常说明原因。
+- **预算不告诉模型**：系统提示词、常驻上下文、渠道唤醒与提问消息、工具说明里都不出现剩余额度或「计入预算」。每日上限只拦新的自动回合；在途回合越额时继续记账，不注入收尾通知、不取消、不缩减工具集。独立的单回合失控保护（`guardCalls`、`guardMin`）仍可取消该回合。`td_channel_run_scripts` 请求的新唤醒被拦下时，工具结果照常说明原因。
 - 其他对话看到的来源表（`renderSourcesContext`）总长上限 `SOURCES_CONTEXT_MAX` = 4000 字符，超出的渠道合成一行「N more sources not listed」。
 - 笔记（`host/core/notes.js`）：Markdown，以 `## 名称` 分节。`td_notes_write` 带 `section` 时只替换该节正文（新名追加到末尾，空文本删除该节，名称不分大小写），不带时整体替换；总长仍 ≤ 20000（`writeNotesSectionOp` 在事务里拼好再检查，超长拒绝不改）。不提供固定的笔记模板。
 
@@ -785,40 +800,51 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - **单个渠道**：新建渠道或新建、重建渠道对话时，`briefedSessionId` 置为 `null`。`briefOwed(ch, sessionState)` 在对话状态不是 `ok`，或该字段已定义且不等于 `sessionId` 时为真；旧存档缺字段且对话仍有效时视为已交。单个渠道补报不触发全体重报或开场回顾。
 - **全体补报**：新主对话在配置请求投递前清空所有未删除渠道的 `briefedSessionId`，配置轮跑过后置 `state.openingReviewOwed = true` 并尽快跑一轮；配置中已试跑交过全貌的不重复交。定时或手动轮开始前，`noteResume()` 若发现上轮时间非空且距今已达当前有效脚本间隔再加 `RESUME_BRIEF_MS`（24 小时），也清空这些字段并置开场标志。正常的一天一次不算暂停。停用渠道等重新启用才报。`machine` 不欠全貌。
 - **唤醒**：`overview` 优先于 `pending`、最短间隔和静默复查；内置对话渠道、配置试跑、手动自查也适用。请求从来源本身读取当前仍与用户有关的未结事项，不限脚本增量；有待处理内容时同批带上。成功或 `guard` 时把当时的渠道对话 id 记入 `briefedSessionId`，其他失败仍欠全貌。
-- **开场回顾**：`openingReviewOwed` 且 `reviewQuota(cfg) > 0` 时，用 `source: 'review'`、`opening: true` 汇总这一轮。等待脚本轮结束、没有 `briefRoundOwed`、`pendingRelays` 或 `kickoffPending`。因额度未交全貌时，调度器的内存标志 `briefRoundOwed` 让额度恢复后先补跑一轮。这里等的是轮次和回传，不要求每个失败渠道都成功。
-- 开场回顾仍受每日调用上限、主对话忙碌、用户活跃和失败退避限制，但不受当日已回顾次数、6 小时间隔及跳过发现后的休息日限制。跑过后照常写 `reviewAts`，清掉开场标志。`investigationsPerDay = 0` 时不开任何回顾，不清开场标志，也不阻止渠道补报。
+- **开场回顾/补课**：`openingReviewOwed` 且 `reviewQuota(cfg) > 0` 时，以 `source: 'review'`、`opening: true` 汇总。须等待所有到期渠道的补课成功，以及相关报告回传已可处理；单个渠道失败、额度不足或未启动都保留其补课待办，不记作成功、不清开场标志。只有整批补课成功且回顾成功完成，才写 `reviewAts` 并清除开场标志；失败保留待办，后续重试。开场回顾仍受每日份量上限、主对话忙碌和用户活跃限制，但不受当日已回顾次数及旧发现跳过休息日限制。`investigationsPerDay = 0` 时不开任何回顾，也不清开场标志或补课待办。
 
 ## 28. 同轮叫醒顺序（0.3）
 
-- `runRound` 先并发完成全部启用渠道的脚本和内置对话探测，再按同一时刻重新读取渠道，以 `channelWakeReason` 选出到期渠道。`wakeLimiter` 按 `agentConcurrency` 限流：试跑（`-Infinity`）优先于轮次队列；轮次中先欠全貌的，再其他到期渠道。各组内从没叫醒过的先，之后按 `lastWakeAt` 从早到晚；不打断已经开始的回合。手动单渠道自查不排这个队。
-- 排到时重读渠道并重算原因；已经有同渠道唤醒在跑就等它结束，不再重复启动。启动前再看额度、启用状态、是否还欠全貌及开始配置状态。失败但用过调用或调用数未知也算轮过，待处理内容保留；成功、`guard`、零调用失败、`busy` 与额度跳过对进度和计时的影响见 §7、§22、§27。
+- §29 的自动调度按渠道独立到期，不执行全渠道同步脚本轮。到期渠道启动位由 `wakeLimiter` 按 `agentConcurrency` 限流；试跑优先于自动队列，自动到期按欠全貌、最久未运行、稳定渠道 ID 排序并遵守持久化启动位。手动单渠道自查不排自动启动位；用户手动「立即检查」才可触发全局轮。
+- 排到时重读渠道并重算原因；已经有同渠道唤醒在跑就等它结束，不再重复启动。启动前再看额度、启用状态、是否还欠全貌及开始配置状态。失败但用过调用或调用数未知也记实际启动时间并保留待处理内容；成功、`guard`、零调用失败、`busy` 与额度跳过对计时的影响见 §7、§22、§27、§29。
 
-## 29. 自动调频、合批和归来补齐
+## 29. 自动调频、错峰与主对话工作时段
 
-下述规则只改变后台任务的时机，沿用 §27–28 的全貌、优先级及预算规则。不改变手动操作、DSH 自己的 `schedule`、模型工具集或 `td_config` 返回的基准值。没有夜间静默窗、紧急标记或按积压数量放行的分支。动态值、原因与剩余额度不写入模型上下文或工具返回。
+本节只规定自动后台工作的节奏，不改变手动操作、DSH 自己的 `schedule`、模型工具集或基准配置。脚本负责尽早发现；渠道负责合并理解来源变化；主对话统一处理报告、反馈、到期回顾与发现。工作时段允许连续多个相关模型回合，M 约束普通工作段起点，不代表模型轮数、步数或费用。预算阈值、公式和动态原因不写入模型上下文。
 
-### 信号和只读状态
+### 调频信号与间隔
 
-- 旧档缺 `lastUserSeenAt` 从加载时开始。任意会话的 `isOwnerMessage` 真人消息、点击、跳过、不感兴趣刷新该时间；不看会话 `updatedAt`。页面加载以及切回可见时 `POST /presence`，同一整点小时内重复上报不写盘，无周期上报。`awayDays` 是从该时间起的实际天数，可带小数。
-- `k = clamp(0.70 × 在场 × 活跃 × 接受度, 0.10, 1)`。在场为 `0.18 + 0.82 × 2^(-max(0,awayDays-0.5)/2.5)`；活跃为 `clamp(sqrt((u快+0.5)/2),0.65,1.35)`。
-- `paceRates` 保存全局与逐渠道的新报告率 `a`、有效变化率 `u`（条/天）。快慢两窗半衰期分别 3/14 天，按实际时间衰减，每次加 `ln(2)/半衰期`；全局初始 1.5，逐渠道初始 0。`changeDay`、`changedIds` 按本地日去重：每项新建或标题、详情、执行提示有变化最多计一次。仅核验、重排、关闭、照抄相关墓碑不计。内容差异是新信息的近似，不做语义分类。
-- 接受度为 `clamp(反馈 × 滞留,0.45,1.35)`。只算明确操作，点击、跳过、不感兴趣权重分别为 1、0.5、1.5，自操作时刻按 14 天半衰期衰减。反馈为 `clamp(3 × (2 + 点击权重)/(6 + 总权重),0.55,1.35)`。全局列表占用至少 2/3 且已展示条目中有超过一半展示过至少 4 天时，滞留从 1 线性降到全数滞留时的 0.75，否则为 1。
-- `GET /status` 返回 `pace`。`channelCheckHours` 为启用的普通渠道实际自查阈值均值（无普通渠道时用全局阈值）；`level` 从快到慢按 ≤4、≤8、≤16、≤30、>30 小时对应 5、4、3、2、1。`reason` 取对数偏离绝对值最大的因子：`absent_long`（至少 7 天）、`absent_short`、`low_feedback`、`busy_engaged`、`quiet_sources`、`queue_stale`、`noisy_channels`；偏离不足 0.01 时 `steady`。
+- 以用户本地日汇总最近 16 个完整日的使用覆盖 `d`：按 4 日分组，近期组权重由近及远为 1、1/2、1/4、1/8，组内取来过天数比例后归一化。未观察日用中性 `d=2/3`、每活跃日 1 次填充；安装后真实未访问日记 0。活跃日内打开 `n` 按相同权重计算；前台打开/回前台按小时去重，消息或点击只证明当天来过，隐藏页加载不计。日内缓和量 `f` 先按每天 `4^(1−n)` 计算，再按活跃日平均；无人时取 1。
+- 点击强度 `c` 为最近 28 个本地日首次真实点击条数/日，按 7 日半衰期衰减，零点击观察日计入；缺样本首两日各以 1/3 条/日补齐。`g=1/(1+3c)`。曝光点击率另按已实际展示的不同推荐诊断，不与 `c` 重复乘入。连续实际曝光但无点击的 `e=clamp((h−4)/6,0,1)`，`h` 是最近十个日历日自最后点击以来有推荐实际展示的天数；无曝光 `e=0`。e 仅放慢日常检查及普通主段，不影响回顾。
+- 每渠道成功探测日记录是否有去重新条目或实质内容变化。热度 `r=2^(−Δ/3)r旧+(1−2^(−Δ/3))×当天是否出新`，`Δ` 为有效观测日数，初始 `r=1`，静默度 `z=1−r`；失败、禁用、离线不作为空样本。无脚本渠道以成功渠道轮是否有实质新信息作代理。新 pending 立即按有消息分支，不等待周均热度恢复；失败不解释为用户冷淡，噪声按渠道独立计算。
+- 回顾独用 `cR`：最近 32 个完整本地日每条首次点击数/观察日数，不足 8 日以每日 1/8 条补足到 8 日；`hR=max(0,1−8cR)^2`。回顾不乘 e，不沿用发现连跳阶梯休息。
+- 设档位系数 `u=1.35/1/0.80`（节约/适中/勤快），`a=(1−d)^4`。自动间隔候选如下，单位为小时；脚本基准以分钟计，P 下限是渠道 `minWakeIntervalMin`（内置对话用其对话基准），Q 下限是自查基准，M/F 下限是相应配置基准，R 另受每日配额约束：
 
-### 分层间隔与合批
+|工作|自动候选间隔|自动范围|
+|---|---|---|
+|脚本 S|`u(1+.10f+.12g)(1+.2e)(1+.4z)+120a`|脚本基准至 72h|
+|有消息渠道 P|`u(8+f+2g)(1+.4e)+120a`|普通渠道最短间隔至 72h|
+|无消息渠道 Q|`u(12+1.6f+2g)(1+.4e)(1+4z)+120a`|自查基准至 168h|
+|主对话普通段 M|`u(14+2f+8g)(1+.25e)+168a`|自动合批至 168h|
+|回顾 R|`u(24+2f+12hR)+128a`|每日配额另限，间隔至 168h|
+|发现 F|`max(M,u(72+6f)+24a)`|发现基准至 720h|
 
-所有封顶值均取它与用户基准的较大者。以下间隔为最早可运行时间，实际检查排在到期后的脚本轮，仍受忙碌、停用与每日额度影响。
+- `paceOverrides` 是显式手调字段名数组，不以值是否等于预设值推断来源。手调字段直接采用用户值，不套自动公式或上下限；单项恢复移除该字段标记，切档确认/整档恢复清对应标记。旧记录无来源时仅能把偏离当前档预设值的字段识别为手调，同值历史无法还原。脚本、自查、内置对话与反馈手调值分别直接生效；`investigationsPerDay=N>0` 时手调 R 为 `24/N` 小时，0 关闭回顾。普通渠道默认 `minWakeIntervalMin=0` 不自动视为手调；内置对话/反馈手调 0 表示不额外等待；发现 0 只关闭周期发现、不关闭首次发现。反馈字段不替代 M；已到期手调主任务可提早开启工作段。
+- `GET /status` 的 `pace.effective` 新增 `mainWakeHours`、`reviewEveryHours`、`discoveryEveryHours`、`scriptIntervalRangeMin`、`channelPendingRangeHours`、`channelQuietRangeHours`、`paceMultiplier`；三个 Range 均为 `[min,max]`。保留 `scriptIntervalMin`、`channelCheckHours`、`reviewEveryDays`、`discoveryEveryDays` 作为兼容摘要。状态原因只描述可观测事实（低覆盖、曝光未点、冷渠道、预算等待等），不推断动机。下一轮时间取最早真实到期项。
 
-- 脚本按 `round(基准/√k)` 分钟，上限 240 分钟。`nextScriptRoundAt`、心跳、暂停判定共用该间隔。对话渠道按 `基准/k`，上限 48 小时；反馈按 `基准/k`，上限 24 小时，含不感兴趣时用原值。周期发现按 `round(基准/k)` 天，启用的 `machine` 有脚本时先将基准加倍，上限 30 天。周期关闭仍为 0，不影响首次发现。
-- `R=(a+2)/(u+2)`，`Δ=ln(R快/R慢)`。当全局 Δ>0.2 或渠道快窗 R>1.5 时，噪声系数 `n=1/clamp(1+max(0,Δ)+0.35×max(0,R-1.5),1,3)`，否则为 1。渠道因子为 `max(0.25,n × 2^-min(2,max(连续静默,连续失败)))`，有新报告或脚本恢复重置静默。自查按 `基准/(k × 渠道因子)`，普通待处理冷却按 `minWakeIntervalMin/n`，均上限 48 小时。
-- `k<0.5` 时，从 `lastChannelBatchAt` 起共用 `36 × (0.5-k)/0.4` 小时窗口，即使最短间隔为 0 也攒批。到期的渠道同轮检查；欠全貌不等窗口，自查满 48 小时不再等窗口。轮内自动报告暂存 `pendingRelays`，阻止中途冲刷；等入队完成后合并投递，超长分片也只唤醒一次，静默报告只注入。试跑、手动、主动问渠道和进行中的配置不参与。预算消耗达 75% 后暂停自动静默自查、无脚本自查和周期发现，硬上限不变。
-- §24 常规回顾使用发现型反馈单独计算 `k`（没有该类操作就用全局值）。`q=investigationsPerDay × k`，0 关闭；≥1.35 每天两次，≥0.60 每天一次，否则 `clamp(round(1/q),2,7)` 天一次，12 小时内在场且有到期线索时上限 4 天。与原发现型连续跳过间隔取较大值，不相乘。`reviewEveryDays` 在关闭时为 0。
+### 独立到期和错峰
 
-### 归来补齐
+- 取消自动全局轮；全局轮仅供用户手动「立即检查」。一分钟心跳只查询到期工作，不因 A 渠道脚本到期去运行 B 脚本或唤醒 C。每个带脚本渠道独立保存脚本到期 `lastScriptAtᵢ+Sᵢ` 与渠道处理到期 `lastWakeAtᵢ+(pending?Pᵢ:Qᵢ)`；自己的脚本提交新内容只重算自己的处理到期。无脚本普通渠道独立按 Q 到期，即使没有任何脚本也可自查。机器和内置对话渠道不空查，内置对话探测独立。补课、重启、欠概览均按渠道入队。改档用旧运行点和新间隔重算，不把所有时间戳重置到同一时刻；手动立即检查保留自动相位且至少满足最近一次实际运行的冷却。
+- 相位基于每渠道最近实际运行，不基于公共轮次。脚本首次可在自己的 S 周期内均匀错开；自动渠道对话每 15 分钟一个启动位。同刻到期按欠概览、最久未运行、稳定渠道 ID 排序，第 i 路从 `t0+15i` 分钟起步；不是每轮都额外加 i 个间隔。启动位持久化；重启或解禁时积压只跑一遍并继续分散，不追回漏掉的次数。遇忙不能提前记作已运行。手动/直接交互不排启动位。小幅稳定抖动可选，不替代启动位；本契约默认关闭。
+- 自动工作与预算配速共用单调虚拟钟：先确定手调/自动基准，再让渠道冷却、错峰位和新主段候选按 `paceMultiplier` 放慢后续自动开工；手调基准不被改写，多项条件取最晚到期。积压不清零，日内进度追平后恢复原速，不补发。脚本、用户直接操作和压缩空闲判断仍按真实时间；段内关联回合不插入软等待。 当日已用份量比例领先于本地日已过比例时，按差值 `x` 取 `1+3x²/(x²+0.25²)`，否则为 1；没有固定预留线。
 
-启用回顾时，在场记录相隔至少 24 小时，持久化一次 `catchUp={since,at,roundDone:false}`。下一可用心跳优先跑一轮脚本和合批检查。若同渠道检查已在进行，等待它的结果；忙碌、未开始或零调用失败的渠道放进 `retry` 等待补查，已花过调用的失败不反复补查。没有实际启动任何检查的批次不推进 `lastChannelBatchAt`。
+### 主对话报告与工作时段
 
-检查完成后沿用开场回顾等待回传，再以 `source:'review'` 汇总。`awayReports` 按 `channelId` 记录最近 40 条有内容的报告摘要（每条最多 480 字符），删除渠道时一并移除该渠道的摘要。补齐附上离开以来的摘要（按外部内容包裹）、现存条目、期间自动关闭的条目和待处理的用户反馈；成功后只移除这批已送达的反馈。仍有效的保留，过期的关闭，有后果则另写新行动；未点击不算拒绝，墓碑不复活。回合实际运行后清除标志及摘要；重复在场上报不重复安排。`investigationsPerDay=0` 时清除归来标志和已积累的摘要，关闭期间不再积累。
+- 普通非静默报告先进入持久队列，不能由单渠道或旁路 flush 直接唤醒主对话。第一份报告开始 30 分钟短收集，后续报告不延长。单独开普通段的候选时刻为 `max(首报+30min,上次普通段起点+M)`；R、F、反馈和已到期手调任务可加入或按其各自到期点开段。已有到期回顾可与普通段合并消费报告。无工作则不启动；新报告最多再短收集一次。
+- 段前收集窗口 `C=min(M/3,4h,预计到期渠道数×15min)`；窗口内优先处理本来已到期的报告，不重查已查过来源、不压住待办。开段取队列快照并按关联事项/来源分组，优先急件、积压反馈和变化，再在同一上下文处理相关追问、回顾和发现；允许同段连续多轮。新普通报告进入下一批，不续命当前段。只确认已成功处理的 ID；忙碌、停机、额度不足或上下文容量不足时保留未处理组，避免整批重放。回顾任务失败时不确认其报告/反馈，不写完成时间或下一次间隔；逐条反馈都要保留原因，并列出标题链接点击距今时长（从点击时间计算）。结束后持久化普通段起点、最近段结束时间与未确认工作；服务重启恢复队列，不补跑错过的周期。
+- 急件只接受 `relay.urgent` 结构化标记，并须附依据、关联原件及已知截止时间；普通转发或来源自称紧急不获得调度权。段外急件立即开工，不等待 30 分钟收集或压缩；仍受用户直接交互让行及用量限制。只处理急件相关工作，不顺带做整套深挖，且不重置普通 M。同批 `relay.background` 内容仅作印象与深挖线索，跟随其他普通工作/回顾交付，急件优先。急件不能消除上游脚本/渠道检测延迟，也不承诺实时提醒。
+- 主对话不做作息对齐、不学习打开高峰、不调相位。仅在有效前台打开时记录「打开时刻−上次实际发布一批新结果完成时刻」；无结果记未知。空跑、压缩、失败和仅刷新元数据不更新发布时刻。
+- 不设置强制段间空档 G，也不在每段开工前压缩。只有主对话空闲达到 `idleCompactMin`（默认 50 分钟）、缓存仍热且预计下一次唤醒晚于上次活动后 1 小时（厂商缓存过期），且达到原有压缩阈值时，才考虑主动压缩；阈值仅按对话消息计算（`messageTokens/(contextWindow-systemTokens-toolsTokens)` 与 `compactMinTokens` 对 `messageTokens`），分项取不到时回退整段。否则不压缩。未压缩时保留原文上下文，精度更高。运行中的段不由插件主动压缩；宿主自动/用户手动压缩仍可发生。急件不等待压缩。
+- 所有日汇总、打开/曝光/点击及每日回顾配额共用明确的用户 IANA 时区；未确认时回退宿主时区并标示。跨 DST 使用下个本地午夜，不按固定 24 小时推进；M 和渠道冷却仍按绝对经过时间。切换时区保留旧日账时区标签，从约定切换点生效，过渡日沿用已花额度。日配额恢复只恢复资格，不触发开工；保留相位、队列年龄和在途工作，不补跑每个错过周期。
 
 ## 30. 累积档：来源和工具缺口
 
@@ -847,7 +873,8 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 **观测**。`GET /items` 不算真实可见。`POST /items/:id/observe` 三档均处理本地显示和反馈；只有 2、3 档计入遥测。格式错 400，未知条目 404：
 
 - `{action:'seen'}`：前台、露出至少一半且连续至少一秒；`shownDays`、发现型日曝光按条按天去重，`seen_count` 计有效可见上报次数。遥测 `shownDays` 从当前开启档的观察记录独立累计，不读取本地生命周期总天数。2↔3 切档仅续带未发送里程碑，不携带旧身份或观察记录；关闭清空。
-- `{action:'link_click'}`：只报标题链接直点，不附网址或会话标识。首次为活动条目排一条反馈，不改变条目状态，不计作点开。
+- `{action:'link_click'}`：只报标题链接直点，不附网址或会话标识。首次为活动条目排一条反馈，不改变条目状态，不计作点开。2、3 档日包 `link_clicks` 仍按卡按日去重，`title_link_clicks` 累计每次直点。
+- `POST /items/:id/click` 以跳转前已打开的来源会话 `blank` 区分新对话页和已有对话，只在首次成功点击计入 2、3 档日包 `clicks_new_chat` 或 `clicks_existing_chat`。缺失或未知不计，不按落地会话推测。新增遥测只传计数，不传页面逐条记录、会话标识或链接打开时间。
 - `{action:'detail',detail_time}`：详情浮层实际打开的累计时长，按秒 `<1`、`[1,3)`、`[3,10)`、`≥10` 分别为 `lt_1s`、`1_3s`、`3_10s`、`gte_10s`；保留最大档，未看为 `none`。
 - `{action:'sent',sent:true,sent_delay,sent_chars_added?,sent_chars_removed?}`：点开后该会话下一次发送，不限时。按秒 `<30`、`[30,120)`、`[120,300)`、`≥300` 分别为 `lt_30s`、`30s_2m`、`2_5m`、`gte_5m`，未发为 `not_sent`。增删字符数是本机比较所得非负整数，无法比较记 `unknown`。不接收原文。未封包时合入点击行；原包已封则用 `late_send` 补记分类、增删数与耗时，不重复计点击。
 
@@ -866,7 +893,8 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 **日包**。插件数据目录的 `telemetry.json` 原子保存待发日包、计数、安装节点和本地关联信息。以系统自然日为界，启动和每五分钟检查，次日用原生 fetch 向 `https://eu.i.posthog.com/batch/` 发送 gzip JSON。按未压缩体积 512 KiB 拆片，首片带总计，记录已发片数；失败保留，至少一小时后再试。只发送以下两种事件，每条 `$process_person_profile:false`、`$geoip_disable:true`，不上传条目、渠道、工作区、会话 ID 或任意命令参数。
 
 - `td_milestone`：`install`、`models_set`、`main_created`、`setup_success`、`setup_failed`、`first_seen`、`first_click`、`level_changed` 各一次，附插件与宿主版本、系统、语言、档位及失败码。
-- `td_day_bundle`：日期、版本环境、档位、模型族白名单（非公开组合归 `custom`）、强度、日预算、每日回顾次数、插件状态、调频等级及原因、离开天数、发现型看到/点击/👎、调用和错误、`calls_by_origin`、token 桶、保护触发与预算触顶、脚本失败、被拦命令分类。另计回顾调用数（`regular/opening/catch_up`）、回顾中主动询问渠道次数、步数/时长保护、75% 实际限流、主对话压缩、队列丢弃增量、跨工作区开会话失败和列表满拒绝数。
+- `td_day_bundle.properties.schema`：日包数据格式版本（整数，当前为 `1`），未分片时和每个分片均携带，里程碑不带。日包字段名或含义变更时递增，与插件和 DSH 版本无关；缺失表示未标版本的旧日包。
+- `td_day_bundle`：日期、版本环境、档位、模型族白名单（非公开组合归 `custom`）、勤快偏好、每日份量上限、每日回顾次数、插件状态、调频等级及原因、离开天数、发现型看到/点击/👎、调用和错误、`calls_by_origin`、token 桶、保护触发与预算触顶、脚本失败、被拦命令分类。另计回顾调用数（`regular/opening/catch_up`）、回顾中主动询问渠道次数、步数/时长保护、主对话压缩、队列丢弃增量、跨工作区开会话失败和列表满拒绝数。
 - `channels[]`：类别、公开图标和工具族、工具范围、启停和启用来源、脚本有无、shell、当日失败与近七日报告/其中空转/条目数。`items[]`：分类、图标、产生环节、渠道类别、范围、跨区、锚点有无、同锚点复推、是否来自线索、链接类型及直点、展示天数/存续天数/距核实天数桶（0、1、2–3、4–7、8+）、真实可见次数、详情时长、结局、发送和原因。
 - 条目永不过期。`active_snapshot` 取当日最后快照，按创建起第几天（1、2–3、4–7、8+）× trigger × action 计数；另计真看到过但未行动（不含直点链接）、满七天从未真看到的活动条目。只在实际结束时写结局。
 - 线索统计新建（主对话/渠道）、积压、池满和关闭结果；接入卡统计未出卡、已达目击门槛（不扣冷却）、已出卡未见。`gaps[]` 记录卡片结局、动作、目击数、首次目击到出卡的整天数。仅 3 档记录 `clean_status`：`no_text/no_model/error/invalid_json/invalid_output/success`。

@@ -34,7 +34,7 @@ export function baseline(config, statusString) {
     channel_model: modelFamily(cfg.channelModel),
     intensity: INTENSITIES.includes(cfg.intensity) ? cfg.intensity : 'unknown',
     investigations_per_day: integer(cfg.investigationsPerDay, 0, 2),
-    budget_daily: integer(cfg.budgetDaily, 0, 100000),
+    budget_units: integer(cfg.budgetUnits, 0, 5_000_000_000),
     status: statusString,
   })
 }
@@ -48,7 +48,7 @@ export function baselineWhitelist(row) {
     channel_model: model(row.channel_model),
     intensity: INTENSITIES.includes(row.intensity) ? row.intensity : 'unknown',
     investigations_per_day: integer(row.investigations_per_day, 0, 2),
-    budget_daily: integer(row.budget_daily, 0, 100000),
+    budget_units: integer(row.budget_units, 0, 5_000_000_000),
     status: STATUSES.includes(row.status) ? row.status : 'unknown',
   }
 }

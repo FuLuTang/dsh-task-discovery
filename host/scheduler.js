@@ -6,9 +6,10 @@
 import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational, runsScriptRounds } from './core/config-schema.js'
-import { isScriptRoundDue, nextScriptRoundAt, channelWakeReason, deliveryDecision, discoveryDecision, reviewDecision, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS } from './core/due.js'
-import { canStartWake, systemTzOffset, dailyStatus } from './core/budget.js'
-import { HOUR } from './core/util.js'
+import { advanceClock, windowPlan, channelWakeReason, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS, probes, channelProbeAt, earliestProbeAt } from './core/due.js'
+import { canStartWake, systemTzOffset, localDateKey } from './core/budget.js'
+import { HOUR, MINUTE } from './core/util.js'
+import { recordSupply } from './core/pace.js'
 import { buildStdin, evaluateRun, foldRunResult, applyRoundOutcome, mergeAnchorStates, mergePending, MAX_OUTPUT_BYTES } from './core/script-io.js'
 import { activeAnchors, applyAnchorStates, kindStats, KIND_STATS_DAYS } from './core/events.js'
 import { buildMainWakeContext } from './core/wake.js'
@@ -28,6 +29,10 @@ import * as ops from './ops.js'
 /** @typedef {import('./store.js').Store} Store */
 
 export const HEARTBEAT_MS = 60_000
+// Approximate provider prefix-cache lifetime since the last main turn.
+const CACHE_LIFETIME = HOUR
+// Spread automatic model starts, not script execution. Only manual rounds sweep all channels.
+const CHANNEL_SLOT = 15 * MINUTE
 /** Back-off after a failed (not busy) main delivery / discovery, in-memory only. */
 export const DELIVERY_RETRY_MS = 15 * 60_000
 export const DISCOVERY_RETRY_MS = 60 * 60_000
@@ -181,15 +186,10 @@ export function createScheduler(deps) {
   const setIv = deps.setInterval ?? ((fn, ms) => setInterval(fn, ms))
   const clearIv = deps.clearInterval ?? ((h) => clearInterval(h))
   const pace = () => ops.currentPace(store, config.get(), now(), tz)
-  const reserveBudget = () => {
-    const limit = config.get().budgetDaily
-    const calls = dailyStatus(store.getState().usage, limit, now(), tz).calls
-    if (calls < limit * 0.75) return false
-    if (calls < limit) {
-      try { deps.telemetry?.count?.('reserve_throttled') } catch { /* do not affect scheduling */ }
-    }
-    return true
-  }
+  const zone = () => config.get().timeZone || tz
+  let clock = store.getState().paceClock
+  const elapsed = () => advanceClock(clock, now(), clock?.rate ?? 1).elapsed
+  const localState = (s, id) => s.paceRates.channels[id] ??= {}
   /**
    * Runtime guard of channel scripts: the allowlist and the PATH shims are
    * written before each run; the environment makes Node, Python and shimmed
@@ -221,15 +221,12 @@ export function createScheduler(deps) {
   /** Per-channel serialization of script runs. @type {Map<string, Promise<unknown>>} */
   const channelLocks = new Map()
   let deliveryRetryAt = 0
-  let discoveryRetryAt = 0
-  let reviewRetryAt = 0
   /** Models unavailable at the last heartbeat (null: not looked yet); a change is logged once. @type {boolean|null} */
   let modelsDown = null
   let kickoffRetryAt = 0
   /** Wakes running or queued per channel: a round waits for one in flight instead of starting another. @type {Map<string, Promise<any>>} */
   const wakesInFlight = new Map()
-  /** An overview was skipped for the daily cap: a round runs as soon as wakes are allowed again, before the opening review. */
-  let briefRoundOwed = false
+  let windowActive = false
 
   const log = (/** @type {'info'|'warn'|'error'} */ level, /** @type {string} */ msg, /** @type {unknown} */ err) => {
     const text = err === undefined ? msg : `${msg}: ${/** @type {any} */ (err)?.stack ?? /** @type {any} */ (err)?.message ?? err}`
@@ -377,9 +374,9 @@ export function createScheduler(deps) {
       for (const r of results) next = foldRunResult(next, r.scriptId, r.evaluation, r.at)
       const outcome = applyRoundOutcome(next, { anyFailed: results.some((r) => !r.evaluation.ok) })
       tx.putChannel(outcome)
-      if (ch.failStreak && !outcome.failStreak) {
-        const local = tx.state.paceRates.channels[channelId]
-        if (local) local.quiet = 0
+      if (results.length && results.every(r => r.evaluation.ok)) {
+        const fresh = outcome.pending.some(item => !ch.pending.some(old => old.externalId && old.externalId === item.externalId && old.text === item.text))
+        recordSupply(tx.state, channelId, tx.now, fresh, zone())
       }
       const anchors = mergeAnchorStates(results.filter((r) => r.evaluation.ok).map((r) => r.evaluation.anchors))
       if (Object.keys(anchors).length) {
@@ -401,6 +398,7 @@ export function createScheduler(deps) {
       await store.transact((tx) => {
         const c = tx.getChannel(CONVERSATION_CHANNEL_ID)
         if (!c) return
+        recordSupply(tx.state, c.id, tx.now, items.length > 0, zone())
         if (items.length) tx.putChannel({ ...c, pending: mergePending(c.pending, items) })
         if (Object.keys(states).length) {
           const res = applyAnchorStates({ events: tx.events(), channelId: CONVERSATION_CHANNEL_ID, anchors: states, lists: tx.state.lists, now: tx.now })
@@ -415,31 +413,27 @@ export function createScheduler(deps) {
   // -------------------------------------------------------------------------
   // Channel wakes
 
-  /**
-   * Compact the main conversation when agents.compactMainIfDue says so (the
-   * one place that decides). Before a wake (load) it is brought into memory
-   * first, no model call, so its size can be read; the idle check only looks
-   * at a main conversation already in memory. A load failure only warns.
-   * @param {{load:boolean}} opts
-   */
-  async function compactMain({ load }) {
+  // Keep the higher-fidelity original whenever possible. A cheap summary only
+  // pays off while the prefix is still warm and main won't reuse it in time.
+  async function compactMain() {
     const m = agents.mainStatus()
-    if (!m.exists || (!load && !m.live)) return
-    let agent
-    try {
-      agent = await agents.ensureMainLive()
-    } catch (err) {
-      log('warn', 'loading the main conversation failed', err)
-      return
-    }
-    await agents.compactMainIfDue(agent)
+    if (!m.exists || !m.live || !m.idle) return
+    const state = store.getState()
+    const cfg = config.get()
+    const last = state.mainLastActivityAt
+    if (last == null || now() - last < cfg.idleCompactMin * MINUTE || now() >= last + CACHE_LIFETIME) return
+    const expiry = last + CACHE_LIFETIME
+    const allowed = canStartWake({ usage: state.usage, config: cfg, now: now(), tz, manual: false })
+    if (state.kickoffPending || ((allowed.allowed || allowed.resetsAt <= expiry) && (state.catchUp ||
+      windowPlan({ state, cfg, now: expiry, clock: advanceClock(clock, expiry, 1).elapsed, tz: zone(), pace: pace(), openingReady: true })))) return
+    const agent = await agents.ensureMainLive()
+    if (!windowActive && store.getState().mainLastActivityAt === last) await agents.compactMainIfDue(agent, { idleCheck: true })
   }
 
   /**
    * Wake one channel conversation. Callers have checked that the plugin is
    * operational (main conversation present). A busy main conversation or a
-   * user active there does not hold channels back: their reports are steered
-   * in at the next step (revision 4).
+   * user active there does not hold channels back: their reports wait in the queue.
    * @param {string} channelId
    * @param {'pending'|'self-check'|'no-script'|'overview'} reason
    * @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean, batch?:boolean}} opts
@@ -463,7 +457,6 @@ export function createScheduler(deps) {
   /** @param {string} channelId @param {'pending'|'self-check'|'no-script'|'overview'} reason @param {{signal:AbortSignal, manual:boolean, duringKickoff?:boolean, batch?:boolean}} opts */
   async function wakeChannelNow(channelId, reason, { signal, manual, duringKickoff = false, batch = false }) {
     if (signal.aborted || !wakeAllowed(manual)) {
-      if (reason === 'overview') briefRoundOwed = true
       return { skipped: 'budget' }
     }
     const ch = store.getChannel(channelId)
@@ -475,6 +468,7 @@ export function createScheduler(deps) {
     if (!duringKickoff && store.getState().kickoffPending) return { busy: true }
     // One wake carries at most PENDING_ITEMS_MAX items (all of them are shown);
     // the rest stay for the next wake.
+    const startedAt = elapsed()
     const pending = ch.pending.slice(0, PENDING_ITEMS_MAX)
     const anchors = store.listEvents()
       .filter((e) => e.status === 'active' && e.channelId === channelId && e.anchor)
@@ -490,11 +484,20 @@ export function createScheduler(deps) {
     await store.transact((tx) => {
       const c = tx.getChannel(channelId)
       if (!c) return
+      if (res?.ok || res?.stopped === 'guard' || res?.calls !== 0) {
+        localState(tx.state, channelId).wake = startedAt
+        if (!manual && !duringKickoff) tx.state.lastSlot = startedAt
+      }
       // A guard-stopped turn spent its calls and its text went to the main conversation as a quiet report: the batch counts as delivered.
       // An overview that ran records the conversation that gave it (the channel's conversation as it is now).
       if (res?.ok || res?.stopped === 'guard') tx.putChannel({ ...c, pending: removeDelivered(c.pending, pending), lastWakeAt: t, lastActivityAt: t, failStreak: res.ok ? 0 : c.failStreak + 1, ...(reason === 'overview' ? { briefedSessionId: c.sessionId } : {}) })
       // Keep the batch and any overview owed, but rotate failed attempts unless no call was spent.
       else tx.putChannel({ ...c, lastWakeAt: res?.calls === 0 ? c.lastWakeAt : t, failStreak: c.failStreak + 1 })
+      const catchUp = tx.state.catchUp
+      if (res?.ok && catchUp?.retry) {
+        catchUp.retry = catchUp.retry.filter(id => id !== channelId)
+        catchUp.roundDone = !catchUp.retry.length
+      }
     })
     if (!res?.ok) log('warn', `channel ${channelId} wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
     return res
@@ -503,85 +506,77 @@ export function createScheduler(deps) {
   // -------------------------------------------------------------------------
   // Rounds
 
-  /** @param {{manual:boolean}} opts */
+  const enabledChannels = () => store.listChannels().filter(c => c.enabled && !c.deleted)
+
+  // A probe never resets another channel's due time. Only manual runs sweep all.
+  function probeAt(ch, p) {
+    return channelProbeAt(ch, store.getState(), p, now())
+  }
+
+  function dueChannel(ch, p, manual) {
+    const local = manual ? { ...config.get(), minWakeIntervalMin: ch.minWakeIntervalMin } : p.localPace(ch)
+    const last = manual ? ch.lastWakeAt : store.getState().paceRates.channels[ch.id]?.wake ?? ch.lastWakeAt
+    const createdAt = manual ? ch.createdAt : ch.createdAt - (now() - elapsed())
+    const reason = channelWakeReason({ ...ch, createdAt, lastWakeAt: last, minWakeIntervalMin: local.minWakeIntervalMin },
+      { ...local, now: manual ? now() : elapsed(), briefOwed: owesBrief(ch) })
+    if (!reason) return null
+    const gap = reason === 'pending' ? (ch.builtin === 'conversation' ? local.conversationWakeHours * HOUR : local.minWakeIntervalMin * MINUTE) : local.quietWakeHours * HOUR
+    return { id: ch.id, reason, at: last == null ? -Infinity : last + gap }
+  }
+
   async function runRound({ manual }) {
     const signal = lifetime.signal
-    const cfg = config.get()
-    const catchUp = store.getState().catchUp
-    const returning = catchUp && !catchUp.roundDone && cfg.investigationsPerDay > 0
-    const retry = !manual && returning && catchUp.retry
-    if (!retry) await store.transact((tx) => {
-      tx.state.lastScriptRoundAt = tx.now
-    }, { silent: true })
-    const channels = store.listChannels().filter((c) => c.enabled && !c.deleted)
-    const withScripts = retry ? [] : channels.filter((c) => c.scripts.length > 0)
-    const sandboxOk = withScripts.length > 0 && await runScript.available()
-    // Rank the whole round together so a fast or scriptless channel cannot spend
-    // the daily cap before the other channels even enter the queue.
-    const [scriptResults] = await Promise.all([
-      runPool(withScripts, cfg.scriptConcurrency, (c) => runChannelScriptsInternal(c.id, { signal, sandboxOk })),
-      !retry && probeConversation().catch((err) => log('warn', 'conversation probe failed', err)),
-    ])
-    for (const r of scriptResults) if (!r.ok) log('warn', 'channel script job failed', r.error)
-    if (signal.aborted || !operational()) return
-    const t = now()
+    const channels = enabledChannels()
     const p = pace()
-    const batch = !manual && Boolean(returning || p.windowHours > 0)
-    const last = store.getState().lastChannelBatchAt
-    const waiting = batch && !returning && last != null && t - last < p.windowHours * HOUR
-    const roundReason = (/** @type {TdChannel} */ ch, at = now()) => {
-      const local = manual ? { ...cfg, minWakeIntervalMin: ch.minWakeIntervalMin } : p.localPace(ch)
-      const reason = channelWakeReason({ ...ch, minWakeIntervalMin: local.minWakeIntervalMin }, { ...local, now: at, briefOwed: owesBrief(ch) })
-      if (reason === 'overview' || manual || !reason) return reason
-      if (reason === 'pending') {
-        const since = ch.lastWakeAt ?? ch.pending[0].at
-        return waiting && at - since < 48 * HOUR ? null : reason
-      }
-      // Share a window, but never postpone a quiet check past its two-day ceiling.
-      if (waiting && at - (ch.lastWakeAt ?? ch.createdAt) < 48 * HOUR) return null
-      if (reserveBudget()) return null
-      return reason
+    const dueScripts = channels.filter(c => probes(c) && (manual || probeAt(c, p) <= now()))
+    if (manual || dueScripts.length) {
+      await store.transact(tx => {
+        if (tx.state.lastScriptRoundAt != null) localState(tx.state, CONVERSATION_CHANNEL_ID).scriptAt ??= tx.state.lastScriptRoundAt
+        tx.state.lastScriptRoundAt = tx.now
+        for (const c of dueScripts) localState(tx.state, c.id).scriptAt = tx.now
+      }, { silent: true })
+      const sandboxOk = dueScripts.some(c => c.scripts.length) && await runScript.available()
+      const results = await runPool(dueScripts, config.get().scriptConcurrency, c => c.builtin === 'conversation'
+        ? probeConversation() : runChannelScriptsInternal(c.id, { signal, sandboxOk }))
+      for (const r of results) if (!r.ok) log('warn', 'channel script job failed', r.error)
     }
-    const due = []
-    for (const { id } of channels) {
-      if (retry && !retry.includes(id)) continue
+    if (signal.aborted || !operational() || store.getState().kickoffPending) return
+    const s = store.getState()
+    if (!manual && (!wakeAllowed(false) || elapsed() - (s.lastSlot ?? -Infinity) < CHANNEL_SLOT)) return
+    const active = enabledChannels()
+    const candidates = active.map(ch => dueChannel(ch, p, manual)).filter(Boolean)
+    // Freeze the return backlog once. Spending a slot isn't delivery; a failed
+    // channel stays owed even though its normal cooldown has already started.
+    const returning = s.catchUp && !s.catchUp.roundDone
+    const owed = new Set(returning ? s.catchUp.retry ?? [...candidates.map(c => c.id), ...wakesInFlight.keys()] : [])
+    if (returning) {
+      for (const id of owed) {
+        const ch = active.find(c => c.id === id)
+        const reason = ch && requestedWakeReason(ch)
+        if (!reason) owed.delete(id)
+        else if (!candidates.some(c => c.id === id)) candidates.push({ id, reason, at: elapsed() })
+      }
+      await store.transact(tx => {
+        const pending = tx.state.catchUp
+        if (pending?.at !== s.catchUp.at) return
+        pending.retry = (pending.retry ?? [...owed]).filter(id => owed.has(id))
+        pending.roundDone = !pending.retry.length
+      }, { silent: true })
+    }
+    const windowIn = (s.mainSlot ?? -Infinity) + p.status.effective.mainWakeHours * HOUR - elapsed()
+    const collecting = windowIn <= Math.min(4 * HOUR, candidates.length * CHANNEL_SLOT, p.status.effective.mainWakeHours * HOUR / 3)
+    const priority = x => owed.has(x.id) ? 3 : x.reason === 'overview' ? 2 : Number(collecting && x.reason === 'pending')
+    candidates.sort((a, b) => priority(b) - priority(a) || a.at - b.at || a.id.localeCompare(b.id))
+    const run = ({ id }, rank) => wakeLimiter.run(async () => {
       const ch = store.getChannel(id)
-      if (!ch) continue
-      const reason = roundReason(ch, t)
-      if (reason) due.push({ id, reason, lastWakeAt: ch.lastWakeAt ?? Number.MIN_SAFE_INTEGER })
+      const reason = ch && (store.getState().catchUp?.retry?.includes(id) ? requestedWakeReason(ch) : dueChannel(ch, p, manual)?.reason)
+      if (reason) await wakeChannel(id, reason, { signal, manual })
+    }, rank)
+    if (manual) await Promise.allSettled(candidates.map(run))
+    else for (const [rank, candidate] of candidates.entries()) {
+      await run(candidate, rank)
+      if (store.getState().lastSlot !== s.lastSlot || !wakeAllowed(false)) break
     }
-    // Owed overviews first; within each group never woken first, then oldest wake.
-    due.sort((a, b) => Number(b.reason === 'overview') - Number(a.reason === 'overview') || a.lastWakeAt - b.lastWakeAt)
-    if (batch && due.length) agents.beginRelayBatch()
-    const deferred = []
-    let ran = false
-    try {
-      await Promise.allSettled(due.map(({ id }, rank) =>
-        wakeLimiter.run(async () => {
-          // A trial may have handled this channel while it was queued.
-          const ch = store.getChannel(id)
-          const reason = ch && roundReason(ch)
-          if (!reason) return
-          const outcome = await wakeChannel(id, reason, { signal, manual, batch })
-          const joined = outcome?.skipped === 'in-flight'
-          const result = joined ? outcome.result : outcome
-          if (result?.ok || result?.stopped === 'guard' || result?.calls > 0) {
-            if (!joined) ran = true
-          } else if (result?.skipped !== 'gone' && result?.skipped !== 'done') deferred.push(id)
-        }, rank).catch((err) => {
-          deferred.push(id)
-          log('warn', `channel ${id} wake job failed`, err)
-        })))
-    } finally {
-      if (batch && due.length) await agents.endRelayBatch()
-    }
-    if (!signal.aborted && (ran || returning)) await store.transact(tx => {
-      if (!waiting && ran) tx.state.lastChannelBatchAt = t
-      if (returning && tx.state.catchUp?.at === catchUp.at && !tx.state.kickoffPending) {
-        tx.state.catchUp.roundDone = !deferred.length
-        tx.state.catchUp.retry = deferred
-      }
-    }, { silent: true })
   }
 
   /** A round was asked for while one was running: run one more right after it. */
@@ -634,10 +629,12 @@ export function createScheduler(deps) {
    * ordinary review of the day does not slip in ahead of the reports.
    */
   async function noteResume() {
-    const prev = store.getState().lastScriptRoundAt
-    // Missed by more than a day beyond the schedule (a daily round interval is not a pause).
-    if (prev === null || now() - prev < pace().status.effective.scriptIntervalMin * 60_000 + RESUME_BRIEF_MS) return
-    await store.transact((tx) => askForPictures(tx), { silent: true })
+    const s = store.getState()
+    const previous = s.lastHeartbeatAt ?? s.lastScriptRoundAt
+    const allowance = s.lastHeartbeatAt == null ? config.get().scriptIntervalMin * MINUTE : 0
+    if (previous != null && now() - previous > RESUME_BRIEF_MS + allowance) {
+      await store.transact(tx => { askForPictures(tx); tx.state.lastHeartbeatAt = tx.now }, { silent: true })
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -658,154 +655,84 @@ export function createScheduler(deps) {
   const wakeContextFor = (feedback) =>
     buildMainWakeContext({ state: store.getState(), eventsById: store.eventsMap(), channels: [], dshWorkspaces: [], now: now(), feedback })
 
-  async function maybeDeliver() {
-    const t = now()
-    if (t < deliveryRetryAt) return false
-    const s = store.getState()
-    if (!s.feedbackQueue.length) return false
+  async function runWindow() {
     const cfg = config.get()
-    const main = mainBlocked()
-    const d = deliveryDecision({
-      feedbackCount: s.feedbackQueue.length,
-      mainLastWakeAt: s.mainLastWakeAt,
-      feedbackWakeHours: pace().feedbackWakeHours,
-      mainBusy: main.busy,
-      mainLastUserMessageAt: main.lastUserMessageAt,
-      userActiveWindowMin: cfg.userActiveWindowMin,
-      now: t,
-      wakeAllowed: wakeAllowed(false),
-    })
-    if (!d.deliver) return false
-    const feedback = [...s.feedbackQueue]
-    const wakeContext = wakeContextFor(feedback)
-    await compactMain({ load: true })
-    let res
-    try {
-      res = await agents.deliverToMain({ source: 'feedback', wakeContext, firstDiscovery: false, signal: lifetime.signal })
-    } catch (err) {
-      res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
+    const blocked = () => {
+      const main = mainBlocked()
+      return main.busy || (main.lastUserMessageAt != null && now() - main.lastUserMessageAt < cfg.userActiveWindowMin * MINUTE)
     }
-    if (res?.ok) {
-      const at = now()
-      await store.transact((tx) => {
-        tx.state.feedbackQueue = remainingFeedback(tx.state.feedbackQueue, feedback)
-        tx.state.mainLastWakeAt = at
-        tx.state.mainLastActivityAt = at
-      })
-    } else if (res?.stopped !== 'busy') {
-      deliveryRetryAt = now() + DELIVERY_RETRY_MS
-      log('warn', `delivery to main failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
-    }
-    return true
-  }
-
-  async function maybeDiscover() {
-    const t = now()
-    if (t < discoveryRetryAt) return false
+    if (now() < deliveryRetryAt || !wakeAllowed(false) || blocked()) return
+    await agents.waitForRelays()
     const s = store.getState()
-    const cfg = config.get()
-    if (s.firstDiscoveryDone && !cfg.discoveryIntervalDays) return false
-    const d = discoveryDecision({ firstDiscoveryDone: s.firstDiscoveryDone, lastDiscoveryAt: s.lastDiscoveryAt, discoveryIntervalDays: pace().status.effective.discoveryEveryDays, now: t })
-    if (!d.due || !wakeAllowed(false)) return false
-    const main = mainBlocked()
-    if (main.busy) return false
-    if (main.lastUserMessageAt !== null && t - main.lastUserMessageAt < cfg.userActiveWindowMin * 60_000) return false
-    if (s.firstDiscoveryDone && reserveBudget()) return false
-    const wakeContext = wakeContextFor([])
-    await compactMain({ load: true })
-    let res
+    const openingReady = !roundJob && !wakesInFlight.size && (!s.openingReviewOwed || !enabledChannels().some(owesBrief))
+    const plan = windowPlan({ state: s, cfg, now: now(), clock: elapsed(), tz: zone(), pace: pace(), openingReady })
+    if (!plan) return
+    windowActive = true
     try {
-      res = await agents.deliverToMain({ source: 'discovery', wakeContext, firstDiscovery: d.reason === 'first', signal: lifetime.signal })
-    } catch (err) {
-      res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
-    }
-    if (res?.ok) {
-      const at = now()
-      await store.transact((tx) => {
-        tx.state.firstDiscoveryDone = true
-        tx.state.lastDiscoveryAt = at
-        tx.state.mainLastWakeAt = at
-        tx.state.mainLastActivityAt = at
-      })
-    } else if (res?.stopped !== 'busy') {
-      discoveryRetryAt = now() + DISCOVERY_RETRY_MS
-      log('warn', `discovery wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
-    }
-    return true
-  }
-
-  /**
-   * Review wake (reviewDecision): up to reviewQuota(config) times a day the
-   * main agent looks over the user, the channels and the leads, also when no
-   * lead is open. The times of the last reviews are kept in state.reviewAts.
-   */
-  async function maybeReview() {
-    const t = now()
-    if (t < reviewRetryAt || !wakeAllowed(false)) return false
-    const s = store.getState()
-    const cfg = config.get()
-    if (!cfg.investigationsPerDay) return false
-    const reviewAts = Array.isArray(s.reviewAts) ? s.reviewAts.filter((x) => typeof x === 'number') : []
-    const main = mainBlocked()
-    const { quota, days } = pace().review
-    const catchUp = quota && s.catchUp
-    if (catchUp && !catchUp.roundDone) return false
-    // Opening review of a fresh start; switched off with the reviews themselves.
-    const opening = Boolean(s.openingReviewOwed || catchUp) && quota > 0
-    const d = reviewDecision({
-      quota,
-      reviewAts,
-      mainBusy: main.busy,
-      mainLastUserMessageAt: main.lastUserMessageAt,
-      userActiveWindowMin: cfg.userActiveWindowMin,
-      now: t,
-      tz,
-      intervalDays: days,
-      opening,
-      reportsComing: roundJob !== null || briefRoundOwed || (s.pendingRelays ?? []).length > 0 || Boolean(s.kickoffPending),
-    })
-    if (!d.due) return false
-    await compactMain({ load: true })
-    const review = {
-      gaps: await ops.reviewGapsOp(store),
-      leads: store.listLeads().filter((l) => l.status === 'open'),
-      channels: store.listChannels().filter((c) => !c.deleted),
-      kindStats: kindStats(store.listEvents(), t),
-      kindStatsDays: KIND_STATS_DAYS,
-      opening,
-      ...(catchUp && { catchUp: {
-        since: catchUp.since,
-        reports: (s.awayReports ?? []).filter(r => r.at >= catchUp.since),
-        active: store.listEvents().filter(e => e.status === 'active'),
-        closed: store.listEvents().filter(e => e.status === 'invalid' && e.statusReason !== 'closed-by-user' && e.statusAt >= catchUp.since),
-      } }),
-    }
-    const feedback = catchUp ? [...s.feedbackQueue] : []
-    let res
-    try {
-      res = await agents.deliverToMain({ source: 'review', review, wakeContext: wakeContextFor(feedback), signal: lifetime.signal })
-    } catch (err) {
-      res = { ok: false, stopped: 'error', error: String(/** @type {any} */ (err)?.message ?? err) }
-    }
-    // Once a turn ran (completed, or stopped after spending calls) it counts as today's review.
-    if (res?.ok || (res?.stopped !== 'busy' && Number(res?.calls ?? 0) > 0)) {
-      const at = now()
-      await store.transact((tx) => {
-        tx.state.reviewAts = [...(Array.isArray(tx.state.reviewAts) ? tx.state.reviewAts : []), at].slice(-REVIEW_TIMES_KEEP)
-        if (opening) tx.state.openingReviewOwed = false
-        if (res.ok && feedback.length) tx.state.feedbackQueue = remainingFeedback(tx.state.feedbackQueue, feedback)
-        if (catchUp && tx.state.catchUp?.at === catchUp.at) {
-          tx.state.catchUp = null
-          tx.state.awayReports = []
+      const start = elapsed()
+      const catchUp = plan.opening && s.catchUp
+      const review = plan.review ? {
+        gaps: await ops.reviewGapsOp(store), leads: store.listLeads().filter(l => l.status === 'open'),
+        channels: store.listChannels().filter(c => !c.deleted), kindStats: kindStats(store.listEvents(), now()),
+        kindStatsDays: KIND_STATS_DAYS, opening: plan.opening,
+        ...(catchUp && { catchUp: { since: catchUp.since,
+          reports: (s.awayReports ?? []).filter(r => r.at >= catchUp.since),
+          active: store.listEvents().filter(e => e.status === 'active'),
+          closed: store.listEvents().filter(e => e.status === 'invalid' && e.statusReason !== 'closed-by-user' && e.statusAt >= catchUp.since),
+        } }),
+      } : null
+      // Freeze the batch. New unrelated reports wait instead of extending the window.
+      const groups = [[]]
+      let size = 0
+      for (const r of plan.relays.sort((a,b) => Number(!!b.urgent) - Number(!!a.urgent))) {
+        if (size && size + r.text.length + 300 > 32000) { groups.push([]); size = 0 }
+        groups.at(-1).push(r)
+        size += r.text.length + 300
+      }
+      const sources = []
+      if (review) sources.push('review')
+      if (plan.discovery) sources.push('discovery')
+      if (!sources.length && plan.feedback.length && !plan.relays.some(r => !r.quiet && !r.background)) sources.push('feedback')
+      while (sources.length < groups.length) sources.push('report')
+      for (const [i, source] of sources.entries()) {
+        if (lifetime.signal.aborted || !operational() || !wakeAllowed(false) || blocked()) break
+        const feedback = i ? [] : plan.feedback
+        const relays = groups[i] ?? []
+        const dropped = i ? 0 : s.pendingRelaysDropped
+        let res
+        try {
+          res = await agents.deliverToMain({ source, relays, relaysDropped: dropped, wakeContext: wakeContextFor(feedback),
+            ...(source === 'review' && { review }), firstDiscovery: source === 'discovery' && !s.firstDiscoveryDone, signal: lifetime.signal })
+        } catch (error) { res = { ok: false, stopped: 'error', error: String(error) } }
+        if (res?.ok || res?.calls > 0) await store.transact(tx => {
+          const st = tx.state
+          st.mainWindowEnd = st.mainLastActivityAt = tx.now
+          // A paid attempt is activity, not acknowledgement of any queued work.
+          if (!res.ok) return
+          if (!plan.urgentOnly) { st.mainSlot = start; st.mainLastWakeAt = tx.now }
+          if (source === 'review') {
+            st.reviewSlot = start
+            st.reviewAts = [...(st.reviewAts ?? []), tx.now].slice(-REVIEW_TIMES_KEEP)
+            if (plan.opening) st.openingReviewOwed = false
+            if (catchUp && st.catchUp?.at === catchUp.at) { st.catchUp = null; st.awayReports = [] }
+          }
+          if (source === 'discovery') {
+            st.discoverySlot = start
+            st.firstDiscoveryDone = true
+            st.lastDiscoveryAt = tx.now
+          }
+          if (feedback.length) st.feedbackQueue = remainingFeedback(st.feedbackQueue, feedback)
+        }, { silent: true })
+        if (!res?.ok) {
+          if (res?.stopped !== 'busy') {
+            deliveryRetryAt = now() + (source === 'feedback' ? DELIVERY_RETRY_MS : DISCOVERY_RETRY_MS)
+            log('warn', `${source} wake failed (${res?.stopped ?? 'error'}: ${res?.error ?? ''})`)
+          }
+          break
         }
-        tx.state.mainLastWakeAt = at
-        tx.state.mainLastActivityAt = at
-      })
-    } else if (res?.stopped !== 'busy') {
-      reviewRetryAt = now() + DISCOVERY_RETRY_MS
-      log('warn', `review wake failed (${res?.stopped ?? 'error'}${res?.error ? `: ${res.error}` : ''})`)
-    }
-    return true
+        if (relays.length || dropped) await ops.takeRelaysOp(store, { ids: relays.map(r => r.id), droppedTold: dropped })
+      }
+    } finally { windowActive = false }
   }
 
   /**
@@ -847,7 +774,6 @@ export function createScheduler(deps) {
         wakeContext: wakeContextFor([]),
         firstDiscovery: !st0.firstDiscoveryDone,
         kickoff: { mode: pending.mode, channels, relays, dropped, afterFreeze: Boolean(pending.afterFreeze) },
-        ignoreDailyCap: true,
         onSent: () => {
           // The reports are in the message: take them out of the queue now, so reports arriving during the turn go straight in.
           taking = ops.takeRelaysOp(store, { ids: relays.map((r) => r.id), droppedTold: dropped }).then(() => true, (err) => { log('warn', 'clearing the reports sent with the configuration request failed', err); return false })
@@ -902,10 +828,7 @@ export function createScheduler(deps) {
         if (now() >= kickoffRetryAt) await runKickoff()
         return
       }
-      if (store.getState().catchUp && config.get().investigationsPerDay > 0) return maybeReview()
-      if (await maybeDeliver()) return
-      if (await maybeDiscover()) return
-      await maybeReview()
+      await runWindow()
     })()
       .catch((err) => log('error', 'main agent job failed', err))
       .finally(() => {
@@ -919,8 +842,8 @@ export function createScheduler(deps) {
   // automatically through their preset, at a low threshold)
 
   function startCompactJob() {
-    if (compactJob || !wakeAllowed(false)) return compactJob
-    compactJob = compactMain({ load: false })
+    if (compactJob || windowActive) return compactJob
+    compactJob = compactMain()
       .catch((err) => log('error', 'compaction job failed', err))
       .finally(() => {
         compactJob = null
@@ -1001,22 +924,27 @@ export function createScheduler(deps) {
       await noteModels(st)
       // With only the models unavailable, script rounds go on (their findings wait); model turns wait.
       if (!runsScriptRounds(/** @type {any} */ (st.state), st.problems)) return
+      await noteResume()
       const s = store.getState()
-      const cfg = config.get()
-      const returning = s.catchUp && !s.catchUp.roundDone && cfg.investigationsPerDay > 0 && !s.kickoffPending && isOperational(st.state) && wakeAllowed(false)
-      if (!roundJob && (returning || isScriptRoundDue({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace().status.effective.scriptIntervalMin, now: now() }))) {
-        await noteResume()
-        startRound({ manual: false })
-      } else if (!roundJob && briefRoundOwed && isOperational(/** @type {any} */ (st.state)) && wakeAllowed(false)) {
-        // Overviews skipped for the daily cap are given as soon as wakes are allowed again.
-        briefRoundOwed = false
+      const p = pace()
+      clock = advanceClock(clock, now(), p.status.effective.paceMultiplier)
+      // Charges already persist this boundary. Also cover lowered limits and pre-upgrade state.
+      const { resetsAt } = canStartWake({ usage: s.usage, config: config.get(), now: now(), tz, manual: false })
+      if (!s.paceClock || now() - s.paceClock.at >= 15 * MINUTE || (resetsAt && resetsAt !== s.exhaustedUntil) || s.paceClock.rate !== clock.rate && clock.rate === 1) {
+        await store.transact(tx => {
+          if (resetsAt) tx.state.exhaustedUntil = resetsAt
+          tx.state.paceClock = clock
+          tx.state.lastHeartbeatAt = tx.now
+          tx.state.paceHistory ??= { since: Date.parse(localDateKey(tx.now, zone())) / 86400000, days: {} }
+        }, { silent: true })
+      }
+      const canWake = isOperational(st.state) && !s.kickoffPending && wakeAllowed(false) && elapsed() - (s.lastSlot ?? -Infinity) >= CHANNEL_SLOT
+      if (!roundJob && (enabledChannels().some(c => probes(c) && probeAt(c, p) <= now() || canWake && dueChannel(c, p, false)) || canWake && s.catchUp && !s.catchUp.roundDone)) {
         startRound({ manual: false })
       }
-      if (!isOperational(/** @type {any} */ (st.state))) return
+      if (!isOperational(st.state)) return
       startMainJob()
-      startCompactJob()
-      // Channel reports queued while delivery was not possible (the owed configuration request carries them instead).
-      if (s.pendingRelays.length && !s.kickoffPending) void agents.flushPendingRelays()
+      if (!windowActive) startCompactJob()
     } catch (err) {
       log('error', 'heartbeat failed', err)
     } finally {
@@ -1156,9 +1084,9 @@ export function createScheduler(deps) {
     isRoundRunning: () => roundJob !== null,
 
     nextScriptRoundAt() {
-      const s = store.getState()
       const st = pluginStatus()
-      return nextScriptRoundAt({ lastScriptRoundAt: s.lastScriptRoundAt, scriptIntervalMin: pace().status.effective.scriptIntervalMin, now: now(), operational: runsScriptRounds(/** @type {any} */ (st.state), st.problems) })
+      if (!runsScriptRounds(st.state, st.problems)) return null
+      return earliestProbeAt(store.listChannels(), store.getState(), pace(), now())
     },
 
     /** Exposed for tests and diagnostics. */

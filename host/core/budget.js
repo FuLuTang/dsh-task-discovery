@@ -1,7 +1,7 @@
 // Usage accounting per local calendar day, the daily cap and the single-turn
 // runaway guard (PLAN section 9).
 
-import { DAY, MINUTE } from './util.js'
+import { DAY, HOUR, MINUTE } from './util.js'
 
 /** Usage buckets are kept for at least this many local days. */
 export const USAGE_KEEP_DAYS = 30
@@ -13,11 +13,18 @@ export const USAGE_KEEP_DAYS = 30
  * Local time zone offset, in minutes EAST of UTC (Paris winter = +60).
  * Note: Date#getTimezoneOffset() has the opposite sign. A function form
  * receives the instant so DST transitions are handled.
- * @typedef {number | ((ms:number)=>number)} TzOffset
+ * @typedef {string | number | ((ms:number)=>number)} TzOffset
  */
 
+const zones = new Map()
 /** @param {TzOffset} tz @param {number} ms */
-const offsetAt = (tz, ms) => (typeof tz === 'function' ? tz(ms) : tz)
+function offsetAt(tz, ms) {
+  if (typeof tz !== 'string') return typeof tz === 'function' ? tz(ms) : tz
+  if (!zones.has(tz)) zones.set(tz, new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' }))
+  const label = zones.get(tz).formatToParts(ms).find(p => p.type === 'timeZoneName').value
+  if (label === 'GMT') return 0
+  return (label[3] === '-' ? -1 : 1) * (Number(label.slice(4, 6)) * 60 + Number(label.slice(7, 9)))
+}
 
 /** Offset of the host process's local zone, usable as a TzOffset. @param {number} ms */
 export const systemTzOffset = (ms) => -new Date(ms).getTimezoneOffset()
@@ -33,7 +40,8 @@ export function localDateKey(ms, tz) {
 }
 
 /**
- * Next local midnight strictly after `now` (epoch ms).
+ * Next local midnight strictly after `now` (epoch ms). A local day can last
+ * 23 or 25 hours across DST; a rolling 24-hour window is not a budget day.
  * @param {number} now
  * @param {TzOffset} tz
  * @returns {number}
@@ -44,33 +52,69 @@ export function nextLocalMidnight(now, tz) {
   // Re-evaluate the offset at the candidate instant for DST changes.
   const guess = localMidnight - off
   const off2 = offsetAt(tz, guess) * MINUTE
-  return localMidnight - off2
+  const candidate = localMidnight - off2
+  const date = localDateKey(now, tz)
+  if (localDateKey(candidate - 1, tz) === date && localDateKey(candidate, tz) !== date) return candidate
+  // Some zones skip or repeat midnight itself.
+  let lo = now, hi = now + DAY * 2
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (localDateKey(mid, tz) === date) lo = mid
+    else hi = mid
+  }
+  return hi
 }
 
-/** @returns {TdUsageDay} */
-const emptyDay = () => ({ calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 })
+// Approximate relative costs, not billing rates. Set all weights here to 1 for a plain sum.
+// Cache creation is a first read, unlike a discounted reuse. Never count reasoning twice.
+export const WEIGHTS = Object.freeze({ inputTokens: 1, outputTokens: 4, cacheReadTokens: 0.1, cacheWriteTokens: 1 })
+export const DEFAULT_BUDGET = 13_000_000
+export const units = row => Math.round(Object.entries(WEIGHTS).reduce((sum, [k, w]) => sum + (row[k] ?? 0) * w, 0) * 10) / 10
+const fields = ['calls', 'turns', 'compactions', 'unknown', ...Object.keys(WEIGHTS)]
+function add(row, delta = {}) {
+  const next = Object.fromEntries(fields.map(k => [k, (row?.[k] ?? 0) + (delta[k] ?? 0)]))
+  return { ...next, used: units(next) }
+}
+
+// Keep the day's expenditure on a zone switch. Move, don't copy: switching
+// back cannot multiply either the allowance or the reported expenditure.
+export function changeUsageZone(state, now, from, to) {
+  const before = localDateKey(now, from), after = localDateKey(now, to)
+  if (state.extraCompactionDay === before) state.extraCompactionDay = after
+  const current = state.usage[before]
+  if (!current) return
+  if (before === after && offsetAt(from, now) === offsetAt(to, now)) return
+  if (before !== after) delete state.usage[before]
+  const target = before === after ? undefined : state.usage[after]
+  const merged = add(current, target)
+  const sources = { ...target?.sources }
+  for (const [name, row] of Object.entries(current.sources ?? {})) {
+    sources[name] = { name, ...add(sources[name], row) }
+  }
+  // An old wall-clock hour cannot always be assigned to one new hour (fractional offsets).
+  state.usage[after] = { ...merged, partial: true, hours: target?.hours ?? {}, sources }
+}
 
 /**
  * Add usage to today's bucket. The delta comes from usageDelta (host/turns.js),
  * which already turned the reported usage into non-negative numbers.
  * @param {Record<string,TdUsageDay>} usage
- * @param {{calls?:number, inputTokens?:number, outputTokens?:number, cacheReadTokens?:number}} delta
+ * @param {Partial<TdUsageDay> & {source?:string}} delta
  * @param {number} now
  * @param {TzOffset} tz
  * @returns {Record<string,TdUsageDay>}
  */
 export function recordUsage(usage, delta, now, tz) {
   const key = localDateKey(now, tz)
-  const cur = { ...emptyDay(), ...(usage[key] ?? {}) }
-  return {
-    ...usage,
-    [key]: {
-      calls: cur.calls + (delta.calls ?? 0),
-      inputTokens: cur.inputTokens + (delta.inputTokens ?? 0),
-      outputTokens: cur.outputTokens + (delta.outputTokens ?? 0),
-      cacheReadTokens: cur.cacheReadTokens + (delta.cacheReadTokens ?? 0),
-    },
-  }
+  const cur = usage[key]
+  const offset = offsetAt(tz, now)
+  const hour = new Date(now + offset * MINUTE).getUTCHours()
+  const slot = `${hour}:${offset}`
+  const source = delta.source || 'other'
+  const hours = { ...cur?.hours, [slot]: { hour, offset, ...add(cur?.hours?.[slot], delta) } }
+  const sources = { ...cur?.sources, [source]: { name: source, ...add(cur?.sources?.[source], delta) } }
+  const timeZone = typeof tz === 'function' ? undefined : tz
+  return { ...usage, [key]: { ...add(cur, delta), timeZone, hours, sources, partial: !!cur && (!cur.hours || !!cur.partial) } }
 }
 
 /**
@@ -95,17 +139,24 @@ export function pruneUsage(usage, keepDays = USAGE_KEEP_DAYS, now, tz) {
  * @param {number} limit
  * @param {number} now
  * @param {TzOffset} tz
- * @returns {{date:string, calls:number, inputTokens:number, outputTokens:number, cacheReadTokens:number, limit:number, remaining:number, exhausted:boolean, resetsAt:number}}
  */
 export function dailyStatus(usage, limit, now, tz) {
   const date = localDateKey(now, tz)
-  const day = { ...emptyDay(), ...(usage[date] ?? {}) }
-  const remaining = Math.max(0, limit - day.calls)
+  const day = add(usage[date])
+  const remaining = Math.max(0, limit - day.used)
   return { date, ...day, limit, remaining, exhausted: remaining === 0, resetsAt: nextLocalMidnight(now, tz) }
 }
 
+export function dayUsage({ now, usage = {}, config = {}, tz = systemTzOffset }) {
+  const zone = config.timeZone || tz
+  const { used, limit, resetsAt } = dailyStatus(usage, config.budgetUnits ?? DEFAULT_BUDGET, now, zone)
+  const noon = Date.parse(`${localDateKey(now, zone)}T12:00Z`)
+  const start = nextLocalMidnight(noon - offsetAt(zone, now) * MINUTE - DAY, zone)
+  return { used, limit, dayFraction: (now - start) / (resetsAt - start) }
+}
+
 /**
- * Model calls still allowed today for automatic wakes (never negative).
+ * Weighted units still available today for automatic wakes (never negative).
  * @param {Record<string,TdUsageDay>} usage
  * @param {number} limit
  * @param {number} now
@@ -113,6 +164,23 @@ export function dailyStatus(usage, limit, now, tz) {
  */
 export function remainingToday(usage, limit, now, tz) {
   return dailyStatus(usage, limit, now, tz).remaining
+}
+
+// Persist sparse buckets; only the chart needs a continuous wall-clock axis.
+function reportHours(row, date, tz) {
+  if (!row?.hours) return null
+  const slots = { ...row.hours }
+  if (!row.partial) {
+    const noon = Date.parse(`${date}T12:00Z`)
+    const start = nextLocalMidnight(noon - offsetAt(tz, noon) * MINUTE - DAY, tz)
+    const end = nextLocalMidnight(start, tz)
+    for (let at = start; at < end; at += HOUR) {
+      const offset = offsetAt(tz, at)
+      const hour = new Date(at + offset * MINUTE).getUTCHours()
+      slots[`${hour}:${offset}`] ??= { hour, offset, ...add() }
+    }
+  }
+  return Object.values(slots).sort((a, b) => (a.hour - b.hour) * 60 + b.offset - a.offset)
 }
 
 /**
@@ -131,10 +199,17 @@ export function usageReport(usage, limit, now, tz, days = USAGE_KEEP_DAYS) {
   const out = []
   for (let i = days - 1; i >= 0; i--) {
     const date = new Date(todayUtc - i * DAY).toISOString().slice(0, 10)
-    out.push({ date, ...emptyDay(), ...(usage[date] ?? {}) })
+    const row = usage[date]
+    const hours = reportHours(row, date, row?.timeZone ?? tz)
+    const sources = row?.sources ? Object.values(row.sources).sort((a, b) => b.used - a.used) : null
+    const partial = !!row && (!row.hours || !!row.partial)
+    out.push({ date, ...add(row), hours, sources, partial,
+      ...(!row?.hours && row && { turns: null, compactions: null, unknown: null }) })
   }
   return {
-    today: { date: today.date, calls: today.calls, inputTokens: today.inputTokens, outputTokens: today.outputTokens, cacheReadTokens: today.cacheReadTokens, limit },
+    today: { ...out.at(-1), limit, resetsAt: today.resetsAt },
+    timeZone: typeof tz === 'string' ? tz : Intl.DateTimeFormat().resolvedOptions().timeZone,
+    resetsAt: today.resetsAt,
     days: out,
   }
 }
@@ -142,12 +217,13 @@ export function usageReport(usage, limit, now, tz, days = USAGE_KEEP_DAYS) {
 /**
  * Whether an automatic agent wake may start. Manual runs bypass the daily cap
  * (PLAN section 9), per-turn caps still apply.
- * @param {{usage:Record<string,TdUsageDay>, config:Pick<TdConfig,'budgetDaily'>, now:number, tz:TzOffset, manual?:boolean}} args
+ * @param {{usage:Record<string,TdUsageDay>, config:TdConfig, now:number, tz:TzOffset, manual?:boolean}} args
  * @returns {{allowed:boolean, reason:'daily-limit'|null, resetsAt:number|null}}
  */
 export function canStartWake({ usage, config, now, tz, manual = false }) {
+  // Admission only: crossing the daily limit must never interrupt a turn in flight.
   if (manual) return { allowed: true, reason: null, resetsAt: null }
-  const st = dailyStatus(usage, config.budgetDaily, now, tz)
+  const st = dailyStatus(usage, config.budgetUnits, now, config.timeZone || tz)
   return st.exhausted ? { allowed: false, reason: 'daily-limit', resetsAt: st.resetsAt } : { allowed: true, reason: null, resetsAt: null }
 }
 
@@ -162,15 +238,4 @@ export function checkGuard({ calls, startedAt, now, config }) {
   if (calls >= config.guardCalls) return { exceeded: true, reason: 'calls' }
   if (now - startedAt >= config.guardMin * MINUTE) return { exceeded: true, reason: 'time' }
   return { exceeded: false, reason: null }
-}
-
-/**
- * True when this usage update crossed the daily cap, i.e. the running turn
- * should be told to wrap up (it is not cancelled).
- * @param {number} callsBefore
- * @param {number} callsAfter
- * @param {number} limit
- */
-export function crossedDailyLimit(callsBefore, callsAfter, limit) {
-  return callsBefore < limit && callsAfter >= limit
 }

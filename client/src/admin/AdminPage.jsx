@@ -1,18 +1,18 @@
 // plugins.bundle.config entry for dsh-task-discovery: the management page.
 //
-// Order (most important first): status banner → settings (models on top) → channels →
-// usage → queue & history → workspaces → change log. Settings start open only while the
-// plugin is unconfigured or failing; then everything else but the model choice is folded.
+// Keep live results beside the settings that affect them.
 
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { Button } from './controls/basic.jsx'
 import { useCallback, useMemo, useState } from 'react'
 import { adminApi } from './api.js'
+import { adminView } from './compatibility.js'
 import { AdminContext } from './context.js'
 import { errorText, useResource } from './hooks.js'
 import { useConfirm } from './controls/ConfirmDialog.jsx'
 import { Banner } from './sections/Banner.jsx'
 import { Settings } from './sections/Settings.jsx'
+import { Overview } from './sections/Overview.jsx'
 import { Channels } from './sections/Channels.jsx'
 import { CliRules } from './sections/CliRules.jsx'
 import { Usage } from './sections/Usage.jsx'
@@ -33,6 +33,11 @@ export function AdminPage(props) {
   const err = useCallback(error => errorText(error, t), [t])
 
   const status = useResource(adminApi.status, { rev })
+  const config = useResource(adminApi.config, { rev })
+  const queue = useResource(adminApi.queue, { rev })
+  const [selected, setTab] = useState('general')
+  const { compatible, restart, tabs, tab } = adminView(status.data, selected)
+  const usage = useResource(adminApi.usage, { rev, enabled: compatible })
   const [revealChannels, setRevealChannels] = useState(0)
 
   const problems = status.data?.problems
@@ -51,19 +56,31 @@ export function AdminPage(props) {
   return (
     <AdminContext.Provider value={env}>
       <div className="tda-page" data-setup={setup ? 'true' : undefined} data-first-use={firstUse ? 'true' : undefined}>
-        <Banner status={status} onRevealChannels={() => setRevealChannels(n => n + 1)} />
-        {/* Wait for the first status answer: which sections start open depends on it. */}
-        {status.data || status.status === 'error' ? (
-          <>
-            <Settings setup={setup} firstUse={firstUse} status={status} defaultOpen onConfigChanged={status.reload} />
-            <Channels defaultOpen={!setup && !firstUse} reveal={revealChannels} />
-            <CliRules defaultOpen={false} />
-            <Usage defaultOpen={!setup && !firstUse} />
-            <Queue defaultOpen={false} />
-            <Workspaces defaultOpen={false} />
-            <ChangeLog defaultOpen={false} />
-          </>
-        ) : null}
+        {restart && <div className="tda-banner" data-kind="setup" role="status">{t('admin.restart')}</div>}
+        <div className="tda-split">
+          <aside className="tda-overview" aria-label={t('overview.title')}>
+            <Banner status={status} usage={compatible ? usage : null} onRevealChannels={() => { setTab('channels'); setRevealChannels(n => n + 1) }} />
+            {!firstUse && status.data ? <Overview compatible={compatible} data={status.data} cfg={config.data} queue={queue} showQueue={() => setTab('activity')} /> : null}
+          </aside>
+          {status.data || status.status === 'error' ? (
+            <div className="tda-topics">
+              <nav className="tda-tabs" aria-label={t('settings.title')}>
+                {tabs.map(key => (
+                  <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{t(key === 'usage' ? 'usage.title' : `tabs.${key}`)}</button>
+                ))}
+              </nav>
+              {tab === 'general' || tab === 'advanced' ? (
+                <Settings compatible={compatible} setup={setup} firstUse={firstUse} status={status} config={config} advanced={tab === 'advanced'} onConfigChanged={() => { status.reload(); if (compatible) usage.reload() }}>
+                  {compatible && !firstUse && <Usage usage={usage} onOpen={() => setTab('usage')} />}
+                </Settings>
+              ) : null}
+              {tab === 'channels' ? <Channels defaultOpen reveal={revealChannels} queue={queue} /> : null}
+              {tab === 'activity' ? <><Queue defaultOpen queue={queue} /><Workspaces defaultOpen={false} /></> : null}
+              {tab === 'usage' ? <Usage usage={usage} /> : null}
+              {tab === 'advanced' ? <><CliRules defaultOpen={false} /><ChangeLog defaultOpen={false} /></> : null}
+            </div>
+          ) : <div className="tda-skeleton" aria-hidden="true"><i /><i /><i /><i /></div>}
+        </div>
         <p className="tda-credits">
           {t('admin.credits').split(/(\{\w+\})/).map((part, k) => {
             const link = CREDIT_LINKS[part.slice(1, -1)]

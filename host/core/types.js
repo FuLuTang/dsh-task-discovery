@@ -28,7 +28,8 @@
  * @property {{scope:string, workspaceId:string|null}} [downContext] original list and workspace for late explanations
  * @property {{scope:string, workspaceId:string|null}} [clickContext] original list and workspace for late send feedback
  * @property {boolean} [sentAfterClick]
- * @property {boolean} [linkClicked]
+ * @property {number} [linkOpenedAt] first title link open (epoch ms)
+ * @property {boolean} [linkClicked] legacy open without a known timestamp
  * @property {string|null} channelId null only for a discovery that came from no channel
  * @property {string|null} icon
  * @property {TdAnchor|null} anchor
@@ -110,6 +111,7 @@
  * @property {string|null} [sessionTitle] title the conversation was created with
  * @property {number} [deletedAt]        set on tombstones
  * @property {number|null} lastWakeAt
+ * @property {number|null} [lastReadAt] latest successful script or channel turn, not the latest attempt
  * @property {number|null} lastActivityAt
  * @property {number|null} [lastNewReportAt] when a report of this channel last carried something new (a report not marked with td_nothing_new)
  * @property {string|null} [briefedSessionId] the channel conversation that last gave the main agent its picture of the source (null: owed; see briefOwed)
@@ -130,6 +132,8 @@
  * @property {string|null} error how the turn ended when it did not complete normally
  * @property {'plugin'|'user'|'other'} origin who started the turn
  * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard, or the channel agent called td_nothing_new)
+ * @property {boolean} [urgent] the channel supplied evidence for an earlier work window
+ * @property {boolean} [background] context for later work, never a wake trigger by itself
  * @property {'script-blocked'} [kind] a notice from the plugin, not a channel turn: a script was stopped by the command allowlist
  */
 
@@ -137,6 +141,8 @@
  * @typedef {object} TdFeedback
  * @property {number} at
  * @property {'clicked'|'skipped'|'link_click'} kind
+ * @property {number} [linkOpenedAt] first title link open (epoch ms)
+ * @property {boolean} [linkClicked] legacy open without a known timestamp
  * @property {boolean} [sent]
  * @property {boolean} [sentOnly]
  * @property {number} [sent_chars_added]
@@ -156,6 +162,15 @@
  * @property {number} inputTokens
  * @property {number} outputTokens
  * @property {number} cacheReadTokens
+ * @property {number} [cacheWriteTokens]
+ * @property {string|number} [timeZone]
+ * @property {number} [used]
+ * @property {number} [unknown]
+ * @property {number} [turns]
+ * @property {number} [compactions]
+ * @property {boolean} [partial]
+ * @property {Record<string, TdUsageDay & {hour:number,offset:number}>} [hours]
+ * @property {Record<string, TdUsageDay & {name:string}>} [sources]
  */
 
 /**
@@ -166,6 +181,17 @@
  * @property {string|null} mainWorkspaceId
  * @property {number|null} lastScriptRoundAt
  * @property {number} [lastUserSeenAt]
+ * @property {number} [lastVisitHour]
+ * @property {number} [lastResultAt]
+ * @property {{since:number,days:Record<string,any>}} [paceHistory]
+ * @property {{at:number,elapsed:number,rate:number}} [paceClock]
+ * @property {number} [lastSlot]
+ * @property {number} [mainSlot]
+ * @property {number} [reviewSlot]
+ * @property {number} [discoverySlot]
+ * @property {number} [mainWindowEnd]
+ * @property {number} [exhaustedUntil]
+ * @property {number} [lastHeartbeatAt]
  * @property {number} [lastChannelBatchAt]
  * @property {{since:number, at:number, roundDone:boolean, retry?:string[]}|null} [catchUp]
  * @property {{channelId:string, name:string, at:number, text:string}[]} [awayReports]
@@ -180,6 +206,8 @@
  * @property {number|null} mainLastWakeAt
  * @property {number|null} mainLastActivityAt
  * @property {number|null} mainLastCompactedAt
+ * @property {TdCompaction|null} lastCompaction
+ * @property {string|null} extraCompactionDay
  * @property {TdFeedback[]} feedbackQueue
  * @property {Record<string,TdUsageDay>} usage
  * @property {number[]} [reviewAts] when the last review wakes ran (newest last, a few kept)
@@ -225,11 +253,16 @@
  */
 
 /**
+ * @typedef {{at:number,target:string,source:'auto'|'manual'|'host',status:'success'|'failed'|'skipped',beforeTokens:number|null,afterTokens:number|null,error:string|null,reason:string|null}} TdCompaction
+ */
+
+/**
  * @typedef {object} TdLogEntry
  * @property {number} at
  * @property {'ui'|'main-agent'|'system'} actor
  * @property {'user'|'report'|'feedback'|'discovery'|'schedule'|'review'|null} turnSource
- * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'|'lead'} target
+ * @property {'channel'|'workspace'|'config'|'event'|'tombstone'|'notes'|'lead'|'compaction'} target
+ * @property {TdCompaction} [compaction]
  * @property {string} targetId
  * @property {string} action
  * @property {string} summary
@@ -244,12 +277,14 @@
  * @property {TdModelRef|null} mainModel
  * @property {TdModelRef|null} channelModel
  * @property {'frugal'|'balanced'|'active'} intensity
+ * @property {string[]} [paceOverrides]
  * @property {number} scriptIntervalMin
  * @property {number} quietWakeHours
  * @property {number} conversationWakeHours
  * @property {number} feedbackWakeHours
  * @property {number} discoveryIntervalDays
- * @property {number} budgetDaily
+ * @property {number} budgetUnits
+ * @property {string|null} timeZone
  * @property {number} idleCompactMin
  * @property {number} compactMinTokens
  * @property {number} compactMinPercent plugin-started compaction also needs the context at or above this share (%) of the model's context window

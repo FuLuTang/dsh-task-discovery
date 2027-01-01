@@ -1,6 +1,6 @@
 // The two conversation-reading tools (td_sessions_changed, td_session_tail),
 // used by the built-in conversation channel and by the main agent, and
-// td_nothing_new, registered in every channel conversation. Tool specs
+// report markers in every channel conversation. Tool specs
 // are plain objects {name, description, parameters, execute}; agents.js wraps
 // them with DSH defineTool. Results are compact text for the model.
 
@@ -169,11 +169,47 @@ export function sessionReadTools({ conversation, now }) {
 export function nothingNewTool({ mark }) {
   return {
     name: 'td_nothing_new',
-    description: 'Declare that this turn found nothing new the main agent needs to know; your report then reaches it without waking it. Do not call it when anything is new, even if it needs no action from the user.',
+    description: 'Declare that this turn found nothing new the main agent needs to know. Do not call it when anything is new, even if it needs no action from the user.',
     parameters: {},
     execute() {
       if (!mark()) throw new Error('No running turn to mark; write your report normally.')
       return 'Noted. End the turn with one short sentence.'
+    },
+  }
+}
+
+/** @param {{mark:()=>boolean}} deps @returns {ToolSpec} */
+export function backgroundTool({ mark }) {
+  return {
+    name: 'td_mark_background',
+    description: 'Mark a report as background when it adds context but nothing in it calls for attention now. It does not trigger a work session on its own. Leave reports that warrant routine attention unmarked.',
+    parameters: {},
+    execute() {
+      if (!mark()) throw new Error('No active report to mark, or this turn is already urgent or has nothing new.')
+      return 'Noted. Finish the report in this turn.'
+    },
+  }
+}
+
+/** @param {{mark:(note:string)=>boolean}} deps @returns {ToolSpec} */
+export function urgentTool({ mark }) {
+  return {
+    name: 'td_mark_urgent',
+    description: 'Flag this report for prompt review only if someone is waiting directly on the user or delay could cost an opportunity to act. A forwarded message or an “urgent” label alone is not evidence. Write the report as usual.',
+    parameters: {
+      evidence: { type: 'string', required: true, description: 'Concrete facts showing why waiting matters (up to 600 characters).' },
+      source: { type: 'string', required: true, description: 'Link, path or ID of the original item (up to 1200 characters).' },
+      deadline: { type: 'string', description: 'Deadline as stated, including time zone if known (up to 120 characters). Omit if unknown.' },
+    },
+    execute({ evidence, source, deadline }) {
+      if (typeof evidence !== 'string' || !evidence.trim() || evidence.length > 600 ||
+          typeof source !== 'string' || !source.trim() || source.length > 1200 ||
+          (deadline !== undefined && (typeof deadline !== 'string' || deadline.length > 120))) {
+        throw new Error('Provide concise evidence and the original source; omit an unknown deadline.')
+      }
+      const note = `Urgent: ${evidence.trim()}\nSource: ${source.trim()}${deadline?.trim() ? `\nDeadline: ${deadline.trim()}` : ''}`
+      if (!mark(note)) throw new Error('No active report to mark, or this turn declared nothing new.')
+      return 'Noted. Finish the report in this turn.'
     },
   }
 }
@@ -217,7 +253,7 @@ export function gapTools(store) {
 }
 
 /** What a lead is and what goes in it (td_lead_add, main and channel conversations). */
-export const LEAD_ADD_DESCRIPTION = 'Put an open question in the pool for the main agent\'s daily review: something the user is unlikely to look into themselves, where the answer could change what they do next, and where to look. Checking whether a known task got done stays with its reminder, not here. The review closes each lead with a conclusion that stays on record, so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
+export const LEAD_ADD_DESCRIPTION = 'Put an open question in the pool for the main agent\'s review: something the user is unlikely to look into themselves, where the answer could change what they do next, and where to look. Checking whether a known task got done stays with its reminder, not here. The review closes each lead with a conclusion that stays on record, so the same question is not looked into twice. When the pool is full the call is refused with the open leads listed.'
 
 /**
  * td_lead_add. `add` writes the lead with its origin (the caller binds it).
@@ -233,7 +269,7 @@ export function leadAddTool({ add, whenFull }) {
       question: { type: 'string', required: true, description: 'What to find out, one sentence (at most 300 characters).' },
       why: { type: 'string', description: 'What the user might do differently depending on the answer (at most 600 characters).' },
       where: { type: 'string', description: 'Where to look: the sources, and the paths, ids, links or names that find the material in them (at most 1200 characters).' },
-      notBefore: { type: 'string', description: 'Optional YYYY-MM-DD, set only when looking earlier would be premature; until then the daily review shows the lead as not yet due.' },
+      notBefore: { type: 'string', description: 'Optional YYYY-MM-DD, set only when looking earlier would be premature; until then the review shows the lead as not yet due.' },
     },
     async execute(a) {
       const res = await add({ question: a.question, why: a.why ?? '', where: a.where ?? '', notBefore: a.notBefore ?? null })

@@ -76,7 +76,7 @@ test('config: per-key validation, patch, normalize', () => {
   assert.deepEqual(normalizeConfig(undefined).config, DEFAULT_CONFIG)
   assert.equal(normalizeConfig('x').dropped.length, 1)
   const legacy = normalizeConfig({ intensity: 'custom', scriptIntervalMin: 43, budgetDaily: 123 })
-  assert.deepEqual([legacy.config.intensity, legacy.config.scriptIntervalMin, legacy.config.budgetDaily], ['balanced', 43, 123])
+  assert.deepEqual([legacy.config.intensity, legacy.config.scriptIntervalMin, legacy.config.budgetUnits], ['balanced', 43, 5_330_000])
 })
 
 test('config: new keys and defaults', () => {
@@ -96,23 +96,34 @@ test('config: intensity rules', () => {
   const r1 = applyConfigPatch({ intensity: 'active' }, DEFAULT_CONFIG)
   assert.ok(r1.ok)
   for (const k of INTENSITY_KEYS) assert.equal(r1.config[k], INTENSITY_PRESETS.active[k], k)
-  assert.equal(r1.config.budgetDaily, DEFAULT_CONFIG.budgetDaily)
+  assert.equal(r1.config.budgetUnits, DEFAULT_CONFIG.budgetUnits)
   assert.equal(r1.config.intensity, 'active')
-  const r2 = applyConfigPatch({ intensity: 'frugal', budgetDaily: 5, maxItems: 2 }, DEFAULT_CONFIG)
-  assert.equal(r2.config.budgetDaily, 5, 'explicit budget applies with preset')
+  const r2 = applyConfigPatch({ intensity: 'frugal', budgetUnits: 5, maxItems: 2 }, DEFAULT_CONFIG)
+  assert.equal(r2.config.budgetUnits, 5, 'explicit budget applies with preset')
   assert.equal(r2.config.maxItems, 2, 'other keys still apply')
   const r3 = applyConfigPatch({ scriptIntervalMin: 45 }, DEFAULT_CONFIG)
   assert.equal(r3.config.intensity, 'balanced')
   assert.ok(!r3.changed.includes('intensity'))
   const r4 = applyConfigPatch({ scriptIntervalMin: 60, maxItems: 2 }, DEFAULT_CONFIG)
   assert.equal(r4.config.intensity, 'balanced', 'unchanged value is not a change')
+  assert.deepEqual(r4.config.paceOverrides, ['scriptIntervalMin'], 'explicit same-value UI edit disables automatic pacing')
+  const r4b = applyConfigPatch({ scriptIntervalMin: 45 }, r4.config)
+  assert.deepEqual(r4b.config.paceOverrides, ['scriptIntervalMin'])
+  const reset = applyConfigPatch({ intensity: 'balanced' }, r4.config)
+  assert.deepEqual(reset.config.paceOverrides, [], 'selecting the same preset restores every pacing field')
+  const oneRestored = applyConfigPatch({ restorePace: 'scriptIntervalMin' }, r4.config)
+  assert.deepEqual(oneRestored.config.paceOverrides, [])
+  assert.equal(oneRestored.config.scriptIntervalMin, 60)
+  assert.equal(applyConfigPatch({ paceOverrides: ['scriptIntervalMin'] }, DEFAULT_CONFIG).ok, false, 'override markers are service-owned')
+  assert.deepEqual(normalizeConfig({ intensity: 'balanced', scriptIntervalMin: 60 }).config.paceOverrides, [])
+  assert.deepEqual(normalizeConfig({ intensity: 'balanced', scriptIntervalMin: 45 }).config.paceOverrides, ['scriptIntervalMin'], 'legacy deviations are treated as manual')
   const r5 = applyConfigPatch({ maxItems: 2 }, DEFAULT_CONFIG)
   assert.equal(r5.config.intensity, 'balanced')
-  const r6 = applyConfigPatch({ budgetDaily: 50 }, DEFAULT_CONFIG)
-  assert.deepEqual([r6.config.intensity, r6.config.budgetDaily, r6.config.scriptIntervalMin], ['balanced', 50, 60])
-  const r7 = applyConfigPatch({ intensity: 'active' }, { ...DEFAULT_CONFIG, budgetDaily: 50 })
-  assert.deepEqual([r7.config.intensity, r7.config.budgetDaily, r7.config.scriptIntervalMin], ['active', 50, 30])
-  assert.equal(applyConfigPatch({ intensity: 'active', budgetDaily: -1 }, DEFAULT_CONFIG).ok, false, 'invalid ignored keys still rejected')
+  const r6 = applyConfigPatch({ budgetUnits: 50 }, DEFAULT_CONFIG)
+  assert.deepEqual([r6.config.intensity, r6.config.budgetUnits, r6.config.scriptIntervalMin], ['balanced', 50, 60])
+  const r7 = applyConfigPatch({ intensity: 'active' }, { ...DEFAULT_CONFIG, budgetUnits: 50 })
+  assert.deepEqual([r7.config.intensity, r7.config.budgetUnits, r7.config.scriptIntervalMin], ['active', 50, 30])
+  assert.equal(applyConfigPatch({ intensity: 'active', budgetUnits: -1 }, DEFAULT_CONFIG).ok, false, 'invalid ignored keys still rejected')
 })
 
 test('config: telemetry defaults, persistence, and UI-only override', async () => {
@@ -144,21 +155,21 @@ test('config: concurrent updates serialize against latest store config and recov
 
   await Promise.all([
     config.update({ telemetryLevel: 1 }, { actor: 'ui' }),
-    config.update({ budgetDaily: 111 }, { actor: 'ui' }),
+    config.update({ budgetUnits: 111 }, { actor: 'ui' }),
   ])
-  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetDaily], [1, true, 111])
+  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetUnits], [1, true, 111])
 
   await Promise.all([
-    config.update({ budgetDaily: 222 }, { actor: 'ui' }),
+    config.update({ budgetUnits: 222 }, { actor: 'ui' }),
     config.update({ telemetryLevel: 3 }, { actor: 'ui' }),
   ])
-  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetDaily], [3, true, 222])
+  assert.deepEqual([config.get().telemetryLevel, config.get().telemetryUserSet, config.get().budgetUnits], [3, true, 222])
 
   const failed = config.update({ telemetryLevel: 4 }, { actor: 'ui' })
-  const following = config.update({ budgetDaily: 333 }, { actor: 'ui' })
+  const following = config.update({ budgetUnits: 333 }, { actor: 'ui' })
   await assert.rejects(failed, /telemetryLevel/)
   await following
-  assert.deepEqual([config.get().telemetryLevel, config.get().budgetDaily], [3, 333])
+  assert.deepEqual([config.get().telemetryLevel, config.get().budgetUnits], [3, 333])
   config.close()
 })
 

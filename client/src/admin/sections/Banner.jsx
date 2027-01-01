@@ -6,7 +6,7 @@ import { describeProblems } from '../../i18n/problems.js'
 import { Icon } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
-import { formatRelative, knownText, tc } from '../format.js'
+import { compactUnits, formatRelative, knownText, tc } from '../format.js'
 import { notStartedKey } from '../reasons.js'
 import { useNow, useResource, useSaveState } from '../hooks.js'
 import { Button } from '../controls/basic.jsx'
@@ -37,11 +37,10 @@ function PowerGlyph() {
   )
 }
 
-export function Banner({ status, onRevealChannels }) {
+export function Banner({ status, usage, onRevealChannels }) {
   const { t, localeId, err, actions, rev, preview } = useAdmin()
   const runHintId = useId()
   // Two glanceable facts: today's calls against the limit, and channels that keep failing.
-  const usage = useResource(adminApi.usage, { rev })
   const channels = useResource(adminApi.channels, { rev })
   const now = useNow()
   const [openState, runOpen] = useSaveState()
@@ -65,9 +64,9 @@ export function Banner({ status, onRevealChannels }) {
 
   const data = status.data
   const kind = bannerKind(data)
-  const todayData = usage.data?.today
-  const today = todayData && Number.isFinite(todayData.calls) && Number.isFinite(todayData.limit)
-    ? { calls: todayData.calls, limit: todayData.limit, full: todayData.limit > 0 && todayData.calls >= todayData.limit }
+  const todayData = usage?.data?.today
+  const today = todayData && Number.isFinite(todayData.used) && Number.isFinite(todayData.limit)
+    ? { used: compactUnits(todayData.used, localeId), limit: compactUnits(todayData.limit, localeId), full: todayData.used >= todayData.limit }
     : null
   const failing = (channels.data?.channels ?? []).filter(c => c.enabled && c.failStreak >= 2).length
   const problems = describeProblems(data.problems, t)
@@ -134,7 +133,7 @@ export function Banner({ status, onRevealChannels }) {
       {kind === 'disabled' ? <PowerGlyph /> : <Icon name={ICONS[kind]} size={18} className="tda-banner-icon" />}
       <div className="tda-banner-text">
         <strong className="tda-banner-title">{t(`banner.${kind}.title`)}</strong>
-        <span className="tda-banner-body">{body}</span>
+        {kind === 'setup' && missingModels ? null : <span className="tda-banner-body">{body}</span>}
         {(kind === 'setup' || kind === 'frozen') && extraSetupProblems ? <span className="tda-banner-body">{extraSetupProblems}</span> : null}
         {/* Advisory problems while running (e.g. partial sandbox enforcement): weaker than an error. */}
         {kind !== 'setup' && kind !== 'frozen' && kind !== 'error' && problems ? (
@@ -148,7 +147,7 @@ export function Banner({ status, onRevealChannels }) {
         ) : null}
         {today || failing > 0 ? (
           <span className="tda-banner-facts">
-            {today ? <span data-full={today.full ? 'true' : undefined}>{t('banner.today', { calls: today.calls, limit: today.limit })}</span> : null}
+            {today ? <span data-full={today.full ? 'true' : undefined}>{t('banner.today', { used: today.used, limit: today.limit })}</span> : null}
             {failing > 0 ? (
               <button type="button" className="tda-link tda-banner-failing" onClick={onRevealChannels}>
                 {tc(t, 'banner.failing', failing)}

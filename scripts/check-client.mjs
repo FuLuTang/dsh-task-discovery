@@ -19,7 +19,8 @@ export const ALLOWED_REQUIRES = Object.freeze(['react', 'react/jsx-runtime', 're
 // 448 KiB (was 400): the build is deliberately unminified (readable in DevTools and reviews);
 // colour icons, link / × tips and the card's "Not interested" took it past 400 KiB (2026-12-05).
 // 512 KiB (was 448): the vendored ChatGPT-style effort slider (MIT) took it past 448 KiB (2026-12-28).
-export const MAX_BYTES = 512 * 1024
+// 576 KiB (was 512): the two-column settings page, the usage page and the pace display took it past 512 KiB (2026-12-31).
+export const MAX_BYTES = 576 * 1024
 
 /**
  * @param {string} source - client.js text.

@@ -2,6 +2,7 @@
 // (CONTRACT section 2 config table, section 4 problems).
 
 import { isPlainObject, isNonEmptyString } from './util.js'
+import { DEFAULT_BUDGET } from './budget.js'
 
 /** @typedef {import('./types.js').TdConfig} TdConfig */
 /** @typedef {import('./types.js').Problem} Problem */
@@ -19,7 +20,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   conversationWakeHours: 6,
   feedbackWakeHours: 6,
   discoveryIntervalDays: 3,
-  budgetDaily: 300,
+  budgetUnits: DEFAULT_BUDGET,
+  timeZone: null,
   idleCompactMin: 50,
   compactMinTokens: 8000,
   compactMinPercent: 40,
@@ -35,6 +37,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   debug: false,
   telemetryLevel: 2,
   telemetryUserSet: false,
+  paceOverrides: Object.freeze([]),
 })
 
 /** Interval keys owned by intensity presets. */
@@ -62,9 +65,12 @@ export const INTENSITY_EXTRA_PRESETS = Object.freeze({
   active: Object.freeze({ investigationsPerDay: 2 }),
 })
 
+/** Pace fields whose automatic schedule can be explicitly overridden in settings. */
+export const PACE_OVERRIDE_KEYS = Object.freeze([...INTENSITY_KEYS, ...INTENSITY_EXTRA_KEYS])
+
 /**
  * @typedef {{kind:'boolean'}
- *   | {kind:'model'}
+ *   | {kind:'model'|'zone'}
  *   | {kind:'enum', values: readonly string[]}
  *   | {kind:'number', min:number, max:number, integer:boolean}} KeySpec
  */
@@ -83,7 +89,8 @@ export const CONFIG_SPEC = Object.freeze({
   conversationWakeHours: num(0, 24 * 7),
   feedbackWakeHours: num(0, 24 * 7),
   discoveryIntervalDays: num(0, 365),
-  budgetDaily: num(0, 100_000),
+  budgetUnits: num(0, 5_000_000_000),
+  timeZone: { kind: 'zone' },
   idleCompactMin: num(5, 24 * 60),
   compactMinTokens: num(0, 10_000_000),
   compactMinPercent: num(10, 80),
@@ -99,6 +106,7 @@ export const CONFIG_SPEC = Object.freeze({
   debug: { kind: 'boolean' },
   telemetryLevel: { kind: 'number', min: 1, max: 3, integer: true },
   telemetryUserSet: { kind: 'boolean' },
+  paceOverrides: { kind: 'pace-overrides' },
 })
 
 export const CONFIG_KEYS = /** @type {(keyof TdConfig)[]} */ (Object.keys(CONFIG_SPEC))
@@ -113,6 +121,12 @@ export function validateConfigValue(key, value) {
   const spec = /** @type {Record<string, KeySpec>} */ (CONFIG_SPEC)[key]
   if (!spec) return { ok: false, reason: 'unknown key' }
   switch (spec.kind) {
+    case 'zone':
+      if (value === null) return { ok: true, value }
+      if (typeof value === 'string' && /^[A-Za-z]/.test(value)) {
+        try { return { ok: true, value: new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone } } catch {}
+      }
+      return { ok: false, reason: 'expected an IANA time zone' }
     case 'boolean':
       return typeof value === 'boolean' ? { ok: true, value } : { ok: false, reason: 'must be a boolean' }
     case 'enum':
@@ -137,6 +151,10 @@ export function validateConfigValue(key, value) {
       }
       return { ok: true, value }
     }
+    case 'pace-overrides':
+      return Array.isArray(value) && value.every(key => typeof key === 'string' && PACE_OVERRIDE_KEYS.includes(key))
+        ? { ok: true, value: [...new Set(value)] }
+        : { ok: false, reason: 'must be an array of pace field names' }
   }
   /* c8 ignore next */
   return { ok: false, reason: 'unsupported spec' }
@@ -155,11 +173,21 @@ export function validateConfigValue(key, value) {
  */
 export function applyConfigPatch(patch, current, { actor = 'ui' } = {}) {
   if (!isPlainObject(patch)) return { ok: false, errors: [{ key: '', reason: 'patch must be an object' }] }
+  const restorePaceKey = patch.restorePace
+  if (Object.hasOwn(patch, 'restorePace') && (actor !== 'ui' || typeof restorePaceKey !== 'string' || !PACE_OVERRIDE_KEYS.includes(restorePaceKey))) {
+    return { ok: false, errors: [{ key: 'restorePace', reason: 'must name one pacing field and can only be used from the settings UI' }] }
+  }
   /** @type {{key:string, reason:string}[]} */
   const errors = []
   /** @type {Record<string, unknown>} */
   const values = {}
+  const explicitPaceKeys = []
   for (const [key, value] of Object.entries(patch)) {
+    if (key === 'restorePace') continue
+    if (key === 'paceOverrides' && actor !== 'system') {
+      errors.push({ key, reason: 'is managed by the settings service' })
+      continue
+    }
     if (key === 'telemetryLevel' && actor !== 'ui') {
       errors.push({ key, reason: 'can only be changed from the settings UI' })
       continue
@@ -170,7 +198,10 @@ export function applyConfigPatch(patch, current, { actor = 'ui' } = {}) {
     }
     const res = validateConfigValue(key, value)
     if (!res.ok) errors.push({ key, reason: res.reason })
-    else values[key] = res.value
+    else {
+      values[key] = res.value
+      if (actor === 'ui' && PACE_OVERRIDE_KEYS.includes(key)) explicitPaceKeys.push(key)
+    }
   }
   if (errors.length) return { ok: false, errors }
 
@@ -180,6 +211,7 @@ export function applyConfigPatch(patch, current, { actor = 'ui' } = {}) {
 
   /** @type {any} */
   const next = { ...current }
+  next.paceOverrides = Array.isArray(current.paceOverrides) ? [...current.paceOverrides] : []
   /** @type {(keyof TdConfig)[]} */
   const changed = []
   const set = (/** @type {string} */ key, /** @type {unknown} */ value) => {
@@ -189,6 +221,23 @@ export function applyConfigPatch(patch, current, { actor = 'ui' } = {}) {
     }
   }
   for (const [key, value] of Object.entries(values)) set(key, value)
+  if (preset) {
+    if (next.paceOverrides.length) changed.push('paceOverrides')
+    next.paceOverrides = []
+  } else if (explicitPaceKeys.length) {
+    const overrides = new Set(next.paceOverrides)
+    for (const key of explicitPaceKeys) overrides.add(key)
+    const updated = [...overrides].filter(key => PACE_OVERRIDE_KEYS.includes(key))
+    if (JSON.stringify(updated) !== JSON.stringify(next.paceOverrides)) changed.push('paceOverrides')
+    next.paceOverrides = updated
+  }
+  if (typeof restorePaceKey === 'string') {
+    const presetValue = INTENSITY_PRESETS[next.intensity]?.[restorePaceKey] ?? INTENSITY_EXTRA_PRESETS[next.intensity]?.[restorePaceKey]
+    if (presetValue !== undefined) set(restorePaceKey, presetValue)
+    const updated = next.paceOverrides.filter(key => key !== restorePaceKey)
+    if (updated.length !== next.paceOverrides.length) changed.push('paceOverrides')
+    next.paceOverrides = updated
+  }
   return { ok: true, config: next, changed }
 }
 
@@ -205,6 +254,11 @@ export function normalizeConfig(raw) {
   const dropped = []
   if (isPlainObject(raw)) {
     for (const [key, value] of Object.entries(raw)) {
+      if (key === 'budgetDaily' && Number.isInteger(value) && value >= 0 && value <= 100_000) {
+        // Preserve the fraction of the old 300-call default, not an exact token cost.
+        if (!Object.hasOwn(raw, 'budgetUnits')) config.budgetUnits = Math.round(DEFAULT_BUDGET * value / 300)
+        continue
+      }
       const res = key === 'intensity' && value === 'custom'
         ? { ok: true, value: 'balanced' }
         : validateConfigValue(key, value)
@@ -213,6 +267,13 @@ export function normalizeConfig(raw) {
     }
   } else if (raw !== undefined && raw !== null) {
     dropped.push({ key: '', reason: 'stored config is not an object' })
+  }
+  // The marker is service-owned. Legacy records can only reveal deviations from the preset.
+  const presetValues = { ...INTENSITY_PRESETS[config.intensity], ...INTENSITY_EXTRA_PRESETS[config.intensity] }
+  if (isPlainObject(raw) && Array.isArray(raw.paceOverrides)) {
+    config.paceOverrides = raw.paceOverrides.filter(key => PACE_OVERRIDE_KEYS.includes(key))
+  } else {
+    config.paceOverrides = PACE_OVERRIDE_KEYS.filter(key => isPlainObject(raw) && Object.hasOwn(raw, key) && raw[key] !== presetValues[key])
   }
   // A key added later takes its preset's value when the stored config follows a preset.
   const extra = /** @type {Record<string, any>} */ (INTENSITY_EXTRA_PRESETS)[config.intensity]

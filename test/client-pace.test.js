@@ -20,7 +20,7 @@ test('presence: page load and foreground only, no retry or repeat for one hour',
   assert.equal(url.pathname, '/task-discovery/api/presence')
   assert.equal(init.method, 'POST')
   assert.equal(init.credentials, 'same-origin')
-  assert.equal(init.body, undefined)
+  assert.deepEqual(JSON.parse(init.body), { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
   await Promise.resolve()
   now++
   change('hidden')

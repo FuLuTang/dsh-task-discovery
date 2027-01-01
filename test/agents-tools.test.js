@@ -193,9 +193,7 @@ test('event update, close, search and lists', async () => {
   assert.equal(closed[ev.id], 'closed')
   assert.equal(closed.ev_missing, 'not-found')
   const s = JSON.parse(await tool('td_event_search')({ query: 'a2', status: 'tombstone' }))
-  assert.equal(s.total, 1)
-  assert.equal(s.events[0].status, 'invalid')
-  assert.equal(s.events[0].reason, 'closed-by-agent')
+  assert.equal(s.total, 0)
   assert.equal(JSON.parse(await tool('td_event_search')({ status: 'active' })).total, 0)
 })
 
@@ -216,7 +214,11 @@ test('td_event_close validates the whole batch and keeps each event’s own reas
   await assert.rejects(close({ items: [entry, { id: second }] }), /reason/)
   await assert.rejects(close({ items: [entry, { id: second, reason: 'other' }] }), /reason/)
   assert.equal(store.getEvent(first).status, 'active')
+  await store.transact(tx => {
+    for (const id of [first, second]) tx.putEvent({ ...tx.getEvent(id), linkOpenedAt: tx.now })
+  })
   await close({ items: [entry, { id: second, reason: 'replaced' }] })
+  assert.equal(JSON.parse(await tool('td_event_search')({ ids: [first] })).events[0].outcome, 'link_opened')
   assert.equal(store.getEvent(first).closeReason, 'time_passed')
   assert.equal(store.getEvent(second).closeReason, 'replaced')
 })
@@ -278,8 +280,8 @@ test('workspaces, notes, config', async () => {
   assert.equal(cfg.intensity, 'balanced')
   const configSpec = specs.find((x) => x.name === 'td_config')
   assert.match(configSpec.description, /investigationsPerDay/)
-  assert.doesNotMatch(configSpec.parameters.patch.description, /e\.g\.|budgetDaily.*200/)
-  await assert.rejects(tool('td_config')({ patch: { budgetDaily: 50 } }), /only in a turn the user started/)
+  assert.doesNotMatch(configSpec.parameters.patch.description, /e\.g\.|budgetUnits.*200/)
+  await assert.rejects(tool('td_config')({ patch: { budgetUnits: 50 } }), /only in a turn the user started/)
   const ch = JSON.parse(await tool('td_config')({ patch: { maxItems: 2 } }))
   assert.deepEqual(ch.changed, ['maxItems'])
   const entry = store.listLog({ limit: 1 }).items[0]
@@ -291,9 +293,9 @@ test('user-turn tool calls are logged with turnSource user; user-only config key
   const { tool, store } = await setup({ source: 'user' })
   await tool('td_event_create')({ scope: 'global', title: 'U', prompt: 'p', channelId: 'conversation' })
   assert.equal(store.listLog({ limit: 1 }).items[0].turnSource, 'user')
-  const ch = JSON.parse(await tool('td_config')({ patch: { budgetDaily: 50 } }))
-  assert.deepEqual(ch.changed, ['budgetDaily'])
-  await assert.rejects(tool('td_config')({ patch: { budgetDaily: -1 } }), /budgetDaily/)
+  const ch = JSON.parse(await tool('td_config')({ patch: { budgetUnits: 50 } }))
+  assert.deepEqual(ch.changed, ['budgetUnits'])
+  await assert.rejects(tool('td_config')({ patch: { budgetUnits: -1 } }), /budgetUnits/)
 })
 
 test('session tools', async () => {
@@ -459,7 +461,7 @@ test('td_channel_run_scripts with wake wakes the channel right after and says so
   const r = JSON.parse(await tool('td_channel_run_scripts')({ id, wake: true }))
   assert.deepEqual(r.wake, { woken: true, reason: 'pending', note: 'its result arrives as a channel report' })
   const n = JSON.parse(await tool('td_channel_run_scripts')({ id: 'conversation', wake: true }))
-  assert.deepEqual(n.wake, { woken: false, reason: 'budget', why: "today's model-call budget is used up" })
+  assert.deepEqual(n.wake, { woken: false, reason: 'budget', why: "today's weighted token budget is used up" })
   const plain = JSON.parse(await tool('td_channel_run_scripts')({ id }))
   assert.equal(plain.wake, undefined)
   assert.deepEqual(calls.trial, [id, 'conversation'])
@@ -549,11 +551,11 @@ test('icon descriptions name the brands loaded online; the list equals the clien
   assert.match(JSON.stringify(specs.find((s) => s.name === 'td_event_update').parameters.icon), /loaded online in the browser/)
 })
 
-test('the list-order description lets confirmed suggestions rank a little higher', async () => {
+test('the list-order description does not reward source access by itself', async () => {
   const { specs } = await setup()
   const d = specs.find((s) => /^Set the complete order of one list/.test(s.description ?? ''))
   assert.ok(d)
-  assert.match(d.description, /suggestions you confirmed against the original item can rank a little higher/)
+  assert.doesNotMatch(d.description, /rank a little higher/)
 })
 
 test('pushGlobal: set by td_event_create / td_event_update, shown by td_list_get and td_event_search, described', async () => {

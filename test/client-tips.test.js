@@ -87,7 +87,7 @@ test('"Not interested": a quiet thumbs-down at the card foot (28×28), red + tip
   const dock = await src('client/src/dock/Dock.jsx')
   assert.match(dock, /actions\.markSkipped\(item\.id, sessionId, info\?\.reason === 'not-interested' \? 'not-interested' : 'skip'\)/)
   const store = await src('client/src/api/feed-store.js')
-  assert.match(store, /body: reason \? \{ reason \} : undefined/)
+  assert.match(store, /body: reason \? \{ reason \} : page \? \{ page \} : undefined/)
 })
 
 test('touch: the first long-pressed card names the icon once, beside it', async () => {

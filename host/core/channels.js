@@ -248,6 +248,16 @@ export function channelTombstone(ch, now) {
   return { ...newChannel({ id: ch.id, fields: { name: ch.name, icon: ch.icon }, now: ch.createdAt ?? now }), deleted: true, enabled: false, deletedAt: now }
 }
 
+// Old stores only know the latest attempt of each script. Never infer success
+// from lastWakeAt or failStreak: either can change after an unrelated failure.
+export function lastReadAt(ch) {
+  let at = ch.lastReadAt ?? null
+  for (const script of ch.scripts) {
+    if (script.lastError === null && Number.isFinite(script.lastRunAt) && (at === null || at < script.lastRunAt)) at = script.lastRunAt
+  }
+  return at
+}
+
 /**
  * Public channel view for GET /channels: no `deleted`, `pending` replaced by `pendingCount`.
  * `session` (the conversation's state) is added by the caller that can see DSH.
@@ -260,5 +270,5 @@ export function toChannelView(ch, { platform = process.platform, session } = {})
   const warnings = []
   // Windows process confinement ignores extra writable directories (file tools honor them).
   if (platform === 'win32' && ch.writablePaths.length && ch.scripts.length) warnings.push({ code: 'writable-paths-ignored-by-scripts', message: 'Extra writable directories are ignored for scripts on this platform.' })
-  return { ...rest, enabledBy: ch.enabledBy ?? null, title: sessionTitle ?? null, session: session ?? { state: ch.sessionId ? 'ok' : 'none' }, pendingCount: pending.length, warnings }
+  return { ...rest, lastReadAt: lastReadAt(ch), enabledBy: ch.enabledBy ?? null, title: sessionTitle ?? null, session: session ?? { state: ch.sessionId ? 'ok' : 'none' }, pendingCount: pending.length, warnings }
 }

@@ -43,9 +43,10 @@ test('plural keys exist in both dictionaries', () => {
 })
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 test('every literal t() key used in client sources exists in both dictionaries', async () => {
-  const root = new URL('../client/src/', import.meta.url).pathname
+  const root = fileURLToPath(new URL('../client/src/', import.meta.url))
   const files = []
   const walk = async (dir) => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -70,7 +71,7 @@ test('template keys used with known values exist', () => {
   const groups = {
     banner: ['setup', 'error', 'disabled', 'budget', 'ok'].flatMap(k => [`banner.${k}.title`]).concat(['banner.setup.body', 'banner.disabled.body', 'banner.budget.body']),
     intensity: ['frugal', 'balanced', 'active', 'custom'].map(k => `intensity.${k}`),
-    fields: ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetDaily', 'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin', 'idleCompactMin', 'compactMinTokens', 'compactMinPercent', 'userActiveWindowMin', 'outputLanguage', 'minWakeIntervalMin'].flatMap(k => [`field.${k}.label`, `field.${k}.desc`]),
+    fields: ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays', 'budgetUnits', 'maxItems', 'listCap', 'scriptConcurrency', 'agentConcurrency', 'guardCalls', 'guardMin', 'idleCompactMin', 'compactMinTokens', 'compactMinPercent', 'userActiveWindowMin', 'outputLanguage', 'minWakeIntervalMin'].flatMap(k => [`field.${k}.label`, `field.${k}.desc`]),
     models: ['mainModel', 'channelModel'].flatMap(k => [`settings.${k}.label`, `settings.${k}.desc`]),
     ws: ['dedicated', 'general', 'excluded'].map(k => `ws.type.${k}`),
     status: ['clicked', 'skipped', 'invalid'].map(k => `status.${k}`),

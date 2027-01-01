@@ -8,6 +8,15 @@ export const INPUT_INCLUDES_CACHE = false
 
 export const SERIES = Object.freeze(['input', 'output', 'cache'])
 
+export const usageMetric = { label: 'usage.units', read: row => row.used }
+
+export function usageSeries(rows, period, metric = usageMetric) {
+  const days = rows.slice(-period).map(row => ({ ...row, value: metric.read(row) }))
+  const total = days.reduce((sum, day) => sum + day.value, 0)
+  const peak = Math.max(0, ...days.map(day => day.value))
+  return { days, peak, total, average: days.length ? total / days.length : 0 }
+}
+
 /** Round up to 1, 2 or 5 × 10^k so axis labels stay readable. */
 export function niceMax(value) {
   if (!(value > 0)) return 1
@@ -21,7 +30,7 @@ export function niceMax(value) {
 /** Per-day values of each series. */
 export function splitDay(day) {
   const cache = Math.max(0, Number(day.cacheReadTokens) || 0)
-  const rawInput = Math.max(0, Number(day.inputTokens) || 0)
+  const rawInput = Math.max(0, Number(day.inputTokens) || 0) + (day.cacheWriteTokens ?? 0)
   const input = INPUT_INCLUDES_CACHE ? Math.max(0, rawInput - cache) : rawInput
   const output = Math.max(0, Number(day.outputTokens) || 0)
   return { input, output, cache, calls: Math.max(0, Number(day.calls) || 0) }

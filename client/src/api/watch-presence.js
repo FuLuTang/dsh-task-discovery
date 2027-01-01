@@ -7,12 +7,13 @@ export function watchPresence() {
     const now = Math.floor(Date.now() / 3_600_000)
     if (now === last) return
     last = now
-    void apiRequest('POST', 'presence').catch(() => {})
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    void apiRequest('POST', 'presence', { body: { timeZone } }).catch(() => {})
   }
   const onVisibility = () => {
     if (document.visibilityState === 'visible') report()
   }
-  report()
+  onVisibility()
   document.addEventListener('visibilitychange', onVisibility)
   return () => document.removeEventListener('visibilitychange', onVisibility)
 }

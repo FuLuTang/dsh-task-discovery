@@ -4,6 +4,25 @@ import { pluralPick } from '../i18n/plural.js'
 
 const tagFor = localeId => (localeId === 'zh' ? 'zh-CN' : localeId || 'en')
 
+// Wall-clock wait, not the scheduler's budget-adjusted time or a delivery estimate.
+export function pendingWait(at, now, localeId) {
+  if (!Number.isFinite(at)) return ''
+  const seconds = Math.max(0, Math.floor((now - at) / 1000))
+  const [size, unit] = seconds < 60 ? [1, 'second'] : seconds < 3600 ? [60, 'minute'] : seconds < 86400 ? [3600, 'hour'] : [86400, 'day']
+  const text = new Intl.NumberFormat(tagFor(localeId), { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 1, roundingMode: 'floor' }).format(seconds / size)
+  return localeId === 'zh' ? text.replace(/(\d)(?=\p{Script=Han})/u, '$1 ') : text
+}
+
+export const compactUnits = (value, localeId) => value.toLocaleString(tagFor(localeId), { notation: 'compact', maximumSignificantDigits: 3, useGrouping: false })
+export function zoneLabel(zone, localeId) {
+  if (!zone) return ''
+  if (localeId === 'zh' && zone === 'Europe/Paris') return '巴黎时间'
+  const label = new Intl.DateTimeFormat(tagFor(localeId), { timeZone: zone, timeZoneName: 'longGeneric' })
+    .formatToParts().find(part => part.type === 'timeZoneName').value
+  const city = zone.split('/').at(-1).replaceAll('_', ' ')
+  return zone.includes('/') && !label.includes(city) ? `${label} (${city})` : label
+}
+
 /** "Dec 4, 14:05" style; empty string for missing values. */
 export function formatDateTime(ms, localeId) {
   if (!Number.isFinite(ms)) return ''

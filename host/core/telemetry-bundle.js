@@ -4,7 +4,7 @@ import { LEAD_OUTCOMES } from './leads.js'
 import { baselineWhitelist } from './telemetry-baseline.js'
 import { TRIGGERS, ACTIONS } from './events.js'
 
-export const COUNTERS = ['reserve_throttled', 'main_compactions', 'other_ws_open_failed', 'list_full_rejects', 'leads_full_hits', 'pendingRelaysDropped', 'feedbackDropped', 'guard_calls', 'guard_time', 'review_asks', 'link_clicks']
+export const COUNTERS = ['reserve_throttled', 'main_compactions', 'other_ws_open_failed', 'list_full_rejects', 'leads_full_hits', 'pendingRelaysDropped', 'feedbackDropped', 'guard_calls', 'guard_time', 'review_asks', 'link_clicks', 'title_link_clicks', 'clicks_new_chat', 'clicks_existing_chat']
 const reviewTypes = ['regular', 'opening', 'catch_up']
 
 export const STAGES = ['install', 'models_set', 'main_created', 'setup_success', 'setup_failed', 'first_seen', 'first_click', 'level_changed']
@@ -29,10 +29,14 @@ export function environment(d) {
     gdpr_zone: ['eea_uk_ch', 'utc_eu_lang'].includes(d.gdprZone) ? d.gdprZone : 'other' }
 }
 
+// Increment when daily field names or meanings change, independently of plugin and DSH versions.
+const DAY_SCHEMA = 1
+
 export function bundle(d) {
   const items = Object.values(d.items).map(itemWhitelist).filter(i => i.outcome !== 'unknown')
   const discoveries = items.filter(i => i.kind === 'discovery')
   const fields = {
+    schema: DAY_SCHEMA,
     ...environment(d), pace_level: n(d.pace.level), pace_reason: pick(d.pace.reason, paceReasons), away_days: n(Math.floor(d.pace.awayDays)),
     discovery_seen: n(d.discoverySeen), discovery_clicked: discoveries.filter(i => i.outcome === 'clicked').length,
     discovery_disliked: discoveries.filter(i => i.outcome === 'not_interested').length,
@@ -71,7 +75,7 @@ export function batches(d, max = 512 * 1024) {
   for (const [key, rows] of arrays) for (const row of rows) {
     const cost = size(row) + key.length + 8
     if (bytes + cost > max) {
-      parts.push([event('td_day_bundle', { ...environment(d), part: parts.length }, parts.length)])
+      parts.push([event('td_day_bundle', { ...environment(d), schema: DAY_SCHEMA, part: parts.length }, parts.length)])
       bytes = size(parts.at(-1)) + 128
     }
     const props = parts.at(-1).at(-1).properties

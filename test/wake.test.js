@@ -110,10 +110,28 @@ test('反馈区分标题链接、尚未发送、原样发送、修改发送和�
   assert.match(show({ sent: true }), /clicked item \(sent\)/)
   assert.match(show({ sent: true, sent_chars_added: 0, sent_chars_removed: 0 }), /sent unchanged/)
   assert.match(show({ sent: true, sent_chars_added: 2, sent_chars_removed: 3 }), /sent after edits \(\+2\/-3 characters\)/)
-  assert.equal(show({ sent: true, sentOnly: true }), 'User feedback (1):\n- item: sent')
+  assert.match(show({ sent: true, sentOnly: true }), /item: sent title="标题" list=global/)
   const link = show({ kind: 'link_click' })
   assert.match(link, /user clicked a title link on item/)
   assert.doesNotMatch(link, /sent|pasted/)
+})
+
+test('发送优先于打开链接，后续跳过不抹掉打开时间和原因，旧数据不补造时间', () => {
+  const row = { at: NOW, kind: 'skipped', title: '项目', scope: 'global' }
+  const feedback = [
+    { ...row, eventId: 'skip' },
+    { ...row, eventId: 'opened', linkOpenedAt: NOW - 3 * 3600000, reason: 'not-interested', downReason: 'done' },
+    { ...row, eventId: 'legacy', linkClicked: true },
+    { ...row, eventId: 'used', kind: 'clicked', sent: true, linkOpenedAt: NOW - 600000 },
+  ]
+  const text = renderWakeNotice({ now: NOW, workspaceLists: {}, dropped: {}, feedback }, { tz: 60 })
+  const rows = text.split('\n').filter(line => line.startsWith('- '))
+  assert.match(rows[0], /clicked used \(sent\) linkOpenedAt="2026-12-04 12:50" \(10m ago\)/)
+  assert.match(rows[1], /not-interested opened linkOpenedAt="2026-12-04 10:00" \(3h ago\) reason=done/)
+  assert.match(rows[2], /legacy title link opened \(time unknown\)/)
+  assert.doesNotMatch(rows[2], /linkOpenedAt/)
+  assert.match(rows[3], /skipped skip /)
+  assert.equal(feedback[0].eventId, 'skip', '排序不修改待确认的快照')
 })
 
 test('反馈按 trigger 和 action 分组，沿用首次展示与操作的独立窗口，省略零值', () => {

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { sendReason, reasons } from './feedback.js'
+import { focusAfterReason, sendReason, reasons } from './feedback.js'
 
 // Keep the exact floating card box even when the last suggestion disappears.
-export function ReasonRow({ feedback, Portal, t, close }) {
+export function ReasonRow({ feedback, Portal, t, close, dockRef, focusComposer }) {
   const { left, top, width, height } = feedback.rect
   const ref = useRef(null)
   const [leaving, setLeaving] = useState(false)
@@ -25,16 +25,17 @@ export function ReasonRow({ feedback, Portal, t, close }) {
       window.removeEventListener('resize', cancel)
     }
   }, [feedback, leaving, close])
-  const choose = reason => {
+  const choose = (reason, event) => {
     if (leaving) return
     setLeaving(true)
     void sendReason(feedback, reason)
+    focusAfterReason(event.detail, dockRef.current, feedback.index, focusComposer)
   }
   return <Portal>
     <div className="tdx-card tdx-reasons" ref={ref} role="group" aria-label={t('feedback.optional')}
       data-leaving={leaving} style={{ left, top, width, height }}>
       {[...reasons, 'skip'].map(reason => (
-        <button type="button" key={reason} disabled={leaving} onMouseDown={e => e.preventDefault()} onClick={() => choose(reason)}>{t(`feedback.${reason}`)}</button>
+        <button type="button" key={reason} disabled={leaving} onMouseDown={e => e.preventDefault()} onClick={event => choose(reason, event)}>{t(`feedback.${reason}`)}</button>
       ))}
     </div>
   </Portal>

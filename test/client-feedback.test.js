@@ -1,7 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { reasons, sendReason } from '../client/src/dock/feedback.js'
+import { focusAfterReason, reasons, sendReason } from '../client/src/dock/feedback.js'
 import zh from '../client/src/i18n/zh.js'
+
+test('reason choice resumes at the next visible suggestion or composer, never for pointer clicks', () => {
+  const calls = []
+  const composer = () => calls.push('composer')
+  const dock = { querySelectorAll: () => ['first', 'next'].map(id => ({ focus: options => calls.push([id, options]) })) }
+  focusAfterReason(1, dock, 1, composer)
+  focusAfterReason(1, null, 0, composer)
+  assert.deepEqual(calls, [])
+  focusAfterReason(0, dock, 1, composer)
+  focusAfterReason(0, dock, 2, composer)
+  focusAfterReason(0, null, 0, composer)
+  assert.deepEqual(calls, [['next', { preventScroll: true }], 'composer', 'composer'])
+})
 
 test('only four reasons post, after acceptance; skip, preview and failures stay local', async () => {
   assert.deepEqual(reasons, ['done', 'irrelevant', 'incorrect', 'bad_timing'])

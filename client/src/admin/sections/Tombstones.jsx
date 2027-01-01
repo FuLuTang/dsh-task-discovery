@@ -54,7 +54,6 @@ export function Tombstones() {
     <div className="tda-tombstones">
       <div className="tda-subhead">
         <span className="tda-subhead-title">{t('tomb.title')}</span>
-        <span className="tda-subhead-desc">{t('tomb.desc')}</span>
       </div>
       <div className="tda-inline-form">
         <label htmlFor={searchId} className="tda-sr-only">{t('tomb.search')}</label>
