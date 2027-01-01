@@ -86,8 +86,8 @@ export function FloatingCard({ Portal, anchorRef, cardRef, cardProps, onClose, c
   }, [point, anchorRef, cardRef, onClose])
 
   const onKeyDown = useCallback((event) => {
-    if (event.key === 'Escape') onClose()
-  }, [onClose])
+    if (event.key === 'Escape') cardProps.onKeyDown?.(event)
+  }, [cardProps.onKeyDown])
 
   const body = (
     <div ref={cardRef} className={className} style={style} {...cardProps}>

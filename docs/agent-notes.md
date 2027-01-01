@@ -28,7 +28,8 @@
 - **渠道 Agent（装配与主会话同一机制）**：渠道会话按会话 id 识别（渠道记录的 `sessionId`），在 `agent/created` 里装配，不管实例是谁建的——插件自己、会话控制器（用户在界面里点开）、宿主重启后的冷恢复。装配内容：在 agent 作用域 `tools.register` 汇报工具（对话渠道另加两个读会话工具）、角色 section、渠道说明 context（文本函数读库）、按白名单 `restrict`、沙箱 `workspace-write`、审批 `never`、额外可写目录、模型。唤醒时先找活实例（`ctx.agents.get`），没有再 `ctx.agents.resume`，从未有过会话才 `ctx.agents.create({meta:{cwd: 状态目录, origin:'side', agentPreset}})`；插件自己的 setup 只做 `installModelSelection` 和 `presets.mount`。每次唤醒前重新应用白名单（先撤旧限制，再用 `tools.getAll(agent)` 过滤不存在的名字；自己注册的工具不受限制所以不放进 allow；`shell:false` 时 deny `bash` `pwsh` `terminal_*`）、可写目录和模型。渠道停用、删除或插件卸载时撤掉插件挂上的东西；实例是插件建的或恢复的才 `dispose()`，控制器持有的实例留给控制器。
 - **沙箱**：DSH 会话级沙箱只有模式（`setSandboxMode`），工作区根固定为会话的 cwd（`dsh-sandbox-policy/src/index.ts:230`），没有“指定根目录”的参数。所以用“把渠道会话的 cwd 设为状态目录”实现根目录。额外可写目录用 `sandboxPolicy.registerWritableRoot(session, dir)`，这是运行时登记、不写日志，resume 后要重登，且执行时会拒绝不存在的目录，所以只登记已存在的目录。Windows 上进程沙箱忽略额外目录（仅文件工具遵守）。
 - **压缩**：`agentPresets.serviceFor(agent,'compaction').compactNow()`。DSH 的手动压缩对两三轮的会话也会真的压缩，所以运行时自己加了两道门：上次压缩后没有新活动 → 不压；`tokenMeter.contextPressure` 低于 `compactMinTokens` → 不压。两种都返回 `{ok:true, compacted:false}`。注意 `contextPressure` 是最近一次请求的提示长度，压缩后要等下一次请求才更新。
-- **输出语言**：`auto` 时读 `settings.describe()` 里 `locale` 条目的 `preference`（本机为 `zh`）；没有显式选择（跟随浏览器）时宿主取不到，按英文。
+- **输出语言**：插件明选优先。`auto` 先读 `settings.describe()` 的 `locale.preference`，没有则用创建或在场同步保存的 `state.uiLocale`，两者都没有才用英文。桌面端自动使用系统语言时也能跟随当前界面。已有标题不改。
+- **节约时段**：调度器放慢需要模型的自动检查，不要求 Agent 自行等待或更换模型；首配、手动检查和已标急件不因此延后。
 - **模型**：`/models` 用 `sessionController.modelCatalog()`；`isModelAvailable` 同步读缓存，没加载过视为可用，列举失败的 provider 视为未知（可用）。
 
 ## 3. 与 PLAN / CONTRACT 的差异

@@ -2,6 +2,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { itemFields, itemWhitelist, channelFields, channelWhitelist, commandClass, SENT_DELAYS, DETAIL_TIMES, dayBucket } from '../host/core/telemetry-fields.js'
 import { TRIGGERS, ACTIONS, URGENCIES, DOWN_REASONS, CLOSE_REASONS } from '../host/core/events.js'
+import { reasons } from '../client/src/dock/feedback.js'
+import { delayBucket } from '../client/src/dock/telemetry.js'
+
+test('dock choices and timed buckets stay inside the Host wire allowlists', () => {
+  assert.equal(reasons, DOWN_REASONS)
+  assert.equal(reasons.includes('skip'), false)
+  assert.deepEqual([0, 30_000, 120_000, 300_000].map(delayBucket), SENT_DELAYS)
+  assert.deepEqual(DETAIL_TIMES, ['lt_1s', '1_3s', '3_10s', 'gte_10s'])
+  assert.equal(SENT_DELAYS.includes('not_sent'), false)
+  assert.equal(itemWhitelist({ sent_delay: 'not_sent' }).sent_delay, 'not_sent')
+})
 
 test('旧条目和已排队日包的点踩原因统一为四种', () => {
   assert.deepEqual(DOWN_REASONS, ['done', 'irrelevant', 'incorrect', 'bad_timing'])

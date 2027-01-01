@@ -7,9 +7,9 @@ import { useCallback, useEffect, useRef } from 'react'
 /**
  * @param {readonly {id:string}[]} items
  * @param {() => void} focusComposer
- * @returns {{refFor(id:string): (el:HTMLElement|null) => void, noteRemoval(index:number): void}}
+ * @param {Function} onDismiss
  */
-export function useRovingRemoval(items, focusComposer) {
+export function useRovingRemoval(items, focusComposer, onDismiss) {
   const nodes = useRef(new Map())
   const pending = useRef(null)
   const callbacks = useRef(new Map())
@@ -55,5 +55,11 @@ export function useRovingRemoval(items, focusComposer) {
     nodes.current.get(target.id)?.focus()
   }, [items, focusComposer])
 
-  return { refFor, noteRemoval }
+  const dismiss = (item, index, info) => {
+    if (onDismiss(item, index, info) === false) return false
+    // ReasonRow owns keyboard focus until the user finishes giving feedback.
+    if (info?.reason !== 'not-interested') noteRemoval(index, items.length - 1)
+    return true
+  }
+  return { refFor, dismiss }
 }

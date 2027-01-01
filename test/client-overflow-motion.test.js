@@ -6,8 +6,8 @@ import { groupWidths, motionTrack, settle } from '../client/src/dock/overflow-mo
 test('outside and Escape closures follow resized layouts while the list stays open', async () => {
   const source = await readFile(new URL('../client/src/dock/OverflowRow.jsx', import.meta.url), 'utf8')
   const effect = source.match(/useEffect\(\(\) => \{\s*if \(!open\) return([\s\S]*?)\}, \[([^\]]*)\]\)/)
-  assert.match(effect[1], /'pointerdown', outside/)
-  assert.match(effect[1], /'keydown', escape/)
+  assert.match(effect[1], /watchLayer\(root.current/)
+  assert.match(effect[1], /outside:[\s\S]*escape:/)
   assert.ok(effect[2].split(',').map(s => s.trim()).includes('layout'), 'toggle(false) must capture the latest layout key')
 })
 

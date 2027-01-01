@@ -2,6 +2,8 @@
 // the composer, so the layout can be checked with no real suggestions or before setup.
 // Pure front-end: nothing is requested from or written to the Host.
 
+import { localYmd } from '../i18n/locale.js'
+
 export const PREVIEW_STORAGE_KEY = 'dsh-task-discovery:preview-layout'
 
 /** How many samples show at once; the rest wait in the reserve. */
@@ -19,8 +21,7 @@ export const PREVIEW_VISIBLE = 3
  * @param {{sessionLinkId?: string|null}} [options]
  */
 export function samplePool(t, now, { sessionLinkId = null } = {}) {
-  const date = new Date(now)
-  const checked = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const checked = localYmd(now)
   const item = (n, icon, extra = {}) => ({
     id: `preview:${n}`,
     title: t(`preview.item${n}.title`),

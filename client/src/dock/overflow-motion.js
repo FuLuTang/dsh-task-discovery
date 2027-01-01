@@ -1,3 +1,5 @@
+import { stripLayout } from './row-layout.js'
+
 // A soft start, one small overshoot and a soft landing. The two smoothsteps
 // meet at rest. Cap long horizontal moves so the bounce never exceeds 4px.
 const smooth = t => t * t * (3 - 2 * t)
@@ -7,10 +9,9 @@ export const COLLAPSED_TOGGLE_WIDTH = 34
 // Anchor the toggle to the suggestions, not the available composer space. Open, every row
 // takes one width: the widest chip, or the last chip plus the collapse button beside it.
 export function groupWidths(widths, natural, available, gap) {
-  const rows = natural.naturals
   return {
-    folded: Math.min(available, widths.reduce((total, width) => total + width + gap, natural.moreWidth)),
-    expanded: Math.min(available, Math.max(...rows.slice(0, -1), rows.at(-1) + gap + COLLAPSED_TOGGLE_WIDTH)),
+    folded: stripLayout({ plan: { widths }, natural, available, gap, toggle: natural.moreWidth }).edge,
+    expanded: stripLayout({ natural, available, gap, stacked: true, toggle: COLLAPSED_TOGGLE_WIDTH }).edge,
   }
 }
 

@@ -23,6 +23,8 @@ function setup(ctx) {
     observe() {}
     disconnect() {}
   } }
+  win.IntersectionObserver = mocks.IntersectionObserver
+  delete mocks.IntersectionObserver
   for (const [k, v] of Object.entries(mocks)) {
     const saved = globalThis[k]
     globalThis[k] = v
@@ -56,6 +58,22 @@ test('exposure requires continuous 50% visibility for a foreground second; once 
   tick(1); observations.watch(node, 'a/b'); tick(1000)
   const stop = observations.watch(node, 'other'); expose(1); stop(); tick(2000)
   assert.deepEqual(posts, [['/task-discovery/api/items/a%2Fb/observe', { action: 'seen' }]])
+})
+
+test('exposure uses the owner window, checks focus and connection, and re-arms at local midnight', ctx => {
+  const { observations, node, win, doc, expose, posts, tick } = setup(ctx)
+  ctx.mock.timers.setTime(new Date(2026, 9, 1, 23, 59, 55).getTime())
+  const stop = observations.watch(node, 'overnight')
+  doc.hasFocus = () => false
+  expose(1); tick(1000)
+  doc.hasFocus = () => true
+  win.dispatchEvent(new Event('focus')); node.isConnected = false; tick(1000)
+  assert.equal(posts.length, 0)
+  node.isConnected = true; expose(0.5); tick(1000)
+  assert.equal(posts.length, 1)
+  tick(2000); tick(999); assert.equal(posts.length, 1)
+  tick(1); assert.equal(posts.length, 2)
+  stop(); expose(1); tick(1000); assert.equal(posts.length, 2)
 })
 
 test('detail time counts only foreground portal exposure, accumulating across openings', ctx => {
@@ -112,6 +130,26 @@ test('next send has no deadline; only the bucket and edit counts reach the Host'
   assert.deepEqual(posts, [['/task-discovery/api/items/x/observe', { action: 'sent', sent: true, sent_delay: 'gte_5m', sent_chars_added: 2, sent_chars_removed: 1 }]])
   observations.clicked('unknown', 'text')('target'); send({ requestId: 'unknown' })
   assert.deepEqual(posts[1][1], { action: 'sent', sent: true, sent_delay: 'lt_30s' })
+})
+
+test('reconciled inbox: ignore remote and moving echoes, report only the next local edit', ctx => {
+  const { posts } = setup(ctx)
+  const inbox = { queue: [{ requestId: 'old' }], admitting: [], steering: [] }
+  let changed
+  const observations = createObservations(() => ({
+    getSnapshot: () => ({ inbox }),
+    subscribe(fn) { changed = fn; return () => { changed = null } },
+  }))
+  observations.clicked('a', 'abc')('A')
+  inbox.admitting.push(inbox.queue.pop())
+  inbox.queue.push({ source: { kind: 'user', rpcId: 'remote' } })
+  changed()
+  assert.deepEqual(posts, [])
+  inbox.steering.push({ requestId: 'local', text: 'abcd' })
+  changed()
+  assert.equal(changed, null)
+  assert.deepEqual(posts, [['/task-discovery/api/items/a/observe', { action: 'sent', sent: true, sent_delay: 'lt_30s', sent_chars_added: 1, sent_chars_removed: 0 }]])
+  observations.dispose()
 })
 
 test('one send ends only its own watch; independent drafts each report exactly once', ctx => {

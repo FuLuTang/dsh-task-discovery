@@ -93,7 +93,7 @@ Vous n'installez pas les canaux vous-même : la conversation principale cherche 
 
 ## Pour commencer
 
-Nécessite DSH 0.x à partir de la version 0.2.3-alpha.3. Testé seulement sous Linux.
+Nécessite DSH 0.x à partir de la version 0.2.3-alpha.3, y compris la 0.4.1. Testé seulement sous Linux.
 
 1. **Installer** : dans DSH, ouvrez le panneau **Plugins**, cliquez sur **Ajouter un plugin**, choisissez **Installer un plugin tiers**, saisissez `https://github.com/FuLuTang/dsh-task-discovery` et cliquez sur **Installer**.
 2. **Choisir deux modèles** : ouvrez la page du plugin (depuis le panneau **Plugins**, ou via le lien **Paramètres du plugin →** sur la page de nouvelle conversation). Sous **Modèles**, choisissez un **Modèle pour les suggestions** (peu d'appels ; un modèle puissant est un bon choix) et un **Modèle pour vérifier les canaux** (la plupart des appels ; un modèle rapide et peu coûteux suffit).
@@ -166,7 +166,7 @@ Désarchiver la conversation relance le plugin. Sinon, cliquez sur **Recréer la
 
 - **Paramètres** : sur grand écran, deux colonnes regroupent la conversation principale, les modèles, l’activité souhaitée, la limite quotidienne et l’affichage. Vous pouvez aussi choisir la langue de sortie, prévisualiser la mise en page et régler la confidentialité.
 - **Canaux** : une carte par canal, avec son interrupteur et son bouton de suppression. Cliquez sur une carte pour la modifier, lancer ses scripts, **Vérifier maintenant** (réveille le canal tout de suite, utilise des appels de modèle et ignore la limite quotidienne ; pour Conversations, seulement si un rapport d'ensemble ou des conversations modifiées sont en attente) ou **Ouvrir la conversation du canal**. Les canaux désactivés ont une bordure en pointillés et une étiquette **Désactivé**.
-- **Utilisation** : unités consommées aujourd’hui par rapport à la limite, évolution sur 30 jours et détail par heure et par activité si disponible.
+- **Utilisation** : unités consommées aujourd’hui par rapport à la limite, évolution sur 7 ou 30 jours et détail par heure et par activité si disponible. Le résumé et le graphique abrègent les grands nombres avec k et M. Dépliez le tableau par jour pour voir les chiffres en entier.
 - **Listes de suggestions** et **Suggestions traitées** : réordonner ou fermer les éléments en cours ; chercher parmi les suggestions cliquées, passées, marquées pas intéressé et closes, et les effacer avant une date.
 - **Espaces de travail** : type et description de chaque espace de travail.
 - **Journal des modifications** : chaque changement des canaux, des espaces de travail et des paramètres, et s'il vient de la page ou de l'assistant.
@@ -198,6 +198,10 @@ Le tableau indique la fréquence maximale de chaque niveau, pas un calendrier fi
 | Revues par jour | 1 | 1 | 2 |
 
 Changer de niveau réinitialise ces six réglages sans modifier la limite quotidienne. Chaque intervalle peut être réglé à la main puis remis en mode automatique sans déplacer le curseur.
+
+Les **Plages d’économie** sont désactivées par défaut. Activez-les dans **Général**. Sur ordinateur, faites glisser le curseur pour choisir, de gauche à droite, **Pas de tortue**, **Moins de tokens** (par défaut) ou **Un peu moins vite**. Seules les vérifications automatiques qui font appel à un modèle sont espacées. Les scripts, les vérifications manuelles et les rapports déjà signalés comme urgents ne changent pas.
+
+Les plages proposées correspondent aux heures de pointe de DeepSeek : du lundi au vendredi, de 9 h à 12 h et de 14 h à 18 h, heure de Pékin, sans tenir compte des jours fériés ni des jours de rattrapage. Vous pouvez modifier le fuseau horaire, les jours et les heures dans **Avancé**.
 
 Le curseur est adapté de [zanwei/chatgpt-model-selector](https://github.com/zanwei/chatgpt-model-selector) (MIT).
 
@@ -325,7 +329,7 @@ Le dossier de données ainsi que la conversation principale et les conversations
 - Le comptage des appels des sessions lancées n'a été testé que sur un DSH simulé.
 - Les suggestions et la page n'ont pas été vérifiées dans tous les thèmes ni à toutes les largeurs de fenêtre.
 - Le canal Conversations ne voit pas les conversations sans dossier de travail.
-- La langue de sortie « Identique à l’interface » ne suit la langue de DSH que si une langue a été choisie explicitement dans DSH ; sinon, c'est l'anglais. Les titres déjà écrits ne changent pas si la langue est modifiée ensuite.
+- « Identique à l’interface » reprend la langue actuelle de DSH, même quand l’application de bureau utilise automatiquement celle du système. Changer de langue ne modifie ni les noms des espaces de travail ni les titres des conversations existantes.
 - Les lecteurs d'écran n'annoncent pas les pastilles de la barre latérale (elles utilisent un texte alternatif vide).
 - Les pastilles reposent sur les sélecteurs et la structure des lignes de la barre latérale de DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, l'ordre des parties de la ligne), alors que DSH n'offre pas de point d'extension. C'est un choix délibéré, activé par défaut. Après une mise à jour de DSH, elles peuvent disparaître ou se placer mal.
 - Le plugin déclare prendre en charge toutes les versions 0.x de DSH à partir de la version 0.2.3-alpha.3.

@@ -4,6 +4,7 @@
 
 import { computeConfigState, runsScriptRounds } from './core/config-schema.js'
 import { API_REVISION } from './core/api-revision.js'
+import { resolveOutputLanguage } from './prompts.js'
 import { findScope, selectDisplayEvents, showsItems, toItemView, GLOBAL_SCOPE } from './core/lists.js'
 import { searchTombstones } from './core/events.js'
 import { DETAIL_TIMES, SENT_DELAYS } from './core/telemetry-fields.js'
@@ -369,6 +370,12 @@ export function createApiHandler(deps) {
     return (await hooks.resolveSessionWorkspace(sessionId)) ?? null
   }
 
+  // Persist before creation, independently of the hourly presence counter.
+  const syncLocale = async (store, locale) => {
+    if (typeof locale !== 'string' || !locale) return
+    const uiLocale = resolveOutputLanguage('auto', locale)
+    if (store.getState().uiLocale !== uiLocale) await ops.patchStateRuntimeOp(store, { uiLocale })
+  }
   /** @param {unknown} body */
   const asObject = (body) => {
     if (body === undefined) return {}
@@ -508,7 +515,8 @@ export function createApiHandler(deps) {
     {
       method: 'POST', path: /^\/presence$/,
       async handle({ store, config, body }) {
-        const { timeZone } = asObject(await body())
+        const { timeZone, uiLocale } = asObject(await body())
+        await syncLocale(store, uiLocale)
         if (timeZone && !config.get().timeZone) await config.update({ timeZone }, { actor: 'system' })
         await ops.presenceOp(store, true)
         return { ok: true }
@@ -828,8 +836,9 @@ export function createApiHandler(deps) {
     {
       method: 'POST',
       path: /^\/main\/create$/,
-      async handle() {
+      async handle({ store, body }) {
         const create = requireHook('createMain')
+        await syncLocale(store, asObject(await body()).uiLocale)
         try {
           return await create()
         } catch (err) {

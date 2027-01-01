@@ -2,6 +2,14 @@
 
 本文记录 `index.js` 与 `host/` 第一批代码对 DSH API 的假设、对 CONTRACT 的补充和偏离，以及后续阶段的装配点。路径缩写 `N` = `<dsh-install>/node_modules/@deepseek-ai`。
 
+桌面端按系统语言自动显示时不会写入 `locale.preference`。输出语言按插件明确指定、DSH 显式偏好、最近界面语言快照、英文的顺序决定。`POST /main/create` 在创建前保存客户端传来的 `uiLocale`，`POST /presence` 在小时去重前同步变化，后台也能读取持久化的 `state.uiLocale`。不修改 DSH 偏好，不重命名已有工作区和对话。
+
+0.7.1 的节约时段默认关闭。`slowTimeZone` 按星期和当地时间匹配 `slowPeriods`，不改用量日界。只有与时段重合的部分按 `slowFactor` 折算，再叠加预算配速。比如预算倍率为 1，开启默认中档后，北京时间周一 08:30–09:30 的一小时只推进 45 分钟；脚本仍走满一小时。具体字段及例外见 [契约 §29](CONTRACT.md#节约时段)。
+
+首配完成且已开启节约时段时，普通报告入队保存 `queuedSlot`，30 分钟短收集按虚拟钟计。旧队列不补写该字段，缺少 `queuedSlot` 时仍比较真实时间与 `at`。静默、背景和紧急报告不写 `queuedSlot`。
+
+DSH 0.4.1 的收件箱变化由客户端处理，Host 不用改 Agent 的 `inbox.nextTurn` / `nextStep`。同一会话来源内的并发列表查询共用进行中的请求，完成或失败即释放；各调用仍独立检查排除范围，不缓存正文。
+
 ## 1. 依赖 DSH 运行时、尚未实测的假设（安装后逐条验证）
 
 | # | 假设 | 用在哪 | 出处 | 怎么验证 |

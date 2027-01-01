@@ -3,6 +3,7 @@
 
 import { isPlainObject, isNonEmptyString } from './util.js'
 import { DEFAULT_BUDGET } from './budget.js'
+import { MAX_SLOW_PERIODS, SLOW_DEFAULTS, SLOW_FACTORS } from './slow-defaults.js'
 
 /** @typedef {import('./types.js').TdConfig} TdConfig */
 /** @typedef {import('./types.js').Problem} Problem */
@@ -11,6 +12,7 @@ import { DEFAULT_BUDGET } from './budget.js'
 
 /** @type {Readonly<TdConfig>} */
 export const DEFAULT_CONFIG = Object.freeze({
+  ...SLOW_DEFAULTS,
   enabled: true,
   mainModel: null,
   channelModel: null,
@@ -70,7 +72,7 @@ export const PACE_OVERRIDE_KEYS = Object.freeze([...INTENSITY_KEYS, ...INTENSITY
 
 /**
  * @typedef {{kind:'boolean'}
- *   | {kind:'model'|'zone'}
+ *   | {kind:'model'|'zone'|'slow-factor'|'slow-periods'|'pace-overrides'}
  *   | {kind:'enum', values: readonly string[]}
  *   | {kind:'number', min:number, max:number, integer:boolean}} KeySpec
  */
@@ -80,6 +82,10 @@ const num = (min, max, integer = true) => ({ kind: 'number', min, max, integer }
 
 /** @type {Readonly<Record<keyof TdConfig, KeySpec>>} */
 export const CONFIG_SPEC = Object.freeze({
+  slowEnabled: { kind: 'boolean' },
+  slowFactor: { kind: 'slow-factor' },
+  slowTimeZone: { kind: 'zone' },
+  slowPeriods: { kind: 'slow-periods' },
   enabled: { kind: 'boolean' },
   mainModel: { kind: 'model' },
   channelModel: { kind: 'model' },
@@ -121,8 +127,27 @@ export function validateConfigValue(key, value) {
   const spec = /** @type {Record<string, KeySpec>} */ (CONFIG_SPEC)[key]
   if (!spec) return { ok: false, reason: 'unknown key' }
   switch (spec.kind) {
+    case 'slow-factor':
+      return typeof value === 'number' && SLOW_FACTORS.includes(value)
+        ? { ok: true, value } : { ok: false, reason: 'expected 4, 2 or 1.25' }
+    case 'slow-periods': {
+      if (!Array.isArray(value) || !value.length || value.length > MAX_SLOW_PERIODS) return { ok: false, reason: `expected 1–${MAX_SLOW_PERIODS} periods` }
+      const periods = []
+      for (const period of value) {
+        if (!isPlainObject(period)) return { ok: false, reason: 'expected a period object' }
+        const { days, startMin, endMin } = period
+        if (!Array.isArray(days) || !days.length || days.length !== new Set(days).size || !days.every(d => Number.isInteger(d) && d >= 1 && d <= 7)) {
+          return { ok: false, reason: 'expected distinct weekdays 1–7' }
+        }
+        if (!Number.isInteger(startMin) || !Number.isInteger(endMin) || startMin < 0 || startMin >= endMin || endMin > 1440) {
+          return { ok: false, reason: 'expected minutes 0 <= startMin < endMin <= 1440' }
+        }
+        periods.push({ days: [...days], startMin, endMin })
+      }
+      return { ok: true, value: periods }
+    }
     case 'zone':
-      if (value === null) return { ok: true, value }
+      if (value === null && key === 'timeZone') return { ok: true, value }
       if (typeof value === 'string' && /^[A-Za-z]/.test(value)) {
         try { return { ok: true, value: new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone } } catch {}
       }

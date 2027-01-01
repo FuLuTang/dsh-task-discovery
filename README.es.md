@@ -93,7 +93,7 @@ No tienes que configurar los canales a mano: la conversación principal busca la
 
 ## Primeros pasos
 
-Requiere DSH 0.x a partir de la versión 0.2.3-alpha.3. Solo probado en Linux.
+Requiere DSH 0.x a partir de la versión 0.2.3-alpha.3, incluida la 0.4.1. Solo probado en Linux.
 
 1. **Instalar**: en DSH, abre el panel **Complementos**, haz clic en **Agregar complemento**, elige **Instalar un complemento de terceros**, escribe `https://github.com/FuLuTang/dsh-task-discovery` y haz clic en **Instalar**.
 2. **Elige dos modelos**: abre la página del plugin (desde el panel **Complementos**, o desde el enlace **Ajustes del complemento →** de la página de nueva conversación). En **Modelos**, elige un **Modelo para las sugerencias** (hace pocas llamadas; un modelo potente es buena opción) y un **Modelo para revisar los canales** (hace la mayoría de las llamadas; uno barato y rápido sirve).
@@ -166,7 +166,7 @@ Desarchivar la conversación reanuda el plugin. Si no, haz clic en **Volver a cr
 
 - **Ajustes**: en pantallas anchas, dos columnas agrupan la conversación principal, los modelos, la iniciativa, el límite diario de uso y la visualización. También puedes elegir el idioma de salida, ver una vista previa y ajustar la privacidad.
 - **Canales**: una tarjeta por canal, con su interruptor y su botón de borrar. Haz clic en una tarjeta para editarla, ejecutar sus scripts, **Comprobar ahora** (lo despierta al instante, usa llamadas al modelo e ignora el límite diario; en Conversaciones solo si hay pendiente un panorama general o conversaciones modificadas) o **Abrir la conversación del canal**. Los canales desactivados tienen un borde discontinuo y una etiqueta **Desactivado**.
-- **Uso**: unidades consumidas hoy frente al límite, los últimos 30 días y, si hay datos, el desglose por hora y actividad.
+- **Uso**: unidades consumidas hoy frente al límite, evolución en los últimos 7 o 30 días y, si hay datos, desglose por hora y actividad. El resumen y el gráfico abrevian las cifras grandes con k y M. Despliega la tabla diaria para ver las cifras completas.
 - **Listas de sugerencias** y **Sugerencias gestionadas**: reordena o cierra los elementos actuales. Busca entre los pulsados, omitidos, marcados como «no me interesa» y cerrados, y bórralos antes de una fecha.
 - **Espacios de trabajo**: tipo y descripción de cada espacio.
 - **Registro de cambios**: cada cambio en canales, espacios de trabajo y ajustes, y si vino de la página o del asistente.
@@ -198,6 +198,10 @@ La tabla indica la frecuencia máxima de cada nivel, no un horario fijo.
 | Revisiones al día | 1 vez | 1 vez | 2 veces |
 
 Cambiar de nivel restablece estos seis ajustes, no el límite diario. Puedes ajustar un intervalo a mano y volver al modo automático sin mover el control.
+
+El **Horario de ahorro** viene desactivado. Actívalo en **General**. En la aplicación de escritorio puedes arrastrar el control para elegir, de izquierda a derecha, **Paso de tortuga**, **Ahorrar tokens** (por defecto) o **Algo más lento**. Solo se espacian las comprobaciones automáticas que usan un modelo. No afecta a los scripts, las comprobaciones manuales ni los informes ya marcados como urgentes.
+
+El horario coincide con las horas punta de DeepSeek: de lunes a viernes, de 09:00 a 12:00 y de 14:00 a 18:00, hora de Pekín, sin ajustes por festivos ni cambios de jornada. En **Avanzado** puedes cambiar la zona horaria, los días y las horas.
 
 El control deslizante es una adaptación de [zanwei/chatgpt-model-selector](https://github.com/zanwei/chatgpt-model-selector) (MIT).
 
@@ -325,7 +329,7 @@ Se conservan la carpeta de datos y la conversación principal y las conversacion
 - Contar las llamadas de las sesiones generadas solo está probado contra un DSH simulado.
 - Las sugerencias y la página no se han comprobado con todos los temas ni con todos los anchos de ventana.
 - La conversación Conversaciones no ve las conversaciones que no tienen carpeta de trabajo.
-- El idioma de salida «Igual que la interfaz» sigue el idioma de DSH solo si se elige explícitamente; si no, es inglés. Los títulos ya escritos no cambian cuando el idioma se cambia después.
+- «Igual que la interfaz» usa el idioma actual de DSH, incluso cuando la aplicación de escritorio toma el del sistema. Cambiar de idioma no modifica los nombres de los espacios de trabajo ni los títulos de las conversaciones existentes.
 - Los lectores de pantalla no anuncian las insignias de la barra lateral (usan texto alternativo vacío).
 - Las insignias dependen de los selectores y la estructura de filas de la barra lateral de DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, el orden de las partes de la fila). DSH no ofrece ningún punto de extensión para ello. Es una decisión deliberada, activada por defecto. Tras una actualización de DSH pueden desaparecer o colocarse mal.
 - El plugin declara compatibilidad con todas las versiones 0.x de DSH a partir de la versión 0.2.3-alpha.3.

@@ -20,6 +20,7 @@ export function Overview({ compatible, data, cfg, queue, showQueue }) {
         <dl>{rows.map(([key, text]) => <div key={key}><dt>{t(key)}</dt><dd>{text}</dd></div>)}</dl>
         {checksSlowed(data) && <div>{t('pace.speed')}</div>}
       </> : null}
+      {compatible && cfg?.slowEnabled && cfg.enabled !== false && !data.frozen && data.pace?.effective?.slowActive && <div>{t('slow.active')}</div>}
       {wait && <dl className="tda-wait"><div><dt>{t('overview.wait')}</dt><dd>{wait}</dd></div></dl>}
       <LastCompaction record={data.lastCompaction} />
     </div>

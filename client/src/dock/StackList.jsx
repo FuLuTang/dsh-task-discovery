@@ -9,19 +9,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SuggestionItem } from './SuggestionItem.jsx'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
+import { layoutBox } from '../ui/layout-box.js'
 import { useRovingRemoval } from './useRovingRemoval.js'
 import { fixListWidth, nextSettleIn, reconcileSlots, settleSlots } from './stack-motion.js'
 
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+import { prefersReducedMotion } from '../ui/motion.js'
 
 export function StackList({ items, env, id, className = 'tdx-stack' }) {
-  const roving = useRovingRemoval(items, env.focusComposer)
+  const roving = useRovingRemoval(items, env.focusComposer, env.dismiss)
   const [slots, setSlots] = useState(() => reconcileSlots([], items, Date.now(), { initial: true }))
   const first = useRef(true)
 
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return }
-    setSlots(prev => reconcileSlots(prev, items, Date.now(), { reducedMotion: reducedMotion() }))
+    setSlots(prev => reconcileSlots(prev, items, Date.now(), { reducedMotion: prefersReducedMotion() }))
   }, [items])
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export function StackList({ items, env, id, className = 'tdx-stack' }) {
   useLayoutEffect(() => {
     if (fixedWidth !== null) return
     const el = listRef.current
-    const measured = el ? Math.ceil(el.getBoundingClientRect().width) : 0
+    const measured = el ? Math.ceil(layoutBox(el).width) : 0
     const next = fixListWidth(fixedWidth, { measured, hasItems: items.length > 0 })
     if (next !== fixedWidth) setFixedWidth(next)
   }, [items, fixedWidth])
@@ -82,11 +83,7 @@ export function StackList({ items, env, id, className = 'tdx-stack' }) {
                   onSessionFail={env.onSessionFail}
                   sessionTitle={env.sessionTitle}
                   onUse={leaving ? () => false : env.use}
-                  onDismiss={(it, i, info) => {
-                    if (env.dismiss(it, i, info) === false) return false
-                    roving.noteRemoval(i, items.length - 1)
-                    return true
-                  }}
+                  onDismiss={roving.dismiss}
                 />
                 </ErrorBoundary>
               </div>

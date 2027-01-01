@@ -93,7 +93,7 @@ Kanäle richten Sie nicht selbst ein. Das Hauptgespräch sucht Quellen, die dies
 
 ## Erste Schritte
 
-Voraussetzung ist DSH 0.x ab Version 0.2.3-alpha.3. Nur unter Linux getestet.
+Voraussetzung ist DSH 0.x ab Version 0.2.3-alpha.3, einschließlich 0.4.1. Nur unter Linux getestet.
 
 1. **Installieren**: Öffnen Sie in DSH das Panel **Plugins**, klicken Sie auf **Plugin hinzufügen**, wählen Sie **Installieren Sie ein Drittanbieter-Plugin**, geben Sie `https://github.com/FuLuTang/dsh-task-discovery` ein und klicken Sie auf **Installieren**.
 2. **Zwei Modelle wählen**: Öffnen Sie die Plugin-Seite. Das geht über das Panel **Plugins** oder über den Link **Plugin-Einstellungen →** auf der neuen Gesprächsseite. Wählen Sie unter **Modelle** ein **Modell für Vorschläge**. Es macht nur wenige Aufrufe, ein starkes Modell passt gut. Wählen Sie außerdem ein **Modell zum Prüfen der Kanäle**. Es macht die meisten Aufrufe, deshalb reicht ein günstiges, schnelles Modell.
@@ -166,7 +166,7 @@ Wird das Gespräch wieder aus dem Archiv geholt, nimmt das Plugin die Arbeit wie
 
 - **Einstellungen**: Auf breiten Bildschirmen finden Sie Hauptgespräch, Modelle, Aktivität, Tageslimit und Anzeige in zwei Spalten. Hier wählen Sie auch die Ausgabesprache, sehen eine Vorschau und ändern den Datenschutz.
 - **Kanäle**: eine Karte pro Kanal mit Schalter und Löschen-Schaltfläche. Ein Klick auf eine Karte öffnet die Bearbeitung und lässt die Skripte laufen. Dazu gibt es **Jetzt prüfen** (weckt ihn sofort, nutzt Modellaufrufe und ignoriert das Tageslimit; bei **Gespräche** nur, wenn noch ein Überblick oder geänderte Gespräche ausstehen) oder **Kanalgespräch öffnen**. Ausgeschaltete Kanäle haben einen gestrichelten Rahmen und das Etikett **Deaktiviert**.
-- **Nutzung**: heutige Einheiten im Vergleich zum Limit, Verlauf der letzten 30 Tage und, soweit verfügbar, Details nach Stunde und Tätigkeit.
+- **Nutzung**: heutige Einheiten im Vergleich zum Limit, Verlauf der letzten 7 oder 30 Tage und, soweit verfügbar, Details nach Stunde und Tätigkeit. Übersicht und Diagramm kürzen große Zahlen mit k und M ab. Die vollständigen Werte stehen in der aufklappbaren Tagestabelle.
 - **Vorschlagslisten** und **Erledigte Vorschläge**: aktuelle Einträge umordnen oder schließen; angeklickte, übersprungene, abgelehnte und geschlossene Vorschläge durchsuchen und vor einem Datum löschen.
 - **Arbeitsbereiche**: Typ und Beschreibung jedes Arbeitsbereichs.
 - **Änderungsprotokoll**: jede Änderung an Kanälen, Arbeitsbereichen und Einstellungen, und ob sie von der Seite oder vom Assistenten stammt.
@@ -198,6 +198,10 @@ Die Tabelle zeigt für jede Stufe die höchste Prüfhäufigkeit, keinen festen Z
 | Rückblicke pro Tag | 1 Mal | 1 Mal | 2 Mal |
 
 Ein Stufenwechsel setzt diese sechs Werte zurück, nicht das Tageslimit. Einzelne Abstände können Sie unabhängig vom Regler einstellen und wieder auf Automatik umstellen.
+
+**Sparzeiten** sind standardmäßig aus. Schalten Sie sie unter **Allgemein** ein. Am Desktop können Sie den Regler ziehen. Von links nach rechts: **Schneckentempo**, **Tokens sparen** (Standard), **Etwas ruhiger**. Nur automatische Prüfungen mit Modellaufrufen laufen seltener. Skripte, manuelle Prüfungen und bereits als dringend markierte Meldungen bleiben davon unberührt.
+
+Voreingestellt sind die Stoßzeiten von DeepSeek: Montag bis Freitag, 09:00–12:00 und 14:00–18:00 Uhr Pekinger Zeit, ohne Anpassung an Feiertage oder nachgeholte Arbeitstage. Unter **Erweitert** ändern Sie Zeitzone, Wochentage und Uhrzeiten.
 
 Der Schieberegler basiert auf [zanwei/chatgpt-model-selector](https://github.com/zanwei/chatgpt-model-selector) (MIT).
 
@@ -325,7 +329,7 @@ Der Datenordner sowie das Hauptgespräch und die Kanalgespräche im Arbeitsberei
 - Das Zählen der Aufrufe gestarteter Sitzungen wurde nur gegen ein simuliertes DSH getestet.
 - Die Vorschläge und die Seite wurden nicht in jedem Design und bei jeder Fensterbreite geprüft.
 - Der Kanal Gespräche sieht keine Gespräche ohne Arbeitsordner.
-- Die Ausgabesprache **Wie die Oberfläche** folgt der Sprache von DSH nur, wenn in DSH ausdrücklich eine Sprache gewählt wurde; sonst gilt Englisch. Bereits geschriebene Titel ändern sich nicht, wenn Sie die Sprache später umstellen.
+- **Wie die Oberfläche** übernimmt die aktuelle Sprache von DSH, auch wenn die Desktop-App automatisch die Systemsprache verwendet. Beim Sprachwechsel bleiben die Namen vorhandener Arbeitsbereiche und Gespräche erhalten.
 - Bildschirmleser melden die Seitenleisten-Abzeichen nicht (sie verwenden leeren Alternativtext).
 - Die Abzeichen hängen von Selektoren und der Zeilenstruktur der DSH-Seitenleiste ab (`role="treeitem"`, `data-row-key="workspace:<id>"`, Reihenfolge der Zeilenteile), wo DSH keinen Erweiterungspunkt bietet; das ist eine bewusste Entscheidung und standardmäßig eingeschaltet. Nach einem DSH-Update können sie verschwinden oder falsch sitzen.
 - Das Plugin gibt an, alle DSH-Versionen der Reihe 0.x ab 0.2.3-alpha.3 zu unterstützen.

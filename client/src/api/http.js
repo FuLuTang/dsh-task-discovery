@@ -6,11 +6,12 @@ import { API_ROOT } from '../constants.js'
 
 /** Error with the Host's machine-readable code when it sent one. */
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = 'network', cause } = {}) {
+  constructor(message, { status = 0, code = 'network', cause, details } = {}) {
     super(message, cause === undefined ? undefined : { cause })
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -64,6 +65,7 @@ export async function apiRequest(method, path, options = {}) {
     const err = payload && typeof payload === 'object' ? payload.error : null
     throw new ApiError(err?.message || `HTTP ${response.status}`, {
       status: response.status,
+      details: err?.details,
       code: typeof err?.code === 'string' ? err.code : `http-${response.status}`,
     })
   }

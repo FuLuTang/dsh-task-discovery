@@ -8,19 +8,21 @@
 // ~15 characters on both sides. Guarded against misclicks (clicking a chip is irreversible):
 //  - it starts as soon as the pointer is on a chip's main body (no delay since revision 3);
 //  - never from ↗ or ×, and never from mouse/touch or programmatic focus (keyboard only);
-//  - expandUnderPointer() rejects any layout that would leave the pointer anywhere but the same
+//  - stripLayout() rejects any layout that would leave the pointer anywhere but the same
 //    chip's main body; then nothing moves and the hover card shows the full text.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useElementWidth, useIsoLayoutEffect } from '../ui/hooks.js'
+import { layoutBox, localX } from '../ui/layout-box.js'
 import { MoreButton, OverflowRow } from './OverflowRow.jsx'
-import { hoverLeaveWatch, openDetailCard } from './hover-leave.js'
-import { RECHECK_DELAY_MS, actionZone, itemsShifted, lockedRowOffset, rowAlignment, expandUnderPointer, expansionRecheck, hoverStep, inDeadZone, planSuggestionStrip, pointerTarget, samePointerTarget } from './row-layout.js'
-import { currentModality, shouldExpandOnFocus } from '../ui/input-guard.js'
+import { hoverLeaveWatch } from './hover-leave.js'
+import { belongsTo, ownedLayer, watchLayer } from '../ui/overlay.js'
+import { RECHECK_DELAY_MS, actionZone, centreOffset, dismissOwner, itemsShifted, lockedRowOffset, rowAlignment, stripLayout, rowWidth, expansionRecheck, hoverStep, inDeadZone, planSuggestionStrip, pointerTarget, samePointerTarget } from './row-layout.js'
+import { currentModality, focusVisible, shouldExpandOnFocus } from '../ui/input-guard.js'
+import { prefersReducedMotion, ROW_MOTION_MS } from '../ui/motion.js'
 import { SuggestionItem } from './SuggestionItem.jsx'
 import { useRovingRemoval } from './useRovingRemoval.js'
 import { rowTransitions } from './stack-motion.js'
-import { foldsTouchExpansion } from '../ui/long-press.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 
 const GAP_PX = 6
@@ -37,14 +39,14 @@ function useNaturalWidths(items, measureEl, containerWidth, toggleCount) {
     if (nodes.length !== items.length + 2) return
     // ResizeObserver reports layout pixels, not the zoomed viewport rectangle.
     // Round up before layout floors widths: losing even 1px can ellipsize a title that fits.
-    const read = el => Math.ceil(parseFloat(getComputedStyle(el).width))
+    const read = el => Math.ceil(layoutBox(el).width)
     const probe = nodes[items.length]
     // Trailing-button zone of each chip (↗, ×, end padding): the pointer must not land there.
     const actionZone = (el) => {
       const first = el.querySelector('.tdx-item-action')
       if (!first) return 0
       const box = el.getBoundingClientRect()
-      return box.width ? (box.right - first.getBoundingClientRect().left) * read(el) / box.width : 0
+      return localX(el, box.right, box) - localX(el, first.getBoundingClientRect().left, box)
     }
     const style = getComputedStyle(probe)
     const next = {
@@ -78,28 +80,31 @@ export function RowStrip({ items: candidates, env }) {
   const { items, natural, plan } = useMemo(
     () => planSuggestionStrip(candidates, measured, width, GAP_PX), [candidates, measured, width],
   )
-  const roving = useRovingRemoval(items, env.focusComposer)
+  const roving = useRovingRemoval(items, env.focusComposer, env.dismiss)
   useIsoLayoutEffect(() => { if (plan?.hidden) setToggleCount(plan.hidden) }, [plan?.hidden])
   // {id, x}: the entry to give full width, and the pointer x that asked for it (null = keyboard).
-  // Widths are derived every render, so a live update re-checks the pointer rule (expandUnderPointer)
+  // Widths are derived every render, so a live update re-checks the pointer rule (stripLayout)
   // instead of reusing stale widths.
   const [expanded, setExpanded] = useState(null)
   const expandedIndex = expanded ? items.findIndex(item => item.id === expanded.id) : -1
-  const layoutInput = plan && !plan.hidden
-    ? { naturals: natural.naturals, minWidth: natural.minWidth, available: width, gap: GAP_PX, actionWidths: natural.actions }
-    : null
-  // Let neighbours on both sides make room for × through the same hover expansion
-  // as a truncated title. Only the target width changes, not the layout algorithm.
-  const expandAt = (index, x) => expandUnderPointer({
-    ...layoutInput,
-    baseWidths: plan.widths,
-    naturals: env.hoverCapable ? layoutInput.naturals.map((n, i) => (i === index ? n + natural.dismissSpace : n)) : layoutInput.naturals,
-    index, x,
-  })
-  const expandedWidths = layoutInput && expandedIndex >= 0
-    ? expandAt(expandedIndex, expanded.x)
-    : null
-  const widths = plan && !plan.fits && !plan.hidden ? (expandedWidths ?? plan.widths) : null
+  const [hoverId, setHoverId] = useState(null)
+  const [focus, setFocus] = useState(null)
+  const [lockedOffset, setLockedOffset] = useState(null)
+  const align = rowAlignment(plan)
+  const contentWidth = plan?.fits ? rowWidth(plan.widths, GAP_PX) : 0
+  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null
+  const owner = dismissOwner(hoverId, focus)
+  const active = env.hoverCapable ? items.findIndex(item => item.id === owner) : -1
+  const dismissSpace = env.hoverCapable ? natural?.dismissSpace ?? 0 : 0
+  const layoutInput = plan && { plan, natural, available: width, gap: GAP_PX, dismissSpace }
+  const toggleWidth = plan?.hidden ? natural.moreWidth : 0
+  const rest = plan ? rowWidth(plan.widths, GAP_PX, toggleWidth) : 0
+  const offset = toggleWidth ? centreOffset(width, rest) : lockPad ?? 0
+  const expandAt = (index, x) => stripLayout({ ...layoutInput, index, x, offset, toggle: toggleWidth })
+  const expandedWidths = layoutInput && expandedIndex >= 0 && !plan.fits
+    ? expandAt(expandedIndex, expanded.x)?.widths : null
+  const widths = plan ? expandedWidths ?? stripLayout({ ...layoutInput,
+    index: active, offset, toggle: toggleWidth, borrow: false }).widths : null
 
   // Removal / arrival motion (REVISION-4, like the vertical list): a removed chip fades out where
   // it was (an absolutely placed copy, so it takes no room), the others glide to their new place
@@ -110,18 +115,18 @@ export function RowStrip({ items: candidates, env }) {
   const lastItems = useRef(items)
   useIsoLayoutEffect(() => {
     const row = rowEl.current
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     const prevLayout = chipLayout.current
     const prevItems = lastItems.current
     lastItems.current = items
-    if (!row) { chipLayout.current = null; return }
-    const rowLeft = row.getBoundingClientRect().left
+    if (!row || plan?.hidden) { chipLayout.current = null; return }
+    const rowBox = row.getBoundingClientRect()
     const next = new Map()
     for (const el of [...row.children].filter(child => child.hasAttribute('data-chip-index'))) {
       const item = items[Number(el.getAttribute('data-chip-index'))]
       if (!item) continue
       const rect = el.getBoundingClientRect()
-      next.set(item.id, { left: rect.left - rowLeft, width: rect.width, el })
+      next.set(item.id, { left: localX(row, rect.left, rowBox), width: layoutBox(el).width, el })
     }
     chipLayout.current = next
     if (!prevLayout || reduced || prevItems === items) return
@@ -135,9 +140,9 @@ export function RowStrip({ items: candidates, env }) {
       el.style.transition = 'none'
       el.style.transform = `translateX(${was.left - now.left}px)`
       void el.getBoundingClientRect()
-      el.style.transition = 'transform 180ms ease'
+      el.style.transition = `transform ${ROW_MOTION_MS}ms ease`
       el.style.transform = ''
-      setTimeout(() => { if (el.style.transform === '') el.style.transition = '' }, 220)
+      setTimeout(() => { if (el.style.transform === '') el.style.transition = '' }, ROW_MOTION_MS + 40)
     }
     const byId = new Map(prevItems.map(item => [item.id, item]))
     const gone = change.leaving
@@ -151,7 +156,7 @@ export function RowStrip({ items: candidates, env }) {
       motionTimers.current.delete(timer)
       setLeavingChips(prev => prev.filter(entry => !gone.includes(entry)))
       setEnteringIds(prev => new Set([...prev].filter(id => !change.entering.includes(id))))
-    }, 200)
+    }, ROW_MOTION_MS + 20)
     motionTimers.current.add(timer)
     return undefined
   }, [items, widths, plan?.hidden])
@@ -161,10 +166,6 @@ export function RowStrip({ items: candidates, env }) {
   // Centred row under a resting pointer: lock its horizontal offset while the pointer is inside,
   // and treat a change in the suggestions themselves (live update) like a removal: clicks are
   // briefly ignored (env.noteShift → the same guard as after ×). Re-centred on leave.
-  const [lockedOffset, setLockedOffset] = useState(null)
-  const align = rowAlignment(plan)
-  const contentWidth = plan?.fits ? plan.widths.reduce((a, b) => a + b, 0) + GAP_PX * Math.max(0, items.length - 1) : 0
-  const lockPad = align === 'center' ? lockedRowOffset({ locked: lockedOffset, contentWidth, available: width }) : null
   const idsKey = items.map(item => item.id).join('\n')
   const prevIds = useRef(null)
   useIsoLayoutEffect(() => {
@@ -178,7 +179,7 @@ export function RowStrip({ items: candidates, env }) {
     if (lockPad !== null) return
     const row = event.currentTarget
     const first = row.querySelector('[data-chip-index]')
-    if (first) setLockedOffset(Math.max(0, first.getBoundingClientRect().left - row.getBoundingClientRect().left))
+    if (first) setLockedOffset(Math.max(0, localX(row, first.getBoundingClientRect().left)))
   }
   const shownIndex = expandedWidths ? expandedIndex : -1
 
@@ -247,12 +248,11 @@ export function RowStrip({ items: candidates, env }) {
   const onPointerMove = (event) => {
     // Moves inside the portaled detail card bubble here through React: they are not row moves.
     if (!rowEl.current?.contains(event.target)) return
-    const rowLeft = event.currentTarget.getBoundingClientRect().left
-    lastX.current = event.clientX - rowLeft
+    lastX.current = localX(event.currentTarget, event.clientX)
     lastPoint.current = { x: event.clientX, y: event.clientY }
     // Moving on after an expansion cancels the delayed re-check (see expansionRecheck).
     if (recheck.current && expansionRecheck(recheck.current.point, lastPoint.current) === 'skip') recheck.current = null
-    if (event.pointerType === 'touch' || !env.hoverCapable || !widths) return
+    if (event.pointerType === 'touch' || !env.hoverCapable || !widths || plan.fits) return
     const target = pointerTarget(event.target)
     // Inline links (web and conversation) count as buttons like ↗ / ×: no expansion from them.
     const step = hoverStep(hoverRef.current, { index: target.index, onAction: target.part !== 'body', shownIndex })
@@ -282,6 +282,8 @@ export function RowStrip({ items: candidates, env }) {
   const onPointerLeave = (event) => {
     if (event?.pointerType === 'touch') return finishLeave()
     if (leaveWatch.current) return
+    const row = event.currentTarget
+    const openDetailCard = () => ownedLayer(row)
     if (!openDetailCard()) return finishLeave()
     leaveWatch.current = hoverLeaveWatch({ row: event.currentTarget, card: openDetailCard, onGone: finishLeave })
   }
@@ -295,10 +297,7 @@ export function RowStrip({ items: candidates, env }) {
       if (expanded && expanded.x === null && !expanded.touch) setExpanded(null)
       return
     }
-    const target = event?.target
-    let focusVisible = false
-    try { focusVisible = !!target?.matches?.(':focus-visible') } catch { focusVisible = false }
-    if (!shouldExpandOnFocus({ modality: currentModality(), focusVisible, programmatic: Date.now() < programmaticUntil.current })) return
+    if (!shouldExpandOnFocus({ modality: currentModality(), focusVisible: focusVisible(event?.target, false), programmatic: Date.now() < programmaticUntil.current })) return
     // A pointer resting inside the row would see the layout move under it: keep it still.
     if (pointerInside.current) return
     cancelPending()
@@ -314,38 +313,30 @@ export function RowStrip({ items: candidates, env }) {
   // release events of the long press itself (pointerup, click, contextmenu) never fold it.
   useEffect(() => {
     if (!expanded?.touch) return undefined
-    const onDown = (event) => {
-      const chip = event.target.closest?.('[data-chip-index]')
-      const pressedChipId = chip ? items[Number(chip.getAttribute('data-chip-index'))]?.id ?? null : null
-      if (foldsTouchExpansion({ expandedId: expanded.id, pressedChipId, inCard: !!event.target.closest?.('.tdx-card') })) setExpanded(null)
-    }
+    const chip = rowEl.current?.querySelector(`[data-chip-index="${expandedIndex}"]`)
+    const stop = watchLayer(chip, { outside: () => setExpanded(null) })
     const onScroll = (event) => {
-      if (event.target?.closest?.('.tdx-card')) return
+      if (belongsTo(chip, event.target)) return
       setExpanded(null)
     }
-    document.addEventListener('pointerdown', onDown, true)
     document.addEventListener('scroll', onScroll, true)
     return () => {
-      document.removeEventListener('pointerdown', onDown, true)
+      stop?.()
       document.removeEventListener('scroll', onScroll, true)
     }
-  }, [expanded, items])
+  }, [expanded, expandedIndex, items])
 
   // Focus moved by code right after a removal (useRovingRemoval) must not reflow the row.
   const programmaticUntil = useRef(0)
   // The two layouts mount different lists. Keep the identity, not the old
   // index, and don't steal focus if the user moved outside the strip.
   const focused = useRef(null)
-  const [hoverId, setHoverId] = useState(null)
-  const [focusId, setFocusId] = useState(null)
-  const active = env.hoverCapable ? items.findIndex(item => item.id === (hoverId ?? focusId)) : -1
-  const dismissSpace = active >= 0 ? natural?.dismissSpace ?? 0 : 0
   const rememberFocus = event => {
     const node = event.target
     if (!event.currentTarget.contains(node)) return
     const chip = node.closest('[data-chip-index]')
-    setFocusId(chip && node.matches(':focus-visible') ? items[Number(chip.dataset.chipIndex)]?.id : null)
     const id = chip ? items[Number(chip.dataset.chipIndex)]?.id : items[plan?.widths.length]?.id
+    setFocus(chip && focusVisible(node, false) ? { id, dismiss: node.classList.contains('tdx-dismiss') } : null)
     focused.current = { node, id, strip: event.currentTarget }
   }
   useIsoLayoutEffect(() => {
@@ -367,16 +358,15 @@ export function RowStrip({ items: candidates, env }) {
   /** Body click on a chip: ignored inside the armed dead zone, else the normal use path. */
   const useChip = (item, index, info) => {
     if (info?.pointerType && Number.isFinite(info.clientX) && rowEl.current) {
-      const x = info.clientX - rowEl.current.getBoundingClientRect().left
+      const x = localX(rowEl.current, info.clientX)
       if (inDeadZone(deadZone.current, index, x)) return false
     }
     return env.use(item, index, info)
   }
 
   const dismiss = (item, index, info) => {
-    if (env.dismiss(item, index, info) === false) return false
+    if (!roving.dismiss(item, index, info)) return false
     programmaticUntil.current = Date.now() + 1000
-    roving.noteRemoval(index, items.length - 1)
     cancelPending()
     setExpanded(null)
     return true
@@ -389,12 +379,11 @@ export function RowStrip({ items: candidates, env }) {
   })
   let body = null
   if (plan?.hidden) {
-    body = <OverflowRow items={items} env={env} plan={plan} width={width} natural={natural} gap={GAP_PX} roving={roving} dismiss={dismiss} active={active} dismissSpace={dismissSpace} />
+    body = <OverflowRow items={items} env={env} plan={plan} width={width} natural={natural} gap={GAP_PX} roving={roving} dismiss={dismiss} active={active} dismissSpace={dismissSpace}
+      foldedWidths={widths} rowEl={rowEl} onPointerMove={onPointerMove} onExpand={onFocusExpand} onUse={useChip} />
   } else if (!plan && previousOverflow.current) {
     body = previousOverflow.current
   } else {
-    // Keep the entry point fixed. Only spend space to the right of a locked row.
-    const extra = plan?.fits ? Math.min(dismissSpace, Math.max(0, width - contentWidth - (lockPad ?? 0))) : 0
     body = (
       <div
         ref={rowEl}
@@ -414,7 +403,8 @@ export function RowStrip({ items: candidates, env }) {
             item={item}
             index={index}
             variant="chip"
-            width={widths ? widths[index] : plan ? plan.widths[index] + (active === index ? extra : 0) : undefined}
+            width={widths?.[index]}
+            showDismiss={active === index}
             t={env.t}
             localeId={env.localeId}
             hoverCapable={env.hoverCapable}
@@ -458,7 +448,7 @@ export function RowStrip({ items: candidates, env }) {
   }
 
   return (
-    <div ref={rootRef} className="tdx-strip" onPointerEnter={markInside} onPointerMoveCapture={markInside}
+    <div ref={rootRef} className="tdx-strip" style={{ '--tdx-overflow-gap': `${GAP_PX}px` }} onPointerEnter={markInside} onPointerMoveCapture={markInside}
       onPointerOver={event => {
         if (env.hoverCapable && event.pointerType !== 'touch' && event.currentTarget.contains(event.target)) {
           const chip = event.target.closest('[data-chip-index]')
@@ -467,7 +457,7 @@ export function RowStrip({ items: candidates, env }) {
       }}
       onPointerLeave={event => { setHoverId(null); onPointerLeave(event) }} onFocusCapture={rememberFocus}
       onBlurCapture={event => {
-        setFocusId(null)
+        setFocus(null)
         const node = event.target
         // A detached node may blur during the layout swap itself.
         queueMicrotask(() => { if (focused.current?.node === node && document.activeElement !== node) focused.current = null })

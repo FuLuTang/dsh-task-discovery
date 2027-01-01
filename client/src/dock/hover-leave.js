@@ -4,11 +4,6 @@
 // crossing the gap between row and card never collapses anything. Pure enough for node:test:
 // the document is passed in.
 
-/** The open detail card (not a link / × tip), or null. */
-export function openDetailCard(doc = globalThis.document) {
-  return doc?.querySelector?.('.tdx-card:not(.tdx-tip)') ?? null
-}
-
 /**
  * Watch until the hover is really over, then call onGone once.
  * @param {{row: Element|null, card: () => Element|null, onGone: () => void, doc?: Document,

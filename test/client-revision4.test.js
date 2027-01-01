@@ -84,6 +84,11 @@ test('sending a message hides the bar for this visit only', () => {
   assert.equal(sentSince(baseline, ids(['r1', 'r2'])), true)
   assert.equal(sentSince('', ids(['r9'])), true)
   assert.equal(sentSince('', ''), false)
+  const inbox = { queue: [{ source: { kind: 'user', rpcId: 'remote' } }], admitting: [{ requestId: 'r1' }], steering: [] }
+  assert.equal(sentSince(baseline, submissionIds({ inbox })), false, 'moving a local echo or receiving a remote message is not a new send')
+  for (const lane of ['queue', 'admitting', 'steering']) {
+    assert.equal(sentSince(baseline, submissionIds({ inbox: { ...inbox, [lane]: [{ requestId: 'r2' }] } })), true, lane)
+  }
 })
 
 test('channel card facts: disabled, manual mark, session state, failures, delete rights', () => {
@@ -358,22 +363,24 @@ test('hover bridge: the path from the row down-right to the card is inside the s
   assert.deepEqual(nearEdge(up, row)[0], { x: 312, y: 296 })
 })
 
-import { expandUnderPointer, focusLayout as focusLayout4, leftEdges as leftEdges4, planRow as planRow4, rowAlignment } from '../client/src/dock/row-layout.js'
+import { leftEdges as leftEdges4, rowAlignment, rowWidth } from '../client/src/dock/row-layout.js'
+import { measuredStrip } from './dock-layout-fixture.js'
 
 test('single row: centred only when everything fits; shrunk rows stay left-aligned', async () => {
-  const fits = planRow4({ available: 800, gap: 6, naturals: [120, 150], minWidth: 100 })
+  const { plan: fits } = measuredStrip({ available: 800, gap: 6, naturals: [120, 150], minWidth: 100 })
   assert.equal(rowAlignment(fits), 'center')
-  const shrunk = planRow4({ available: 300, gap: 6, naturals: [200, 220], minWidth: 100 })
+  const { plan: shrunk } = measuredStrip({ available: 310, gap: 6, naturals: [200, 220], minWidth: 100 })
   assert.equal(shrunk.fits, false)
   assert.equal(rowAlignment(shrunk), 'start')
-  const collapsed = planRow4({ available: 150, gap: 6, naturals: [200, 220], minWidth: 100 })
-  assert.equal(rowAlignment(collapsed), 'center', 'the "N suggestions" button is centred too')
+  const folded = measuredStrip({ available: 290, gap: 6, naturals: [200, 220], minWidth: 100 })
+  assert.equal(folded.plan.hidden, 1)
+  assert.equal(folded.offset, 17, 'the visible prefix and +N are centred together')
   assert.equal(rowAlignment(null), 'start', 'before measuring')
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
   assert.match(css, /\.tdx-row\[data-align='center'\]\s*\{[^}]*justify-content:\s*center/)
 })
 
-test('expansion never happens in a centred row, and in a left-aligned row the pointer stays on its entry (randomized)', () => {
+test('centred rows use right slack only and pointer expansion stays on the visible entry (randomized)', () => {
   let seed = 7
   const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
   let checked = 0
@@ -382,22 +389,15 @@ test('expansion never happens in a centred row, and in a left-aligned row the po
     const naturals = Array.from({ length: count }, () => 100 + Math.floor(rand() * 400))
     const available = 250 + Math.floor(rand() * 900)
     const input = { available, gap: 6, naturals, minWidth: 100 }
-    const plan = planRow4(input)
-    for (let i = 0; i < count; i += 1) {
-      const expanded = focusLayout4({ ...input, index: i })
-      if (rowAlignment(plan) === 'center') {
-        assert.equal(expanded, null, 'a centred row has nothing to expand')
-        continue
-      }
-      if (!expanded) continue
-      // Left-aligned: both layouts start at x = 0; total width never exceeds the row.
+    const { plan, layout, offset, toggle } = measuredStrip(input)
+    for (let i = 0; i < plan.widths.length; i += 1) {
+      const expanded = layout(i).widths
       const base = plan.widths
-      const sum = w => w.reduce((a, b) => a + b, 0) + 6 * (w.length - 1)
-      assert.ok(sum(base) <= available && sum(expanded) <= available)
-      // A pointer resting on entry i: expandUnderPointer accepts only if it stays on i's body.
+      assert.ok(rowWidth(expanded, 6, toggle) + offset <= available)
+      if (plan.fits) assert.equal(leftEdges4(expanded, 6)[i], leftEdges4(base, 6)[i])
       const left = leftEdges4(base, 6)[i]
       const x = left + Math.floor(rand() * Math.max(1, base[i] - 30))
-      const accepted = expandUnderPointer({ ...input, minWidth: 100, actionWidths: naturals.map(() => 30), index: i, x })
+      const accepted = layout(i, x)?.widths
       if (accepted) {
         const l2 = leftEdges4(accepted, 6)[i]
         assert.ok(x >= l2 && x < l2 + accepted[i] - 30, 'pointer still on the same entry body after expanding')
@@ -547,8 +547,8 @@ test('removal + refill keeps the vertical list height steady (same duration and 
   const css = await readFile(new URL('../client/src/styles/dock.css', import.meta.url), 'utf8')
   // The leaving row collapses with a 180ms transition, the entering row grows with a 180ms
   // animation of the same easing: at every moment their fractions add up to one row.
-  assert.match(css, /\.tdx-stack-slot\s*\{[^}]*transition:\s*grid-template-rows 180ms ease/)
-  assert.match(css, /\.tdx-stack-slot\[data-phase='enter'\]\s*\{\s*animation:\s*tdx-slot-grow 180ms ease;/)
+  assert.match(css, /\.tdx-stack-slot\s*\{[^}]*transition:\s*grid-template-rows var\(--tdx-row-duration, 180ms\) ease/)
+  assert.match(css, /\.tdx-stack-slot\[data-phase='enter'\]\s*\{\s*animation:\s*tdx-slot-grow var\(--tdx-row-duration, 180ms\) ease;/)
   assert.match(css, /@keyframes tdx-slot-grow\s*\{\s*from\s*\{\s*grid-template-rows:\s*0fr;/)
   const ease = p => p // same curve for both, so any curve cancels out; linear stands in here
   for (const p of [0, 0.25, 0.5, 0.75, 1]) assert.equal((1 - ease(p)) + ease(p), 1)

@@ -133,6 +133,7 @@
  * @property {'plugin'|'user'|'other'} origin who started the turn
  * @property {boolean} [quiet] delivered without waking the main conversation (stopped by the runaway guard, or the channel agent called td_nothing_new)
  * @property {boolean} [urgent] the channel supplied evidence for an earlier work window
+ * @property {number} [queuedSlot] virtual start of a price-aware collection window
  * @property {boolean} [background] context for later work, never a wake trigger by itself
  * @property {'script-blocked'} [kind] a notice from the plugin, not a channel turn: a script was stopped by the command allowlist
  */
@@ -181,6 +182,7 @@
  * @property {string|null} mainWorkspaceId
  * @property {number|null} lastScriptRoundAt
  * @property {number} [lastUserSeenAt]
+ * @property {string} [uiLocale] Last active DSH interface language reported by a client.
  * @property {number} [lastVisitHour]
  * @property {number} [lastResultAt]
  * @property {{since:number,days:Record<string,any>}} [paceHistory]
@@ -277,6 +279,10 @@
  * @property {TdModelRef|null} mainModel
  * @property {TdModelRef|null} channelModel
  * @property {'frugal'|'balanced'|'active'} intensity
+ * @property {boolean} slowEnabled
+ * @property {number} slowFactor
+ * @property {string} slowTimeZone
+ * @property {ReadonlyArray<{days:readonly number[],startMin:number,endMin:number}>} slowPeriods
  * @property {string[]} [paceOverrides]
  * @property {number} scriptIntervalMin
  * @property {number} quietWakeHours

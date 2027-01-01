@@ -894,6 +894,44 @@ test('kickoff that fails after it was sent puts the reports back for the next re
 const queuedReport = (id, extra = {}) => ({ id, channelId: 'conversation', name: 'C', at: T0, text: id, error: null, origin: 'plugin', ...extra })
 const reportState = (pendingRelays, extra = {}) => ({ pendingRelays, firstDiscoveryDone: true, lastDiscoveryAt: T0, lastScriptRoundAt: T0, ...extra })
 
+test('节约时段重启后按慢钟分配模型启动位，手调脚本仍准点，手动不排位', async t => {
+  const h = await setup(t, {
+    config: { slowEnabled: true, slowTimeZone: 'UTC', scriptIntervalMin: 15, paceOverrides: ['scriptIntervalMin'] },
+    state: reportState([], { lastSlot: T0 - 15 * MIN, paceClock: { at: T0 - 15 * MIN, elapsed: T0 - 15 * MIN, rate: 1 } }),
+  })
+  await h.addChannel({ scripts: [script('s')] })
+  await h.addChannel({})
+  await h.addChannel({})
+  await beat(h)
+  assert.equal(h.runner.calls.length, 1)
+  assert.equal(h.agents.calls.wake.length, 0)
+  h.clock.t += 15 * MIN
+  await beat(h)
+  assert.equal(h.runner.calls.length, 2)
+  assert.equal(h.agents.calls.wake.length, 1)
+  await h.sched.runNow()
+  assert.equal(h.agents.calls.wake.length, 2)
+})
+
+test('节约时段普通报告慢收集，急件照常立即送达，关闭后只改变余下时间', async t => {
+  const h = await setup(t, { config: { slowEnabled: true, slowTimeZone: 'UTC' }, state: reportState([]) })
+  await beat(h)
+  await ops.queueRelayOp(h.store, queuedReport('ordinary'))
+  h.clock.t += 30 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 0)
+  await ops.queueRelayOp(h.store, queuedReport('urgent', { urgent: true, at: h.clock.t }))
+  await beat(h)
+  assert.deepEqual(h.agents.calls.deliver[0].relays.map(r => r.id), ['urgent'])
+  await h.cfg.update({ slowEnabled: false })
+  h.clock.t += 14 * MIN
+  await beat(h)
+  assert.equal(h.agents.calls.deliver.length, 1)
+  h.clock.t += MIN
+  await beat(h)
+  assert.deepEqual(h.agents.calls.deliver[1].relays.map(r => r.id), ['ordinary'])
+})
+
 test('反馈未到单独唤醒时间时仍随回顾或急件交付，成功才出队', async t => {
   for (const source of ['review', 'report']) {
     const feedbackQueue = [{ at: T0, eventId: 'item', kind: 'skipped', title: 'old', downReason: 'done', linkOpenedAt: T0 - HOUR, scope: 'global' }]

@@ -2,6 +2,7 @@
 import { DAY, HOUR } from './util.js'
 import { localDateKey, systemTzOffset, dayUsage } from './budget.js'
 import { INTENSITY_PRESETS, INTENSITY_EXTRA_PRESETS } from './config-schema.js'
+import { savingSchedule, slowFactorAt } from './slow-period.js'
 
 const dateNumber = (now, tz) => Date.parse(localDateKey(now, tz)) / DAY
 const clamp01 = x => Math.max(0, Math.min(1, x))
@@ -159,6 +160,7 @@ export function computePace({ state, cfg, channels, now, tz = systemTzOffset }) 
   const R = !quota ? 0 : manual('investigationsPerDay') ? 24 / quota : global.R
   const F = !cfg.discoveryIntervalDays ? 0 : choose('discoveryIntervalDays', global.F / 24) * 24
   const factor = paceMultiplier(dayUsage({ usage: state.usage, config: cfg, now, tz }))
+  const slowFactorNow = slowFactorAt(now, savingSchedule(cfg, state))
   const awayDays = Math.max(0, now - (state.lastUserSeenAt ?? now)) / DAY
   const level = [14, 17, 24, 48].filter(bound => global.M <= bound).length + 1
   const reason = input.d < .5 ? (awayDays >= 7 ? 'absent_long' : 'absent_short') : input.e ? 'low_feedback'
@@ -169,6 +171,7 @@ export function computePace({ state, cfg, channels, now, tz = systemTzOffset }) 
     channelCheckHours: quiet.length ? quiet.reduce((x, y) => x + y, 0) / quiet.length : base.quietWakeHours,
     channelQuietRangeHours: range(quiet, base.quietWakeHours), channelPendingRangeHours: range(pending, global.P),
     mainWakeHours: global.M, reviewEveryHours: R, discoveryEveryHours: F, paceMultiplier: factor,
+    slowActive: slowFactorNow > 1, slowFactorNow,
     reviewEveryDays: R / 24, discoveryEveryDays: F / 24,
   }
   // Only status serialization needs slider previews, never a heartbeat.

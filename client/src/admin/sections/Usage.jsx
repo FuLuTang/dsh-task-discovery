@@ -45,12 +45,12 @@ function Trend({ data, onOpen }) {
     </div>}
     {peak || days.some(d => d.unknown || d.partial) ? <>
       {!compact && <dl className="tda-totals">
-        {Object.entries({ total, average, peak }).map(([key, value]) => <div key={key}><dt>{t(`usage.${key}`)}</dt><dd>{fmt(value)}</dd></div>)}
+        {Object.entries({ total, average, peak }).map(([key, value]) => <div key={key}><dt>{t(`usage.${key}`)}</dt><dd>{short(value)}</dd></div>)}
       </dl>}
       <div className="tda-columns" data-compact={compact} data-week={period === 7} role="group" aria-label={`${title} ${metric}`}>
         {days.map(({ date: key, value }, i) => {
           const label = `${key} ${metric} ${fmt(value)}`
-          const bar = <><span className="tda-column-plot"><i style={{ height: `${value / (peak || 1) * 100}%` }} />{period === 7 && <b>{short(value)}</b>}</span>
+          const bar = <><span className="tda-column-plot"><i style={{ height: `${value / (peak || 1) * 100}%` }} />{period === 7 && <b>{compactUnits(value, localeId, { axis: true })}</b>}</span>
             <span>{period === 7 || i % 6 === 0 || i === days.length - 1 ? shortDay(key) : ''}</span></>
           return compact ? <span key={key} aria-label={label} title={label}>{bar}</span> : (
             <button type="button" key={key} title={label} aria-label={label} aria-pressed={selected.date === key}

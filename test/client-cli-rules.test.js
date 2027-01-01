@@ -26,8 +26,9 @@ test('grouped by source, main conversation first, newest first inside a group', 
 })
 
 test('filter counts and filtering', () => {
-  assert.deepEqual(cliCounts(RULES), { all: 5, agent: 2, user: 2, builtin: 1 })
   const groups = groupCliRules(RULES)
+  assert.deepEqual(cliCounts(groups), { all: 5, agent: 2, user: 2, builtin: 1 })
+  assert.deepEqual(cliCounts([]), { all: 0, agent: 0, user: 0, builtin: 0 })
   assert.equal(filterCliGroups(groups, 'all').length, 3)
   assert.deepEqual(filterCliGroups(groups, 'agent').map(g => g.source), ['agent'])
 })
@@ -38,6 +39,11 @@ test('local checks before sending', () => {
   assert.equal(checkCliDraft({ pattern: 'x'.repeat(501), reason: 'x' }), 'cli.err.patternLong')
   assert.equal(checkCliDraft({ pattern: 'gh pr list', reason: '  ' }), 'cli.err.reasonEmpty')
   assert.equal(checkCliDraft({ pattern: 'gh pr list', reason: 'read-only' }), null)
+  assert.equal(checkCliDraft({ pattern: '.*', reason: 'x' }), null, 'breadth probes run on Host only')
+  assert.equal(checkCliDraft({ pattern: 'a'.repeat(500), reason: 'x' }), null)
+  const refusal = { code: 'invalid-input', message: 'too broad', details: { reasonCode: 'pattern-invalid' } }
+  assert.equal(cliErrorKey(refusal).key, 'cli.err.patternInvalid')
+  assert.equal(cliErrorKey({ ...refusal, details: { reasonCode: 'future' } }).key, null)
 })
 
 test('the Host\'s refusals map to plain messages (messages taken from the Host itself)', () => {

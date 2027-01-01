@@ -7,10 +7,14 @@ import { expireOffer, reviewGaps } from './core/gaps.js'
 import { findScope, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId, HOUR } from './core/util.js'
+import { advanceClock } from './core/due.js'
+import { savingSchedule } from './core/slow-period.js'
+import { normalizeConfig } from './core/config-schema.js'
 import { computePace, markPresent, recordChange, recordVisit, recordClick, recordExposure, recordSupply, sameContent } from './core/pace.js'
 import { NOTES_MAX, replaceSection } from './core/notes.js'
 import { DEFAULT_BUDGET, dailyStatus, pruneUsage, recordUsage, systemTzOffset, USAGE_KEEP_DAYS } from './core/budget.js'
 import { BUILTIN_CLI_RULES, validateRulePattern } from './core/cli-allow.js'
+import { CLI_ERRORS, hasRuleReason } from './core/cli-pattern.js'
 
 /** @typedef {import('./store.js').Store} Store */
 
@@ -392,6 +396,11 @@ export function createChannelOp(store, { body, newId = makeId, actor = 'system',
     const v = validateChannelFields(body, { partial: false, newScriptId: () => newId('sc') })
     if (!v.ok) return v
     const ch = newChannel({ id: newId('ch'), fields: v.fields, now: tx.now })
+    const clock = tx.state.paceClock
+    if (clock) {
+      const schedule = savingSchedule(normalizeConfig(tx.getConfig()).config, tx.state)
+      tx.state.paceRates.channels[ch.id] = { createdSlot: advanceClock(clock, tx.now, clock.rate, schedule).elapsed }
+    }
     // Created switched off: that switch is recorded too.
     if (v.fields.enabled === false) ch.enabledBy = actor === 'ui' ? 'user' : 'agent'
     tx.putChannel(ch)
@@ -495,6 +504,11 @@ export function queueRelayOp(store, relay) {
   return store.transact((tx) => {
     const st = tx.state
     const q = st.pendingRelays
+    const schedule = savingSchedule(normalizeConfig(tx.getConfig()).config, st)
+    const clock = st.paceClock
+    if (schedule && !relay.quiet && !relay.background && !relay.urgent) {
+      relay = { ...relay, queuedSlot: advanceClock(clock, tx.now, clock?.rate ?? 1, schedule).elapsed }
+    }
     q.push(relay)
     const over = q.length - RELAY_QUEUE_MAX
     if (over > 0) {
@@ -670,7 +684,7 @@ export function logPluginEventOp(store, { targetId, action, summary }) {
 /**
  * Patch runtime fields of the singleton state (session ids, timestamps).
  * @param {Store} store
- * @param {Partial<Pick<import('./core/types.js').TdState,'mainSessionId'|'mainWorkspaceId'|'mainLastActivityAt'|'mainLastCompactedAt'>>} patch
+ * @param {Partial<Pick<import('./core/types.js').TdState,'mainSessionId'|'mainWorkspaceId'|'mainLastActivityAt'|'mainLastCompactedAt'|'uiLocale'>>} patch
  */
 export function patchStateRuntimeOp(store, patch) {
   return store.transact((tx) => {
@@ -773,8 +787,8 @@ export function ensureBuiltinCliRulesOp(store) {
 export function addCliRuleOp(store, { pattern, reason, newId = makeId, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const v = validateRulePattern(pattern)
-    if (!v.ok) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: v.message })
-    if (typeof reason !== 'string' || !reason.trim()) return /** @type {const} */ ({ ok: false, code: 'invalid-input', message: 'reason must say why the command changes no outside state' })
+    if (!v.ok) return /** @type {const} */ ({ ...v, code: 'invalid-input' })
+    if (!hasRuleReason(reason)) return /** @type {const} */ ({ ok: false, code: 'invalid-input', reasonCode: CLI_ERRORS.reasonEmpty, message: 'reason must say why the command changes no outside state' })
     const s = tx.state
     const rules = s.cliRules
     const existing = rules.find((r) => r.pattern === pattern)

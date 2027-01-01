@@ -18,7 +18,7 @@ export const USAGE_KEEP_DAYS = 30
 
 const zones = new Map()
 /** @param {TzOffset} tz @param {number} ms */
-function offsetAt(tz, ms) {
+export function offsetAt(tz, ms) {
   if (typeof tz !== 'string') return typeof tz === 'function' ? tz(ms) : tz
   if (!zones.has(tz)) zones.set(tz, new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'longOffset' }))
   const label = zones.get(tz).formatToParts(ms).find(p => p.type === 'timeZoneName').value

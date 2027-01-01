@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRelayCollector, describeTurnEnd, stoppedByGuard, turnTextsFromLog } from '../host/relay.js'
 import { parseTitleLinks, visibleTitle, validateEventInput, dshSessionOf } from '../host/core/events.js'
+import { parseInlineLinks, plainTitle } from '../client/src/dock/inline-links.js'
 
 const extract = (content) => content.filter((b) => b.type === 'text').map((b) => b.text).join('')
 
@@ -140,11 +141,38 @@ test('event titles: inline http(s) links, several allowed, length counted on vis
   assert.deepEqual(parseTitleLinks('Fix [PR 1](https://g/1) and [PR 2](http://g/2)'), [
     { type: 'text', text: 'Fix ' }, { type: 'link', text: 'PR 1', url: 'https://g/1' }, { type: 'text', text: ' and ' }, { type: 'link', text: 'PR 2', url: 'http://g/2' },
   ])
-  assert.equal(visibleTitle('a [x](javascript:alert(1)) b'), 'a [x](javascript:alert(1)) b', 'only http(s) targets are links')
+  assert.deepEqual(parseTitleLinks('a [x](javascript:alert(1)) b'), [{ type: 'text', text: 'a x b' }])
   const long = `${'x'.repeat(190)} [here](https://example.com/${'y'.repeat(500)})`
   assert.equal(validateEventInput({ title: long, prompt: 'p', channelId: 'c' }).ok, true, 'link targets do not count')
   assert.equal(validateEventInput({ title: 'z'.repeat(201), prompt: 'p', channelId: 'c' }).ok, false)
   assert.equal(validateEventInput({ title: '[](https://x)', prompt: 'p', channelId: 'c' }).ok, true)
+})
+
+test('Host and dock agree on visible titles without changing either link format', () => {
+  const title = '[ 文档 ](https://A.example/x(y))[讨论](dsh://session/s-1)'
+  assert.deepEqual(parseTitleLinks(title), [
+    { type: 'link', text: '文档', url: 'https://A.example/x(y)' },
+    { type: 'link', text: '讨论', url: 'dsh://session/s-1' },
+  ])
+  assert.deepEqual(parseInlineLinks(title), [
+    { type: 'link', text: '文档', url: 'https://a.example/x(y)' },
+    { type: 'session', text: '讨论', sessionId: 's-1' },
+  ])
+  assert.equal(visibleTitle(title), '文档讨论')
+  assert.equal(plainTitle(title), '文档讨论')
+  for (const [source, text] of [
+    ['旧标题 [未完', '旧标题 [未完'], ['[](https://x)', '[](https://x)'], ['[ ](dsh://session/s)', '[ ](dsh://session/s)'],
+    ['[旧路径](</a b(x)>) [坏网址](https://) [会话](dsh://session/a.b)', '旧路径 坏网址 会话'],
+  ]) {
+    const expected = [{ type: 'text', text }]
+    assert.deepEqual(parseTitleLinks(source), expected)
+    assert.deepEqual(parseInlineLinks(source), expected)
+  }
+  const validate = title => validateEventInput({ title, prompt: 'p', channelId: 'c' })
+  const atLimit = 'x'.repeat(196) + title
+  assert.equal(validate(atLimit).value.title, atLimit)
+  assert.equal(validate(atLimit + '!').ok, false)
+  assert.equal(validate(`[x](https://a.example/${'y'.repeat(2000)})`).ok, false)
 })
 
 test('event titles: dsh://session/<id> links open a DSH conversation; other schemes stay text; length on visible text', () => {

@@ -18,7 +18,7 @@
   container-type: inline-size;
   grid-template-rows: 1fr;
   min-width: 0;
-  transition: grid-template-rows 180ms ease, opacity 180ms ease, margin-top 180ms ease;
+  transition: grid-template-rows var(--tdx-row-duration, 180ms) ease, opacity var(--tdx-row-duration, 180ms) ease, margin-top var(--tdx-row-duration, 180ms) ease;
 }
 
 /* Match InputBar's padded parent: embedded card-max-width contains a percentage. */
@@ -38,7 +38,7 @@
   pointer-events: none;
 }
 
-.tdx-presence[data-phase='enter'] { animation: tdx-presence-in 180ms ease; }
+.tdx-presence[data-phase='enter'] { animation: tdx-presence-in var(--tdx-row-duration, 180ms) ease; }
 
 @keyframes tdx-presence-in {
   from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--tdx-stack-gap, 0px)); opacity: 0; }
@@ -221,8 +221,8 @@
   opacity: 0;
 }
 
-.tdx-dock[data-input='hover'] .tdx-item:hover .tdx-dismiss,
-.tdx-dock[data-input='hover'] .tdx-item:focus-within .tdx-dismiss {
+.tdx-dock[data-input='hover'] .tdx-stack-item:is(:hover, :focus-within) .tdx-dismiss,
+.tdx-dock[data-input='hover'] .tdx-chip[data-show-dismiss] .tdx-dismiss {
   opacity: 1;
 }
 
@@ -296,13 +296,13 @@
 .tdx-stack-slot {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 180ms ease, opacity 180ms ease;
+  transition: grid-template-rows var(--tdx-row-duration, 180ms) ease, opacity var(--tdx-row-duration, 180ms) ease;
 }
 
 .tdx-stack-slot-inner { min-height: 0; overflow: hidden; }
 .tdx-stack-slot[data-phase='leave'] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
-.tdx-stack-slot[data-phase='enter'] { animation: tdx-slot-grow 180ms ease; }
-.tdx-stack-slot[data-phase='enter'] .tdx-stack-slot-inner { animation: tdx-row-in 180ms ease-out; }
+.tdx-stack-slot[data-phase='enter'] { animation: tdx-slot-grow var(--tdx-row-duration, 180ms) ease; }
+.tdx-stack-slot[data-phase='enter'] .tdx-stack-slot-inner { animation: tdx-row-in var(--tdx-row-duration, 180ms) ease-out; }
 
 @keyframes tdx-slot-grow {
   from { grid-template-rows: 0fr; }
@@ -324,7 +324,7 @@
 .tdx-row {
   position: relative;
   display: flex;
-  gap: 6px;
+  gap: var(--tdx-overflow-gap, 6px);
   min-width: 0;
 }
 
@@ -336,10 +336,10 @@
   bottom: 0;
   display: flex;
   pointer-events: none;
-  animation: tdx-chip-out 180ms ease forwards;
+  animation: tdx-chip-out var(--tdx-row-duration, 180ms) ease forwards;
 }
 
-.tdx-chip[data-phase='enter'] { animation: tdx-chip-in 180ms ease-out; }
+.tdx-chip[data-phase='enter'] { animation: tdx-chip-in var(--tdx-row-duration, 180ms) ease-out; }
 
 @keyframes tdx-chip-out {
   from { opacity: 1; }
@@ -402,8 +402,8 @@
 .tdx-overflow > .tdx-more[aria-expanded='true'] > span { opacity: 0; max-width: 0; }
 @media (prefers-reduced-motion: no-preference) {
   /* Locking replaces flex centring with equivalent padding in the same frame. */
-  .tdx-overflow[data-moving='false'] { transition: width 160ms ease, margin-inline-start 160ms ease; }
-  .tdx-overflow[data-moving='false'] .tdx-overflow-list { transition: width 160ms ease; }
+  .tdx-overflow[data-moving='false'] { transition: width var(--tdx-width-duration, 160ms) ease, margin-inline-start var(--tdx-width-duration, 160ms) ease; }
+  .tdx-overflow[data-moving='false'] .tdx-overflow-list { transition: width var(--tdx-width-duration, 160ms) ease; }
   .tdx-dock .tdx-overflow > .tdx-more { transition: gap 190ms ease, padding 210ms ease; }
   .tdx-overflow > .tdx-more > span { transition: opacity 110ms ease, max-width 190ms ease; }
   .tdx-overflow > .tdx-more .tdx-chevron { transition: transform 190ms ease; }
@@ -421,7 +421,7 @@
   padding: 0 6px 0 0;
   overflow: hidden;
   border-radius: 14px;
-  transition: width 160ms ease, border-color 120ms ease, background-color 120ms ease;
+  transition: width var(--tdx-width-duration, 160ms) ease, border-color 120ms ease, background-color 120ms ease;
 }
 
 .tdx-chip .tdx-item-body { height: 100%; }
@@ -440,10 +440,10 @@
 }
 
 /* With no action visible, both ends have 10px of inset. */
-.tdx-dock[data-input='hover'] .tdx-chip:not(.tdx-more):not(:hover, :focus-within) {
+.tdx-dock[data-input='hover'] .tdx-chip:not(.tdx-more):not([data-show-dismiss]) {
   padding-inline-end: 8px;
 }
-.tdx-dock[data-input='hover'] .tdx-chip:not(:hover, :focus-within) .tdx-dismiss {
+.tdx-dock[data-input='hover'] .tdx-chip:not([data-show-dismiss]) .tdx-dismiss {
   position: absolute;
   right: 6px;
   pointer-events: none;
@@ -478,7 +478,7 @@
   top: 0;
   left: 0;
   display: flex;
-  gap: 6px;
+  gap: var(--tdx-overflow-gap, 6px);
   width: max-content;
   height: 0;
   overflow: hidden;
@@ -669,7 +669,7 @@
   .tdx-card .tdx-not-interested:active { transform: scale(.85) rotate(-12deg); }
   .tdx-reasons button { animation: tdx-answer-in 170ms ease-out; }
   .tdx-reasons button:active { transform: scale(.96); }
-  .tdx-reasons[data-leaving='true'] { animation: tdx-answer-out 180ms ease-in forwards; }
+  .tdx-reasons[data-leaving='true'] { animation: tdx-answer-out var(--tdx-row-duration, 180ms) ease-in forwards; }
 }
 @keyframes tdx-answer-in { from { opacity: 0; transform: scale(.89); } }
 @keyframes tdx-answer-out { to { opacity: 0; transform: scale(.86); } }

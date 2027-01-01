@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { computeConfigState, isOperational, runsScriptRounds } from './core/config-schema.js'
 import { advanceClock, windowPlan, channelWakeReason, REVIEW_TIMES_KEEP, briefOwed, RESUME_BRIEF_MS, probes, channelProbeAt, earliestProbeAt } from './core/due.js'
+import { savingSchedule } from './core/slow-period.js'
 import { canStartWake, systemTzOffset, localDateKey } from './core/budget.js'
 import { HOUR, MINUTE } from './core/util.js'
 import { recordSupply } from './core/pace.js'
@@ -155,7 +156,7 @@ function blockedCommand(blocked) {
  * @typedef {object} SchedulerDeps
  * @property {{script?:(row:{channelId:string,failed:boolean,blocked:string|null})=>void, milestone?:(stage:'setup_success'|'setup_failed',code?:string)=>void, count?:(key:'reserve_throttled')=>void}} [telemetry]
  * @property {Store} store
- * @property {{get:()=>TdConfig}} config
+ * @property {{get:()=>TdConfig,subscribe?:(fn:(cfg:TdConfig,changed:string[])=>void)=>()=>void}} config
  * @property {import('./agents.js').AgentRuntime|any} agents
  * @property {{available:()=>Promise<boolean>, run:(spec:any)=>Promise<any>}} runScript  host/probe.js runner
  * @property {any} [conversation]     host/conversation.js source (detect, anchorStates)
@@ -188,7 +189,9 @@ export function createScheduler(deps) {
   const pace = () => ops.currentPace(store, config.get(), now(), tz)
   const zone = () => config.get().timeZone || tz
   let clock = store.getState().paceClock
-  const elapsed = () => advanceClock(clock, now(), clock?.rate ?? 1).elapsed
+  let schedule = savingSchedule(config.get(), store.getState())
+  const projectClock = (at, rate = clock?.rate ?? 1) => advanceClock(clock, at, rate, schedule)
+  const elapsed = () => projectClock(now()).elapsed
   const localState = (s, id) => s.paceRates.channels[id] ??= {}
   /**
    * Runtime guard of channel scripts: the allowlist and the PATH shims are
@@ -240,6 +243,14 @@ export function createScheduler(deps) {
     guarded.finally(() => extraJobs.delete(guarded))
     return guarded
   }
+
+  // A new price schedule applies to future time, not the wait already earned.
+  const unsubscribe = config.subscribe?.((cfg, changed) => {
+    if (!changed.some(k => k.startsWith('slow') || k === 'investigationsPerDay')) return
+    clock = projectClock(now())
+    schedule = savingSchedule(cfg, store.getState())
+    track(store.transact(tx => { tx.state.paceClock = clock }, { silent: true }), 'saving schedule change')
+  })
 
   function pluginStatus() {
     return computeConfigState(config.get(), {
@@ -425,7 +436,7 @@ export function createScheduler(deps) {
     const expiry = last + CACHE_LIFETIME
     const allowed = canStartWake({ usage: state.usage, config: cfg, now: now(), tz, manual: false })
     if (state.kickoffPending || ((allowed.allowed || allowed.resetsAt <= expiry) && (state.catchUp ||
-      windowPlan({ state, cfg, now: expiry, clock: advanceClock(clock, expiry, 1).elapsed, tz: zone(), pace: pace(), openingReady: true })))) return
+      windowPlan({ state, cfg, now: expiry, clock: projectClock(expiry).elapsed, tz: zone(), pace: pace(), openingReady: true })))) return
     const agent = await agents.ensureMainLive()
     if (!windowActive && store.getState().mainLastActivityAt === last) await agents.compactMainIfDue(agent, { idleCheck: true })
   }
@@ -516,7 +527,7 @@ export function createScheduler(deps) {
   function dueChannel(ch, p, manual) {
     const local = manual ? { ...config.get(), minWakeIntervalMin: ch.minWakeIntervalMin } : p.localPace(ch)
     const last = manual ? ch.lastWakeAt : store.getState().paceRates.channels[ch.id]?.wake ?? ch.lastWakeAt
-    const createdAt = manual ? ch.createdAt : ch.createdAt - (now() - elapsed())
+    const createdAt = manual ? ch.createdAt : store.getState().paceRates.channels[ch.id]?.createdSlot ?? ch.createdAt
     const reason = channelWakeReason({ ...ch, createdAt, lastWakeAt: last, minWakeIntervalMin: local.minWakeIntervalMin },
       { ...local, now: manual ? now() : elapsed(), briefOwed: owesBrief(ch) })
     if (!reason) return null
@@ -721,6 +732,10 @@ export function createScheduler(deps) {
             st.firstDiscoveryDone = true
             st.lastDiscoveryAt = tx.now
           }
+          if (!schedule && savingSchedule(cfg, st)) {
+            st.paceClock = clock = projectClock(tx.now)
+            schedule = savingSchedule(cfg, st)
+          }
           if (feedback.length) st.feedbackQueue = remainingFeedback(st.feedbackQueue, feedback)
         }, { silent: true })
         if (!res?.ok) {
@@ -807,6 +822,7 @@ export function createScheduler(deps) {
         // The configuration ran (to the end, or until the guard stopped it).
         st.firstDiscoveryDone = true
         st.openingReviewOwed = true
+        st.discoverySlot = st.mainSlot = elapsed()
         st.lastDiscoveryAt = at
         st.mainLastWakeAt = at
         st.mainLastActivityAt = at
@@ -927,7 +943,8 @@ export function createScheduler(deps) {
       await noteResume()
       const s = store.getState()
       const p = pace()
-      clock = advanceClock(clock, now(), p.status.effective.paceMultiplier)
+      clock = projectClock(now(), p.status.effective.paceMultiplier)
+      schedule = savingSchedule(config.get(), s)
       // Charges already persist this boundary. Also cover lowered limits and pre-upgrade state.
       const { resetsAt } = canStartWake({ usage: s.usage, config: config.get(), now: now(), tz, manual: false })
       if (!s.paceClock || now() - s.paceClock.at >= 15 * MINUTE || (resetsAt && resetsAt !== s.exhaustedUntil) || s.paceClock.rate !== clock.rate && clock.rate === 1) {
@@ -968,6 +985,7 @@ export function createScheduler(deps) {
     async stop() {
       if (stopped) return
       stopped = true
+      unsubscribe?.()
       if (timer !== null) clearIv(timer)
       timer = null
       lifetime.abort(new Error('scheduler stopped'))

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
+import { prefersReducedMotion } from '../../ui/motion.js'
 import { Button } from './basic.jsx'
 
 /**
@@ -18,7 +19,7 @@ export function Section({ title, description, count, defaultOpen = true, open: f
   useEffect(() => {
     if (!reveal) return
     setOpen(true)
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     rootRef.current?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
     toggleRef.current?.focus({ preventScroll: true })
   }, [reveal])

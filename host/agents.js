@@ -219,7 +219,9 @@ export function createAgentRuntime(deps) {
     return value
   }
 
-  const language = () => resolveOutputLanguage(cfg().outputLanguage, hostLocale())
+  // Desktop can select the system language without persisting a preference.
+  // Keep the last active Client locale for background work with no window open.
+  const language = () => resolveOutputLanguage(cfg().outputLanguage, hostLocale() ?? store.getState().uiLocale)
 
   /** @param {string} channelId */
   function channelDirs(channelId) {

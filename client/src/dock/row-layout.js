@@ -4,76 +4,8 @@
 // Rules (the user's wording: titles in full when they fit; otherwise the hovered one in full;
 // the others keep at least the measured readable width):
 //  - At rest, pack in rank order; only the last visible title may be shortened (planStrip).
-//  - For hover redistribution use the proportional planner (planRow).
-//  - The entry under the pointer (immediately) or keyboard focus takes its full width and all others shrink
-//    towards their minimums on both sides (focusLayout). For a pointer the layout is accepted
-//    only if the pointer still lies on that entry's main body afterwards (expandUnderPointer);
-//    otherwise nothing moves and the hover card shows the full text.
-
-/**
- * Proportional shrink with per-entry floors.
- * Finds s in [0, 1] such that sum(max(min_i, natural_i * s)) == budget.
- * @param {number[]} naturals
- * @param {number[]} mins - each <= the matching natural.
- * @param {number} budget
- * @returns {number[]}
- */
-export function shrinkProportional(naturals, mins, budget) {
-  const count = naturals.length
-  if (count === 0) return []
-  const total = naturals.reduce((a, b) => a + b, 0)
-  if (total <= budget) return naturals.slice()
-  const frozen = new Array(count).fill(false)
-  let scale = 0
-  for (let pass = 0; pass <= count; pass += 1) {
-    let frozenSum = 0
-    let activeSum = 0
-    for (let i = 0; i < count; i += 1) {
-      if (frozen[i]) frozenSum += mins[i]
-      else activeSum += naturals[i]
-    }
-    scale = activeSum > 0 ? Math.max(0, (budget - frozenSum) / activeSum) : 0
-    let changed = false
-    for (let i = 0; i < count; i += 1) {
-      if (!frozen[i] && naturals[i] * scale < mins[i]) {
-        frozen[i] = true
-        changed = true
-      }
-    }
-    if (!changed) break
-  }
-  return naturals.map((n, i) => (frozen[i] ? mins[i] : Math.min(n, n * scale)))
-}
-
-/**
- * @param {object} input
- * @param {number} input.available - container content width in px.
- * @param {number} input.gap - gap between entries in px.
- * @param {number[]} input.naturals - each entry's full width in px.
- * @param {number|number[]} input.minWidth - width of icon + 15 CJK characters (incl. padding and
- *   trailing buttons) in px; one value for all entries or one per entry.
- * @returns {{collapsed: boolean, fits: boolean, widths: number[], base: number[]}}
- *   `fits`: nothing is truncated. `base`: widths without hover, for hit-testing.
- *   Widths are floored to whole pixels.
- */
-export function planRow({ available, gap, naturals, minWidth }) {
-  const count = naturals.length
-  if (count === 0) return { collapsed: false, fits: true, widths: [], base: [] }
-  const gaps = gap * (count - 1)
-  const budget = available - gaps
-  const naturalSum = naturals.reduce((a, b) => a + b, 0)
-  if (naturalSum <= budget) {
-    const widths = naturals.map(Math.floor)
-    return { collapsed: false, fits: true, widths, base: widths }
-  }
-
-  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth))
-  const minSum = mins.reduce((a, b) => a + b, 0)
-  if (minSum > budget) return { collapsed: true, fits: false, widths: [], base: [] }
-
-  const base = shrinkProportional(naturals, mins, budget).map(Math.floor)
-  return { collapsed: false, fits: false, widths: base, base }
-}
+//  - Spend spare space first, then borrow from the right, keeping the visible prefix.
+//  - A pointer expansion is valid only if the same body remains under the pointer.
 
 /** Reserve the measured toggle and its gap only when something is actually hidden.
  * Even below one readable title, keep the first suggestion rather than just a button. */
@@ -117,35 +49,6 @@ export function planSuggestionStrip(items, measured, available, gap) {
 }
 
 /**
- * Layout that gives one entry (under the pointer or keyboard focus) its full width.
- * Every other entry shrinks towards its own minimum, proportionally, on both sides; whatever
- * was expanded before is folded back (the result does not depend on history).
- * @param {object} input
- * @param {number[]} input.naturals
- * @param {number|number[]} input.minWidth - as in planRow.
- * @param {number} input.available
- * @param {number} input.gap
- * @param {number} input.index
- * @returns {number[]|null} floored widths, or null when the row fits or collapses (nothing to do).
- */
-export function focusLayout({ naturals, minWidth, available, gap, index }) {
-  const base = planRow({ available, gap, naturals, minWidth })
-  if (base.collapsed || base.fits) return null
-  const count = naturals.length
-  if (index < 0 || index >= count) return null
-  const budget = available - gap * (count - 1)
-  const mins = naturals.map((n, i) => Math.min(n, Array.isArray(minWidth) ? minWidth[i] : minWidth))
-  const others = naturals.map((_, i) => i).filter(i => i !== index)
-  const othersMin = others.reduce((a, i) => a + mins[i], 0)
-  const own = Math.max(base.widths[index], Math.floor(Math.min(naturals[index], budget - othersMin)))
-  const rest = shrinkProportional(others.map(i => naturals[i]), others.map(i => mins[i]), budget - own)
-  const widths = new Array(count)
-  widths[index] = own
-  others.forEach((i, k) => { widths[i] = Math.max(mins[i], Math.floor(rest[k])) })
-  return widths
-}
-
-/**
  * Whether x (relative to the row's left edge) lies on the main body of entry `index`:
  * inside the entry and left of its trailing buttons (↗, ×).
  * @param {number[]} widths
@@ -159,45 +62,58 @@ export function onBody(widths, gap, index, x, actionWidth) {
   return x >= left && x < left + widths[index] - actionWidth
 }
 
-/**
- * focusLayout() for a pointer at x, accepted only if afterwards the pointer still lies on the
- * same entry's main body (not another entry, not its own ↗ or ×). Otherwise null: the entry
- * is not expanded and the hover card shows the full text instead.
- * @param {object} input - focusLayout input plus:
- * @param {number|null} input.x - pointer x relative to the row; null for keyboard focus.
- * @param {number[]} input.actionWidths - per entry trailing-button zone widths.
- * @returns {number[]|null}
- */
-export function expandUnderPointer({ naturals, minWidth, available, gap, index, x, actionWidths, baseWidths }) {
-  // The resting strip is packed by rank, not proportionally. Borrow only what
-  // the target needs, from the right first to keep its left edge stationary.
-  let widths
-  if (baseWidths && x != null && index >= 0 && index < baseWidths.length) {
-    widths = baseWidths.slice()
-    let needed = naturals[index] - widths[index]
-    for (let i = widths.length - 1; i >= 0 && needed > 0; i--) {
-      if (i === index) continue
+export function rowWidth(widths, gap, toggle = 0) {
+  return widths.reduce((sum, w) => sum + w, toggle) + gap * Math.max(0, widths.length - (toggle ? 0 : 1))
+}
+
+// Animate around the current group centre, but lock its resting left edge during hover.
+export function centreOffset(available, contentWidth) {
+  return lockedRowOffset({ locked: Math.floor((available - contentWidth) / 2), available, contentWidth })
+}
+
+// A keyboard-focused × must keep its focus ring even when another chip is hovered.
+export function dismissOwner(hoverId, focus) {
+  return focus?.dismiss ? focus.id : hoverId ?? focus?.id
+}
+
+// Activation never changes the ranked prefix. A rejected body expansion still
+// exposes a reachable dismiss button, without borrowing from its neighbours.
+export function stripLayout({ plan, natural, available, gap, index, dismissSpace, x = null, offset = 0, stacked = false, toggle = 0, borrow = true }) {
+  const { naturals, minWidth, actions } = natural
+  const count = stacked ? naturals.length : plan.widths.length
+  const active = index >= 0 && index < count ? index : -1
+  const limit = Math.max(0, available - offset)
+  const reserve = toggle ? toggle + gap : 0
+  if (stacked) {
+    const edge = Math.min(limit, Math.max(...naturals.map((w, i) =>
+      w + (i === active ? dismissSpace : 0) + (i === count - 1 ? reserve : 0))))
+    return { active, edge, widths: naturals.map((_, i) => Math.max(0, edge - (i === count - 1 ? reserve : 0))) }
+  }
+  const widths = plan.widths.slice()
+  if (active >= 0) {
+    const spare = Math.max(0, limit - rowWidth(widths, gap, toggle))
+    const target = (borrow ? naturals[active] : widths[active]) + dismissSpace
+    let needed = Math.max(0, target - widths[active])
+    const free = Math.min(needed, spare)
+    widths[active] += free
+    needed -= free
+    for (let i = widths.length - 1; borrow && i >= 0 && needed > 0; i--) {
+      if (i === active) continue
       const floor = Array.isArray(minWidth) ? minWidth[i] : minWidth
       const take = Math.min(needed, Math.max(0, widths[i] - floor))
       widths[i] -= take
-      widths[index] += take
+      widths[active] += take
       needed -= take
     }
-  } else {
-    widths = focusLayout({ naturals, minWidth, available, gap, index })
+    if (x != null && !onBody(widths, gap, active, x, actions[active] ?? 0)) return null
   }
-  if (!widths) return null
-  if (x === null || x === undefined) return widths
-  return onBody(widths, gap, index, x, actionWidths[index] ?? 0) ? widths : null
+  return { active, widths, edge: Math.min(available, rowWidth(widths, gap, toggle)) }
 }
 
 /**
  * Horizontal alignment of the single row (existing conversations). Centred within the composer
- * width only when every entry fits at its natural width: then no entry can expand (focusLayout
- * returns null), so centring never moves anything under the pointer. When entries are shrunk
- * they fill the row from its left edge (their widths sum to the available width, up to a few px
- * of rounding), exactly as before, so expansion keeps its "the entry under the pointer stays
- * put" check (expandUnderPointer) against a fixed left edge.
+ * width when every entry fits. Lock the resting left edge before spending right-hand slack
+ * on ×. Shortened rows start at the left edge, so hit testing keeps a fixed origin.
  * @param {{fits:boolean, collapsed:boolean}|null} plan
  * @returns {'center'|'start'}
  */

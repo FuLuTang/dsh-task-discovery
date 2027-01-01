@@ -742,6 +742,25 @@ test('feedback drop counts: only what the wake reported is subtracted', async (t
 // ---------------------------------------------------------------------------
 // main binding
 
+test('Desktop auto language names new workspaces and sessions; explicit preferences win without renaming', async t => {
+  const { store, rt, f, cfg } = await setup(t, { bind: false, withChannel: false })
+  assert.equal(rt.language(), 'en')
+  await ops.patchStateRuntimeOp(store, { uiLocale: 'zh' })
+  const registry = f.services.workspaceRegistry
+  registry.resolveByPath = async () => undefined
+  let workspace
+  registry.create = async (path, name) => { workspace = name; return { id: 'w', path } }
+  const fresh = (await ops.createChannelOp(store, { body: { name: '邮件' } })).channel
+  const { sessionId } = await rt.createMain()
+  assert.equal(workspace, '任务发现&推荐')
+  assert.equal(store.getChannel(fresh.id).sessionTitle, '渠道 · 邮件')
+  f.services.settings = { describe: () => [{ ns: 'include:locale', value: { preference: 'fr' } }] }
+  assert.equal(rt.language(), 'fr')
+  await cfg.update({ outputLanguage: 'de' })
+  assert.equal(rt.language(), 'de')
+  assert.deepEqual(f.env.titles.filter(([id]) => id === sessionId), [[sessionId, '主对话']])
+})
+
 test('binding: a valid main conversation is never replaced; a new one is titled, owes a configuration request, keeps the channels and their conversations', async (t) => {
   const { store, rt, f, chId } = await setup(t)
   await assert.rejects(rt.createMain(), (e) => e.code === 'main-exists')

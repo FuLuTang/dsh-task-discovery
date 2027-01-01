@@ -17,8 +17,8 @@ test('absent or incomplete compaction records stay hidden; unknown sizes never b
 })
 
 test('last compaction uses localized sizes, estimated result, and all skip reasons', () => {
-  const examples = { zh: '12.8万 → ≈2.4万', ja: '12.8万 → 約2.4万', en: '128K → ~24K', de: '128K → ca. 24K',
-    es: '128K → ~24K', fr: '128 k → ~24 k', pt: '128 mil → ~24 mil', ru: '128 тыс. → ~24 тыс.' }
+  const examples = { zh: '12.8万 → ≈2.4万', ja: '12.8万 → 約2.4万', en: '128k → ~24k', de: '128k → ca. 24k',
+    es: '128k → ~24k', fr: '128k → ~24k', pt: '128k → ~24k', ru: '128k → ~24k' }
   for (const [lang, text] of Object.entries(examples)) {
     const dict = { zh, en }[lang] ?? JSON.parse(readFileSync(new URL(`../assets/i18n/${lang}.json`, import.meta.url)))
     const t = translate(dict)

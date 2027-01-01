@@ -47,16 +47,17 @@ export function isDraftEmpty(input) {
   return text.trim() === '' && attachments === 0
 }
 
-/**
- * Request ids of the session's accepted local submissions (SessionSnapshot.pendingSubmissions).
- * Only prompts the Host accepted from this browser appear there (composer send, queue, steer);
- * turns the plugin or an agent starts have no such echo.
- * @param {{pendingSubmissions?: readonly {requestId:string}[]}|undefined} session
- * @returns {string} newline-joined ids (a stable string for selector equality)
- */
+// The reconciled inbox mixes local echoes with Host messages. Only echoes have
+// a top-level requestId; a remote user's source.rpcId must not count as our send.
+export function localSubmissions(session) {
+  const inbox = session?.inbox
+  if (!inbox) return session?.pendingSubmissions ?? []
+  return [...inbox.queue, ...inbox.admitting, ...inbox.steering].filter(item => 'requestId' in item)
+}
+
+/** Newline-joined ids (a stable string for selector equality). */
 export function submissionIds(session) {
-  const list = Array.isArray(session?.pendingSubmissions) ? session.pendingSubmissions : []
-  return list.map(item => item?.requestId).filter(id => typeof id === 'string').join('\n')
+  return localSubmissions(session).map(item => item.requestId).join('\n')
 }
 
 /**

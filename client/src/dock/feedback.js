@@ -1,6 +1,7 @@
 import { apiRequest } from '../api/http.js'
 
-export const reasons = ['done', 'irrelevant', 'incorrect', 'bad_timing']
+import { DOWN_REASONS as reasons } from '../../../host/core/feedback-fields.js'
+export { reasons }
 
 // Only keyboard choices resume at the dismissed suggestion's slot, or the composer if it is empty.
 export function focusAfterReason(detail, dock, index, focusComposer) {

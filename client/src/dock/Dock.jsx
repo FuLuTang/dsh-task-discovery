@@ -27,7 +27,7 @@ import { observedFeed } from './telemetry.js'
 import { ReasonRow } from './ReasonRow.jsx'
 
 const useLayoutEffectSafe = typeof document === 'undefined' ? useEffect : useLayoutEffect
-const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+import { motionStyle, prefersReducedMotion } from '../ui/motion.js'
 
 const selectFeed = s => s
 const selectSubagent = s => s.subagent !== null && s.subagent !== undefined
@@ -79,6 +79,10 @@ export function Dock(props) {
   // After a removal the next entry slides under the resting pointer; pointer clicks on entry
   // bodies are briefly ignored (rules in ui/input-guard.js). × and ↗ stay live.
   const removal = useRef({ at: null, moved: true })
+  const blocked = useCallback(info => {
+    const { at, moved } = removal.current
+    return isUseBlocked({ now: Date.now(), removedAt: at, movedSince: moved, pointerType: info?.pointerType ?? null })
+  }, [])
   useEffect(() => {
     // Only mouse movement releases the mouse rule; touch and pen rely on time alone.
     const onMove = (event) => { if (event.pointerType === 'mouse' || !event.pointerType) removal.current.moved = true }
@@ -94,9 +98,7 @@ export function Dock(props) {
       requestAnimationFrame(() => actions.focusInput(sessionId))
       return true
     }
-    if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
-      return false
-    }
+    if (blocked(info)) return false
     if (item.offerId) {
       void actions.finishOffer(item.offerId, 'open')
       return true
@@ -125,14 +127,12 @@ export function Dock(props) {
     inputActions.setDraft(item.prompt)
     landed?.(sessionId)
     requestAnimationFrame(() => actions.focusInput(sessionId))
-  }, [actions, inputActions, sessionId])
+  }, [actions, inputActions, sessionId, blocked])
 
   // A quick second click right after a removal lands on the row that slid into place: ignore
   // pointer clicks on × too, with the same rule as the fill button (keyboard never blocked).
   const dismiss = useCallback((item, index, info) => {
-    if (isUseBlocked({ now: Date.now(), removedAt: removal.current.at, movedSince: removal.current.moved, pointerType: info?.pointerType ?? null })) {
-      return false
-    }
+    if (blocked(info)) return false
     removal.current = { at: Date.now(), moved: false }
     if (item.offerId) {
       void actions.finishOffer(item.offerId, info?.reason === 'not-interested' ? 'not-interested' : 'dismiss')
@@ -152,7 +152,7 @@ export function Dock(props) {
       setRotation(prev => rotateAfterDismiss(prev, key, pool.length))
     }
     return true
-  }, [actions, sessionId, pool.length])
+  }, [actions, sessionId, pool.length, blocked])
 
   // Conversation links in titles (dsh://session/…): open through ui-workspace; a failure is told
   // under this composer, never turned into a web navigation.
@@ -248,7 +248,7 @@ export function Dock(props) {
       ref={presenceRef}
       className="tdx-presence"
       data-phase={nextPresence}
-      style={{ '--tdx-stack-gap': `${stackGap}px` }}
+      style={{ ...motionStyle, '--tdx-stack-gap': `${stackGap}px` }}
       inert={nextPresence === 'leave' ? true : undefined}
       aria-hidden={nextPresence === 'leave' ? 'true' : undefined}
     >

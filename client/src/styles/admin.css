@@ -19,7 +19,11 @@
   container-type: inline-size;
 }
 
-.tda-page :focus-visible {
+/* Portals live outside the page. Keep input and chart overrides below this ring. */
+.tda-page :focus-visible,
+.tda-modal :focus-visible,
+.tda-ch-card-hit:focus-visible,
+.tda-chip-btn:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 2px;
 }
@@ -648,12 +652,14 @@ textarea.tda-input {
   line-height: 18px;
 }
 
-.tda-item-meta [data-error='true'] { color: var(--dsw-alias-state-error-primary); }
+.tda-item-meta [data-error='true'],
+.tda-ch-card-meta [data-error='true'] { color: var(--dsw-alias-state-error-primary); }
 
 .tda-item[data-enabled='false'] .tda-item-title,
 .tda-item[data-enabled='false'] .tda-item-icon { opacity: 0.6; }
 
-.tda-item[data-failing='true'] .tda-item-icon { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.tda-item[data-failing='true'] .tda-item-icon,
+.tda-ch-card[data-failing='true'] .tda-ch-card-icon { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
 
 .tda-item-editor {
   margin-inline-start: 44px;
@@ -759,7 +765,6 @@ textarea.tda-input {
 }
 
 .tda-ch-card-hit:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
-.tda-ch-card-hit:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
 .tda-ch-card-head,
 .tda-ch-card-meta { position: relative; z-index: 1; pointer-events: none; }
@@ -794,7 +799,6 @@ textarea.tda-input {
 }
 
 .tda-ch-card-meta > span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.tda-ch-card-meta [data-error='true'] { color: var(--dsw-alias-state-error-primary); }
 .tda-ch-card-meta [data-session='archived'],
 .tda-ch-card-meta [data-session='missing'],
 .tda-ch-card-warn { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
@@ -815,7 +819,6 @@ textarea.tda-input {
 .tda-ch-card[data-enabled='false'] { border-style: dashed; background: transparent; }
 .tda-ch-card[data-enabled='false'] .tda-ch-card-icon { filter: grayscale(1); opacity: 0.55; }
 .tda-ch-card[data-enabled='false'] .tda-ch-card-name { color: var(--dsw-alias-label-secondary); }
-.tda-ch-card[data-failing='true'] .tda-ch-card-icon { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
 
 .tda-inline-warn { margin: 0; color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, var(--dsw-alias-label-primary)); }
 .tda-manual-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
@@ -921,7 +924,6 @@ textarea.tda-input {
 .tda-modal-title { margin: 0 0 6px; font-size: 15px; line-height: 22px; font-weight: 600; }
 .tda-modal-body { margin: 0 0 16px; color: var(--dsw-alias-label-secondary); white-space: pre-line; }
 .tda-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.tda-modal :focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 
 /* Editor dialog (a channel card opens its editor here). */
 .tda-dialog {
@@ -1016,7 +1018,6 @@ textarea.tda-input {
   color: var(--dsw-alias-label-primary);
 }
 .tda-chip-btn:disabled { opacity: 0.5; cursor: default; }
-.tda-chip-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .tda-chip-count { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .tda-cli-group { margin: 0 0 14px; }
 .tda-cli-group-title { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
@@ -1107,11 +1108,28 @@ textarea.tda-input {
 .tda-general { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
 .tda-general > * + * { border-top:1px solid var(--dsw-alias-border-l2); padding-top:8px; }
 .tda-general .tda-pace-card { border:0; padding:0; }
-/* Inset the whole control, not just the track: labels, bubbles and previews stay aligned. */
-.tda-general :is(.tda-pace-card, .tda-telemetry) { padding-inline:10%; min-width:0; }
+/* Inset only the tracks and their labels; headings and switches use the full row. */
+.tda-general tdx-pace-slider { margin-inline:10%; }
 @container (max-width:380px) {
-  .tda-general :is(.tda-pace-card, .tda-telemetry) { padding-inline:5%; }
+  .tda-general tdx-pace-slider { margin-inline:5%; }
 }
+.tda-slow .tda-switch { margin-inline-start:auto; }
+.tda-slow tdx-pace-slider { --label-width:32%; }
+.tda-slow[data-off=true] tdx-pace-slider { opacity:.5; filter:grayscale(1); pointer-events:none; }
+.tda-schedule { margin:0; padding:0 0 16px; border:0; min-width:0; }
+.tda-schedule legend { padding:0; font-weight:600; }
+.tda-slow-actions,.tda-period,.tda-slow-times { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.tda-slow-actions { margin-top:10px; }
+.tda-slow-actions > :first-child { margin-inline-end:auto; }
+.tda-period { border-top:1px solid var(--dsw-alias-border-l2); margin:12px 0; padding-top:12px; gap:10px 14px; }
+.tda-slow-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); flex:1 1 270px; gap:3px; }
+.tda-slow-days button { border:0; padding:0; border-radius:7px; color:var(--dsw-alias-label-secondary); background:none; font:inherit; font-size:12px; min-height:32px; cursor:pointer; }
+.tda-slow-days { --tdx-inverse-fallback: white; }
+[data-ds-dark-theme] .tda-slow-days { --tdx-inverse-fallback: black; }
+.tda-slow-days button[aria-pressed=true] { color:var(--dsw-alias-label-primary-inverted, var(--tdx-inverse-fallback)); background:var(--dsw-alias-brand-primary); font-weight:600; }
+.tda-slow-times { flex:auto; }
+.tda-slow-times .tda-input { width:64px; text-align:center; font-variant-numeric:tabular-nums; }
+.tda-slow-times button { margin-inline-start:auto; }
 .tda-general .tda-row { box-sizing:border-box; padding:8px 0; min-height:46px; }
 .tda-general > .tda-rows .tda-row-text { flex-basis:145px; }
 .tda-general .tda-models { padding-top:16px; }

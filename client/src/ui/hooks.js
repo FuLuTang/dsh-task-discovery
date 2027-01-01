@@ -1,6 +1,7 @@
 // Small React hooks shared by plugin surfaces. No JSX.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { layoutBox } from './layout-box.js'
 
 /** Media query for devices whose primary pointer can hover precisely (mouse, trackpad). */
 export const HOVER_QUERY = '(hover: hover) and (pointer: fine)'
@@ -40,7 +41,7 @@ export function useElementWidth() {
     observerRef.current?.disconnect()
     observerRef.current = null
     if (!el) return
-    setWidth(el.getBoundingClientRect().width)
+    setWidth(layoutBox(el).contentWidth)
     if (typeof ResizeObserver !== 'function') return
     const observer = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1]

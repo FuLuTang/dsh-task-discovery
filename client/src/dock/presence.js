@@ -7,7 +7,7 @@
 // the centred stack glides; with reduced motion it switches at once.
 
 /** Same duration as an entry's removal (styles/dock.css .tdx-stack-slot). */
-export const PRESENCE_MS = 180
+export { ROW_MOTION_MS as PRESENCE_MS } from '../ui/motion.js'
 
 /**
  * @typedef {'gone'|'enter'|'shown'|'leave'} PresencePhase

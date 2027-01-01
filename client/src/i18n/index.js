@@ -5,6 +5,7 @@
 import { LOCALE_NS } from '../constants.js'
 import { apiRequest } from '../api/http.js'
 import { createRemoteLocales } from './remote.js'
+import { localeTag, localYmd } from './locale.js'
 import en from './en.js'
 import zh from './zh.js'
 
@@ -55,11 +56,11 @@ export function localeIdSource(locale) {
  */
 export function formatShortDate(ms, localeId, now = Date.now()) {
   if (!Number.isFinite(ms)) return ''
-  const tag = localeId === 'zh' ? 'zh-CN' : localeId || 'en'
+  const tag = localeTag(localeId)
   const sameYear = new Date(ms).getFullYear() === new Date(now).getFullYear()
   try {
     return new Intl.DateTimeFormat(tag, sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(ms))
   } catch {
-    return new Date(ms).toISOString().slice(sameYear ? 5 : 0, 10)
+    return localYmd(ms).slice(sameYear ? 5 : 0)
   }
 }

@@ -2,16 +2,18 @@
 // daily limit, and the rest under "More settings". Every change saves immediately with an
 // optimistic update that rolls back on failure.
 
-import { useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useId, useState, useSyncExternalStore } from 'react'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { useExternalChange, useResource, useSaveState } from '../hooks.js'
 import { PaceCard } from './PaceCard.jsx'
+import { SlowControl, SlowSchedule } from './SlowPeriod.jsx'
 import { TelemetryCard } from './TelemetryCard.jsx'
 import { BASE_FIELDS } from '../presets.js'
 import { modelKey } from '../validate.js'
 import { Button, SaveState, Select, Switch } from '../controls/basic.jsx'
-import { knownText, tc, zoneLabel } from '../format.js'
+import { knownText, tc } from '../format.js'
+import { ZoneSelect } from '../controls/ZoneSelect.jsx'
 import { createFeedback } from '../kickoff.js'
 import { takeoverCountOf } from '../channel-card.js'
 import { AsyncBlock, FieldRow } from '../controls/layout.jsx'
@@ -48,15 +50,20 @@ export function Settings({ compatible, setup, firstUse, status, config, advanced
   return (
     <AsyncBlock resource={config} t={t} errorText={err}>
       {cfg => advanced ? (
-        <MoreSettings compatible={compatible} cfg={cfg} write={write} />
+        <>
+          {compatible && Array.isArray(cfg.slowPeriods) && <SlowSchedule cfg={cfg} write={write} />}
+          <MoreSettings compatible={compatible} cfg={cfg} write={write} />
+        </>
       ) : (
         <div className="tda-general">
           {compatible && !firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
+          {compatible && !firstUse && Array.isArray(cfg.slowPeriods) && <SlowControl cfg={cfg} write={write} />}
           {firstUse && <p className="tda-step">{t('settings.firstUse.step1')}</p>}
           <ModelsBlock cfg={cfg} models={models} write={write} emphasize={setup || !cfg.mainModel || !cfg.channelModel} />
           {firstUse && <p className="tda-step">{t('settings.firstUse.step2')}</p>}
           {needsMain && <MainBinding status={status} onChanged={onConfigChanged} emphasize />}
           {compatible && firstUse && <PaceCard cfg={cfg} write={write} pace={status.data?.pace} />}
+          {compatible && firstUse && Array.isArray(cfg.slowPeriods) && <SlowControl cfg={cfg} write={write} />}
           <div className="tda-rows">
             <ToggleRow cfg={cfg} write={write} />
             {compatible && <NumberRow field="budgetUnits" cfg={cfg} write={write} />}
@@ -118,7 +125,7 @@ function ModelRow({ cfg, models, write, field }) {
 
 /** Main conversation binding (GET /status `main`), with create / re-create. */
 function MainBinding({ status, onChanged, emphasize }) {
-  const { t, err, actions, rev } = useAdmin()
+  const { t, err, actions, rev, localeId } = useAdmin()
   const [save, run] = useSaveState()
   const [lastAction, setLastAction] = useState(null)
   const [created, setCreated] = useState(null)
@@ -133,7 +140,7 @@ function MainBinding({ status, onChanged, emphasize }) {
   const create = () => run(async () => {
     setLastAction('create')
     setCreated(null)
-    const res = await adminApi.createMain()
+    const res = await adminApi.createMain(localeId)
     setCreated(createFeedback(res))
     status.reload()
     onChanged?.()
@@ -249,13 +256,11 @@ function ToggleRow({ cfg, write }) {
 }
 
 function ZoneRow({ cfg, write }) {
-  const { t, err, localeId } = useAdmin()
+  const { t, err } = useAdmin()
   const [save, run] = useSaveState()
   const zone = cfg.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
-  const options = useMemo(() => [...new Set([zone, 'UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])]
-    .map(value => ({ value, label: zoneLabel(value, localeId) })), [zone, localeId])
   return <FieldRow label={t('usage.zone')} render={ids => (
-    <Select value={zone} labelledBy={ids.labelId} options={options} onChange={timeZone => run(() => write({ timeZone }))} />
+    <ZoneSelect zone={zone} labelledBy={ids.labelId} onChange={timeZone => run(() => write({ timeZone }))} />
   )} aside={<SaveState state={save} t={t} errorText={err} />} />
 }
 

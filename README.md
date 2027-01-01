@@ -93,7 +93,7 @@ You do not set up channels yourself: the main conversation looks for sources thi
 
 ## Getting started
 
-Requires DSH 0.x, starting with 0.2.3-alpha.3. Only tested on Linux.
+Requires DSH 0.x from 0.2.3-alpha.3 onward, including 0.4.1. Only tested on Linux.
 
 1. **Install**: in DSH, open the **Plugins** panel, click **Add plugin**, choose **Install a third-party plugin**, enter `https://github.com/FuLuTang/dsh-task-discovery` and click **Install**.
 2. **Choose two models**: open the plugin's page (from the **Plugins** panel, or the **Plugin settings →** link on the new conversation page). Under **Models**, choose a **Model for suggestions** (few calls; a strong model is a good choice) and a **Model for checking channels** (most of the calls; a cheap, fast model is fine).
@@ -166,7 +166,7 @@ Unarchiving the conversation resumes the plugin. Otherwise click **Re-create mai
 
 - **Settings**: on wide screens, two columns group the main conversation, models, activity preference, daily usage limit and display options. You can also choose the output language, preview the layout and adjust privacy settings.
 - **Channels**: a card per channel with its switch and delete button; click a card to edit it, run its scripts, **Check now** (wakes it at once, uses model calls, ignores the daily limit; for Conversations only if an overview or changed conversations are pending) or **Open channel conversation**. Turned-off channels have a dashed border and a **Disabled** label.
-- **Usage**: today’s units against the limit, the last 30 days and a breakdown by hour and activity when available.
+- **Usage**: today’s units against the limit and trends over 7 or 30 days. The summary and chart use k and M for large numbers. Expand the daily table for full figures. Hourly and activity breakdowns are available for some days.
 - **Suggestion lists** and **Handled suggestions**: reorder or close current items; search clicked, skipped, not-interested and closed ones and clear them before a date.
 - **Workspaces**: type and description of each workspace.
 - **Change log**: every change to channels, workspaces and settings, and whether it came from the page or the assistant.
@@ -198,6 +198,10 @@ The table shows the fastest schedule for each level, not a fixed timetable.
 | Reviews per day | 1 | 1 | 2 |
 
 Switching levels resets these six settings, not the daily usage limit. You can set an interval manually without moving the slider, then switch it back to automatic.
+
+**Saving hours** are off by default. Turn them on under **General**. On desktop, drag the slider to choose, from left to right, **Turtle pace**, **Save tokens** (default) or **Ease off**. Only automatic checks that use a model slow down. Scripts, manual checks and reports already marked urgent are unaffected.
+
+The preset follows DeepSeek’s peak hours: Monday to Friday, 09:00–12:00 and 14:00–18:00 Beijing time, with no adjustments for public holidays or make-up workdays. Change the time zone, days and hours under **Advanced**.
 
 The slider is adapted from [zanwei/chatgpt-model-selector](https://github.com/zanwei/chatgpt-model-selector) (MIT).
 
@@ -325,7 +329,7 @@ The data folder and the main and channel conversations in the plugin’s workspa
 - Counting calls of spawned sessions is only tested against a simulated DSH.
 - The suggestions and the page have not been checked in every theme and window width.
 - The Conversations channel does not see conversations without a working directory.
-- Output language "Same as the interface" follows DSH's language only when one is chosen explicitly; otherwise English. Titles already written do not change when the language changes later.
+- **Same as the interface** follows the current DSH language, even when the desktop app picks it up from your system. Changing languages does not rename existing workspaces or conversations.
 - Screen readers do not announce the sidebar badges (they use empty alternative text).
 - The badges rely on the selectors and row structure of DSH's sidebar (`role="treeitem"`, `data-row-key="workspace:<id>"`, the order of the row's parts), where DSH offers no extension point; this is a deliberate choice, on by default. After a DSH update they may disappear or be misplaced.
 - The plugin declares support for all DSH 0.x releases from 0.2.3-alpha.3 onward.

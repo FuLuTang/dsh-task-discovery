@@ -6,8 +6,9 @@
 // 'enter' (fades in, slides up 4px) and becomes 'stable' after ENTER_MS. With reduced motion
 // nothing lingers.
 
-export const LEAVE_MS = 180
-export const ENTER_MS = 180
+import { ROW_MOTION_MS } from '../ui/motion.js'
+export const LEAVE_MS = ROW_MOTION_MS
+export const ENTER_MS = ROW_MOTION_MS
 
 /**
  * @typedef {{item:object, phase:'enter'|'stable'|'leave', since:number}} Slot

@@ -6,9 +6,23 @@ import {
   NUMBER_UNITS, dateInputToEpoch, formatArgv, modelKey, newScriptId,
   parseArgv, parseList, parseNumberField, sameModel,
 } from '../client/src/admin/validate.js'
-import { formatTokens, niceMax, usageBars, usageRatio } from '../client/src/admin/usage-chart.js'
+import { niceMax, usageBars, usageRatio } from '../client/src/admin/usage-chart.js'
 import { moveAcross, moveWithin, queueScopes } from '../client/src/admin/queue-ops.js'
-import { formatRelative, shortDay, todayInputValue } from '../client/src/admin/format.js'
+import { compactUnits, formatDateTime, formatRelative, shortDay, todayInputValue } from '../client/src/admin/format.js'
+import { localeTag, localYmd } from '../client/src/i18n/locale.js'
+import { formatShortDate } from '../client/src/i18n/index.js'
+
+test('calendar labels keep the local day across New Year, even on locale fallback', () => {
+  const end = new Date(2026, 11, 31, 23, 59).getTime()
+  const start = end + 60_000
+  assert.equal(localeTag('zh'), 'zh-CN')
+  assert.equal(localeTag(''), 'en')
+  assert.equal(localYmd(start), '2027-01-01')
+  assert.equal(todayInputValue(end), '2026-12-31')
+  assert.equal(formatShortDate(end, 'bad_locale', start), '2026-12-31')
+  assert.equal(formatShortDate(start, 'bad_locale', start), '01-01')
+  assert.equal(formatDateTime(start, 'bad_locale'), '2027-01-01 00:00')
+})
 
 test('presets match the CONTRACT table and the Host', () => {
   assert.deepEqual(INTENSITY_KEYS, ['scriptIntervalMin', 'quietWakeHours', 'conversationWakeHours', 'feedbackWakeHours', 'discoveryIntervalDays'])
@@ -87,10 +101,14 @@ test('usage chart scaling', () => {
   assert.ok(Math.abs(a.segments[0].y - (100 - 50)) < 1e-9, 'input sits at the bottom')
   assert.equal(b.segments.length, 0)
   assert.equal(usageBars([], 100).empty, true)
-  assert.equal(formatTokens(950), '950')
-  assert.equal(formatTokens(1250), '1.3k')
-  assert.equal(formatTokens(34_000), '34k')
-  assert.equal(formatTokens(1_500_000), '1.5M')
+  assert.equal(compactUnits(950), '950')
+  assert.equal(compactUnits(1250), '1.3k')
+  assert.equal(compactUnits(34_000), '34k')
+  assert.equal(compactUnits(1_500_000), '1.5M')
+  assert.equal(compactUnits(1_500_000, 'fr'), '1,5M')
+  assert.equal(compactUnits(12_400, 'de'), '12,4k')
+  assert.equal(compactUnits(12_400, 'de', { axis: true }), '12k')
+  assert.equal(compactUnits(128_000, 'ja', { axis: true }), '13万')
   assert.equal(usageRatio(150, 300), 0.5)
   assert.equal(usageRatio(400, 300), 1)
   assert.equal(usageRatio(1, 0), 1)

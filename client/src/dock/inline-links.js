@@ -5,61 +5,15 @@
 // Conversation links open a DSH conversation (ui-workspace openSession). DSH exposes no public
 // "jump to a turn" API, so they stop at the conversation level.
 
-// Angle-delimited paths may contain spaces and parentheses. Consume a balanced
-// pair in bare destinations too, so e.g. javascript:alert(1) leaves no stray ')'.
-const LINK = /\[([^\]\n]+)\]\((<[^>\n]+>|(?:[^()\n]|\([^()\n]*\))+)\)/g
+import { tokenizeTitle } from '../../../host/core/title-links.js'
+export { plainTitle, safeUrl, sessionLinkId } from '../../../host/core/title-links.js'
 
-/** Only absolute http(s) URLs become links; anything else stays literal text. */
-export function safeUrl(raw) {
-  if (typeof raw !== 'string' || !/^https?:\/\//i.test(raw)) return null
-  try {
-    const url = new URL(raw)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
-  } catch {
-    return null
-  }
-}
-
-const SESSION_LINK = /^dsh:\/\/session\/([A-Za-z0-9_-]{1,128})$/
-
-/** Session id of a `dsh://session/<id>` target, or null (bad scheme, path or id). */
-export function sessionLinkId(raw) {
-  if (typeof raw !== 'string') return null
-  return SESSION_LINK.exec(raw)?.[1] ?? null
-}
-
-/**
- * Split a title into text and link segments, in order. Adjacent text is merged.
- * @param {unknown} title
- * @returns {({type:'text', text:string} | {type:'link', text:string, url:string} | {type:'session', text:string, sessionId:string})[]}
- */
 export function parseInlineLinks(title) {
-  const source = typeof title === 'string' ? title : ''
-  const out = []
-  const pushText = (text) => {
-    if (!text) return
-    const last = out[out.length - 1]
-    if (last && last.type === 'text') last.text += text
-    else out.push({ type: 'text', text })
-  }
-  let index = 0
-  for (const match of source.matchAll(LINK)) {
-    pushText(source.slice(index, match.index))
-    const text = match[1].trim()
-    const sessionId = sessionLinkId(match[2])
-    const url = sessionId || /\s/.test(match[2]) ? null : safeUrl(match[2])
-    if (text && sessionId) out.push({ type: 'session', text, sessionId })
-    else if (text && url) out.push({ type: 'link', text, url })
-    else pushText(text || match[0])
-    index = match.index + match[0].length
-  }
-  pushText(source.slice(index))
-  return out
-}
-
-/** The title as read aloud / measured: link markup replaced by its visible text. */
-export function plainTitle(title) {
-  return parseInlineLinks(title).map(segment => segment.text).join('')
+  return tokenizeTitle(title).map(segment => {
+    if (segment.type === 'text') return segment
+    const { raw, ...link } = segment
+    return link
+  })
 }
 
 /**

@@ -95,11 +95,11 @@ test('gap: failed navigation or draft keeps the card available without acceptanc
 
 test('gap: measurement copies and offscreen cards do not report shown', async ctx => {
   const { calls } = await setup(ctx)
-  let intersect
+  let intersect, disconnected = 0
   class Observer {
     constructor(cb) { intersect = ratio => cb([{ intersectionRatio: ratio }]) }
     observe() {}
-    disconnect() {}
+    disconnect() { disconnected++ }
     takeRecords() { return [] }
   }
   const doc = Object.assign(new EventTarget(), { defaultView: { IntersectionObserver: Observer } })
@@ -107,14 +107,19 @@ test('gap: measurement copies and offscreen cards do not report shown', async ct
   watchOfferShown(node, 'measured', true, false)
   assert.equal(intersect, undefined)
   assert.equal(calls.length, 1)
-  watchOfferShown(node, 'measured', false, false)
+  const stop = watchOfferShown(node, 'measured', false, false)
   intersect(0)
+  node.closest = () => ({})
+  intersect(1)
+  node.closest = () => null
   assert.equal(calls.length, 1)
   doc.hidden = true
-  intersect(1)
+  intersect(0.001)
   assert.equal(calls.length, 1)
   doc.hidden = false
   doc.dispatchEvent(new Event('visibilitychange'))
+  stop(); intersect(1)
+  assert.equal(disconnected, 1)
   assert.deepEqual(calls.slice(1), [['POST', '/task-discovery/api/gap-offer/measured', { action: 'shown' }]])
 })
 

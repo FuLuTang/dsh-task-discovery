@@ -67,16 +67,6 @@ export function usageBars(days, height) {
   return { max, empty: peak === 0, bars }
 }
 
-/** Compact token counts: 950, 1.2k, 34k, 1.5M. */
-export function formatTokens(n) {
-  const v = Math.max(0, Number(n) || 0)
-  if (v < 1000) return String(Math.round(v))
-  if (v < 10_000) return `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k`
-  if (v < 1_000_000) return `${Math.round(v / 1000)}k`
-  if (v < 10_000_000) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  return `${Math.round(v / 1_000_000)}M`
-}
-
 /** Fraction of today's limit used, clamped to [0, 1]; a non-positive limit counts as full. */
 export function usageRatio(calls, limit) {
   if (!(limit > 0)) return 1

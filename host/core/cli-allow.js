@@ -4,6 +4,8 @@
 // a server (fetching a reply list clears its unread count); the file sandbox
 // cannot see that, so only commands known not to change any outside state are
 // allowed. Pure: no I/O.
+import { CLI_ERRORS, checkPattern, compileRule } from './cli-pattern.js'
+export { compileRule }
 
 /**
  * @typedef {object} CliRule
@@ -57,36 +59,22 @@ export const BUILTIN_CLI_RULES = Object.freeze([
 export const GIT_FETCH_NOTE = 'git fetch is not built in: it changes nothing on the remote, but it writes the remote-tracking refs and FETCH_HEAD of the user\'s own repository (what the user sees as ahead/behind), and outside the channel\'s own directory the sandbox refuses those writes anyway; git ls-remote reads the same remote refs without writing.'
 
 /**
- * Compile a rule pattern anchored to the whole part.
- * @param {string} pattern
- * @returns {RegExp}
- */
-export function compileRule(pattern) {
-  return new RegExp(`^(?:${pattern})$`, 's')
-}
-
-/**
  * Check a new pattern: it must compile, must not match everything, must not
  * contain anchors that would escape the whole-part match, and must be short.
  * @param {unknown} pattern
- * @returns {{ok:true} | {ok:false, message:string}}
+ * @returns {{ok:true} | {ok:false, reasonCode:string, message:string}}
  */
 export function validateRulePattern(pattern) {
-  if (typeof pattern !== 'string' || !pattern.trim()) return { ok: false, message: 'pattern must be a non-empty string' }
-  if (pattern.length > 500) return { ok: false, message: 'pattern must be at most 500 characters' }
-  let re
-  try {
-    re = compileRule(pattern)
-  } catch (err) {
-    return { ok: false, message: `invalid regular expression: ${/** @type {any} */ (err)?.message ?? err}` }
-  }
+  const checked = checkPattern(pattern)
+  if (!checked.ok) return checked
+  const { re } = checked
   for (const probe of ['', 'x', 'rm -rf /', 'curl -X POST https://example.com', 'anything at all']) {
     if (re.test(probe) && probe !== '') {
       // A rule that accepts unrelated commands is not narrow.
-      if (probe === 'rm -rf /' || probe === 'anything at all' || probe === 'x') return { ok: false, message: 'pattern is too broad: it matches unrelated commands' }
+      if (probe === 'rm -rf /' || probe === 'anything at all' || probe === 'x') return { ok: false, reasonCode: CLI_ERRORS.patternBroad, message: 'pattern is too broad: it matches unrelated commands' }
     }
   }
-  if (/^\s*\.\*\s*$|^\s*\.\+\s*$/.test(pattern)) return { ok: false, message: 'pattern is too broad' }
+  if (/^\s*\.\*\s*$|^\s*\.\+\s*$/.test(pattern)) return { ok: false, reasonCode: CLI_ERRORS.patternBroad, message: 'pattern is too broad' }
   return { ok: true }
 }
 

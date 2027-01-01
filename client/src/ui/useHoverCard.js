@@ -8,15 +8,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { CARD_CLOSE_GRACE_MS, CARD_OPEN_DELAY_MS, LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from '../constants.js'
 import { useLatest } from './hooks.js'
+import { belongsTo, consumeEscape, watchLayer } from './overlay.js'
 import { bridgeTriangle, inSafeTriangle, pointerStillOver } from './position.js'
 
 /** Longest the safe-triangle bridge keeps a card alive after the pointer left its item. */
 const BRIDGE_MAX_MS = 800
 import { createLongPress } from './long-press.js'
 
-function focusVisible(el) {
-  try { return el.matches(':focus-visible') } catch { return true }
-}
+import { focusVisible } from './input-guard.js'
 
 const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -164,13 +163,7 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
   // Any press outside the anchor and the card dismisses an open card.
   useEffect(() => {
     if (!open) return undefined
-    const onDown = (event) => {
-      const target = event.target
-      if (anchorRef.current?.contains(target) || cardRef.current?.contains(target)) return
-      close()
-    }
-    document.addEventListener('pointerdown', onDown, true)
-    return () => document.removeEventListener('pointerdown', onDown, true)
+    return watchLayer(cardRef.current, { anchor: anchorRef.current, outside: close, escape: close })
   }, [open, close])
 
   /**
@@ -208,18 +201,13 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     },
     onBlur(event) {
       const next = event.relatedTarget
-      if (next && (anchorRef.current?.contains(next) || cardRef.current?.contains(next))) return
+      if (belongsTo(anchorRef.current, next)) return
       close()
     },
     onKeyDown(event) {
       // Keys inside the portaled card bubble here through the React tree; the card handles them.
       if (cardRef.current?.contains(event.target)) return
-      if (event.key === 'Escape' && (open || openTimer.current !== null)) {
-        event.preventDefault()
-        event.stopPropagation()
-        close()
-        return
-      }
+      if ((open || openTimer.current !== null) && consumeEscape(event, close)) return
       // Tab from the item's last control continues into the open card (it lives at the end of <body>).
       if (event.key === 'Tab' && !event.shiftKey && open) {
         const own = tabbables(anchorRef.current)
@@ -260,12 +248,10 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     id,
     onKeyDown(event) {
       event.stopPropagation()
-      if (event.key === 'Escape') {
-        event.preventDefault()
+      if (consumeEscape(event, () => {
+        tabbables(anchorRef.current)[0]?.focus({ preventScroll: true })
         close()
-        tabbables(anchorRef.current)[0]?.focus()
-        return
-      }
+      })) return
       if (event.key !== 'Tab') return
       const inCard = tabbables(cardRef.current)
       const own = tabbables(anchorRef.current)
@@ -282,7 +268,7 @@ export function useHoverCard({ hoverCapable, disabled = false, onLongPress }) {
     },
     onBlur(event) {
       const next = event.relatedTarget
-      if (next && (anchorRef.current?.contains(next) || cardRef.current?.contains(next))) return
+      if (belongsTo(anchorRef.current, next)) return
       close()
     },
     onPointerEnter(event) {

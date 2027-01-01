@@ -5,6 +5,7 @@
 import { DAY, isHttpUrl, isNonEmptyString, isPlainObject } from './util.js'
 import { addToList, findScope, getList, removeFromAllLists } from './lists.js'
 import { localDateKey } from './budget.js'
+import { plainTitle as visibleTitle, tokenizeTitle } from './title-links.js'
 
 /** @typedef {import('./types.js').TdEvent} TdEvent */
 /** @typedef {import('./types.js').TdLists} TdLists */
@@ -16,7 +17,7 @@ import { localDateKey } from './budget.js'
 export const TRIGGERS = Object.freeze(['incoming', 'deadline', 'mismatch', 'external_change', 'stale', 'opportunity'])
 export const ACTIONS = Object.freeze(['reply', 'submit', 'fix', 'decide', 'follow_up', 'aware'])
 export const URGENCIES = Object.freeze(['overdue', 'within_48h', 'this_week', 'none_or_later'])
-export const DOWN_REASONS = Object.freeze(['done', 'irrelevant', 'incorrect', 'bad_timing'])
+export { DOWN_REASONS } from './feedback-fields.js'
 /** @param {string} value */
 export const normalizeDownReason = value => value === 'outdated' || value === 'timing' ? 'bad_timing' : value
 export const CLOSE_REASONS = Object.freeze(['time_passed', 'done', 'replaced', 'mistaken'])
@@ -33,45 +34,13 @@ export const LIMITS = Object.freeze({
   icon: 64,
 })
 
-/**
- * Inline link inside an event title: `[text](http(s)://…)` (a web page) or
- * `[text](dsh://session/<sessionId>)` (a DSH conversation; the id is
- * [A-Za-z0-9_-], at most 128 characters). Other targets stay plain text.
- */
-const TITLE_LINK_RE = /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+|dsh:\/\/session\/[A-Za-z0-9_-]{1,128})\)/g
+export { visibleTitle }
+export { sessionLinkId as dshSessionOf } from './title-links.js'
 
-/** Session id of a `dsh://session/<id>` link target, or null. @param {string} url */
-export function dshSessionOf(url) {
-  const m = /^dsh:\/\/session\/([A-Za-z0-9_-]{1,128})$/.exec(String(url ?? ''))
-  return m ? m[1] : null
-}
-
-/**
- * Split an event title into plain text and inline links. Only http(s) and
- * dsh://session/<id> targets are links; anything else stays plain text.
- * @param {string} title
- * @returns {{type:'text', text:string}[] | ({type:'text', text:string}|{type:'link', text:string, url:string})[]}
- */
+/** Host callers expect both web and session links with their original destination. */
 export function parseTitleLinks(title) {
-  /** @type {({type:'text', text:string}|{type:'link', text:string, url:string})[]} */
-  const out = []
-  let last = 0
-  for (const m of String(title ?? '').matchAll(TITLE_LINK_RE)) {
-    const i = /** @type {number} */ (m.index)
-    if (i > last) out.push({ type: 'text', text: title.slice(last, i) })
-    out.push({ type: 'link', text: m[1], url: m[2] })
-    last = i + m[0].length
-  }
-  if (last < String(title ?? '').length) out.push({ type: 'text', text: String(title).slice(last) })
-  return out
-}
-
-/**
- * The title as the user reads it (link targets removed).
- * @param {string} title
- */
-export function visibleTitle(title) {
-  return parseTitleLinks(title).map((p) => p.text).join('')
+  return tokenizeTitle(title).map(segment => segment.type === 'text' ? segment :
+    { type: 'link', text: segment.text, url: segment.raw })
 }
 
 /** Tombstones returned for anchorless creations (same channel, newest first). */
@@ -139,9 +108,11 @@ export function validateEventInput(input) {
   const text = (/** @type {unknown} */ v) => (v === undefined || v === null || (typeof v === 'string' && !v.trim()) ? null : v)
   const prompt = text(/** @type {any} */ (input).prompt)
   const detail = text(/** @type {any} */ (input).detail)
-  if (!isNonEmptyString(title) || !visibleTitle(title).trim()) return bad('title must be a non-empty string')
-  if (visibleTitle(title).length > LIMITS.title) return bad(`title must be at most ${LIMITS.title} visible characters (link targets not counted)`)
+  if (!isNonEmptyString(title)) return bad('title must be a non-empty string')
   if (title.length > LIMITS.titleRaw) return bad(`title must be at most ${LIMITS.titleRaw} characters including links`)
+  const visible = visibleTitle(title)
+  if (!visible.trim()) return bad('title must be a non-empty string')
+  if (visible.length > LIMITS.title) return bad(`title must be at most ${LIMITS.title} visible characters (link targets not counted)`)
   if (prompt !== null && (typeof prompt !== 'string' || prompt.length > LIMITS.prompt)) return bad(`prompt must be a string of at most ${LIMITS.prompt} chars, or null`)
   if (detail !== null && (typeof detail !== 'string' || detail.length > LIMITS.detail)) return bad(`detail must be a string of at most ${LIMITS.detail} chars, or null`)
   if (prompt === null && detail === null) return bad('give prompt or detail (or both)')

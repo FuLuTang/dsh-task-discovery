@@ -272,7 +272,7 @@ test/*.test.js              node --test
 | 方法与路径 | 请求 | 响应 |
 |---|---|---|
 | GET `/status` | | `StatusResponse` |
-| POST `/presence` | 空 | `{ ok: true }`，只记在场，不同步执行检查（§29） |
+| POST `/presence` | 可选 `{timeZone?, uiLocale?}` | `{ ok: true }`，记录在场并更新界面语言快照；同小时语言变化不重复计访问（§29） |
 | GET `/config` | | 第 2 节配置表的全部键 |
 | PUT `/config` | 部分键 | 更新后的完整配置 |
 | GET `/models` | | `{ models: {provider,model,label}[] }` |
@@ -482,7 +482,7 @@ snapshot 模式：stdout 原文算 SHA-256，与 `progress.hash` 不同即有变
 - `POST /channels/:id/open`：先确保渠道对话存在（失效则新建），再返回 `{ sessionId }`；建不出来时返回 409 `no-session`。
 - `POST /run` 与 `POST /channels/:id/wake`：主对话缺失时返回 `{started: false, reason: 'main-missing'}`（第 9 节里「脚本照跑」那一半撤回）。
 - `POST /main/create`：
-  - 新主对话标题为「主对话」；
+  - 可传 `{uiLocale}`，创建工作区和对话前先保存当前界面语言；新主对话按输出语言命名（中文为「主对话」）；
   - 不重建渠道；从没有过对话的启用渠道当场建对话；
   - `kickoff` 形状不变。开始配置消息分两种：完全初始化（没有非内置渠道）和已有渠道（列出启用、停用、`enabledBy` 和对话状态）。冻结期间排队的渠道回传随这条消息一起交付。
 
@@ -640,7 +640,7 @@ Twemoji 为 CC BY 4.0，必须署名；Simple Icons 为 CC0 1.0。见 `THIRD_PAR
 ## 14. 输出语言：DSH 的 8 种界面语言（2026-12-05）
 
 - 设置项 `outputLanguage` 的合法值：`auto`、`zh`、`en`、`de`、`es`、`fr`、`ja`、`pt`、`ru`（共 9 个，默认 `auto`）。其他值 `PUT /config` 回 400 `invalid-config`。管理页的下拉选项要和这 9 个值一致。
-- `auto`：跟随 DSH 界面语言（设置里 locale 的 preference）。取主语言子标签（`pt-BR` → `pt`、`ja_JP` → `ja`，大小写不敏感），是这 8 种之一就用它，否则用英文。
+- 插件明确指定的输出语言优先。`auto` 先读 DSH 的显式 `locale.preference`，没有则用最近一次创建或在场同步保存的 `state.uiLocale`，再回落英文。客户端取 `ctx.locale.getSnapshot().active`，每次在场同步发现变化就更新快照；缺少该字段的旧请求不清空快照。取主语言子标签（`pt-BR` → `pt`、`ja_JP` → `ja`，大小写不敏感），不支持时用英文。不自动改已有工作区和对话标题。
 - 解析结果给主 Agent 的提示词用（「Write user-facing text … in <语言名>」），语言名：zh = Simplified Chinese、en = English、de = German、es = Spanish、fr = French、ja = Japanese、pt = Portuguese、ru = Russian（`languageName`，未知值按 English）。渠道的提示词本身不带输出语言。
 - 插件自己写给用户看的短文本放在 `host/labels.js` 的一张表里，8 种语言齐全，按解析后的输出语言取，未知语言用英文：插件工作区名、主对话标题、渠道对话标题前缀（「<前缀> · <渠道名>」）、回传通知摘要（单个渠道 / 多个渠道）、停用渠道的通知摘要和提示文字。不依赖前端词典。已经建好的对话标题不会改，DSH 只在创建对话时设标题。
 
@@ -831,6 +831,13 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 - `paceOverrides` 是显式手调字段名数组，不以值是否等于预设值推断来源。手调字段直接采用用户值，不套自动公式或上下限；单项恢复移除该字段标记，切档确认/整档恢复清对应标记。旧记录无来源时仅能把偏离当前档预设值的字段识别为手调，同值历史无法还原。脚本、自查、内置对话与反馈手调值分别直接生效；`investigationsPerDay=N>0` 时手调 R 为 `24/N` 小时，0 关闭回顾。普通渠道默认 `minWakeIntervalMin=0` 不自动视为手调；内置对话/反馈手调 0 表示不额外等待；发现 0 只关闭周期发现、不关闭首次发现。反馈字段不替代 M；已到期手调主任务可提早开启工作段。
 - `GET /status` 的 `pace.effective` 新增 `mainWakeHours`、`reviewEveryHours`、`discoveryEveryHours`、`scriptIntervalRangeMin`、`channelPendingRangeHours`、`channelQuietRangeHours`、`paceMultiplier`；三个 Range 均为 `[min,max]`。保留 `scriptIntervalMin`、`channelCheckHours`、`reviewEveryDays`、`discoveryEveryDays` 作为兼容摘要。状态原因只描述可观测事实（低覆盖、曝光未点、冷渠道、预算等待等），不推断动机。下一轮时间取最早真实到期项。
 
+### 节约时段
+
+- `slowEnabled` 默认 `false`。独立于勤快偏好，`slowFactor` 从左到右为「龟速推进」4、「节约Token」2（默认）、「稍微放缓」1.25。桌面端可拖动滑条。「常用」切换开关和档位，「高级」编辑时区与时段。
+- `slowTimeZone` 为有效的 IANA 时区，默认 `Asia/Shanghai`，独立于用量时区。`slowPeriods` 含 1–32 个 `{days,startMin,endMin}`：`days` 为非空、不重复的星期整数数组（周一 1 至周日 7），起止为整数分钟，`0 ≤ startMin < endMin ≤ 1440`，含起点、不含终点。跨午夜分两段，重叠只算一次。预设为北京时间周一至周五 09:00–12:00、14:00–18:00，不查法定节假日或调休。
+- `GET /status` 的 `pace.effective` 和 `pace.preview` 各档均返回 `slowActive`（布尔）与 `slowFactorNow`（当前倍率）。开关关闭、尚未完成首次发现、尚待启动配置或不在时段内时，分别为 `false`、`1`。`paceMultiplier` 仍只表示预算配速。
+- 只放慢要调用模型的自动检查。计时区间长 `T`，与有效节约时段重合 `t`，虚拟钟推进 `(T−t+t/slowFactor)/paceMultiplier`。这影响自动主段、回顾、发现、独立反馈、渠道冷却和自动启动位；手调间隔改变门槛，不绕过节约时段。脚本探测、已标急件、手动操作、缓存寿命、额度恢复保护和超时不随之放慢。
+
 ### 独立到期和错峰
 
 - 取消自动全局轮；全局轮仅供用户手动「立即检查」。一分钟心跳只查询到期工作，不因 A 渠道脚本到期去运行 B 脚本或唤醒 C。每个带脚本渠道独立保存脚本到期 `lastScriptAtᵢ+Sᵢ` 与渠道处理到期 `lastWakeAtᵢ+(pending?Pᵢ:Qᵢ)`；自己的脚本提交新内容只重算自己的处理到期。无脚本普通渠道独立按 Q 到期，即使没有任何脚本也可自查。机器和内置对话渠道不空查，内置对话探测独立。补课、重启、欠概览均按渠道入队。改档用旧运行点和新间隔重算，不把所有时间戳重置到同一时刻；手动立即检查保留自动相位且至少满足最近一次实际运行的冷却。
@@ -839,6 +846,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 ### 主对话报告与工作时段
 
+- 首配完成且节约时段功能已开启时，新入队的普通报告记录虚拟钟起点 `queuedSlot`，30 分钟短收集按虚拟钟计。没有 `queuedSlot` 的报告（含旧队列）仍从 `at` 按真实时间计。混合队列中任一普通报告满 30 分钟即满足收集条件。
 - 普通非静默报告先进入持久队列，不能由单渠道或旁路 flush 直接唤醒主对话。第一份报告开始 30 分钟短收集，后续报告不延长。单独开普通段的候选时刻为 `max(首报+30min,上次普通段起点+M)`；R、F、反馈和已到期手调任务可加入或按其各自到期点开段。已有到期回顾可与普通段合并消费报告。无工作则不启动；新报告最多再短收集一次。
 - 段前收集窗口 `C=min(M/3,4h,预计到期渠道数×15min)`；窗口内优先处理本来已到期的报告，不重查已查过来源、不压住待办。开段取队列快照并按关联事项/来源分组，优先急件、积压反馈和变化，再在同一上下文处理相关追问、回顾和发现；允许同段连续多轮。新普通报告进入下一批，不续命当前段。只确认已成功处理的 ID；忙碌、停机、额度不足或上下文容量不足时保留未处理组，避免整批重放。回顾任务失败时不确认其报告/反馈，不写完成时间或下一次间隔；逐条反馈都要保留原因，并列出标题链接点击距今时长（从点击时间计算）。结束后持久化普通段起点、最近段结束时间与未确认工作；服务重启恢复队列，不补跑错过的周期。
 - 急件只接受 `relay.urgent` 结构化标记，并须附依据、关联原件及已知截止时间；普通转发或来源自称紧急不获得调度权。段外急件立即开工，不等待 30 分钟收集或压缩；仍受用户直接交互让行及用量限制。只处理急件相关工作，不顺带做整套深挖，且不重置普通 M。同批 `relay.background` 内容仅作印象与深挖线索，跟随其他普通工作/回顾交付，急件优先。急件不能消除上游脚本/渠道检测延迟，也不承诺实时提醒。

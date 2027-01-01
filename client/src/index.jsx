@@ -34,7 +34,7 @@ const SURFACES = [registerDock, registerAdmin, registerSidebarBadges]
 
 export function apply(ctx) {
   injectStyles(ctx)
-  ctx.effect(() => watchPresence(), `${PACKAGE_NAME}: page presence`)
+  ctx.effect(() => watchPresence(ctx.locale), `${PACKAGE_NAME}: page presence`)
   ctx.effect(() => installModalityTracker(document), `${PACKAGE_NAME}: input modality`)
   registerLocale(ctx)
   const t = ctx.locale.bind(LOCALE_NS)

@@ -92,7 +92,7 @@ Você não precisa configurar os canais sozinho: a conversa principal procura fo
 
 ## Primeiros passos
 
-Requer o DSH 0.x a partir da versão 0.2.3-alpha.3. Testado somente no Linux.
+Requer o DSH 0.x a partir da versão 0.2.3-alpha.3, incluindo a 0.4.1. Testado somente no Linux.
 
 1. **Instalar**: no DSH, abra o painel **Plug-ins**, clique em **Adicionar plug-in**, escolha **Instale um plugin de terceiros**, digite `https://github.com/FuLuTang/dsh-task-discovery` e clique em **Instalar**.
 2. **Escolher dois modelos**: abra a página do plugin (pelo painel **Plug-ins**, ou pelo link **Configurações do plug-in →** na página de nova conversa). Em **Modelos**, escolha um **Modelo para sugestões**, que faz poucas chamadas, então um modelo forte é uma boa escolha, e um **Modelo para verificar canais**, que faz a maioria das chamadas, então um modelo barato e rápido serve.
@@ -165,7 +165,7 @@ Desarquivar a conversa retoma o plugin. Se não der, clique em **Criar a convers
 
 - **Configurações**: em telas largas, duas colunas reúnem a conversa principal, os modelos, a disposição, o limite diário de uso e a exibição. Você também pode escolher o idioma de saída, visualizar o layout e ajustar a privacidade.
 - **Canais**: um cartão por canal, com o interruptor e o botão de excluir. Clique em um cartão para editá-lo, rodar os scripts, **Verificar agora** (acorda o canal na hora, usa chamadas ao modelo e ignora o limite diário; na conversa embutida Conversas, só se houver uma visão geral ou conversas alteradas pendentes), ou **Abrir conversa do canal**. Canais desligados têm borda tracejada e uma etiqueta **Desativado**.
-- **Uso**: unidades usadas hoje em relação ao limite, últimos 30 dias e, quando disponíveis, detalhes por hora e atividade.
+- **Uso**: unidades usadas hoje em relação ao limite, evolução nos últimos 7 ou 30 dias e, quando disponíveis, detalhes por hora e atividade. O resumo e o gráfico abreviam números grandes com k e M. Expanda a tabela diária para ver os números por inteiro.
 - **Listas de sugestões** e **Sugestões tratadas**: reordene ou feche os itens atuais. Pesquise os itens clicados, dispensados, marcados como sem interesse e fechados, e limpe-os antes de uma data.
 - **Espaços de trabalho**: o tipo e a descrição de cada um.
 - **Registro de alterações**: toda mudança em canais, espaços de trabalho e configurações, e se veio da página ou do assistente.
@@ -197,6 +197,10 @@ A tabela mostra a frequência máxima de cada nível, não um cronograma fixo.
 | Revisões por dia | 1 vez | 1 vez | 2 vezes |
 
 Mudar de nível redefine esses seis ajustes, sem alterar o limite diário. Você pode ajustar cada intervalo manualmente e voltar ao modo automático sem mover o controle.
+
+O **Horário de economia** vem desativado. Ative-o em **Geral**. No computador, arraste o controle para escolher, da esquerda para a direita, **Passo de tartaruga**, **Poupar tokens** (padrão) ou **Mais devagar**. Só as verificações automáticas que usam um modelo ficam menos frequentes. Scripts, verificações manuais e relatórios já marcados como urgentes não são afetados.
+
+O horário padrão segue os horários de pico do DeepSeek: de segunda a sexta-feira, das 9h às 12h e das 14h às 18h, no horário de Pequim, sem ajustes para feriados ou dias de compensação. Em **Avançado**, você pode mudar o fuso horário, os dias e os horários.
 
 O controle deslizante foi adaptado de [zanwei/chatgpt-model-selector](https://github.com/zanwei/chatgpt-model-selector) (MIT).
 
@@ -324,7 +328,7 @@ Ficam para trás: a pasta de dados acima e as conversas principal e de canal no 
 - A contagem de chamadas de sessões criadas só foi testada com um DSH simulado.
 - As sugestões e a página não foram verificadas em todos os temas e larguras de janela.
 - O canal Conversas não vê conversas que não têm pasta de trabalho.
-- O idioma de saída **Igual à interface** só segue o do DSH quando um idioma é escolhido explicitamente no DSH. Caso contrário, é inglês. Títulos já escritos não mudam quando o idioma muda depois.
+- **Igual à interface** usa o idioma atual do DSH, mesmo quando o aplicativo para computador adota automaticamente o idioma do sistema. Mudar de idioma não altera os nomes dos espaços de trabalho nem os títulos das conversas existentes.
 - Leitores de tela não anunciam os selos da barra lateral (eles usam texto alternativo vazio).
 - Os selos dependem dos seletores e da estrutura de linhas da barra lateral do DSH (`role="treeitem"`, `data-row-key="workspace:<id>"`, a ordem das partes da linha), onde o DSH não oferece nenhum ponto de extensão. É uma escolha deliberada, e vêm ligados por padrão. Depois de uma atualização do DSH, podem sumir ou aparecer fora do lugar.
 - O plugin declara suporte a todas as versões 0.x do DSH a partir da versão 0.2.3-alpha.3.

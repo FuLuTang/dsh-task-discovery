@@ -455,6 +455,18 @@ test('main binding: missing main makes the plugin unconfigured with main-missing
   assert.deepEqual((await call('POST', '/main/create')).body, { sessionId: 's_new' })
 })
 
+test('creation receives the active locale before presence; changed locale bypasses hourly dedup only for the snapshot', async t => {
+  const { call, store } = await setup(t, { hooks: { createMain: async () => ({ locale: store.getState().uiLocale }) } })
+  assert.deepEqual((await call('POST', '/main/create', { uiLocale: 'zh-CN' })).body, { locale: 'zh' })
+  await call('POST', '/presence', { uiLocale: 'zh' })
+  const before = store.getState()
+  store.now = () => NOW + 1
+  await call('POST', '/presence', { uiLocale: 'fr' })
+  assert.deepEqual(store.getState(), { ...before, uiLocale: 'fr' })
+  await call('POST', '/presence')
+  assert.equal(store.getState().uiLocale, 'fr')
+})
+
 test('POST /main/create refuses while the main conversation is valid', async (t) => {
   const { call } = await setup(t, { hooks: { createMain: async () => { throw Object.assign(new Error('valid'), { code: 'main-exists' }) } } })
   const r = await call('POST', '/main/create')
@@ -526,7 +538,14 @@ test('config get/put with validation', async (t) => {
   const { call } = await setup(t)
   const g = await call('GET', '/config')
   assert.equal(g.body.maxItems, 3)
-  assert.equal(Object.keys(g.body).length, 27)
+  assert.equal(Object.keys(g.body).length, 31)
+  assert.equal(g.body.slowEnabled, false)
+  assert.equal(g.body.slowTimeZone, 'Asia/Shanghai')
+  const slow = { slowEnabled: true, slowTimeZone: 'UTC', slowFactor: 4, slowPeriods: [{ days: [1, 5], startMin: 600, endMin: 720 }] }
+  assert.equal((await call('PUT', '/config', slow)).status, 200)
+  assert.equal((await call('PUT', '/config', { slowFactor: 3 })).status, 400)
+  const saved = (await call('GET', '/config')).body
+  for (const [k, v] of Object.entries(slow)) assert.deepEqual(saved[k], v)
   assert.equal(g.body.budgetUnits, 13_000_000)
   assert.equal((await call('PUT', '/config', { timeZone: 'Invalid/Fake' })).status, 400)
   await call('POST', '/presence', { timeZone: 'Europe/Paris' })
@@ -848,7 +867,12 @@ test('command allowlist routes: list, add (source user), remove', async (t) => {
   const add = await call('POST', '/cli-rules', { pattern: 'ls -l', reason: 'local listing' })
   assert.equal(add.status, 200, JSON.stringify(add.body))
   assert.equal(add.body.rule.source, 'user')
-  assert.equal((await call('POST', '/cli-rules', { pattern: '.*', reason: 'x' })).status, 400)
+  for (const [pattern, reason, code] of [['.*', 'x', 'pattern-broad'], ['[', 'x', 'pattern-invalid'], [' ', 'x', 'pattern-empty'], ['x'.repeat(501), 'x', 'pattern-long'], ['ls', ' ', 'reason-empty']]) {
+    const refused = await call('POST', '/cli-rules', { pattern, reason })
+    assert.equal(refused.status, 400)
+    assert.equal(refused.body.error.code, 'invalid-input')
+    assert.equal(refused.body.error.details.reasonCode, code)
+  }
   assert.deepEqual((await call('DELETE', `/cli-rules/${add.body.rule.id}`)).body, { ok: true })
   assert.equal((await call('DELETE', '/cli-rules/nope')).status, 404)
   const log = (await call('GET', '/log?limit=2')).body.items

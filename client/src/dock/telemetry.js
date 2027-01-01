@@ -1,5 +1,7 @@
 import { apiRequest } from '../api/http.js'
-import { submissionIds } from './visibility.js'
+import { localSubmissions, submissionIds } from './visibility.js'
+import { available, observeExposure } from './exposure.js'
+import { SEND_BUCKETS, DETAIL_BUCKETS, timeBucket } from '../../../host/core/feedback-fields.js'
 
 // Bit-parallel longest common subsequence over Unicode code points. Each set bit
 // marks a column where the LCS grows. Never construct or persist edit hunks.
@@ -19,11 +21,11 @@ export function editCounts(original, actual) {
   return { sent_chars_added: added - common, sent_chars_removed: length - common }
 }
 
-const foreground = node => node?.isConnected && !node.closest('[inert]') && !node.ownerDocument.hidden && node.ownerDocument.hasFocus()
+const foreground = node => available(node) && node.ownerDocument.hasFocus()
 
 // Measure continuous exposure, never the hidden copies used for chip layout.
 export function watchSeen(node, notify) {
-  if (!node || !notify || typeof IntersectionObserver !== 'function') return
+  if (!node || !notify) return
   const doc = node.ownerDocument
   const win = doc.defaultView
   let visible = false, stopped = false, timer = null
@@ -40,34 +42,30 @@ export function watchSeen(node, notify) {
       timer = setTimeout(() => { timer = null; check() }, midnight - Date.now())
     }, 1000)
   }
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      visible = entry.intersectionRatio >= 0.5 && entry.boundingClientRect.width > 0 && entry.boundingClientRect.height > 0
-      check()
-    }
-  }, { threshold: 0.5 })
+  const unobserve = observeExposure(node, 0.5, (exposed, entry) => {
+    visible = exposed && entry.boundingClientRect.width > 0 && entry.boundingClientRect.height > 0
+    check()
+  })
+  if (!unobserve) return
   function stop() {
     stopped = true
     reset()
-    observer.disconnect()
-    doc.removeEventListener('visibilitychange', check)
+    unobserve()
     win.removeEventListener('blur', reset)
     win.removeEventListener('focus', check)
   }
-  doc.addEventListener('visibilitychange', check)
   win.addEventListener('blur', reset)
   win.addEventListener('focus', check)
-  observer.observe(node)
   return stop
 }
 
 export function delayBucket(ms) {
-  return ms < 30_000 ? 'lt_30s' : ms < 120_000 ? '30s_2m' : ms < 300_000 ? '2_5m' : 'gte_5m'
+  return timeBucket(SEND_BUCKETS, ms)[1]
 }
 
 // Observe the portal, not the trigger. Accumulate foreground intervals across openings.
 function watchDetail(node, anchor, state, report) {
-  if (!node || !anchor || typeof IntersectionObserver !== 'function') return
+  if (!node || !anchor) return
   const doc = node.ownerDocument, win = doc.defaultView
   let visible = false, start = null, timer, stopped = false
   const pause = () => {
@@ -79,24 +77,21 @@ function watchDetail(node, anchor, state, report) {
     pause()
     if (stopped || !visible || !foreground(node) || !foreground(anchor)) return
     start = Date.now()
-    const threshold = [1000, 3000, 10000].find(n => state.ms < n)
-    const bucket = threshold === 1000 ? 'lt_1s' : threshold === 3000 ? '1_3s' : threshold === 10000 ? '3_10s' : 'gte_10s'
+    const [threshold, bucket] = timeBucket(DETAIL_BUCKETS, state.ms)
     if (bucket !== state.bucket) { state.bucket = bucket; report(bucket) }
-    if (threshold) timer = setTimeout(check, threshold - state.ms)
+    if (Number.isFinite(threshold)) timer = setTimeout(check, threshold - state.ms)
   }
-  const observer = new IntersectionObserver(entries => {
-    visible = entries.at(-1).intersectionRatio > 0
+  const unobserve = observeExposure(node, 0, exposed => {
+    visible = exposed
     check()
   })
-  doc.addEventListener('visibilitychange', check)
+  if (!unobserve) return
   win.addEventListener('blur', pause)
   win.addEventListener('focus', check)
-  observer.observe(node)
   return () => {
     stopped = true
     pause()
-    observer.disconnect()
-    doc.removeEventListener('visibilitychange', check)
+    unobserve()
     win.removeEventListener('blur', pause)
     win.removeEventListener('focus', check)
   }
@@ -170,7 +165,7 @@ export function createObservations(sessionFor) {
           const baseline = new Set(submissionIds(session.getSnapshot()).split('\n'))
           const unsubscribe = session.subscribe(() => {
             if (generation !== startGeneration) return
-            const next = session.getSnapshot()?.pendingSubmissions?.find(s => s?.requestId && !baseline.has(s.requestId))
+            const next = localSubmissions(session.getSnapshot()).find(s => !baseline.has(s.requestId))
             if (!next || watches.get(sessionId) !== unsubscribe) return
             // End only this draft's watch. The Host accepts a send before its click arrives.
             watches.delete(sessionId)

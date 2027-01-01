@@ -32,7 +32,7 @@ function CliRuleList() {
       <AsyncBlock resource={resource} t={t} errorText={err} isEmpty={data => !data?.rules?.length} empty={t('cli.empty')}>
         {(data) => {
           const groups = groupCliRules(data.rules)
-          const counts = cliCounts(data.rules)
+          const counts = cliCounts(groups)
           const shown = filterCliGroups(groups, filter)
           return (
             <>

@@ -11,7 +11,8 @@ test('presence: page load and foreground only, no retry or repeat for one hour',
   let now = 3_599_998
   t.mock.method(Date, 'now', () => now)
   const requests = t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline') })
-  const stop = watchPresence()
+  let active = 'zh'
+  const stop = watchPresence({ getSnapshot: () => ({ active }) })
   const change = state => {
     page.visibilityState = state
     page.dispatchEvent(new Event('visibilitychange'))
@@ -20,7 +21,7 @@ test('presence: page load and foreground only, no retry or repeat for one hour',
   assert.equal(url.pathname, '/task-discovery/api/presence')
   assert.equal(init.method, 'POST')
   assert.equal(init.credentials, 'same-origin')
-  assert.deepEqual(JSON.parse(init.body), { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+  assert.deepEqual(JSON.parse(init.body), { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, uiLocale: 'zh' })
   await Promise.resolve()
   now++
   change('hidden')
@@ -31,10 +32,13 @@ test('presence: page load and foreground only, no retry or repeat for one hour',
   change('visible')
   change('visible')
   assert.equal(requests.mock.callCount(), 2)
+  active = 'fr'
+  change('visible')
+  assert.equal(JSON.parse(requests.mock.calls[2].arguments[1].body).uiLocale, 'fr')
   stop()
   now += 3_600_000
   change('visible')
-  assert.equal(requests.mock.callCount(), 2)
+  assert.equal(requests.mock.callCount(), 3)
 })
 
 test('all pace levels and reasons have Chinese and English copy', () => {

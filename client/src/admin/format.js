@@ -1,23 +1,33 @@
 // Date and time formatting for the management page. Pure: covered by node:test.
 
 import { pluralPick } from '../i18n/plural.js'
-
-const tagFor = localeId => (localeId === 'zh' ? 'zh-CN' : localeId || 'en')
+import { localeTag, localYmd } from '../i18n/locale.js'
 
 // Wall-clock wait, not the scheduler's budget-adjusted time or a delivery estimate.
 export function pendingWait(at, now, localeId) {
   if (!Number.isFinite(at)) return ''
   const seconds = Math.max(0, Math.floor((now - at) / 1000))
   const [size, unit] = seconds < 60 ? [1, 'second'] : seconds < 3600 ? [60, 'minute'] : seconds < 86400 ? [3600, 'hour'] : [86400, 'day']
-  const text = new Intl.NumberFormat(tagFor(localeId), { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 1, roundingMode: 'floor' }).format(seconds / size)
+  const text = new Intl.NumberFormat(localeTag(localeId), { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: 1, roundingMode: 'floor' }).format(seconds / size)
   return localeId === 'zh' ? text.replace(/(\d)(?=\p{Script=Han})/u, '$1 ') : text
 }
 
-export const compactUnits = (value, localeId) => value.toLocaleString(tagFor(localeId), { notation: 'compact', maximumSignificantDigits: 3, useGrouping: false })
+// Keep units stable across browsers. Axis labels have less room than status text.
+export function compactUnits(value, localeId, { axis = false } = {}) {
+  const n = Math.max(0, Number(value) || 0)
+  const wan = localeId === 'zh' || localeId === 'ja'
+  const [scale, suffix] = wan ? [10_000, '万'] : n >= 1_000_000 ? [1_000_000, 'M'] : [1000, 'k']
+  const scaled = n >= scale
+  const amount = scaled ? n / scale : n
+  const maximumFractionDigits = scaled && amount < (axis ? 10 : 100) ? 1 : 0
+  return amount.toLocaleString(localeTag(localeId), { maximumFractionDigits, useGrouping: false }) + (scaled ? suffix : '')
+}
+
 export function zoneLabel(zone, localeId) {
   if (!zone) return ''
   if (localeId === 'zh' && zone === 'Europe/Paris') return '巴黎时间'
-  const label = new Intl.DateTimeFormat(tagFor(localeId), { timeZone: zone, timeZoneName: 'longGeneric' })
+  if (localeId === 'zh' && zone === 'Asia/Shanghai') return '北京时间'
+  const label = new Intl.DateTimeFormat(localeTag(localeId), { timeZone: zone, timeZoneName: 'longGeneric' })
     .formatToParts().find(part => part.type === 'timeZoneName').value
   const city = zone.split('/').at(-1).replaceAll('_', ' ')
   return zone.includes('/') && !label.includes(city) ? `${label} (${city})` : label
@@ -27,11 +37,12 @@ export function zoneLabel(zone, localeId) {
 export function formatDateTime(ms, localeId) {
   if (!Number.isFinite(ms)) return ''
   try {
-    return new Intl.DateTimeFormat(tagFor(localeId), {
+    return new Intl.DateTimeFormat(localeTag(localeId), {
       month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     }).format(new Date(ms))
   } catch {
-    return new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+    const date = new Date(ms)
+    return `${localYmd(ms)} ${date.toTimeString().slice(0, 5)}`
   }
 }
 
@@ -54,7 +65,7 @@ export function formatRelative(ms, now, localeId) {
     const value = Math.round(diff / size)
     if (Math.abs(value) >= limit) continue
     try {
-      return new Intl.RelativeTimeFormat(tagFor(localeId), { numeric: 'auto' }).format(value, unit)
+      return new Intl.RelativeTimeFormat(localeTag(localeId), { numeric: 'auto' }).format(value, unit)
     } catch {
       break
     }
@@ -68,12 +79,7 @@ export function shortDay(date) {
   return match ? `${Number(match[1])}/${Number(match[2])}` : String(date ?? '')
 }
 
-/** Today's date for an <input type="date"> value, in local time. */
-export function todayInputValue(now = Date.now()) {
-  const d = new Date(now)
-  const pad = n => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+export { localYmd as todayInputValue }
 
 /**
  * Localized text for a key when the dictionary has it, else the fallback (e.g. the Host's

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { hoverLeaveWatch, openDetailCard } from '../client/src/dock/hover-leave.js'
+import { hoverLeaveWatch } from '../client/src/dock/hover-leave.js'
 
 function fakeDoc() {
   const listeners = new Set()
@@ -9,7 +9,7 @@ function fakeDoc() {
   return {
     listeners,
     setCard(v) { card = v },
-    querySelector: sel => (sel === '.tdx-card:not(.tdx-tip)' ? card : null),
+    card: () => card,
     addEventListener: (type, fn) => listeners.add(fn),
     removeEventListener: (type, fn) => listeners.delete(fn),
     move(target) { for (const fn of [...listeners]) fn({ target }) },
@@ -23,7 +23,7 @@ test('leaving towards the open card keeps the row; it collapses only once the ca
   const row = { contains: el => el === rowChild }
   const { t, setTimer, clearTimer } = timers()
   let gone = 0
-  hoverLeaveWatch({ row, card: () => openDetailCard(doc), onGone: () => { gone += 1 }, doc, setTimer, clearTimer })
+  hoverLeaveWatch({ row, card: doc.card, onGone: () => { gone += 1 }, doc, setTimer, clearTimer })
   doc.move({ id: 'gap' })
   doc.move({ id: 'inside card' })
   assert.equal(gone, 0, 'card still open: nothing collapses while crossing the gap or moving in the card')
@@ -42,7 +42,7 @@ test('a card that closes while the pointer rests in the gap is noticed by pollin
   const doc = fakeDoc()
   const { t, setTimer, clearTimer } = timers()
   let gone = 0
-  hoverLeaveWatch({ row: { contains: () => false }, card: () => openDetailCard(doc), onGone: () => { gone += 1 }, doc, setTimer, clearTimer })
+  hoverLeaveWatch({ row: { contains: () => false }, card: doc.card, onGone: () => { gone += 1 }, doc, setTimer, clearTimer })
   t.fn()
   assert.equal(gone, 0)
   doc.setCard(null)

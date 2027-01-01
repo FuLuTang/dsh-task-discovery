@@ -3,14 +3,15 @@
 import { TRIGGERS, ACTIONS, URGENCIES, DOWN_REASONS, normalizeDownReason, CLOSE_REASONS } from './events.js'
 import { ICON_NAMES } from './icon-names.generated.js'
 import { brandSlugs } from '../icon-assets.js'
+import { SEND_BUCKETS, DETAIL_BUCKETS } from './feedback-fields.js'
 
 const ITEM_ORIGINS = Object.freeze(['user', 'report', 'feedback', 'discovery', 'schedule', 'review', 'unknown'])
 const CHANNEL_KINDS = Object.freeze(['machine', 'conversation', 'custom', 'unknown'])
 const TOOL_SCOPES = Object.freeze(['all', 'none', 'limited', 'unknown'])
 const ITEM_KINDS = Object.freeze(['reminder', 'discovery', 'unknown'])
 const ITEM_OUTCOMES = Object.freeze(['clicked', 'skipped', 'not_interested', 'anchor_closed', 'closed_by_agent', 'closed_by_user', 'workspace_removed', 'late_send', 'unknown'])
-export const SENT_DELAYS = Object.freeze(['lt_30s', '30s_2m', '2_5m', 'gte_5m'])
-export const DETAIL_TIMES = Object.freeze(['lt_1s', '1_3s', '3_10s', 'gte_10s'])
+export const SENT_DELAYS = Object.freeze(SEND_BUCKETS.map(([, name]) => name))
+export const DETAIL_TIMES = Object.freeze(DETAIL_BUCKETS.map(([, name]) => name))
 const ITEM_STATUS_REASONS = Object.freeze(['anchor-closed', 'closed-by-agent', 'closed-by-user', 'workspace-removed', 'not-interested', 'unknown'])
 const LINK_TYPES = Object.freeze(['http', 'dsh', 'none', 'unknown'])
 const ITEM_SCOPES = Object.freeze(['global', 'workspace', 'unknown'])

@@ -19,14 +19,16 @@ import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { plainTitle } from './inline-links.js'
 import { RichTitle } from './RichTitle.jsx'
 import { tipFor } from './tips.js'
-import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
+import { ItemTip, useDelayedTip } from './ItemTip.jsx'
+import { prefersReducedMotion } from '../ui/motion.js'
+import { consumePress, focusVisible } from '../ui/input-guard.js'
 import { watchOfferShown } from './offer-visibility.js'
 
 export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef) {
   const {
     item, index, variant, t, localeId, hoverCapable, Portal, onUse, onDismiss, onExpand, onLongPress, width,
     openSession, onSessionFail, sessionTitle,
-    measuring = false, leaving = false, phase,
+    measuring = false, leaving = false, phase, showDismiss = false,
   } = props
   // Whether the open card came from a touch long press (the "Not interested" icon then says
   // its name once; touch has no hover tip).
@@ -41,8 +43,8 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
 
   // The link or × under the pointer / keyboard focus: it shows its own tip, the card stays shut.
   const [tipTarget, setTipTarget] = useState(null)
-  const [tipShown, setTipShown] = useState(null)
   const active = !measuring && !leaving
+  const tipShown = useDelayedTip(active ? tipTarget : null)
   useEffect(() => active ? item.observations?.watch(card.anchorRef.current, item.id) : undefined,
     [active, item.observations, item.id, card.anchorRef])
   useEffect(() => {
@@ -56,20 +58,15 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   }
   useEffect(() => {
     card.suppress(!!tipTarget)
-    if (!tipTarget) { setTipShown(null); return undefined }
-    const timer = setTimeout(() => setTipShown(tipTarget), TIP_DELAY_MS)
-    return () => clearTimeout(timer)
   }, [tipTarget, card.suppress])
   useEffect(() => { if (!active) setTipTarget(null) }, [active])
-  const tip = tipShown && tipShown.isConnected ? tipFor(tipShown, t, sessionTitle) : null
+  const tip = tipShown ? tipFor(tipShown, t, sessionTitle) : null
 
   // The pointer press that precedes a click on the main button (none for keyboard / assistive tech).
   const pressRef = useRef(null)
   const handleUse = useCallback((event) => {
-    const press = pressRef.current
-    pressRef.current = null
+    const pointerType = consumePress(pressRef)
     if (card.consumeLongPress()) return
-    const pointerType = press && Date.now() - press.at < 2000 ? press.type : null
     if (onUse(item, index, { pointerType, clientX: pointerType ? event?.clientX : undefined }) === false) return
     card.close()
   }, [card, item, index, onUse])
@@ -78,13 +75,11 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
   const dismissPressRef = useRef(null)
   const handleDismiss = useCallback((event) => {
     event.stopPropagation()
-    const press = dismissPressRef.current
-    dismissPressRef.current = null
-    const pointerType = press && Date.now() - press.at < 2000 ? press.type : null
+    const pointerType = consumePress(dismissPressRef)
     if (onDismiss(item, index, { pointerType }) === false) return
     // The row may unmount immediately (last chip); let the cross finish independently.
     const button = event.currentTarget
-    if (button.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (button.animate && !prefersReducedMotion()) {
       const { left, top, width, height } = button.getBoundingClientRect()
       const cross = document.createElement('span')
       cross.className = 'tdx-cross-exit'
@@ -123,6 +118,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
       role={measuring ? undefined : 'listitem'}
       style={width === undefined ? undefined : { width }}
       data-chip-index={variant === 'chip' && !measuring ? index : undefined}
+      data-show-dismiss={showDismiss || undefined}
       data-scope={item.scope ?? undefined}
       data-phase={phase}
       {...anchorProps}
@@ -134,9 +130,7 @@ export const SuggestionItem = forwardRef(function SuggestionItem(props, mainRef)
       onFocus={(event) => {
         anchorProps.onFocus?.(event)
         if (expand) onExpand(index, event)
-        let visible = true
-        try { visible = event.target.matches(':focus-visible') } catch {}
-        if (visible) pickTip(event)
+        if (focusVisible(event.target)) pickTip(event)
       }}
       onBlur={(event) => {
         anchorProps.onBlur?.(event)

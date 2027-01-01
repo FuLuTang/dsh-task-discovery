@@ -3,6 +3,16 @@
 
 let modality = 'pointer'
 
+export function focusVisible(el, fallback = true) {
+  try { return el.matches(':focus-visible') } catch { return fallback }
+}
+
+export function consumePress(ref, now = Date.now()) {
+  const press = ref.current
+  ref.current = null
+  return press && now - press.at < 2000 ? press.type : null
+}
+
 /**
  * Track whether the latest interaction came from the keyboard or a pointer.
  * @param {Document} doc

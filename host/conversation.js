@@ -174,6 +174,14 @@ export function dshSessionAdapter(ctx) {
 export function createConversationSource({ ctx, adapter, store, logger, now = Date.now, maxReads = MAX_READS_PER_DETECT, quietMs = () => QUIET_MS }) {
   const dsh = adapter ?? dshSessionAdapter(ctx)
 
+  // Share the expensive scan only while it runs so each caller still applies its own exclusions.
+  /** @type {ReturnType<SessionAdapter['listSessions']>|null} */
+  let pendingList = null
+  function listSessions() {
+    pendingList ??= dsh.listSessions().finally(() => { pendingList = null })
+    return pendingList
+  }
+
   /** Plugin-owned sessions: main + every channel session. */
   function ownSessionIds() {
     const ids = new Set()
@@ -233,7 +241,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
     const ch = store.getChannel(CONVERSATION_CHANNEL_ID)
     if (!ch || ch.deleted || !ch.enabled) return []
     const t = now()
-    const [revList, sessions] = await Promise.all([dsh.listRevisions(), dsh.listSessions()])
+    const [revList, sessions] = await Promise.all([dsh.listRevisions(), listSessions()])
     const revisions = new Map(revList.map((r) => [r.id, r.revision]))
     const progress = /** @type {ConversationProgress|null} */ (ch.progress ?? null)
     if (!progress || typeof progress !== 'object' || !progress.seen) {
@@ -321,7 +329,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
      * @param {number} [limit]
      */
     async changedSessions(sinceMs, limit = 50) {
-      const sessions = await dsh.listSessions()
+      const sessions = await listSessions()
       const own = ownSessionIds()
       const excluded = new Set(excludedWorkspaceIds())
       const archived = new Set(dsh.archivedIds())
@@ -344,7 +352,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
      */
     async sessionTail(sessionId, turns = 3) {
       const n = Math.max(1, Math.min(20, Math.trunc(Number(turns) || 3)))
-      const sessions = await dsh.listSessions()
+      const sessions = await listSessions()
       const s = sessions.find((x) => x.id === sessionId)
       if (!s) return { ok: false, code: 'not-found', message: `Unknown session ${sessionId}` }
       const { bySession } = workspaceIndex()
@@ -365,7 +373,7 @@ export function createConversationSource({ ctx, adapter, store, logger, now = Da
      * @returns {Promise<Record<string, number|null>>}
      */
     async workspaceActivity() {
-      const sessions = await dsh.listSessions()
+      const sessions = await listSessions()
       const updated = new Map(sessions.filter((s) => !s.blank && !s.origin).map((s) => [s.id, s.updatedAt]))
       /** @type {Record<string, number|null>} */
       const out = {}

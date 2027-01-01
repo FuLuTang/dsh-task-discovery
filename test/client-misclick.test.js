@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  actionZone, expandUnderPointer, focusLayout, hoverStep, inDeadZone, leftEdges, planRow,
+  actionZone, hoverStep, inDeadZone, leftEdges,
 } from '../client/src/dock/row-layout.js'
+import { measuredStrip } from './dock-layout-fixture.js'
 
 test('hoverStep: touching ↗ / × blocks expansion of that entry until the pointer leaves it', () => {
   let r = hoverStep(null, { index: 0, onAction: true, shownIndex: -1 })
@@ -42,8 +43,9 @@ function targetAt(widths, gap, actionWidths, x) {
 }
 
 function simulate({ input, start, moves, entryFromOutside = false }) {
-  const { naturals, minWidth, available, gap, actionWidths } = input
-  const base = planRow({ available, gap, naturals, minWidth }).widths
+  const { gap, actionWidths } = input
+  const { plan, layout } = measuredStrip(input)
+  const base = plan.widths
   let widths = base
   let shown = -1
   let hover = null
@@ -55,7 +57,7 @@ function simulate({ input, start, moves, entryFromOutside = false }) {
     if (r.changedEntry) dead = null
     hover = r.state
     if (r.decision === 'expand') {
-      const next = expandUnderPointer({ naturals, minWidth, available, gap, actionWidths, index: tgt.index, x })
+      const next = layout(tgt.index, x)?.widths
       if (next) {
         dead = actionZone(widths, gap, tgt.index, actionWidths[tgt.index])
         widths = next
@@ -91,10 +93,10 @@ test('from × with small moves, a click never fills unless the original layout h
   let cases = 0
   for (let round = 0; round < 600; round += 1) {
     const input = randomRow(rand)
-    const base = planRow(input)
-    if (base.fits || base.collapsed) continue
+    const { plan: base } = measuredStrip(input)
+    if (base.fits) continue
     const lefts = leftEdges(base.widths, input.gap)
-    for (let i = 0; i < input.naturals.length - 1; i += 1) { // non-rightmost entries
+    for (let i = 0; i < base.widths.length - 1; i += 1) { // non-rightmost entries
       const zoneStart = lefts[i] + base.widths[i] - input.actionWidths[i]
       const start = zoneStart + Math.floor(rand() * input.actionWidths[i])
       const moves = Array.from({ length: 1 + Math.floor(rand() * 6) }, () => -(1 + Math.floor(rand() * 8)))
@@ -119,16 +121,16 @@ test('entering an entry body near ×, expanding, then sliding right: clicks wher
   let expandedCases = 0
   for (let round = 0; round < 600; round += 1) {
     const input = randomRow(rand)
-    const base = planRow(input)
-    if (base.fits || base.collapsed) continue
+    const { plan: base } = measuredStrip(input)
+    if (base.fits) continue
     const lefts = leftEdges(base.widths, input.gap)
-    for (let i = 0; i < input.naturals.length; i += 1) {
+    for (let i = 0; i < base.widths.length; i += 1) {
       const zoneStart = lefts[i] + base.widths[i] - input.actionWidths[i]
       const bodyStart = Math.max(lefts[i], zoneStart - 30)
       const start = bodyStart + Math.floor(rand() * (zoneStart - bodyStart))
       const moves = Array.from({ length: 1 + Math.floor(rand() * 6) }, () => 1 + Math.floor(rand() * 10))
       const res = simulate({ input, start, moves })
-      if (res.widths !== res.base) expandedCases += 1
+      if (res.widths[i] > res.base[i]) expandedCases += 1
       if (res.x >= zoneStart && res.x < lefts[i] + base.widths[i]) {
         assert.notEqual(res.outcome, 'use', `x=${res.x} was the × of entry ${i} before it expanded`)
       }
@@ -137,6 +139,8 @@ test('entering an entry body near ×, expanding, then sliding right: clicks wher
   assert.ok(expandedCases > 50, `expansion should usually happen here (${expandedCases})`)
 })
 
-test('focusLayout unchanged by the guards (sanity)', () => {
-  assert.ok(focusLayout({ available: 600, gap: 6, naturals: [300, 300, 300], minWidth: 110, index: 0 }))
+test('keyboard may borrow when a pointer at the same entry would lose its target', () => {
+  const { layout } = measuredStrip({ available: 500, naturals: [300, 300, 300], minWidth: 110 })
+  assert.equal(layout(1, 430), null)
+  assert.deepEqual(layout(1).widths, [118, 320])
 })

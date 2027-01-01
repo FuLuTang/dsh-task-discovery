@@ -176,6 +176,9 @@ test('daily cap blocks new wakes only; single-turn runaway guard', () => {
 test('compaction decision: the share of the context window (compactMinPercent)', () => {
   const b = { inMemory: true, idle: true, lastActivityAt: T0, lastCompactedAt: null, contextTokens: 39_999, contextWindow: 100_000, idleCompactMin: 50, compactMinTokens: 8000, compactMinPercent: 40, now: T0 + 50 * MINUTE }
   assert.deepEqual(compactionDecision(b), { due: false, reason: 'below-ratio' })
+  const threshold = DEFAULT_CONFIG.compactMinPercent * 1000
+  assert.equal(compactionDecision({ ...b, compactMinPercent: undefined, contextTokens: threshold - 1 }).reason, 'below-ratio')
+  assert.equal(compactionDecision({ ...b, compactMinPercent: undefined, contextTokens: threshold }).due, true)
   assert.deepEqual(compactionDecision({ ...b, contextTokens: 40_000 }), { due: true, reason: null })
   assert.deepEqual(compactionDecision({ ...b, compactMinPercent: 10, contextTokens: 10_000 }), { due: true, reason: null })
   assert.equal(compactionDecision({ ...b, contextTokens: 7_000, contextWindow: 10_000 }).reason, 'too-small', 'compactMinTokens still applies')

@@ -5,7 +5,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatShortDate } from '../i18n/index.js'
 import { Icon, ThumbsDownGlyph } from '../ui/Icon.jsx'
-import { ItemTip, TIP_DELAY_MS } from './ItemTip.jsx'
+import { ItemTip, useDelayedTip } from './ItemTip.jsx'
+import { focusVisible } from '../ui/input-guard.js'
 import { itemKind, notInterestedHintDue } from './tips.js'
 import { RichTitle } from './RichTitle.jsx'
 import { moreBelow, plainTitle, promptOverflows } from './inline-links.js'
@@ -23,14 +24,9 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
   // "Not interested" is an icon only: its name shows as a tip on hover / keyboard focus, and once
   // as text beside it the first time a long press opens a card (touch has no hover).
   const niRef = useRef(null)
-  const [niTip, setNiTip] = useState(false)
-  const tipTimer = useRef(null)
-  const showTip = (on) => {
-    clearTimeout(tipTimer.current)
-    if (on) tipTimer.current = setTimeout(() => setNiTip(true), TIP_DELAY_MS)
-    else setNiTip(false)
-  }
-  useEffect(() => () => clearTimeout(tipTimer.current), [])
+  const [tipTarget, setTipTarget] = useState(null)
+  const showTip = on => setTipTarget(on ? niRef.current : null)
+  const niTip = useDelayedTip(tipTarget)
   const [hint, setHint] = useState(false)
   useEffect(() => {
     if (!byTouch || !notInterestedHintDue(globalThis.localStorage)) return undefined
@@ -51,6 +47,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
   }, [item.detail])
+  const sessionLinks = item.scope === 'other' ? titleSessionLinks(item.title) : []
   return (
     <div className="tdx-card-inner" role="region" aria-label={t('card.region')}>
       <div className="tdx-card-head">
@@ -72,10 +69,10 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
       {item.offerId ? <small className="tdx-offer-note">{t('dock.offer.note')}</small> : null}
       {/* Pushed item: a plain click opens a new conversation in its workspace; these buttons put
           the prompt in a conversation linked in the title instead. */}
-      {item.scope === 'other' && titleSessionLinks(item.title).length ? (
+      {sessionLinks.length ? (
         <div className="tdx-card-other">
           <div className="tdx-card-other-actions">
-            {titleSessionLinks(item.title).map(link => (
+            {sessionLinks.map(link => (
               <button key={link.sessionId} type="button" className="tdx-card-btn" onClick={() => onUseIn({ sessionId: link.sessionId })}>
                 {t('card.other.open', { title: link.text })}
               </button>
@@ -101,7 +98,7 @@ export function ItemDetails({ item, t, localeId, openSession, onSessionFail, onN
             onClick={onNotInterested}
             onPointerEnter={(event) => { if (event.pointerType !== 'touch') showTip(true) }}
             onPointerLeave={() => showTip(false)}
-            onFocus={(event) => { let v = true; try { v = event.currentTarget.matches(':focus-visible') } catch {} if (v) showTip(true) }}
+            onFocus={(event) => { if (focusVisible(event.currentTarget)) showTip(true) }}
             onBlur={() => showTip(false)}
             aria-label={t('card.notInterestedLabel', { title: plainTitle(item.title) })}
           >

@@ -1,5 +1,8 @@
 // Command allowlist (GET/POST/DELETE /cli-rules, CONTRACT "命令白名单"). Pure helpers:
 // covered by test/client-cli-rules.test.js.
+import { CLI_ERRORS, checkPattern, hasRuleReason } from '../../../host/core/cli-pattern.js'
+
+const errorKeys = new Map(Object.entries(CLI_ERRORS).map(([key, code]) => [code, `cli.err.${key}`]))
 
 /** Display order: what the main conversation added first (the user checks those afterwards). */
 export const CLI_SOURCES = Object.freeze(['agent', 'user', 'builtin'])
@@ -26,9 +29,9 @@ export function groupCliRules(rules) {
 }
 
 /** Counts per source, for the filter. */
-export function cliCounts(rules) {
+export function cliCounts(groups) {
   const counts = { all: 0, agent: 0, user: 0, builtin: 0 }
-  for (const group of groupCliRules(rules)) {
+  for (const group of groups) {
     counts[group.source] += group.rules.length
     counts.all += group.rules.length
   }
@@ -45,26 +48,24 @@ export function filterCliGroups(groups, filter) {
  * @returns {null | 'cli.err.patternEmpty' | 'cli.err.reasonEmpty' | 'cli.err.patternLong' | 'cli.err.patternInvalid'}
  */
 export function checkCliDraft({ pattern, reason }) {
-  if (typeof pattern !== 'string' || !pattern.trim()) return 'cli.err.patternEmpty'
-  if (pattern.length > 500) return 'cli.err.patternLong'
-  try {
-    new RegExp(`^(?:${pattern})$`)
-  } catch {
-    return 'cli.err.patternInvalid'
-  }
-  if (typeof reason !== 'string' || !reason.trim()) return 'cli.err.reasonEmpty'
+  const checked = checkPattern(pattern)
+  if (!checked.ok) return errorKeys.get(checked.reasonCode)
+  if (!hasRuleReason(reason)) return 'cli.err.reasonEmpty'
   return null
 }
 
 /**
  * The Host's refusal (host/core/cli-allow.js validateRulePattern, host/ops.js addCliRuleOp) as a
  * dictionary key; the Host's own message stays available as `detail`.
- * @param {{code?:string, message?:string}|null} error
+ * @param {{code?:string, message?:string, details?:{reasonCode?:string}}|null} error
  * @returns {{key:string|null, detail:string}}
  */
 export function cliErrorKey(error) {
   const message = typeof error?.message === 'string' ? error.message : ''
   if (error?.code === 'list-full') return { key: 'cli.err.full', detail: message }
+  const code = error?.details?.reasonCode
+  if (code != null) return { key: errorKeys.get(code) ?? null, detail: message }
+  // Older Hosts only returned an English description.
   if (/too broad/i.test(message)) return { key: 'cli.err.patternBroad', detail: message }
   if (/invalid regular expression/i.test(message)) return { key: 'cli.err.patternInvalid', detail: message }
   if (/at most 500/i.test(message)) return { key: 'cli.err.patternLong', detail: message }

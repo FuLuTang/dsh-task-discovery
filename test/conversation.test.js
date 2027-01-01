@@ -131,6 +131,35 @@ test('detect: disabled channel', async () => {
   assert.deepEqual(adapter.reads, [])
 })
 
+test('concurrent tails and changed sessions share one scan but never read excluded logs', async t => {
+  const excluded = ['main', 'channel', 'private', 'side']
+  const { src, adapter, store } = await setup({
+    sessions: [sess('user'), sess('main'), sess('channel'), sess('private'), sess('side', { origin: 'side' })],
+    ws: [{ id: 'wx', sessionIds: ['private'] }], logs: { user: [user(1, 'hello')] },
+  })
+  await ops.patchStateRuntimeOp(store, { mainSessionId: 'main' })
+  await ops.patchChannelRuntimeOp(store, { id: 'conversation', patch: { sessionId: 'channel' } })
+  const list = t.mock.method(adapter, 'listSessions')
+  const [changed, tail, ...blocked] = await Promise.all([
+    src.changedSessions(0), src.sessionTail('user'), ...excluded.map(id => src.sessionTail(id)),
+  ])
+  assert.equal(list.mock.callCount(), 1)
+  assert.deepEqual(changed.map(s => s.sessionId), ['user'])
+  assert.ok(tail.ok)
+  for (const result of blocked) assert.equal(result.code, 'excluded')
+  assert.deepEqual(adapter.reads, ['user'])
+  adapter.sessions = []
+  assert.deepEqual(await src.changedSessions(0), [])
+  assert.equal(list.mock.callCount(), 2)
+})
+
+test('a failed session scan does not block the next query', async t => {
+  const { src, adapter } = await setup({ sessions: [] })
+  t.mock.method(adapter, 'listSessions', async () => { throw new Error('timeout') }, { times: 1 })
+  await assert.rejects(src.sessionTail('user'), /timeout/)
+  assert.deepEqual(await src.changedSessions(0), [])
+})
+
 test('sessionTail, changedSessions, workspaceActivity, anchorStates', async () => {
   const init = {
     revisions: { a: '1', b: '1', c: '1' },

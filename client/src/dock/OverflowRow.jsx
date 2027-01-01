@@ -1,9 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { prefersReducedMotion } from '../ui/motion.js'
 import { pluralKey } from '../i18n/problems.js'
 import { ErrorBoundary } from '../ui/ErrorBoundary.jsx'
 import { useIsoLayoutEffect } from '../ui/hooks.js'
+import { layoutBox } from '../ui/layout-box.js'
+import { watchLayer } from '../ui/overlay.js'
 import { COLLAPSED_TOGGLE_WIDTH, groupWidths, motionTrack } from './overflow-motion.js'
 import { SuggestionItem } from './SuggestionItem.jsx'
+import { centreOffset, rowWidth, stripLayout } from './row-layout.js'
 
 export function MoreButton({ count, buttonRef, ...props }) {
   return (
@@ -18,11 +22,6 @@ export function MoreButton({ count, buttonRef, ...props }) {
 
 export { COLLAPSED_TOGGLE_WIDTH }
 
-// Re-centre the whole group at its current width, including hover growth and every
-// animation frame. A fixed resting offset would make the group drift to one side.
-export const centreOffset = (available, rest, edge = rest) =>
-  Math.max(0, Math.min(Math.floor((available - rest) / 2), available - edge))
-
 // Both directions use the expanded DOM. The toggle follows the group's bottom-right
 // corner, not the corner of the composer.
 function unfold(list, plan, moreWidth, folded, gap, available, reverse, finish) {
@@ -32,20 +31,21 @@ function unfold(list, plan, moreWidth, folded, gap, available, reverse, finish) 
     return { run() {}, clear() {} }
   }
   const { widths, hidden } = plan
-  const rect = list.getBoundingClientRect()
+  const rect = layoutBox(list)
+  const viewport = list.getBoundingClientRect()
   const foldedLimit = Math.max(0, folded - moreWidth - gap)
   let left = 0
-  const foldedHeight = first.getBoundingClientRect().height
+  const foldedHeight = layoutBox(first).height
   const spanY = Math.max(1, rect.height - foldedHeight)
   const chips = [...list.children].map(chip => {
     const i = Number(chip.dataset.chipIndex)
     const box = chip.getBoundingClientRect()
     const visible = i < widths.length
-    const width = Math.max(1, box.width)
+    const width = Math.max(1, layoutBox(chip).width)
     const w = visible ? widths[i] : Math.min(moreWidth, width)
     const x = visible ? left : Math.max(0, foldedLimit - w)
     if (visible) left += w + gap
-    return { chip, visible, x, w, width, y: rect.bottom - box.bottom,
+    return { chip, visible, x, w, width, y: viewport.height ? (viewport.bottom - box.bottom) * rect.height / viewport.height : 0,
       start: visible ? 0 : i === widths.length ? 0.06 : 0.49 }
   })
   const duration = hidden === 2 ? 380 : 340
@@ -117,7 +117,8 @@ function unfold(list, plan, moreWidth, folded, gap, available, reverse, finish) 
   }
 }
 
-export function OverflowRow({ items, env, plan, width, natural, gap, roving, dismiss, active, dismissSpace }) {
+export function OverflowRow({ items, env, plan, width, natural, gap, roving, dismiss, active, dismissSpace,
+  foldedWidths, rowEl, onPointerMove, onExpand, onUse }) {
   const { moreWidth, naturals } = natural
   const { folded, expanded } = groupWidths(plan.widths, natural, width, gap)
   const listId = useId()
@@ -135,16 +136,16 @@ export function OverflowRow({ items, env, plan, width, natural, gap, roving, dis
     if (motionLayout !== null && !moving) setMotionLayout(null)
   }, [motionLayout, moving])
   const stacked = open || moving
-  // Keep the same outer width on every row. Only the last shares it with the toggle;
-  // its title shortens only if the two cannot fit even after widening the group.
-  const last = items.length - 1
-  const extra = moving ? 0 : Math.min(dismissSpace, Math.max(0, width - folded))
-  const grown = active >= 0 ? (naturals[active] ?? 0) + dismissSpace + (active === last ? gap + COLLAPSED_TOGGLE_WIDTH : 0) : 0
-  const shared = open && !moving ? Math.min(width, Math.max(expanded, grown)) : expanded
-  const rowWidth = i => (i === last ? shared - gap - COLLAPSED_TOGGLE_WIDTH : shared)
-  const edge = open ? shared
-    : folded + (active >= 0 && active < plan.widths.length ? extra : 0)
-  const offset = centreOffset(width, edge)
+  const offset = centreOffset(width, stacked ? expanded : folded)
+  const pose = stacked ? stripLayout({ plan, natural, available: width, gap, offset, stacked,
+    toggle: COLLAPSED_TOGGLE_WIDTH, index: moving ? -1 : active, dismissSpace })
+    : { widths: foldedWidths, active, edge: rowWidth(foldedWidths, gap, moreWidth) }
+  useIsoLayoutEffect(() => {
+    if (stacked) return
+    rowEl.current = list.current
+    return () => { rowEl.current = null }
+  }, [stacked, rowEl])
+  const { edge } = pose
   // Set after every commit, outside React's style diff: the unfold animation writes it per frame.
   useIsoLayoutEffect(() => { if (!moving) root.current.style.marginInlineStart = `${offset}px` })
   const toggle = next => {
@@ -153,7 +154,7 @@ export function OverflowRow({ items, env, plan, width, natural, gap, roving, dis
       setOpen(next)
       return
     }
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setMotionLayout(layout)
+    if (!prefersReducedMotion()) setMotionLayout(layout)
     setOpen(next)
   }
   useIsoLayoutEffect(() => {
@@ -178,21 +179,13 @@ export function OverflowRow({ items, env, plan, width, natural, gap, roving, dis
   }, [moving])
   useEffect(() => {
     if (!open) return
-    const outside = event => {
-      if (!root.current?.contains(event.target) && !event.target.closest?.('.tdx-card')) toggle(false)
-    }
-    const escape = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.preventDefault()
-      toggle(false)
-      button.current?.focus({ preventScroll: true })
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('keydown', escape)
-    }
+    return watchLayer(root.current, {
+      outside: () => toggle(false),
+      escape: () => {
+        toggle(false)
+        button.current?.focus({ preventScroll: true })
+      },
+    })
   }, [open, layout])
   const label = open ? env.t('dock.more.collapse') : env.t(pluralKey('dock.more', plan.hidden, env.t), { count: plan.hidden })
   return (
@@ -202,16 +195,15 @@ export function OverflowRow({ items, env, plan, width, natural, gap, roving, dis
         '--tdx-expanded-width': `${moving ? expanded : edge}px`,
         '--tdx-toggle-width': `${moreWidth}px`,
         '--tdx-toggle-collapsed': `${COLLAPSED_TOGGLE_WIDTH}px`,
-        '--tdx-overflow-gap': `${gap}px`,
       }}>
-      <div id={listId} ref={list} className="tdx-overflow-list" role="list" aria-label={env.t('dock.region')} inert={moving}>
+      <div id={listId} ref={list} className="tdx-overflow-list" role="list" aria-label={env.t('dock.region')} inert={moving}
+        onPointerMove={stacked ? undefined : onPointerMove}>
         {items.slice(0, stacked ? items.length : plan.widths.length).map((item, index) => (
           <ErrorBoundary key={item.id} label={`suggestion ${item.id}`} resetKey={item.title}>
             <SuggestionItem {...env} item={item} index={index} variant="chip"
-              width={stacked
-                ? rowWidth(index)
-                : plan.widths[index] + (index === active && !moving ? extra : 0)}
-              ref={roving.refFor(item.id)} onUse={env.use} onDismiss={dismiss} />
+              width={pose.widths[index]} showDismiss={pose.active === index}
+              onExpand={stacked ? undefined : onExpand}
+              ref={roving.refFor(item.id)} onUse={stacked ? env.use : onUse} onDismiss={dismiss} />
           </ErrorBoundary>
         ))}
       </div>

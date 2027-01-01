@@ -6,6 +6,31 @@
  */
 const LAST = 2;
 
+// Capture can fail or move to another element in a desktop shell. Follow the
+// pointer in the owning window until actual release, cancellation or blur.
+export function followSliderPointer(slider, id, move, finish) {
+  const view = slider.ownerDocument.defaultView;
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  const stop = () => controller.abort();
+  const release = event => {
+    if (event.type !== 'blur' && event.pointerId !== id) return;
+    stop();
+    // The final move can be coalesced or intercepted before reaching the track.
+    const commit = event.type === 'pointerup';
+    if (commit) move(event);
+    finish(commit);
+  };
+  view.addEventListener('pointermove', event => {
+    if (event.pointerId === id) move(event);
+  }, options);
+  view.addEventListener('pointerup', release, options);
+  view.addEventListener('pointercancel', release, options);
+  view.addEventListener('blur', release, { signal: controller.signal });
+  try { slider.setPointerCapture(id); } catch { /* window listeners still work */ }
+  return stop;
+}
+
 export function registerPaceSlider() {
   if (customElements.get('tdx-pace-slider')) return;
   customElements.define('tdx-pace-slider', createSliderClass());
@@ -17,7 +42,7 @@ function createSliderClass() {
     #preview = 1;
     #dragPos = null;     // continuous 0–1 position while dragging, else null
     #dragging = false;
-    #activePointer = null;
+    #stopTracking = null;
     #dragGeom = null;    // cached track geometry for the active gesture
     #particles = [];
     #raf = 0;
@@ -46,6 +71,7 @@ function createSliderClass() {
       <style>
         :host {
           display: block;
+          -webkit-app-region: no-drag;
           overflow: clip;
           overflow-clip-margin: 12px;
           padding: 14px 4px 10px;
@@ -66,10 +92,12 @@ function createSliderClass() {
           font: inherit; color: var(--ink-3); cursor: pointer;
         }
         button:nth-child(2) { position: absolute; left: 50%; translate: -50% 0; }
+        button { max-width:var(--label-width, none); overflow-wrap:anywhere; }
         button.selected { color: var(--blue); font-weight: 600; }
         button:hover { color: var(--dsw-alias-label-primary); }
         /* ---- slider ---- */
         .slider {
+          -webkit-app-region: no-drag;
           position: relative;
           height: 38px;
           touch-action: pan-y;
@@ -243,31 +271,26 @@ function createSliderClass() {
       this.$slider.addEventListener('blur', () => this.$slider.classList.remove('is-adjusting'));
       this.$slider.addEventListener('pointerdown', (e) => {
         this.$slider.classList.remove('is-adjusting');
-        if (this.disabled || e.button !== 0 || this.#activePointer !== null) return;
-        this.#activePointer = e.pointerId;
+        if (this.disabled || e.button !== 0 || this.#dragging) return;
         e.preventDefault();
         this.$slider.focus({ preventScroll: true }); // preventDefault suppresses default focus
-        try { this.$slider.setPointerCapture(e.pointerId); } catch {}
         this.#dragging = true;
+        this.#stopTracking = followSliderPointer(this.$slider, e.pointerId, event => this.#dragTo(event), release);
         // cache geometry once per gesture — no per-move layout reads
         this.#dragGeom = { rect: this.$track.getBoundingClientRect(), ...this.#metrics() };
         this.$slider.classList.add('is-dragging');
         this.#stopSnap();
         this.#dragTo(e);
       });
-      this.$slider.addEventListener('pointermove', (e) => {
-        if (this.#dragging && e.pointerId === this.#activePointer) this.#dragTo(e);
-      });
-      const release = (e) => {
-        if (!this.#dragging || e.pointerId !== this.#activePointer) return;
+      const release = commit => {
         this.#dragging = false;
-        this.#activePointer = null;
+        this.#stopTracking = null;
         this.#dragGeom = null;
         this.$slider.classList.remove('is-dragging');
         this.dispatchEvent(new CustomEvent('pace-preview', { detail: null }));
         const pos = this.#dragPos ?? this.#index / LAST;
         this.#dragPos = null;
-        if (e.type !== 'pointerup') {
+        if (!commit) {
           this.#renderState();
           return;
         }
@@ -275,9 +298,6 @@ function createSliderClass() {
         const snap = Math.abs(pos - target / LAST) * this.#metrics().span > 2;
         this.#commit(target, { snap });
       };
-      this.$slider.addEventListener('pointerup', release);
-      this.$slider.addEventListener('pointercancel', release);
-      this.$slider.addEventListener('lostpointercapture', release);
       this.$slider.addEventListener('keydown', e => {
         if (this.disabled || this.#dragging) return;
         const i = this.#index;
@@ -314,7 +334,8 @@ function createSliderClass() {
       this.#stopSnap();
       this.#stopConfetti();
       this.#dragging = false;
-      this.#dragGeom = this.#dragPos = this.#activePointer = null;
+      this.#stopTracking?.();
+      this.#dragGeom = this.#dragPos = this.#stopTracking = null;
       this.$slider.classList.remove('is-dragging');
     }
 

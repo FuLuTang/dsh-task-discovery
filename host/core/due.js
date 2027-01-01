@@ -3,6 +3,8 @@
 
 import { DAY, HOUR, MINUTE } from './util.js'
 import { localDateKey } from './budget.js'
+import { modelTime } from './slow-period.js'
+import { DEFAULT_CONFIG } from './config-schema.js'
 
 /** @typedef {import('./types.js').TdChannel} TdChannel */
 
@@ -134,7 +136,9 @@ export function discoveryDecision({ firstDiscoveryDone, lastDiscoveryAt, discove
  * @param {{inMemory:boolean, idle:boolean, lastActivityAt:number|null, lastCompactedAt:number|null, contextTokens:number|null, contextWindow?:number|null, idleCompactMin:number, compactMinTokens:number, compactMinPercent?:number, now:number}} args
  * @returns {{due:boolean, reason:'not-live'|'busy'|'no-activity'|'recently-active'|'nothing-new'|'too-small'|'below-ratio'|null, windowUnknown?:boolean}}
  */
-export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompactedAt, contextTokens, contextWindow = null, idleCompactMin, compactMinTokens, compactMinPercent = 40, now }) {
+export function compactionDecision({ inMemory, idle, lastActivityAt, lastCompactedAt, contextTokens, contextWindow = null, idleCompactMin, compactMinTokens,
+  // An omitted ratio follows the current configuration default.
+  compactMinPercent = DEFAULT_CONFIG.compactMinPercent, now }) {
   if (!inMemory) return { due: false, reason: 'not-live' }
   if (!idle) return { due: false, reason: 'busy' }
   if (lastActivityAt === null) return { due: false, reason: 'no-activity' }
@@ -213,8 +217,8 @@ export const REVIEW_TIMES_KEEP = 4
 
 // The virtual clock measures only automated model intervals. Real time still
 // governs script runs, user activity, compression, and local-day boundaries.
-export function advanceClock(previous, now, multiplier) {
-  const elapsed = previous ? previous.elapsed + Math.max(0, now - previous.at) / previous.rate : now
+export function advanceClock(previous, now, multiplier, schedule = null) {
+  const elapsed = previous ? previous.elapsed + modelTime(previous.at, now, schedule) / previous.rate : now
   return { at: now, elapsed, rate: multiplier }
 }
 
@@ -240,7 +244,7 @@ export function windowPlan({ state: s, cfg, pace, now, clock, tz, openingReady }
   const reports = s.pendingRelays.filter(r => !r.quiet && !r.background)
   // Only a channel can judge urgency. No keyword, deadline or collection delay here.
   const urgent = reports.some(r => r.urgent)
-  const collect = reports.some(r => now - r.at >= 30 * MINUTE)
+  const collect = reports.some(r => (r.queuedSlot == null ? now - r.at : clock - r.queuedSlot) >= 30 * MINUTE)
   const manual = key => cfg.paceOverrides?.includes(key)
   // A reset restores eligibility, not a start signal. Collect the backlog for half an hour.
   const recovering = now >= s.exhaustedUntil && now - s.exhaustedUntil < 30 * MINUTE
