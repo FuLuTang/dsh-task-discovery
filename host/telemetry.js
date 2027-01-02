@@ -67,7 +67,7 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
     data.week[date] = {}
     const d = data.days[date] = {
       date, ...facts, version, level: data.level, id: data.id, milestones: [], discoverySeen: 0,
-      byOrigin: {}, calls: 0, tokens: 0, guards: 0, errors: 0, scriptFailures: 0, blocked: {}, leads: {},
+      byOrigin: {}, calls: 0, tokensByOrigin: {}, guards: 0, errors: 0, scriptFailures: 0, blocked: {}, leads: {},
       items: {}, gaps: [], channels: [], ...(data.level === 3 && { turns: [], texts: {}, redactionVersion: REDACTION_VERSION }),
     }
     snapshot(d)
@@ -356,7 +356,12 @@ export function createTelemetry({ dir, ctx, store, config, configFacts = () => (
       if (!data) return
       const d = day(), t = turnFields(input)
       d.calls += t.calls
-      d.tokens += t.input + t.output
+      const byOrigin = d.tokensByOrigin ??= {}
+      const usage = byOrigin[t.origin] ??= { input: 0, cache_read: 0, cache_write: 0, output: 0 }
+      usage.input += t.input
+      usage.cache_read += t.cache
+      usage.cache_write += t.cacheWrite
+      usage.output += t.output
       d.byOrigin[t.origin] = (d.byOrigin[t.origin] ?? 0) + t.calls
       if (t.stopped === 'guard') d.guards++
       if (t.guard === 'calls' || t.guard === 'time') inc(d, `guard_${t.guard}`)

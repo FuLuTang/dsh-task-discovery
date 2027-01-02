@@ -44,13 +44,13 @@ export function SlowSchedule({ cfg, write }) {
     await run(() => write({ slowTimeZone: zone, slowPeriods: periods }))
     setDraft(null)
   }
-  return <fieldset className="tda-schedule" disabled={save.phase === 'saving'}>
+  return <div className="tda-panel"><fieldset className="tda-schedule" disabled={save.phase === 'saving'}>
     <legend>{t('slow.title')}</legend>
     <div className="tda-slow-actions">
       <ZoneSelect zone={zone} label={t('slow.zone')} onChange={value => setDraft({ zone: value, rows })} />
-      <button type="button" className="tda-link" onClick={() => setDraft(schedule(SLOW_DEFAULTS))}>{t('pace.reset')}</button>
+      <Button size="sm" onClick={() => setDraft(schedule(SLOW_DEFAULTS))}>{t('pace.reset')}</Button>
     </div>
-    {rows.map((row, i) => <div key={i} className="tda-period">
+    {rows.map((row, i) => <div key={i} className="tda-period tda-inset">
       <div className="tda-slow-days">
         {days.map((label, j) => {
           const day = j + 1
@@ -63,16 +63,16 @@ export function SlowSchedule({ cfg, write }) {
         <input className="tda-input" aria-label={`${t('slow.start')} ${i + 1}`} maxLength={5} value={row.start} onChange={e => change(i, { start: e.target.value })} />
         –
         <input className="tda-input" aria-label={`${t('slow.end')} ${i + 1}`} maxLength={5} value={row.end} onChange={e => change(i, { end: e.target.value })} />
-        <button type="button" className="tda-link" disabled={rows.length === 1} onClick={() => setDraft({ zone, rows: rows.filter((_, n) => n !== i) })}>{t('common.delete')}</button>
+        <Button size="sm" variant="danger" disabled={rows.length === 1} onClick={() => setDraft({ zone, rows: rows.filter((_, n) => n !== i) })}>{t('common.delete')}</Button>
       </div>
     </div>)}
     {!valid && <div className="tda-field-error" role="alert">{t('slow.invalid')}</div>}
     <div className="tda-slow-actions">
-      <button type="button" className="tda-link" disabled={rows.length >= MAX_SLOW_PERIODS}
-        onClick={() => setDraft({ zone, rows: [...rows, { days: rows.at(-1).days, start: '', end: '' }] })}>+ {t('slow.add')}</button>
+      <Button size="sm" disabled={rows.length >= MAX_SLOW_PERIODS}
+        onClick={() => setDraft({ zone, rows: [...rows, { days: rows.at(-1).days, start: '', end: '' }] })}>+ {t('slow.add')}</Button>
       {draft ? <><Button onClick={() => setDraft(null)}>{t('common.cancel')}</Button>
         <Button variant="primary" disabled={!valid} onClick={submit}>{t('common.save')}</Button></> : null}
       {!draft || save.phase === 'saving' ? <SaveState state={save} t={t} errorText={err} /> : null}
     </div>
-  </fieldset>
+  </fieldset></div>
 }

@@ -65,11 +65,12 @@ export function nextLocalMidnight(now, tz) {
   return hi
 }
 
-// Approximate relative costs, not billing rates. Set all weights here to 1 for a plain sum.
-// Cache creation is a first read, unlike a discounted reuse. Never count reasoning twice.
-export const WEIGHTS = Object.freeze({ inputTokens: 1, outputTokens: 4, cacheReadTokens: 0.1, cacheWriteTokens: 1 })
+// Approximate median official price ratios checked 2027-01: DeepSeek Flash/Pro,
+// Claude Opus/Haiku 5.5 and GPT-6.3 Astra/Luna. Not billing rates.
+// DSH reports disjoint input categories: cache creation costs 1.25 in total.
+export const WEIGHTS = Object.freeze({ inputTokens: 1, outputTokens: 5, cacheReadTokens: 0.05, cacheWriteTokens: 1.25 })
 export const DEFAULT_BUDGET = 13_000_000
-export const units = row => Math.round(Object.entries(WEIGHTS).reduce((sum, [k, w]) => sum + (row[k] ?? 0) * w, 0) * 10) / 10
+export const units = row => Math.round(Object.entries(WEIGHTS).reduce((sum, [k, w]) => sum + (row[k] ?? 0) * w, 0) * 20) / 20
 const fields = ['calls', 'turns', 'compactions', 'unknown', ...Object.keys(WEIGHTS)]
 function add(row, delta = {}) {
   const next = Object.fromEntries(fields.map(k => [k, (row?.[k] ?? 0) + (delta[k] ?? 0)]))
@@ -180,8 +181,11 @@ function reportHours(row, date, tz) {
       slots[`${hour}:${offset}`] ??= { hour, offset, ...add() }
     }
   }
-  return Object.values(slots).sort((a, b) => (a.hour - b.hour) * 60 + b.offset - a.offset)
+  return Object.values(slots).map(reprice).sort((a, b) => (a.hour - b.hour) * 60 + b.offset - a.offset)
 }
+
+// Only reprice detailed historical rows. A legacy total alone cannot be split.
+const reprice = row => Object.keys(WEIGHTS).some(k => row[k] != null) ? { ...row, used: units(row) } : row
 
 /**
  * GET /usage payload: today plus the last USAGE_KEEP_DAYS local days, oldest
@@ -201,7 +205,7 @@ export function usageReport(usage, limit, now, tz, days = USAGE_KEEP_DAYS) {
     const date = new Date(todayUtc - i * DAY).toISOString().slice(0, 10)
     const row = usage[date]
     const hours = reportHours(row, date, row?.timeZone ?? tz)
-    const sources = row?.sources ? Object.values(row.sources).sort((a, b) => b.used - a.used) : null
+    const sources = row?.sources ? Object.values(row.sources).map(reprice).sort((a, b) => b.used - a.used) : null
     const partial = !!row && (!row.hours || !!row.partial)
     out.push({ date, ...add(row), hours, sources, partial,
       ...(!row?.hours && row && { turns: null, compactions: null, unknown: null }) })

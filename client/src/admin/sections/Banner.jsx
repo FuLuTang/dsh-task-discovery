@@ -56,7 +56,7 @@ export function Banner({ status, usage, onRevealChannels }) {
     return (
       <div className="tda-banner" data-kind={status.status === 'error' ? 'error' : 'loading'} role="status">
         {status.status === 'error'
-          ? <span className="tda-inline-gap">{t('common.loadFailed', { message: err(status.error) })}<button type="button" className="tda-link" onClick={status.reload}>{t('common.retry')}</button></span>
+          ? <span className="tda-inline-gap">{t('common.loadFailed', { message: err(status.error) })}<Button size="sm" onClick={status.reload}>{t('common.retry')}</Button></span>
           : <span>{t('common.loading')}</span>}
       </div>
     )
@@ -142,16 +142,16 @@ export function Banner({ status, usage, onRevealChannels }) {
         {preview ? (
           <span className="tda-banner-notice tda-inline-gap">
             {t('preview.bannerNote')}
-            <button type="button" className="tda-link" onClick={() => actions.setPreview(false)}>{t('preview.close')}</button>
+            <Button size="sm" onClick={() => actions.setPreview(false)}>{t('preview.close')}</Button>
           </span>
         ) : null}
         {today || failing > 0 ? (
           <span className="tda-banner-facts">
             {today ? <span data-full={today.full ? 'true' : undefined}>{t('banner.today', { used: today.used, limit: today.limit })}</span> : null}
             {failing > 0 ? (
-              <button type="button" className="tda-link tda-banner-failing" onClick={onRevealChannels}>
+              <Button size="sm" className="tda-banner-failing" onClick={onRevealChannels}>
                 {tc(t, 'banner.failing', failing)}
-              </button>
+              </Button>
             ) : null}
           </span>
         ) : null}

@@ -8,6 +8,20 @@ export const INPUT_INCLUDES_CACHE = false
 
 export const SERIES = Object.freeze(['input', 'output', 'cache'])
 
+// Match host/core/budget.js without importing its Node-only dependencies.
+export const LAYERS = ['output', 'cache', 'input']
+export function usageLayers(row) {
+  const { output, cache, input } = splitDay(row)
+  const layers = [
+    { key: 'output', tokens: output, units: output * 5 },
+    { key: 'cache', tokens: cache, units: cache / 20 },
+    // splitDay includes writes in the input layer already.
+    { key: 'input', tokens: input, units: input + (row.cacheWriteTokens ?? 0) / 4 },
+  ]
+  if (Math.round(row.used * 20) !== output * 100 + cache + input * 20 + (row.cacheWriteTokens ?? 0) * 5) return [{ key: 'total', units: row.used }]
+  return layers
+}
+
 export const usageMetric = { label: 'usage.units', read: row => row.used }
 
 export function usageSeries(rows, period, metric = usageMetric) {

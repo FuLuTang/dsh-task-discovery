@@ -105,7 +105,7 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   const afterMidnight = Date.UTC(2026, 11, 4, 23, 1) // 00:01 local next day
   let u = recordUsage({}, { calls: 3, inputTokens: 100, outputTokens: 10, cacheReadTokens: 50 }, lateUtc, tz)
   u = recordUsage(u, { calls: 1 }, afterMidnight, tz)
-  assert.equal(u['2026-12-04'].used, 145)
+  assert.equal(u['2026-12-04'].used, 152.5)
   assert.equal(u['2026-12-05'].calls, 1)
   // old buckets without cacheReadTokens are upgraded on write
   assert.equal(recordUsage({ '2026-12-04': { calls: 1, inputTokens: 0, outputTokens: 0 } }, { cacheReadTokens: 2 }, lateUtc, tz)['2026-12-04'].cacheReadTokens, 2)
@@ -113,7 +113,7 @@ test('usage across local day boundary, prune (30 days), daily cap, 30-day report
   assert.equal(dailyStatus(u, 3, afterMidnight, tz).exhausted, false, 'new local day resets')
   assert.equal(dailyStatus(u, 3, lateUtc, tz).resetsAt, Date.UTC(2026, 11, 4, 23, 0))
   assert.equal(dailyStatus({}, 0, T0, 0).exhausted, true, 'limit 0 blocks automation')
-  assert.equal(remainingToday(u, 152, lateUtc, tz), 7)
+  assert.equal(remainingToday(u, 160, lateUtc, tz), 7.5)
   assert.equal(remainingToday(u, 2, lateUtc, tz), 0, 'never negative')
   const old = { '2026-11-01': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 }, '2026-11-06': { calls: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0 } }
   const pruned = pruneUsage({ ...old, ...u }, undefined, afterMidnight, tz)
@@ -148,18 +148,24 @@ test('Paris 23/25-hour days, repeated 02:00, separate follow-up and unknown summ
   let u = recordUsage({}, { source: 'review', inputTokens: 10, outputTokens: 5, cacheWriteTokens: 2, turns: 1 }, now - HOUR, config.timeZone)
   u = recordUsage(u, { source: 'ask', cacheReadTokens: 9, turns: 1 }, now, config.timeZone)
   u = recordUsage(u, { source: 'compaction', compactions: 1, unknown: 1 }, now, config.timeZone)
+  const stored = u[localDateKey(now, config.timeZone)]
+  stored.used = 32.9
+  stored.sources.review.used = 32
+  stored.hours['2:60'].used = 0.9
   const { today } = usageReport(u, 50, now, config.timeZone)
+  assert.deepEqual(today.hours.filter(h => h.hour === 2).map(h => h.used), [37.5, 0.45])
+  assert.equal(stored.hours['2:60'].used, 0.9)
   assert.deepEqual(today.hours.filter(h => h.hour === 2).map(h => h.offset), [120,60])
-  assert.deepEqual(today.sources.map(s => [s.name, s.used]), [['review',32],['ask',0.9],['compaction',0]])
-  assert.deepEqual([today.unknown,today.turns,today.compactions,today.used], [1,2,1,32.9])
-  assert.equal(dayUsage({ usage: u, config, now }).used, 32.9)
+  assert.deepEqual(today.sources.map(s => [s.name, s.used]), [['review',37.5],['ask',0.45],['compaction',0]])
+  assert.deepEqual([today.unknown,today.turns,today.compactions,today.used], [1,2,1,37.95])
+  assert.equal(dayUsage({ usage: u, config, now }).used, 37.95)
   const state = { usage: u, extraCompactionDay: today.date }
   changeUsageZone(state, now, config.timeZone, 'America/New_York')
   assert.equal(state.extraCompactionDay, '2026-10-24')
   assert.equal(dailyStatus(u, 32, now, 'America/New_York').exhausted, true)
   changeUsageZone(state, now, 'America/New_York', config.timeZone)
-  assert.equal(dayUsage({ usage: u, config, now }).used, 32.9)
-  assert.equal(usageReport(u, 50, now, config.timeZone).today.sources[0].used, 32)
+  assert.equal(dayUsage({ usage: u, config, now }).used, 37.95)
+  assert.equal(usageReport(u, 50, now, config.timeZone).today.sources[0].used, 37.5)
 })
 
 test('daily cap blocks new wakes only; single-turn runaway guard', () => {

@@ -7,7 +7,8 @@ import { formatDateTime, tc, todayInputValue, tombLabel } from '../format.js'
 import { useDebounced, useResource, useSaveState } from '../hooks.js'
 import { dateInputToEpoch } from '../validate.js'
 import { Button, Tag } from '../controls/basic.jsx'
-import { AsyncBlock } from '../controls/layout.jsx'
+import { AsyncBlock, Disclosure } from '../controls/layout.jsx'
+import { plainTitle } from '../../dock/inline-links.js'
 
 const PAGE_SIZE = 20
 const STATUS_TONE = { clicked: 'success', skipped: 'neutral', invalid: 'warn' }
@@ -51,10 +52,7 @@ export function Tombstones() {
   }
 
   return (
-    <div className="tda-tombstones">
-      <div className="tda-subhead">
-        <span className="tda-subhead-title">{t('tomb.title')}</span>
-      </div>
+    <div className="tda-panel tda-tombstones">
       <div className="tda-inline-form">
         <label htmlFor={searchId} className="tda-sr-only">{t('tomb.search')}</label>
         <input
@@ -77,9 +75,9 @@ export function Tombstones() {
           <>
             <ul className="tda-list">
               {data.items.map(ev => (
-                <li key={ev.id} className="tda-item">
+                <li key={ev.id} className="tda-inset">
                   <div className="tda-item-main">
-                    <span className="tda-item-title-text">{ev.title}</span>
+                    <span className="tda-item-title-text">{plainTitle(ev.title)}</span>
                     <span className="tda-item-meta">
                       {/* Skipped (×, "skip for now") and Not interested (detail card) share status 'skipped'. */}
                       <Tag tone={STATUS_TONE[ev.status] ?? 'neutral'}>{t(tombLabel(ev))}</Tag>
@@ -91,21 +89,23 @@ export function Tombstones() {
               ))}
             </ul>
             <nav className="tda-pager" aria-label={t('tomb.pager')}>
-              <Button size="sm" variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('tomb.prev')}</Button>
+              {pages > 1 && <Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('tomb.prev')}</Button>}
               <span className="tda-small tda-muted">{t('tomb.page', { page: page + 1, pages, count: total })}</span>
-              <Button size="sm" variant="ghost" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('tomb.next')}</Button>
+              {pages > 1 && <Button size="sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{t('tomb.next')}</Button>}
             </nav>
           </>
         )}
       </AsyncBlock>
+      <Disclosure label={t('tomb.purgeBefore')}>
       <div className="tda-inline-form tda-purge">
-        <label htmlFor={dateId} className="tda-small">{t('tomb.purgeBefore')}</label>
+        <label htmlFor={dateId} className="tda-sr-only">{t('tomb.purgeBefore')}</label>
         <input id={dateId} type="date" className="tda-input" value={purgeDate} max={todayInputValue()} onChange={e => setPurgeDate(e.target.value)} />
         <Button size="sm" variant="danger" disabled={!purgeDate || purgeState.phase === 'saving'} onClick={purge}>{t('tomb.purge')}</Button>
         <span className="tda-save" role="status" aria-live="polite" data-phase={purgeState.phase}>
           {purgeState.phase === 'error' ? t('common.actionFailed', { message: err(purgeState.error) }) : purged !== null ? tc(t, 'tomb.purged', purged) : ''}
         </span>
       </div>
+      </Disclosure>
     </div>
   )
 }

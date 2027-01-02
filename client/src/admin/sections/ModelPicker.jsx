@@ -3,7 +3,7 @@
 import { useAdmin } from '../context.js'
 import { modelChoice, modelPairKey, sameModel } from '../validate.js'
 import { effortOptions } from '../../i18n/effort.js'
-import { Select } from '../controls/basic.jsx'
+import { Button, Select } from '../controls/basic.jsx'
 
 /**
  * @param {object} props
@@ -19,7 +19,7 @@ export function ModelPicker({ models, value, onChange, noneLabel, labelledBy, de
     return (
       <span className="tda-inline-error tda-inline-gap" role="alert">
         {t('common.loadFailed', { message: err(models.error) })}
-        <button type="button" className="tda-link" onClick={models.reload}>{t('common.retry')}</button>
+        <Button size="sm" onClick={models.reload}>{t('common.retry')}</Button>
       </span>
     )
   }

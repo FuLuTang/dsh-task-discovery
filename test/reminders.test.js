@@ -50,8 +50,8 @@ test('writing rules live on the suggestion tools and their fields; the role sect
     assert.match(c.description, rule)
   }
   assert.doesNotMatch(c.parameters.title.description, /200 visible characters/)
-  assert.match(c.parameters.title.description, /where the fact lives/)
-  assert.match(c.parameters.title.description, /not to this plugin's conversations/)
+  assert.match(c.parameters.title.description, /relevant conversation whenever there is one, even in the same workspace/)
+  assert.match(c.parameters.title.description, /Never link to this plugin's main or channel conversations/)
   assert.match(c.parameters.title.description, /dsh:\/\/session\/<sessionId>/)
   assert.match(c.parameters.prompt.description, /when the facts were checked/)
   assert.match(c.parameters.prompt.description, /go here, and only here/)

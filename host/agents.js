@@ -35,7 +35,7 @@ import { compactionDecision } from './core/due.js'
 import { activeRules } from './core/cli-allow.js'
 import { missingHowToUse } from './core/reminders.js'
 import { busyResult, channelToolFilter, isOwnerMessage, lastUserMessageTime, newTurnMeter, turnSourceOf, usageDelta, wakeResult } from './turns.js'
-import { mainToolSpecs, MAIN_TOOL_NAMES } from './tools-main.js'
+import { mainToolSpecs, MAIN_TOOL_NAMES, workspaceTools } from './tools-main.js'
 import { backgroundTool, gapTools, leadAddTool, nothingNewTool, sessionReadTools, urgentTool } from './tools-channel.js'
 import { createTurnTracker, createHeaderIndex, openTurnFromLog, MAX_DEPTH } from './turn-tracker.js'
 
@@ -77,7 +77,7 @@ const REQUIRED_SERVICES = ['agents', 'tools', 'sessionController', 'sessionPersi
  * @property {(channelId:string)=>Promise<unknown>} [runChannelScripts]
  * @property {(channelId:string)=>{woken:boolean, reason:string}} [trialWake] wake a channel right after its scripts ran
  * @property {any} [conversation] object, or a getter function returning one
- * @property {()=>Promise<{id:string,path:string,title:string,internal?:boolean}[]>|{id:string,path:string,title:string,internal?:boolean}[]} [listWorkspaces]
+ * @property {import('./tools-main.js').MainToolDeps['listWorkspaces']} [listWorkspaces]
  * @property {Record<string, any>} [dshModules] replaces the dynamic imports of DSH packages (tests)
  */
 
@@ -408,7 +408,7 @@ export function createAgentRuntime(deps) {
         const r = wakeResult({ meter: rec.meter, reason: rec.endReason, now: now() })
         deps.telemetry?.turn?.({
           at: rec.startedAt, origin, reason, calls: r.calls, tools: rec.tools, durationMs: r.durationMs,
-          input: r.inputTokens, output: r.outputTokens, cache: r.cacheReadTokens,
+          input: r.inputTokens, output: r.outputTokens, cache: r.cacheReadTokens, cacheWrite: rec.meter.cacheWriteTokens,
           stopped: /** @type {any} */ (rec.endReason)?.kind === 'user-joined' ? 'user-joined' : r.stopped,
           produced: rec.produced, reviewAsks: rec.reviewAsks, guard: rec.meter.guardTripped,
         })
@@ -1058,7 +1058,10 @@ export function createAgentRuntime(deps) {
           whenFull: 'Do not add it now; if it matters more than the open leads, say so in your report.',
         }),
       ]
-      if (ch.builtin === 'conversation') own.push(...sessionReadTools({ conversation, now }), ...gapTools(store))
+      if (ch.builtin === 'conversation') own.push(
+        ...sessionReadTools({ conversation, now }), ...gapTools(store),
+        ...workspaceTools({ store, tz, conversation, listWorkspaces: deps.listWorkspaces ?? (() => []) }),
+      )
       for (const spec of own) {
         arm.dispose.push(agent.ctx.tools.register(toDshTool(spec)))
         arm.ownTools.push(spec.name)
@@ -1349,7 +1352,22 @@ export function createAgentRuntime(deps) {
           ops.patchChannelRuntimeOp(store, { id: channelId, patch: { lastActivityAt: now() } }).catch(() => {})
         },
       })
+      const checks = []
+      if (source === 'channel' && ch.builtin === 'conversation' && deps.listWorkspaces) {
+        const rows = await deps.listWorkspaces()
+        const { workspaces } = store.getState().lists
+        for (const { id, title, internal, sessionCount } of rows) {
+          const ws = workspaces[id]
+          if (internal || ws?.setBy === 'user' || !ws?.recheck || sessionCount === undefined) continue
+          const { base, step } = ws.recheck
+          const added = sessionCount - base
+          if (added < step) continue
+          checks.push({ id, base, step, sessionCount })
+          text += `\nWorkspace ${JSON.stringify(title || id)} (${id}) has ${added} new conversations since its last review.`
+        }
+      }
       const res = await runTurn(agent, text, { signal, meta })
+      if (res.ok && checks.length) await ops.finishWorkspaceChecksOp(store, checks)
       // Direct questions bypass the channel report queue and its read timestamp.
       if (source === 'ask' && res.ok) await ops.patchChannelRuntimeOp(store, { id: channelId, patch: { lastReadAt: now() } }).catch(() => {})
       // Switched off during the turn (its next step was blocked): not a failure of the channel.

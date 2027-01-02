@@ -1,8 +1,16 @@
 # 宿主半实现说明（第一批）
 
+工作区核对只附在内置对话渠道已有的唤醒里，不另排任务，也不附在主对话的询问里。首次同步（含旧数据）和主对话初次分类以注册表 `sessionIds` 去掉插件主对话和渠道会话后的数量为起点。净增达到 `step` 时附上实际净增数；成功结束且没改类型或说明（包括写入原值）就以本次所见数量为新起点，门槛从 2 起逐次翻倍，不封顶。类型或说明真的改变时，写入事务用当时的数量重置起点和门槛。手动、内部工作区不参与。
+
+工作区来源由写入事务根据调用方确定，不接受请求体传入 `setBy`。设置页编辑后保留 `user`，即使只改说明，重载修复也保留标记。主对话（`agent`）和内置对话渠道（`channel`）改动手动类型时返回 `manual-workspace`；插件内部工作区始终排除，任何编辑都返回 `internal-workspace`。
+
 本文记录 `index.js` 与 `host/` 第一批代码对 DSH API 的假设、对 CONTRACT 的补充和偏离，以及后续阶段的装配点。路径缩写 `N` = `<dsh-install>/node_modules/@deepseek-ai`。
 
 桌面端按系统语言自动显示时不会写入 `locale.preference`。输出语言按插件明确指定、DSH 显式偏好、最近界面语言快照、英文的顺序决定。`POST /main/create` 在创建前保存客户端传来的 `uiLocale`，`POST /presence` 在小时去重前同步变化，后台也能读取持久化的 `state.uiLocale`。不修改 DSH 偏好，不重命名已有工作区和对话。
+
+日包 schema 2 用 `tokens` 和 `tokens_by_origin` 代替 `tokens_bucket`。两档都按 `calls_by_origin` 的用途统计各轮新输入、读缓存、写缓存和输出的原始 token 数，不套用预算权重。3 档逐轮 `cache` 为读缓存，`cacheWrite` 为写缓存。旧汇总不反推分项。
+
+遥测从基础档起，在日包（schema 2，含所有分片）和里程碑（无 schema）中发送 `time_zone`。打包时取宿主系统的 `Intl.DateTimeFormat().resolvedOptions().timeZone`（如 `Asia/Shanghai`），取不到时省略，不取插件用量或节约时段的时区，不含具体位置。
 
 0.7.1 的节约时段默认关闭。`slowTimeZone` 按星期和当地时间匹配 `slowPeriods`，不改用量日界。只有与时段重合的部分按 `slowFactor` 折算，再叠加预算配速。比如预算倍率为 1，开启默认中档后，北京时间周一 08:30–09:30 的一小时只推进 45 分钟；脚本仍走满一小时。具体字段及例外见 [契约 §29](CONTRACT.md#节约时段)。
 

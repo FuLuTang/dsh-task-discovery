@@ -71,7 +71,7 @@ export function apply(ctx) {
   // until then their routes answer 501.
   /** @type {import('./host/routes.js').ServiceHooks} */
   const hooks = {
-    listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath, store.getState()),
+    listWorkspaces: () => listDshWorkspaces(ctx, runtime.internalWorkspacePath, store),
     resolveSessionWorkspace: (sessionId) => resolveSessionWorkspace(ctx, sessionId),
     // No agentPreset: the session controller resolves DSH's configured default preset.
     createSession: async (workspaceId) => {
@@ -287,9 +287,9 @@ export function apply(ctx) {
         const sync = () => {
           timer = null
           if (disposed || store.failure) return
-          const list = listDshWorkspaces(wctx, runtime.internalWorkspacePath, store.getState())
+          const list = listDshWorkspaces(wctx, runtime.internalWorkspacePath, store)
           const internalIds = list.filter((w) => w.internal).map((w) => w.id)
-          syncWorkspacesOp(store, { workspaces: list.map((w) => ({ id: w.id })), internalIds }).catch((err) =>
+          syncWorkspacesOp(store, { workspaces: list, internalIds }).catch((err) =>
             logger.warn?.(`[task-discovery] workspace sync failed: ${err?.message ?? err}`),
           )
         }
@@ -378,11 +378,14 @@ function isLoopbackRequest(req) {
 /**
  * @param {any} ctx
  * @param {string|null} internalPath
- * @param {{mainWorkspaceId:string|null, mainSessionId:string|null}} state
+ * @param {import('./host/store.js').Store} store
  */
-function listDshWorkspaces(ctx, internalPath, state) {
+function listDshWorkspaces(ctx, internalPath, store) {
   const registry = ctx.get?.('workspaceRegistry')
   if (!registry) return []
+  const state = store.getState()
+  const own = new Set(store.listChannels().map(ch => ch.sessionId))
+  own.add(state.mainSessionId)
   let internalId = boundWorkspace(registry, state)?.id
   return registry.list().map((/** @type {any} */ w) => {
     // DSH 0.4 moved the workspace directory into its default environment.
@@ -391,7 +394,9 @@ function listDshWorkspaces(ctx, internalPath, state) {
       : w.path
     // Like resolveByPath, use only the first matching directory as a fallback.
     if (!internalId && internalPath !== null && path === internalPath) internalId = w.id
-    return { id: w.id, path, title: w.title, internal: w.id === internalId }
+    let sessionCount = 0
+    for (const sid of w.sessionIds) if (!own.has(sid)) sessionCount++
+    return { id: w.id, path, title: w.title, internal: w.id === internalId, sessionCount }
   })
 }
 

@@ -587,6 +587,7 @@ export function createApiHandler(deps) {
               type: entry?.type ?? (w.internal ? 'excluded' : 'general'),
               description: entry?.description ?? '',
               classified: entry?.classified ?? Boolean(w.internal),
+              setBy: entry?.setBy ?? null,
               internal: Boolean(w.internal),
             }
           }),
@@ -603,7 +604,7 @@ export function createApiHandler(deps) {
         const res = await ops.updateWorkspaceOp(store, { id, patch, internal, actor: 'ui' })
         if (!res.ok) throw opError(res)
         const ws = res.workspace
-        return { id: ws.id, type: ws.type, description: ws.description, classified: ws.classified }
+        return { id: ws.id, type: ws.type, description: ws.description, classified: ws.classified, setBy: ws.setBy }
       },
     },
     {

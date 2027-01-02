@@ -2,7 +2,7 @@
 // Behavior follows the host primitives (Switch: role="switch" + aria-checked; Button: native button).
 
 import { forwardRef } from 'react'
-import { ChevronGlyph } from '../../ui/Icon.jsx'
+import { ChevronGlyph, Icon } from '../../ui/Icon.jsx'
 
 export function Switch({ checked, onChange, disabled, label, labelledBy, describedBy }) {
   return (
@@ -26,6 +26,22 @@ export const Button = forwardRef(function Button({ variant = 'default', size = '
   const cls = ['tda-btn', `tda-btn-${variant}`, `tda-btn-${size}`, className].filter(Boolean).join(' ')
   return <button ref={ref} type="button" className={cls} {...rest}>{children}</button>
 })
+
+export const IconButton = forwardRef(function IconButton({ label, icon, children, className = '', ...rest }, ref) {
+  return <Button ref={ref} size="sm" className={`tda-icon-btn ${className}`} aria-label={label} title={label} {...rest}>
+    {children ?? <Icon name={icon} size={16} />}
+  </Button>
+})
+
+export function ValueChip({ children, className = '', ...rest }) {
+  return <span className={`tda-value-chip ${className}`} {...rest}>{children}</span>
+}
+
+export function DisclosureButton({ open, children, ...rest }) {
+  return <Button size="sm" aria-expanded={open} {...rest}>
+    <ChevronGlyph className="tda-section-chevron" size={14} />{children}
+  </Button>
+}
 
 /**
  * Native <select> with host-like chrome. Native keeps keyboard, screen reader and mobile

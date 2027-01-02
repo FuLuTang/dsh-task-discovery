@@ -73,6 +73,7 @@ function WorkspaceRow({ ws, resource }) {
         <span className="tda-strong">{name}</span>
         {ws.path ? <span className="tda-mono tda-muted tda-small tda-break">{ws.path}</span> : null}
         {ws.internal ? <Tag tone="info" title={t('ws.internalHint')}>{t('ws.internal')}</Tag> : null}
+        {ws.setBy === 'user' && <Tag>{t('ch.manual')}</Tag>}
       </td>
       <td>
         <Select

@@ -597,7 +597,8 @@ test('missing hooks answer 501; present hooks are used', async (t) => {
   // index.js keeps the store in step with DSH's list (syncWorkspacesOp on start and on change).
   await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w_ded' }, { id: 'w_exc' }, { id: 'w_new' }, { id: 'w_int' }], internalIds: ['w_int'] })
   const put = await call('PUT', '/workspaces/w_new', { type: 'dedicated', description: 'repo' })
-  assert.deepEqual(put.body, { id: 'w_new', type: 'dedicated', description: 'repo', classified: true })
+  assert.deepEqual(put.body, { id: 'w_new', type: 'dedicated', description: 'repo', classified: true, setBy: 'user' })
+  assert.equal((await call('GET', '/workspaces')).body.workspaces.find(w => w.id === 'w_new').setBy, 'user')
   assert.equal((await call('PUT', '/workspaces/w_int', { type: 'general' })).status, 409)
   assert.equal((await call('PUT', '/workspaces/w_zzz', { type: 'general' })).status, 404)
   assert.equal((await call('PUT', '/workspaces/w_new', { type: 'x' })).status, 400)

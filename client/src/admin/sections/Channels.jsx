@@ -2,14 +2,14 @@
 // A disabled channel has a dashed border, a grey icon and a "Disabled" tag. Clicking the card
 // opens its editor in a dialog. The built-in conversation channel cannot be deleted.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Icon } from '../../ui/Icon.jsx'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
 import { formatRelative, knownText, tc } from '../format.js'
 import { channelIntervals } from '../pace-display.js'
 import { useNow, useResource, useSaveState } from '../hooks.js'
-import { Button, SaveState, Switch, Tag } from '../controls/basic.jsx'
+import { Button, DisclosureButton, SaveState, Switch, Tag, ValueChip } from '../controls/basic.jsx'
 import { AsyncBlock, Section } from '../controls/layout.jsx'
 import { Dialog } from '../controls/Dialog.jsx'
 import { DELETE_CONSEQUENCES, channelCard, deleteOutcome, shouldRefocusAfterDelete } from '../channel-card.js'
@@ -129,6 +129,8 @@ function ChannelCard({ channel, recommendation, onOpen, patchLocal, removeLocal,
   const now = useNow()
   const [save, run] = useSaveState()
   const [removing, runRemove] = useSaveState()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyId = useId()
   const card = channelCard(channel, t)
   const latest = lastRun(channel)
   const scriptCount = channel.scripts?.length ?? 0
@@ -173,25 +175,15 @@ function ChannelCard({ channel, recommendation, onOpen, patchLocal, removeLocal,
   else if (latest.lastError) runText = tc(t, 'ch.scriptsLastError', scriptCount, { error: latest.lastError })
   else runText = tc(t, 'ch.scriptsLastOk', scriptCount, { time: formatRelative(latest.lastRunAt, now, localeId) })
   const session = sessionText(t, card.sessionState)
+  const intervals = card.enabled ? channelIntervals(channel, localeId, t) : []
+  const description = channel.instructions || (card.builtin ? t('wall.conversation') : channel.scripts?.[0]?.description)
 
   return (
     <li
-      className="tda-ch-card"
+      className="tda-ch-card tda-panel"
       data-enabled={card.enabled ? 'true' : 'false'}
       data-failing={card.failing === 'streak' ? 'true' : undefined}
     >
-      {/* Keep the switch and history interactive above the card-wide editor button. */}
-      <button
-        ref={buttonRef}
-        type="button"
-        className="tda-ch-card-hit"
-        onClick={onOpen}
-        aria-label={[
-          t('ch.editLabel', { name: card.title }),
-          card.enabled ? null : t('ch.disabledTag'),
-          card.manual ? t('ch.manualA11y') : null,
-        ].filter(Boolean).join(t('common.listSep'))}
-      />
       <div className="tda-ch-card-head">
         <span className="tda-ch-card-icon"><Icon name={channel.icon} size={18} /></span>
         <span className="tda-ch-card-name">{card.title}</span>
@@ -200,39 +192,49 @@ function ChannelCard({ channel, recommendation, onOpen, patchLocal, removeLocal,
         <Switch checked={card.enabled} onChange={setEnabled} label={t('ch.enabledLabel', { name: card.title })} />
       </div>
       <div className="tda-ch-card-meta">
-        <span>{channel.instructions || (card.builtin ? t('wall.conversation') : channel.scripts?.[0]?.description)}</span>
-        {recommendation && <span className="tda-ch-recent">{t('wall.recent')}　{plainTitle(recommendation)}</span>}
-        {card.enabled && channelIntervals(channel, localeId, t).map(([key, text]) => (
-          <span key={key} className="tda-interval">{t(key)}　<span>{text}</span></span>
-        ))}
+        {description && <span>{description}</span>}
+        {recommendation && <span className="tda-ch-recent"><strong>{t('wall.recent')}</strong> {plainTitle(recommendation)}</span>}
         {latest?.lastError && <span data-error="true">{latest.lastError}</span>}
-        {session ? <span data-session={card.sessionState}>{session}</span> : null}
         {channel.warnings?.map((w, i) => (
           <span key={`${w?.code}-${i}`} className="tda-ch-card-warn">{knownText(t, `ch.warning.${w?.code}`, w?.message || String(w?.code ?? ''))}</span>
         ))}
-        {/* Let history share the last line when it fits instead of reserving a footer. */}
+        {intervals.length > 0 && <dl className="tda-ch-intervals tda-inset">
+          {intervals.map(([key, text]) => <div key={key}><dt>{t(key)}</dt><dd>{text}</dd></div>)}
+        </dl>}
         <div className="tda-ch-card-tags">
-          {card.manual ? <span className="tda-manual-mark" title={t('ch.manualHint')}>{t('ch.manual')}</span> : null}
+          {card.manual && <Tag title={t('ch.manualHint')}>{t('ch.manual')}</Tag>}
           {card.failing === 'streak'
             ? <Tag tone="error">{t('ch.failStreak', { count: channel.failStreak })}</Tag>
             : card.failing === 'once' ? <Tag tone="warn">{t('ch.failedOnce')}</Tag> : null}
-          {channel.pendingCount > 0 ? <span>{tc(t, 'ch.pending', channel.pendingCount)}</span> : null}
+          {channel.pendingCount > 0 && <ValueChip>{tc(t, 'ch.pending', channel.pendingCount)}</ValueChip>}
           {Number.isFinite(channel.lastReadAt)
-            ? <span>{t('wall.lastRead', { time: formatRelative(channel.lastReadAt, now, localeId) })}</span>
-            : !latest?.lastError && <span>{latest || channel.lastWakeAt ? t('wall.checked', { time: formatRelative(latest?.lastRunAt ?? channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</span>}
+            ? <ValueChip>{t('wall.lastRead', { time: formatRelative(channel.lastReadAt, now, localeId) })}</ValueChip>
+            : !latest?.lastError && <ValueChip>{latest || channel.lastWakeAt ? t('wall.checked', { time: formatRelative(latest?.lastRunAt ?? channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</ValueChip>}
           <SaveState state={save.phase === 'error' ? save : removing.phase === 'error' ? removing : save} t={t} errorText={err} />
-          <details className="tda-run-info">
-            <summary>{t('wall.record')}</summary>
-            <div>{runText}</div>
-            {channel.minWakeIntervalMin != null && <div>{t('field.minWakeIntervalMin.label')}　{channel.minWakeIntervalMin} {t('unit.min')}</div>}
-            <div>{channel.lastWakeAt ? t('ch.lastWake', { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</div>
-            {/* Keep destructive actions out of the way when scanning channels. */}
-            {card.canDelete && <Button size="sm" variant="ghost" className="tda-ch-card-delete" onClick={remove}
-              disabled={removing.phase === 'saving'} aria-label={t('ch.deleteLabel', { name: card.title })}>
-              {t('common.delete')}
-            </Button>}
-          </details>
         </div>
+      </div>
+      <div className="tda-ch-actions">
+        <Button ref={buttonRef} size="sm" className="tda-ch-card-hit" onClick={onOpen}
+          aria-label={[
+            t('ch.editLabel', { name: card.title }),
+            card.enabled ? null : t('ch.disabledTag'),
+            card.manual ? t('ch.manualA11y') : null,
+          ].filter(Boolean).join(t('common.listSep'))}>
+          {t('settings.title')}
+        </Button>
+        <DisclosureButton open={historyOpen} aria-controls={historyId} onClick={() => setHistoryOpen(!historyOpen)}>
+          {t('wall.record')}
+        </DisclosureButton>
+      </div>
+      <div id={historyId} hidden={!historyOpen} className="tda-inset tda-ch-history">
+        <div>{runText}</div>
+        {channel.minWakeIntervalMin != null && <div>{t('field.minWakeIntervalMin.label')} <ValueChip>{channel.minWakeIntervalMin} {t('unit.min')}</ValueChip></div>}
+        <div>{channel.lastWakeAt ? t('ch.lastWake', { time: formatRelative(channel.lastWakeAt, now, localeId) }) : t('ch.neverWoken')}</div>
+        {session && <div data-session={card.sessionState}>{session}</div>}
+        {card.canDelete && <Button size="sm" variant="danger" className="tda-ch-card-delete" onClick={remove}
+          disabled={removing.phase === 'saving'} aria-label={t('ch.deleteLabel', { name: card.title })}>
+          {t('common.delete')}
+        </Button>}
       </div>
     </li>
   )

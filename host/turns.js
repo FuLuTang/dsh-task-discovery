@@ -27,12 +27,13 @@ export function usageDelta(usage) {
  * @property {number} inputTokens
  * @property {number} outputTokens
  * @property {number} cacheReadTokens
+ * @property {number} cacheWriteTokens
  * @property {'calls'|'time'|null} guardTripped
  */
 
 /** @param {number} startedAt @returns {TurnMeter} */
 export function newTurnMeter(startedAt) {
-  return { startedAt, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, guardTripped: null }
+  return { startedAt, calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, guardTripped: null }
 }
 
 /**
@@ -52,6 +53,7 @@ export function meterAssistantMessage(meter, { usage, now, config }) {
     inputTokens: meter.inputTokens + delta.inputTokens,
     outputTokens: meter.outputTokens + delta.outputTokens,
     cacheReadTokens: meter.cacheReadTokens + delta.cacheReadTokens,
+    cacheWriteTokens: meter.cacheWriteTokens + delta.cacheWriteTokens,
   }
   let cancel = false
   if (!next.guardTripped) {

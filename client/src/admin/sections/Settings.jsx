@@ -1,6 +1,6 @@
 // Show repairs before routine settings, in keyboard as well as visual order.
 
-import { Fragment, useCallback, useId, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useState, useSyncExternalStore } from 'react'
 import { settingsLayout } from '../settings-layout.js'
 import { adminApi } from '../api.js'
 import { useAdmin } from '../context.js'
@@ -15,9 +15,8 @@ import { knownText, tc } from '../format.js'
 import { ZoneSelect } from '../controls/ZoneSelect.jsx'
 import { createFeedback } from '../kickoff.js'
 import { takeoverCountOf } from '../channel-card.js'
-import { AsyncBlock, FieldRow } from '../controls/layout.jsx'
+import { AsyncBlock, FieldRow, Section } from '../controls/layout.jsx'
 import { NumberField } from '../controls/NumberField.jsx'
-import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { ModelPicker } from './ModelPicker.jsx'
 import { remoteIconsFlag } from '../../ui/remote-brands.js'
 
@@ -138,8 +137,9 @@ function MainBinding({ status, onChanged, emphasize }) {
   const [save, run] = useSaveState()
   const [lastAction, setLastAction] = useState(null)
   const [created, setCreated] = useState(null)
-  const channels = useResource(adminApi.channels, { rev })
   const state = status?.data?.main?.state
+  const restoring = !!state && state !== 'ok' && state !== 'never-created'
+  const channels = useResource(adminApi.channels, { rev, enabled: restoring })
   if (!state) return null
   const ok = state === 'ok'
   const archived = state === 'archived'
@@ -201,11 +201,11 @@ function MainBinding({ status, onChanged, emphasize }) {
           <span className="tda-inline-gap">
             <span className="tda-save" role="status" aria-live="polite" data-phase={feedback.phase}>{feedback.text}</span>
             {/* After creation: offer the main conversation, never jump there by itself. */}
-            {feedback.canOpen && !ok ? <button type="button" className="tda-link" onClick={open}>{t('banner.openMain')}</button> : null}
+            {feedback.canOpen && !ok ? <Button size="sm" onClick={open}>{t('banner.openMain')}</Button> : null}
           </span>
         ) : null}
       />
-      {ok || state === 'never-created' || !effects.length ? null : <p className="tda-effects">{effects.join(' ')}</p>}
+      {restoring && effects.length > 0 ? <p className="tda-effects">{effects.join(' ')}</p> : null}
     </div>
   )
 }
@@ -292,9 +292,9 @@ function NumberRow({ field, cfg, write }) {
         />
       )}
       aside={<>
-        {cfg.paceOverrides?.includes(field) && <button type="button" className="tda-link" disabled={save.phase === 'saving'}
+        {cfg.paceOverrides?.includes(field) && <Button size="sm" disabled={save.phase === 'saving'}
           aria-label={t('pace.resume', { label: t(`field.${field}.label`) })}
-          onClick={() => run(() => write({ restorePace: field }))}>{t('pace.reset')}</button>}
+          onClick={() => run(() => write({ restorePace: field }))}>{t('pace.reset')}</Button>}
         <SaveState state={save} t={t} errorText={err} />
       </>}
     />
@@ -303,24 +303,21 @@ function NumberRow({ field, cfg, write }) {
 
 function MoreSettings({ compatible, cfg, write }) {
   const { t, err } = useAdmin()
-  const [open, setOpen] = useState(false)
   const [langSave, runLang] = useSaveState()
-  const bodyId = useId()
   return (
-    <div className="tda-more-settings">
-      <button type="button" className="tda-disclosure" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
-        <ChevronGlyph className="tda-section-chevron" size={12} />
-        {t('settings.more')}
-      </button>
-      {open ? (
-        <div id={bodyId} className="tda-settings-grid">
-          {compatible && <details className="tda-base-pace">
-            <summary>{t('pace.base')}</summary>
-            <div className="tda-settings-grid tda-rows-nested">
-              {BASE_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
-            </div>
-          </details>}
+    <>
+      {compatible && <Section title={t('pace.base')} defaultOpen={false}>
+        <div className="tda-settings-grid">
+          {BASE_FIELDS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
+        </div>
+      </Section>}
+      <Section title={t('settings.limits')} defaultOpen={false}>
+        <div className="tda-settings-grid">
           {MORE_NUMBER_KEYS.map(key => <NumberRow key={key} field={key} cfg={cfg} write={write} />)}
+        </div>
+      </Section>
+      <Section title={t('settings.locale')} defaultOpen={false}>
+        <div className="tda-settings-grid">
           {compatible && <ZoneRow cfg={cfg} write={write} />}
           <FieldRow
             label={t('field.outputLanguage.label')}
@@ -336,7 +333,7 @@ function MoreSettings({ compatible, cfg, write }) {
             aside={<SaveState state={langSave} t={t} errorText={err} />}
           />
         </div>
-      ) : null}
-    </div>
+      </Section>
+    </>
   )
 }

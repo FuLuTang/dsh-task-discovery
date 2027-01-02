@@ -70,6 +70,8 @@ test/*.test.js              node --test
  * @property {WorkspaceType} type        未分类时为 'general'
  * @property {string} description
  * @property {boolean} classified
+ * @property {'user'|'agent'|'channel'} [setBy] 设置页、主对话或内置对话渠道。旧记录缺省时仍可修改。
+ * @property {{base:number, step:number}} [recheck] 非手动、非内部工作区上次核对时的对话数和下次核对所需增量。
  * @property {string[]} eventIds         有序，只含 active 事件
  */
 
@@ -226,7 +228,7 @@ test/*.test.js              node --test
 | `discoveryIntervalDays` | 7 | 3 | 1 |
 | `investigationsPerDay` | 1 | 1 | 2 |
 
-补丁指定 `intensity` 时写入该档的六个基准值，覆盖补丁里的同名键；单独调整基准不改变所选档位。`budgetUnits` 独立于预设，只在补丁明确给出时改动。旧配置仅有 `budgetDaily` 时按 `round(13000000 × budgetDaily / 300)` 折算；新读（含缓存写入）×1、写出×4、缓存读×0.1，按用量时区本地午夜换日。旧存档的 `custom` 按 `balanced` 显示，保留其实际设置。有效间隔见 §29。
+补丁指定 `intensity` 时写入该档的六个基准值，覆盖补丁里的同名键；单独调整基准不改变所选档位。`budgetUnits` 独立于预设，只在补丁明确给出时改动。旧配置仅有 `budgetDaily` 时按 `round(13000000 × budgetDaily / 300)` 折算；新输入×1、读缓存×0.05、写缓存×1.25（总权重，不再计入新输入）、输出×5，历史日、小时及用途按原始 token 重算，原每日上限不变，按用量时区本地午夜换日。旧存档的 `custom` 按 `balanced` 显示，保留其实际设置。有效间隔见 §29。
 
 ## 3. 显示规则（由宿主计算，前端不复制）
 
@@ -278,8 +280,8 @@ API 8：`reasoningEffort` 为模型目录给出的非空档位 ID，不设全局
 | GET `/config` | | 第 2 节配置表的全部键 |
 | PUT `/config` | 部分键 | 更新后的完整配置 |
 | GET `/models` | | `{ models: {provider,model,label,reasoningEfforts:string[]}[] }`；档位按供应商顺序，不可调时为 `[]` |
-| GET `/workspaces` | | `{ workspaces: {id,path,title,type,description,classified,internal}[] }`（`internal` 标记插件自己的工作区） |
-| PUT `/workspaces/:id` | `{type?,description?}` | 更新后的那一项 |
+| GET `/workspaces` | | `{ workspaces: {id,path,title,type,description,classified,setBy,internal}[] }`（无来源时 `setBy` 为 null；`internal` 表示内部工作区，固定排除且只读） |
+| PUT `/workspaces/:id` | `{type?,description?}` | 返回更新后的项，`setBy` 记为 `user`，设置页显示「手动」。主对话和内置对话渠道仍可更新说明，但不能改动手动类型或清除手动标记。 |
 | GET `/channels` | | `{ channels: TdChannel[] }`（不含 `deleted`；`pending` 只给条数 `pendingCount`） |
 | POST `/channels` | TdChannel 的可编辑字段 | 新建的渠道 |
 | PUT `/channels/:id` | 可编辑字段的子集 | 更新后的渠道 |
@@ -722,6 +724,8 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 ## 19. 推送到所有工作区：pushGlobal（2026-12-11）
 
+- **工作区核对**：首次同步、旧数据缺字段、首次配置分类时，以注册表 `sessionIds` 扣除插件主对话及渠道会话后的数量为起点，`step` 初始为 2。净增达到门槛，只向内置对话渠道下一次原有唤醒附上工作区和实际净增数，不单独唤醒。成功核对后以本次所见数量为起点；类型、说明都没改时门槛翻倍（无上限），实际改动任一项则重置为 2。手动及内部工作区不参与。
+- **列表目标**：主对话的 `td_event_create`、`td_event_update`、`td_list_set` 指定 `scope` 时只接受 `global` 或已分类的专用工作区。通用、未分类和排除工作区都不展示自己的列表，不能作为目标。没有对应专用工作区时用 `global`。更新不传 `scope` 保持原位，传入不同的有效目标时与编辑一起移到目标末尾，超容量则整体拒绝。唤醒与回顾列出旧的不可见列表及条目，不自动迁移。有对应用户对话时标题链接到该对话，即使在同一工作区；不链接插件的主对话或渠道对话。
 - **字段**：事件新增 `pushGlobal: boolean`（默认 false；旧数据没有这个键，按 false 处理）。只对工作区列表里的条目有意义；全局列表里的条目上写了也照存，显示时不看，不报错也不提醒。条目被 `td_list_set` 移到别的列表后字段跟着走。
 - **主 Agent 工具**：`td_event_create`、`td_event_update` 各加参数 `pushGlobal`（布尔）。说明写：只对工作区条目有效；为 true 时这条也显示在其他所有工作区（excluded 除外）；在别的工作区点它，会在条目所在工作区新开一个对话并预填 prompt，标题里链到的对话作为引用带过去；只用于超出本工作区也重要的事（期限临近、不处理会有后果），不要滥用。带锚点的 `td_event_create` 命中已有条目时，没给 `pushGlobal` 就保留原值。`td_list_get`、`td_event_search` 的事件视图在为 true 时显示 `pushGlobal: true`，false 不显示。不加任何检查或 reminders。
 - **显示规则**（`selectDisplayEvents`，取代第 3 节的顺序）：会话所在工作区是 excluded 时什么都不显示；否则依次取 ① 本工作区列表（仅 dedicated 且已分类）② 推送条目：所有工作区列表里 `pushGlobal` 为 true 的活跃条目，工作区按 `lists.workspaces` 的顺序（同步自 DSH 工作区列表的顺序），每个列表内按列表顺序 ③ 全局列表。同一条不重复，总数到 `maxItems` 为止。②里包含本工作区自己的推送条目：本工作区是 general 或未分类时它的列表不显示，它的推送条目仍经②出现；已在①出现的不会再出现。条目所在工作区本身是 excluded 时，它的推送条目照样出现在别的工作区。
@@ -877,7 +881,7 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 
 **配置**。首次安装或旧档缺少配置时静默判定，`DO_NOT_TRACK=1`、`DSH_TELEMETRY_DISABLED=1` 或 `DSH_TELEMETRY_MODE=DISABLED` 独立使默认档为 1。`PUT /config` 提交 `telemetryLevel` 后 `telemetryUserSet=true`，手动值优先。1 不生成 ID、不排队、不联网；关闭中止发送，清除匿名 ID 和未发数据。2 用本地随机 UUID，每个自然月轮换；3 用独立长期 UUID，降档销毁。切档不追溯采集关闭期间的操作。
 
-**GDPR合规性代码**。`Europe/*`、`Atlantic/Reykjavik|Canary|Faroe|Faeroe|Madeira|Azores`、`Asia/Nicosia`（`eea_uk_ch`）或 `UTC`/`Etc/UTC` 配欧洲语言（`utc_eu_lang`）默认 1，其余（`other`）默认 2。删掉这条地区判断后，未命中上述禁用开关时默认即为 2。基础档起，日包和里程碑的环境字段 `gdpr_zone` 复用本地判定，只发送这三种分类之一，不发送时区原文。
+**GDPR合规性代码**。`Europe/*`、`Atlantic/Reykjavik|Canary|Faroe|Faeroe|Madeira|Azores`、`Asia/Nicosia`（`eea_uk_ch`）或 `UTC`/`Etc/UTC` 配欧洲语言（`utc_eu_lang`）默认 1，其余（`other`）默认 2。删掉这条地区判断后，未命中上述禁用开关时默认即为 2。基础档起，日包和里程碑的环境字段 `gdpr_zone` 复用本地判定，取上述三种分类之一，与 `time_zone` 分开记录。
 
 **观测**。`GET /items` 不算真实可见。`POST /items/:id/observe` 三档均处理本地显示和反馈；只有 2、3 档计入遥测。格式错 400，未知条目 404：
 
@@ -904,8 +908,10 @@ DSH 的 locale 服务（dsh-client-locale）注册了 8 种界面语言：zh、e
 **日包**。插件数据目录的 `telemetry.json` 原子保存待发日包、计数、安装节点和本地关联信息。以系统自然日为界，启动和每五分钟检查，次日用原生 fetch 向 `https://eu.i.posthog.com/batch/` 发送 gzip JSON。按未压缩体积 512 KiB 拆片，首片带总计，记录已发片数；失败保留，至少一小时后再试。只发送以下两种事件，每条 `$process_person_profile:false`、`$geoip_disable:true`，不上传条目、渠道、工作区、会话 ID 或任意命令参数。
 
 - `td_milestone`：`install`、`models_set`、`main_created`、`setup_success`、`setup_failed`、`first_seen`、`first_click`、`level_changed` 各一次，附插件与宿主版本、系统、语言、档位及失败码。
-- `td_day_bundle.properties.schema`：日包数据格式版本（整数，当前为 `1`），未分片时和每个分片均携带，里程碑不带。日包字段名或含义变更时递增，与插件和 DSH 版本无关；缺失表示未标版本的旧日包。
-- `td_day_bundle`：日期、版本环境、档位、模型族白名单（非公开组合归 `custom`）、勤快偏好、每日份量上限、每日回顾次数、插件状态、调频等级及原因、离开天数、发现型看到/点击/👎、调用和错误、`calls_by_origin`、token 桶、保护触发与预算触顶、脚本失败、被拦命令分类。另计回顾调用数（`regular/opening/catch_up`）、回顾中主动询问渠道次数、步数/时长保护、主对话压缩、队列丢弃增量、跨工作区开会话失败和列表满拒绝数。
+- 基础档和贡献更多档的 `td_milestone` 与 `td_day_bundle`（含每个分片）均在 `properties` 中与 `system`、`language` 并列发送 `time_zone`：打包时系统返回的时区名（如 `Asia/Shanghai`），取不到时省略。不含具体位置。
+- `td_day_bundle.properties.schema`：日包数据格式版本（整数，当前为 `2`，较 `1` 新增 `time_zone`、四类原始 token 统计和逐轮写缓存数，移除 `tokens_bucket`），未分片时和每个分片均携带，里程碑不带。日包字段名或含义变更时递增，与插件和 DSH 版本无关；缺失表示未标版本的旧日包。
+- `td_day_bundle`：日期、版本环境、档位、模型族白名单（非公开组合归 `custom`）、勤快偏好、每日份量上限、每日回顾次数、插件状态、调频等级及原因、离开天数、发现型看到/点击/👎、调用和错误、`calls_by_origin`、`tokens`（日总计）和 `tokens_by_origin`（与调用次数同一用途白名单，按用途分别统计）、保护触发与预算触顶、脚本失败、被拦命令分类。另计回顾调用数（`regular/opening/catch_up`）、回顾中主动询问渠道次数、步数/时长保护、主对话压缩、队列丢弃增量、跨工作区开会话失败和列表满拒绝数。
+- 两档原始 token 统计均为 `{input, cache_read, cache_write, output}`（新输入、读缓存、写缓存、输出），按遥测收录的轮次汇总，不折算份量，分片时只在首片发送。3 档 `turns[]` 对应 `input/cache/cacheWrite/output`。旧日包只有新输入与输出之和，无法拆分，不补算旧轮次。
 - `channels[]`：类别、公开图标和工具族、工具范围、启停和启用来源、脚本有无、shell、当日失败与近七日报告/其中空转/条目数。`items[]`：分类、图标、产生环节、渠道类别、范围、跨区、锚点有无、同锚点复推、是否来自线索、链接类型及直点、展示天数/存续天数/距核实天数桶（0、1、2–3、4–7、8+）、真实可见次数、详情时长、结局、发送和原因。
 - 条目永不过期。`active_snapshot` 取当日最后快照，按创建起第几天（1、2–3、4–7、8+）× trigger × action 计数；另计真看到过但未行动（不含直点链接）、满七天从未真看到的活动条目。只在实际结束时写结局。
 - 线索统计新建（主对话/渠道）、积压、池满和关闭结果；接入卡统计未出卡、已达目击门槛（不扣冷却）、已出卡未见。`gaps[]` 记录卡片结局、动作、目击数、首次目击到出卡的整天数。仅 3 档记录 `clean_status`：`no_text/no_model/error/invalid_json/invalid_output/success`。

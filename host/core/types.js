@@ -52,6 +52,8 @@
  * @property {WorkspaceType} type
  * @property {string} description
  * @property {boolean} classified
+ * @property {'user'|'agent'|'channel'} [setBy]
+ * @property {{base:number, step:number}} [recheck]
  * @property {string[]} eventIds
  */
 

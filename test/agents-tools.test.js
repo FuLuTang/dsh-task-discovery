@@ -24,6 +24,7 @@ async function setup({ source = 'report', conversation = null, askChannel = null
   await store.load()
   await ops.ensureBuiltinChannelsOp(store)
   await ops.syncWorkspacesOp(store, { workspaces: [{ id: 'w1' }] })
+  await ops.updateWorkspaceOp(store, { id: 'w1', patch: { type: 'dedicated' } })
   const config = createConfigService({ backend: storeConfigBackend(store) })
   let n = 0
   const calls = { ensured: [], ran: [], agents: [], asked: [], deleted: [], moved: [], trial: [] }
@@ -179,6 +180,26 @@ test('event create: create, same anchor updates, tombstones reported, list full'
   await assert.rejects(create({ scope: 'global', title: 'x', prompt: 'p', channelId: 'c', anchorId: 'a', anchorUrl: 'javascript:alert(1)' }), /http/)
 })
 
+test('only global and classified dedicated lists are valid tool destinations', async () => {
+  const { store, tool, specs } = await setup()
+  const input = { title: 'Resume', prompt: 'Continue', channelId: 'conversation' }
+  const { id } = JSON.parse(await tool('td_event_create')({ ...input, scope: 'w1' })).event
+  for (const [type, classified] of [['general', true], ['dedicated', false], ['excluded', true]]) {
+    await store.transact(tx => Object.assign(tx.state.lists.workspaces.w1, { type, classified }))
+    const error = /does not display its own list.*global.*dedicated/
+    await assert.rejects(tool('td_event_create')({ ...input, scope: 'w1', pushGlobal: true }), error)
+    await assert.rejects(tool('td_event_update')({ id, scope: 'w1', title: 'bad' }), error)
+    await assert.rejects(tool('td_list_set')({ scope: 'w1', eventIds: [id] }), error)
+    assert.equal(store.getEvent(id).title, 'Resume')
+  }
+  await tool('td_event_update')({ id, scope: 'global' })
+  assert.deepEqual(store.getState().lists.global, [id])
+  assert.deepEqual(store.getState().lists.workspaces.w1.eventIds, [])
+  const params = specs.find(s => s.name === 'td_event_create').parameters
+  assert.match(params.scope.description, /Otherwise use "global".*general workspace/)
+  assert.match(params.title.description, /even in the same workspace.*main or channel conversations/)
+})
+
 test('event update, close, search and lists', async () => {
   const { tool } = await setup()
   const ev = JSON.parse(await tool('td_event_create')({ scope: 'w1', title: 'A', prompt: 'pa', channelId: 'conversation' })).event
@@ -272,6 +293,9 @@ test('workspaces, notes, config', async () => {
   assert.equal(ws[1].type, 'general')
   const set = JSON.parse(await tool('td_workspace_set')({ id: 'w2', type: 'dedicated', description: 'repo Q' }))
   assert.equal(set.type, 'dedicated')
+  assert.equal(set.setBy, 'agent')
+  await ops.updateWorkspaceOp(store, { actor: 'ui', id: 'w2', patch: { description: '手动' } })
+  await assert.rejects(tool('td_workspace_set')({ id: 'w2', type: 'general' }), /Only the user/)
   await assert.rejects(tool('td_workspace_set')({ id: 'w9', type: 'dedicated' }), /unknown-workspace/)
   assert.match(await tool('td_notes_write')({ text: 'prefers short titles' }), /saved/)
   assert.equal(store.getState().notes, 'prefers short titles')

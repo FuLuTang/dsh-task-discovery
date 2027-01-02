@@ -16,31 +16,48 @@ const pick = (v, keys) => keys.includes(v) ? v : 'unknown'
 const n = v => Number.isSafeInteger(v) && v >= 0 ? v : 0
 const version = v => typeof v === 'string' && /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(v) ? v : 'unknown'
 const counts = (values, keys) => Object.fromEntries(keys.filter(k => n(values[k])).map(k => [k, n(values[k])]))
-const bucket = value => [0, 1000, 10000, 50000, 100000, 500000, 1000000].find(k => n(value) <= k) ?? '1M+'
+function tokenCounts(byOrigin) {
+  if (!byOrigin) return {} // Older spools only counted input + output.
+  const tokens = { input: 0, cache_read: 0, cache_write: 0, output: 0 }
+  const tokens_by_origin = {}
+  for (const origin of origins) {
+    const usage = byOrigin[origin]
+    if (!usage) continue
+    const row = tokens_by_origin[origin] = {}
+    for (const key of Object.keys(tokens)) {
+      row[key] = n(usage[key])
+      tokens[key] += row[key]
+    }
+  }
+  return { tokens, tokens_by_origin }
+}
 const text = (value, max) => typeof value === 'string' ? [...value].slice(0, max).join('') : ''
 
 export function turnFields(t) {
   return { at: n(t.at), origin: pick(t.origin, origins), reason: pick(t.reason, reasons), calls: n(t.calls), tools: n(t.tools), durationMs: n(t.durationMs), input: n(t.input), output: n(t.output), cache: n(t.cache), stopped: t.stopped == null ? null : pick(t.stopped, failures), produced: n(t.produced),
-    guard: t.guard == null ? null : pick(t.guard, ['calls', 'time']), reviewAsks: n(t.reviewAsks) }
+    cacheWrite: n(t.cacheWrite), guard: t.guard == null ? null : pick(t.guard, ['calls', 'time']), reviewAsks: n(t.reviewAsks) }
 }
 
 export function environment(d) {
+  let timeZone
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { /* Optional system fact. */ }
   return { plugin_version: version(d.version), dsh_version: version(d.dshVersion), system: pick(d.system, ['darwin', 'linux', 'win32', 'freebsd', 'android']), language: pick(d.language, ['en', 'zh', 'fr', 'es', 'de', 'ja', 'pt', 'ru']), level: d.level === 3 ? 3 : 2,
+    ...(timeZone && { time_zone: timeZone }),
     gdpr_zone: ['eea_uk_ch', 'utc_eu_lang'].includes(d.gdprZone) ? d.gdprZone : 'other' }
 }
 
 // Increment when daily field names or meanings change, independently of plugin and DSH versions.
-const DAY_SCHEMA = 1
+const DAY_SCHEMA = 2
 
-export function bundle(d) {
+export function bundle(d, env = environment(d)) {
   const items = Object.values(d.items).map(itemWhitelist).filter(i => i.outcome !== 'unknown')
   const discoveries = items.filter(i => i.kind === 'discovery')
   const fields = {
     schema: DAY_SCHEMA,
-    ...environment(d), pace_level: n(d.pace.level), pace_reason: pick(d.pace.reason, paceReasons), away_days: n(Math.floor(d.pace.awayDays)),
+    ...env, pace_level: n(d.pace.level), pace_reason: pick(d.pace.reason, paceReasons), away_days: n(Math.floor(d.pace.awayDays)),
     discovery_seen: n(d.discoverySeen), discovery_clicked: discoveries.filter(i => i.outcome === 'clicked').length,
     discovery_disliked: discoveries.filter(i => i.outcome === 'not_interested').length,
-    calls: n(d.calls), calls_by_origin: counts(d.byOrigin, origins), tokens_bucket: bucket(d.tokens), guards: n(d.guards),
+    calls: n(d.calls), calls_by_origin: counts(d.byOrigin, origins), ...tokenCounts(d.tokensByOrigin), guards: n(d.guards),
     budget_exhausted: d.exhausted === true, has_errors: Boolean(n(d.errors) || n(d.scriptFailures)),
     script_failures: n(d.scriptFailures), blocked_commands: counts(d.blocked, TELEMETRY_COMMAND_CLASSES), leads_closed: counts(d.leads, LEAD_OUTCOMES),
     channels: d.channels.map(channelWhitelist), items,
@@ -63,8 +80,9 @@ export function bundle(d) {
 export function batches(d, max = 512 * 1024) {
   if (typeof d.date !== 'string' || typeof d.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date) || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(d.id)) throw new Error('Invalid spool identity')
   const event = (name, data, part) => ({ event: name, properties: { ...data, date: d.date, distinct_id: d.id, $insert_id: `${d.id}:${d.date}:${part}`, $process_person_profile: false, $geoip_disable: true } })
-  const milestones = d.milestones.filter(m => STAGES.includes(m.stage)).map((m, i) => event('td_milestone', { ...environment(d), stage: m.stage, ...(m.failure && { failure: pick(m.failure, failures) }) }, `stage${i}`))
-  const fields = bundle(d)
+  const env = environment(d)
+  const fields = bundle(d, env)
+  const milestones = d.milestones.filter(m => STAGES.includes(m.stage)).map((m, i) => event('td_milestone', { ...env, stage: m.stage, ...(m.failure && { failure: pick(m.failure, failures) }) }, `stage${i}`))
   const all = [...milestones, event('td_day_bundle', fields, 0)]
   const size = value => Buffer.byteLength(JSON.stringify(value))
   if (size(all) + 128 <= max) return [all]
@@ -75,7 +93,7 @@ export function batches(d, max = 512 * 1024) {
   for (const [key, rows] of arrays) for (const row of rows) {
     const cost = size(row) + key.length + 8
     if (bytes + cost > max) {
-      parts.push([event('td_day_bundle', { ...environment(d), schema: DAY_SCHEMA, part: parts.length }, parts.length)])
+      parts.push([event('td_day_bundle', { ...env, schema: DAY_SCHEMA, part: parts.length }, parts.length)])
       bytes = size(parts.at(-1)) + 128
     }
     const props = parts.at(-1).at(-1).properties

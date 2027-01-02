@@ -205,7 +205,7 @@ function fakeDsh() {
 }
 
 /** Runtime with a bound main conversation 's_main' and one channel 'T' with its conversation 's_ch'. */
-async function setup(t, { config = {}, bind = true, withChannel = true, telemetry } = {}) {
+async function setup(t, { config = {}, bind = true, withChannel = true, telemetry, listWorkspaces } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'td-rt-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const store = createStore({ backend: createMemoryBackend({ config: { mainModel: MODEL, channelModel: MODEL, ...config } }) })
@@ -229,7 +229,7 @@ async function setup(t, { config = {}, bind = true, withChannel = true, telemetr
   }
   const cfg = createConfigService({ backend: storeConfigBackend(store) })
   const clock = { offset: 0 }
-  const rt = createAgentRuntime({ ctx: f.ctx, store, config: cfg, telemetry, logger: {}, dataDir: dir, dshModules: f.dshModules, now: () => Date.now() + clock.offset })
+  const rt = createAgentRuntime({ ctx: f.ctx, store, config: cfg, telemetry, listWorkspaces, logger: {}, dataDir: dir, dshModules: f.dshModules, now: () => Date.now() + clock.offset })
   await rt.start()
   t.after(() => rt.stop())
   return { store, rt, f, main, child, chId, cfg, clock, dir }
@@ -306,7 +306,7 @@ test('遥测只记录插件轮次计数、成功产出和新报告渠道，不�
   await waitFor(() => f.env.followups.length)
   const n = f.env.startTurn(main, f.env.followups[0].msg)
   const create = f.env.mainRegistry.tools.find(tool => tool.name === 'td_event_create')
-  f.env.emit(main.session, 'assistant/message', { turn: n, usage: { inputTokens: 7, outputTokens: 9, cacheReadTokens: 2 }, message: { content: [
+  f.env.emit(main.session, 'assistant/message', { turn: n, usage: { inputTokens: 7, outputTokens: 9, cacheReadTokens: 2, cacheWriteTokens: 5 }, message: { content: [
     { type: 'tool-call', name: 'td_event_create', arguments: '私密参数' }, { type: 'tool-call', name: 'td_event_create' },
   ] } })
   await assert.rejects(create.execute({}))
@@ -318,7 +318,7 @@ test('遥测只记录插件轮次计数、成功产出和新报告渠道，不�
   assert.equal(turns.length, 1)
   const { at, durationMs } = turns[0]
   assert.ok(at > 0 && durationMs >= 200)
-  assert.deepEqual(turns[0], { at, durationMs, origin: 'feedback', reason: 'feedback', calls: 2, tools: 2, input: 7, output: 9, cache: 2, stopped: null, produced: 1, guard: null, reviewAsks: 0 })
+  assert.deepEqual(turns[0], { at, durationMs, origin: 'feedback', reason: 'feedback', calls: 2, tools: 2, input: 7, output: 9, cache: 2, cacheWrite: 5, stopped: null, produced: 1, guard: null, reviewAsks: 0 })
   await report(h, chId, '私密报告', { batch: false })
   await report(h, chId, '静默', { batch: false, quiet: true })
   assert.deepEqual(reports, [[chId, false], [chId, true]])
@@ -1340,7 +1340,7 @@ test('空闲压缩超额每天一次，跳过不耗机会，日志和用量只�
   assert.equal(store.getState().extraCompactionDay, null)
   await Promise.all([idle(), idle()])
   assert.equal(runs, 1); assert.equal(calls(store), 2)
-  assert.equal(store.getState().usage['2026-12-30'].sources.compaction.used, 7.5)
+  assert.equal(store.getState().usage['2026-12-30'].sources.compaction.used, 8.25)
   assert.equal(rows().filter(e => e.action === 'success').length, 1)
   const row = store.getState().lastCompaction
   assert.deepEqual(row, { at: store.getState().mainLastCompactedAt, source: 'auto', target: 'main', status: 'success', beforeTokens: 40000, afterTokens: 15000, error: null, reason: null })
@@ -1460,6 +1460,65 @@ test('start: services that come up after the plugin are waited for, then the run
 
 // ---------------------------------------------------------------------------
 // leads and the review wake (CONTRACT §23)
+
+test('工作区新增对话只随已有唤醒核对，未修改时翻倍，改类型或说明时重置', async t => {
+  let count = 40
+  const listWorkspaces = () => ['w', 'manual', 'internal'].map(id => ({ id, title: id, internal: id === 'internal', sessionCount: count }))
+  const { store, rt, f } = await setup(t, { listWorkspaces })
+  const sync = () => ops.syncWorkspacesOp(store, { workspaces: listWorkspaces(), internalIds: ['internal'] })
+  const state = () => store.getState().lists.workspaces.w.recheck
+  await sync()
+  await ops.updateWorkspaceOp(store, { id: 'manual', patch: { type: 'general' }, actor: 'ui' })
+  assert.deepEqual(state(), { base: 40, step: 2 })
+  const conv = f.env.live.get('s_conv')
+  const wake = async (n, expected, patch) => {
+    count = n
+    const before = f.env.followups.length
+    await sync()
+    await tick()
+    assert.equal(f.env.followups.length, before)
+    const result = rt.wakeChannel('conversation', wakeInput)
+    await waitFor(() => f.env.followups.length > before)
+    const { msg } = f.env.followups[before]
+    const turn = f.env.startTurn(conv, msg)
+    if (patch) await conv.registered.find(x => x.name === 'td_workspace_set').execute({ id: 'w', ...patch })
+    f.env.endTurn(conv, turn)
+    assert.ok((await result).ok)
+    assert.deepEqual(msg.content[0].text.split('\n').filter(l => l.startsWith('Workspace ')), expected ? [`Workspace "w" (w) has ${expected} new conversations since its last review.`] : [])
+    assert.equal(f.env.followups.length, before + 1)
+  }
+  await wake(41, 0)
+  await wake(42, 2)
+  assert.deepEqual(state(), { base: 42, step: 4 })
+  await wake(45, 0)
+  await wake(47, 5, { type: 'general' })
+  assert.deepEqual(state(), { base: 47, step: 8 })
+  await wake(55, 8, { type: 'dedicated' })
+  assert.deepEqual(state(), { base: 55, step: 2 })
+  await wake(57, 2)
+  await wake(61, 4, { description: '项目' })
+  assert.deepEqual(state(), { base: 61, step: 2 })
+})
+
+test('只有内置对话渠道能维护工作区，手动类型和内部工作区受保护', async t => {
+  const { store, f, child } = await setup(t, { listWorkspaces: () => [{ id: 'w' }, { id: 'internal', internal: true }] })
+  const conv = f.env.live.get('s_conv')
+  for (const other of [child, f.env.live.get('s_machine')]) {
+    assert.ok(!other.registered.some(x => x.name.startsWith('td_workspace_')))
+  }
+  const list = () => conv.registered.find(x => x.name === 'td_workspace_list').execute({}).then(JSON.parse)
+  const set = args => conv.registered.find(x => x.name === 'td_workspace_set').execute(args)
+  assert.equal((await list())[0].classified, false)
+  await set({ id: 'w', type: 'general' })
+  await set({ id: 'w', type: 'dedicated', description: '项目' })
+  const [ws, internal] = await list()
+  assert.deepEqual([ws.type, ws.description, ws.setBy, internal.type], ['dedicated', '项目', 'channel', 'excluded'])
+  await assert.rejects(set({ id: 'internal', type: 'general' }), /internal-workspace/)
+  await ops.updateWorkspaceOp(store, { actor: 'ui', id: 'w', patch: { type: 'general' } })
+  await set({ id: 'w', description: '综合' })
+  await assert.rejects(set({ id: 'w', type: 'dedicated' }), /Only the user/)
+  assert.equal((await list())[0].setBy, 'user')
+})
 
 test('缺口工具仅在主对话和内置对话渠道注册，后者不能写卡片', async (t) => {
   const { store, f, main, child } = await setup(t)

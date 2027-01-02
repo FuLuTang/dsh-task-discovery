@@ -96,6 +96,15 @@ test('syncWorkspaces adds, keeps, removes (events not migrated) and handles inte
   assert.equal(reclassify.lists.workspaces.new.type, 'excluded')
 })
 
+test('旧工作区初次同步以已有对话为起点，初次分类重算起点，重载保留', () => {
+  const old = { global: [], workspaces: { w: newWorkspaceEntry('w') } }
+  const { lists } = syncWorkspaces(old, [{ id: 'w', sessionCount: 19 }])
+  assert.deepEqual(lists.workspaces.w.recheck, { base: 19, step: 2 })
+  const r = updateWorkspace(lists, 'w', { type: 'general' }, { setBy: 'agent', sessionCount: 20 })
+  assert.deepEqual(repairLists(r.lists, []).lists.workspaces.w.recheck, { base: 20, step: 2 })
+  assert.equal(updateWorkspace(r.lists, 'w', { type: 'general' }, { setBy: 'user' }).workspace.recheck, undefined)
+})
+
 test('updateWorkspace validation and classification', () => {
   const lists = { global: [], workspaces: { w: newWorkspaceEntry('w') } }
   const r = updateWorkspace(lists, 'w', { type: 'dedicated', description: 'repo X' })
@@ -106,7 +115,9 @@ test('updateWorkspace validation and classification', () => {
   assert.equal(updateWorkspace(lists, 'w', { foo: 1 }).code, 'invalid-input')
   assert.equal(updateWorkspace(lists, 'w', { description: 5 }).code, 'invalid-input')
   assert.equal(updateWorkspace(lists, 'w', { type: 'general' }, { internal: true }).code, 'internal-workspace')
-  assert.ok(updateWorkspace(lists, 'w', { description: 'x' }, { internal: true }).ok)
+  assert.equal(updateWorkspace(lists, 'w', { description: 'x' }, { internal: true }).code, 'internal-workspace')
+  const manual = updateWorkspace(r.lists, 'w', { type: 'general' }, { setBy: 'user' })
+  assert.equal(repairLists(manual.lists, []).lists.workspaces.w.setBy, 'user')
 })
 
 test('display rule: every branch', () => {

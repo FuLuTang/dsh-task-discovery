@@ -6,7 +6,7 @@ import { compactionResult } from '../compaction.js'
 import { INTENSITIES, presetChanges } from '../presets.js'
 import { pacePreview } from '../pace-display.js'
 import { NUMBER_UNITS } from '../validate.js'
-import { SaveState } from '../controls/basic.jsx'
+import { Button, SaveState, ValueChip } from '../controls/basic.jsx'
 import { registerPaceSlider } from '../../vendor/chatgpt-model-selector.js'
 
 export function PaceSlider({ index, choose, disabled, labels, label, description, onTrial, bubbles, onPreview }) {
@@ -98,15 +98,15 @@ export function PaceCard({ cfg, write, pace }) {
       <div className="tda-pace-line">
         <span className="tda-row-label">{t('settings.intensity.label')}</span>
         <SaveState state={save} t={t} errorText={err} />
-        {tuned ? <span className="tda-tuned tda-row-desc">{t('pace.tuned')} · <button type="button" disabled={pending !== null}
-          onClick={() => choose(INTENSITIES.indexOf(current))}>{t('pace.reset')}</button></span> : null}
+        {tuned ? <span className="tda-tuned tda-inline-gap">{t('pace.tuned')} <Button size="sm" disabled={pending !== null}
+          onClick={() => choose(INTENSITIES.indexOf(current))}>{t('pace.reset')}</Button></span> : null}
       </div>
       <PaceSlider index={pending ?? INTENSITIES.indexOf(current)} choose={choose} disabled={pending !== null} onTrial={setTrial} />
       {preview.length ? <div className="tda-pace-preview" role="status">
         <strong>{t('pace.preview', { name: t(`intensity.${trial}`) })}</strong>
         <dl>{preview.map(([key, from, to]) => (
           <div key={key}><dt>{t(key)}</dt>
-            <dd>{from} → <b>{to}</b></dd></div>
+            <dd><ValueChip>{from}</ValueChip> → <ValueChip><b>{to}</b></ValueChip></dd></div>
         ))}</dl>
       </div> : null}
     </div>

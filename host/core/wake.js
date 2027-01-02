@@ -28,6 +28,7 @@ import { ACTIONS, TRIGGERS, KIND_STATS_DAYS, eventKind, kindStats } from './even
  * @property {number} shownDays
  * @property {number} [linkOpenedAt]
  * @property {boolean} [linkClicked]
+ * @property {boolean} [pushGlobal]
  */
 
 /**
@@ -68,6 +69,7 @@ export function eventFacts(e) {
     firstShownAt: e.firstShownAt,
     lastShownAt: e.lastShownAt,
     shownDays: e.shownDays,
+    ...(e.pushGlobal && { pushGlobal: true }),
     ...(e.linkOpenedAt != null ? { linkOpenedAt: e.linkOpenedAt } : e.linkClicked ? { linkClicked: true } : {}),
   }
 }
@@ -107,7 +109,7 @@ export function buildMainWakeContext({ state, eventsById, channels, dshWorkspace
     })
   }
 
-  const involved = new Set()
+  const involved = new Set(workspaces.filter(w => w.activeCount && !(w.classified && w.type === 'dedicated')).map(w => w.id))
   for (const f of fb) {
     if (f.scope && f.scope !== 'global') involved.add(f.scope)
     if (f.workspaceId) involved.add(f.workspaceId)
@@ -288,8 +290,10 @@ export function renderWakeNotice(ctx, { tz = 0, includeKindStats = true } = {}) 
   }
   if (ctx.classificationStats) lines.push(ctx.classificationStats)
   for (const [id, list] of Object.entries(ctx.workspaceLists)) {
-    lines.push('', `Workspace list ${id} (${list.length}):`)
-    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}${linkFact(e, ctx.now, tz)}`)
+    const ws = ctx.workspaces.find(w => w.id === id)
+    const hidden = ws && !(ws.classified && ws.type === 'dedicated') && list.length
+    lines.push('', `Workspace list ${id} (${list.length}):${hidden ? ' This workspace does not display its own list. Only items marked pushGlobal can appear elsewhere.' : ''}`)
+    for (const e of list) lines.push(`- ${e.id} title=${q(e.title)}${e.pushGlobal ? ' pushGlobal' : ''}${e.kind === 'discovery' ? ' kind=discovery' : ''}${e.channelId ? ` channel=${e.channelId}` : ''}${e.anchorId ? ` anchor=${q(e.anchorId)}` : ''}${linkFact(e, ctx.now, tz)}`)
   }
   return lines.join('\n').trim()
 }

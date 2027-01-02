@@ -304,6 +304,8 @@ test('revision 5 prompts: channels are sources of information, the main agent co
   assert.match(MAIN_ROLE_SECTION, /Open leads inform reviews without setting the agenda/)
   assert.match(CHANNEL_ROLE_SECTION, /read what changed/)
   assert.match(MAIN_ROLE_SECTION, /link it on the words of the title/)
+  assert.match(MAIN_ROLE_SECTION, /classified dedicated workspace on its own list.*Otherwise use global, even when a general workspace/)
+  assert.match(MAIN_ROLE_SECTION, /even in the same workspace, never to this plugin's main or channel conversations/)
   assert.match(MAIN_ROLE_SECTION, /Connect findings across sources\./)
   assert.match(MAIN_ROLE_SECTION, /Make recurring sources into channels\./)
   assert.match(MAIN_ROLE_SECTION, /schedule_create with target this_session/)

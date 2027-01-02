@@ -49,9 +49,10 @@ test('wake context: global list, index, involved lists only, channels', () => {
   assert.ok(!('reports' in ctx) && !('budget' in ctx) && !('failingChannels' in ctx), 'only what is rendered')
   assert.equal(ctx.feedback.length, 1)
   const quiet = buildMainWakeContext({ state: { ...state, feedbackQueue: [] }, eventsById, channels, now: NOW, dshWorkspaces: [] })
-  assert.deepEqual(quiet.workspaceLists, {})
+  assert.deepEqual(Object.keys(quiet.workspaceLists), ['w2'])
+  assert.match(renderWakeNotice(quiet), /Workspace list w2 .*does not display its own list[\s\S]*b1 title=[\s\S]*b2 title=/)
   const fb = buildMainWakeContext({ state, eventsById, channels, now: NOW, dshWorkspaces: [], feedback: [{ at: NOW, kind: 'clicked', eventId: 'x', title: 'x', scope: 'global', workspaceId: 'w3' }] })
-  assert.deepEqual(Object.keys(fb.workspaceLists), ['w3'], 'session workspace of feedback counts as involved')
+  assert.deepEqual(Object.keys(fb.workspaceLists), ['w2', 'w3'], 'misplaced entries and the feedback workspace are both included')
 })
 
 test('standing context: dates only, no fast counters, quoted values escaped, workspaces capped', () => {

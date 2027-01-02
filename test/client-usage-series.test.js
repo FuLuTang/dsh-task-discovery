@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { usageSeries } from '../client/src/admin/usage-chart.js'
+import { usageSeries, usageLayers } from '../client/src/admin/usage-chart.js'
+import { recordUsage, usageReport } from '../host/core/budget.js'
 import { compactUnits, zoneLabel } from '../client/src/admin/format.js'
 import { parseBudget } from '../client/src/admin/validate.js'
 
@@ -24,4 +25,18 @@ test('usage periods include quiet days, preserve detail and support changing uni
   assert.deepEqual(week.days[1].hours, rows[2].hours)
   assert.equal(usageSeries(rows, 2, { read: r => r.calls }).total, 2)
   assert.equal(usageSeries([], 7).average, 0)
+})
+
+test('每日和小时共用份量口径，读缓存折算，写缓存计入新输入', () => {
+  const now = Date.UTC(2027, 0, 2, 8)
+  const usage = recordUsage({}, { inputTokens: 7, outputTokens: 3, cacheReadTokens: 41, cacheWriteTokens: 2 }, now, 0)
+  const day = usageReport(usage, 100, now, 0).days.at(-1)
+  for (const row of [day, day.hours.find(h => h.hour === 8)]) {
+    assert.deepEqual(usageLayers(row), [
+      { key: 'output', tokens: 3, units: 15 }, { key: 'cache', tokens: 41, units: 2.05 }, { key: 'input', tokens: 9, units: 9.5 },
+    ])
+    assert.equal(usageLayers(row).reduce((sum, layer) => sum + layer.units, 0), row.used)
+  }
+  assert.deepEqual(usageLayers({ used: 123 }), [{ key: 'total', units: 123 }])
+  assert.deepEqual(usageLayers({ used: 123, outputTokens: 3 }), [{ key: 'total', units: 123 }])
 })

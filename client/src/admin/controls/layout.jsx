@@ -3,7 +3,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronGlyph } from '../../ui/Icon.jsx'
 import { prefersReducedMotion } from '../../ui/motion.js'
-import { Button } from './basic.jsx'
+import { Button, DisclosureButton, ValueChip } from './basic.jsx'
+
+export function Disclosure({ label, children, className = '', ...rest }) {
+  return <details className={`tda-details ${className}`} {...rest}>
+    <summary className="tda-btn tda-btn-default tda-btn-sm"><ChevronGlyph className="tda-section-chevron" size={14} />{label}</summary>
+    {children}
+  </details>
+}
 
 /**
  * Collapsible section in the plugin page's rhythm (14px/500 title, hairline rows).
@@ -35,9 +42,9 @@ export function Section({ title, description, count, defaultOpen = true, open: f
             aria-controls={bodyId}
             onClick={() => setOpen(!open)}
           >
-            <ChevronGlyph className="tda-section-chevron" size={12} />
+            <ChevronGlyph className="tda-section-chevron" size={16} />
             <span>{title}</span>
-            {count === undefined || count === null ? null : <span className="tda-section-count">{count}</span>}
+            {count === undefined || count === null ? null : <ValueChip className="tda-section-count">{count}</ValueChip>}
           </button>
         </h4>
         {open && actions ? <div className="tda-section-actions">{actions}</div> : null}
@@ -105,7 +112,7 @@ export function MoreText({ label = 'More', children }) {
   const id = useId()
   return (
     <span className="tda-more-text">
-      <button type="button" className="tda-link tda-more-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</button>
+      <DisclosureButton className="tda-more-toggle" open={open} aria-controls={id} onClick={() => setOpen(v => !v)}>{label}</DisclosureButton>
       {open ? <span id={id} className="tda-row-details">{children}</span> : null}
     </span>
   )

@@ -91,6 +91,7 @@
 - **热重载交接（`host/lifecycle.js`）**：`globalThis` 上的完成信号用 `chainShutdown` 串起来，A→B→C 时 C 仍等到 A 关好库；等待 60 秒仍未完成时不打开库，进入 `store-failed`，原因写明需要重新启用插件。
 - **时钟**：不再处理时钟回拨（心跳不夹紧未来时间戳，`core/due.js` 也不特判）。两次压缩之间必须有真实的新活动（`lastActivityAt > lastCompactedAt`）。
 - **外部内容定界**：标记属性值转义 `& " < >`、换行和控制字符；失败渠道只在渠道行上标 `(failing)`，不再单独一行。
+- **工作区维护**：主对话首次配置时分类，之后内置对话渠道按读到的实际用途补齐或纠正类型与说明。只有它与主对话共享 `td_workspace_list`、`td_workspace_set`。旧记录没有 `setBy` 时可改；`user` 对应的类型只能在设置页改，内部工作区只读。
 - **工具返回**：所有列表（列表读取、检索、会话变化、会话尾部、渠道完整视图的脚本、试跑结果、工作区）按整个元素截断，返回 `omitted` 和 `more`（怎么取其余部分）；不再截断 JSON 字符串。
 - **丢弃计数**：投递成功后只减去这次唤醒数据里报告过的数量。
 - **核实 I**：`setApprovalPolicy` 只追加一条 `approval/policy` 事件；审批判定在每次询问时读该会话的投影（`dsh-user-approval/src/index.ts` 中 `decide` 调 `effectivePolicy` → `overrideOf` → 投影 `stateOf`），所以空闲时写入、随后由 followup 开启的回合一定已生效。“排到下一步生效”的是给模型看的那句策略说明（system prompt context，下一次组装请求时更新）和 `approval.setPolicy` 额外注入的通知消息，不影响判定。唯一不生效的路径是在会话发布事件期间写入（会抛错）——本批已把回合结束时的恢复推迟到发布之后。
@@ -272,7 +273,8 @@
 - **空闲判定**：收件箱 `nextStep` 里只有上下文类消息（working-directory、runtime-context、time-context、task-discovery 通知）时仍算空闲，否则新建对话后的工作目录通知会让第一次唤醒一直报忙。
 - **开关来源**：`updateChannelOp` 在 `enabled` 变化时记录 `enabledBy`（`actor === 'ui'` 为 user，其余为 agent）。
 - **预设**：主预设去掉 `tool-subagent-control`；主对话标题「主对话」。
-- **标题链接**：`dsh://session/<id>` 与 http(s) 链接用同一套解析和长度规则（可见文字计长度）。主 Agent 的角色说明给出两种写法，并说明 sessionId 可从哪些地方取得。
+- **列表**：属于已分类专用工作区的条目放该工作区，否则放 `global`，即使有通用工作区也是如此。创建、更新指定目标和设置列表均拒绝不显示自身列表的工作区。更新可指定 `scope` 移动条目。唤醒与回顾会列出放错的旧条目和 `pushGlobal` 标记，交由主对话调整，不自动迁移。
+- **标题链接**：有对应对话就用 `dsh://session/<id>` 链接到它，同工作区也适用，不链接插件自己的主对话和渠道对话。与 http(s) 链接用同一套解析和长度规则（可见文字计长度）。
 - **关停不留写盘**：
   - `index.js` 的关停函数返回关停链 promise，宿主或测试可以等它结束。
   - `store.close()` 一开始就拒绝新事务，先等已排队的事务写完。原先这里有竞态：close 等待队尾的同时又有事务入队，会在 close 之后才写盘。index.test 偶发的 ENOTEMPTY 和随后挂起就是这个原因。

@@ -357,12 +357,61 @@ test('等待模型时关闭：取消清洗，迟到的结果不能发出或恢�
   await assert.rejects(read(), { code: 'ENOENT' })
 })
 
+for (const level of [2, 3]) test(`档位 ${level} 发送四类原始 token 及用途，只有贡献更多附逐轮记录`, async t => {
+  const { service, clock, posts } = await setup(t, level)
+  service.turn({ origin: 'review', calls: 1, input: 7, cache: 120, cacheWrite: 5, output: 4 })
+  service.turn({ origin: 'review', calls: 1, cacheWrite: 2, output: 1 })
+  service.turn({ origin: 'channel', calls: 2, input: 11, cache: 1, output: 8 })
+  clock.at += DAY
+  await service.tick()
+  const d = daily(posts[0])
+  assert.deepEqual(d.tokens, { input: 18, cache_read: 121, cache_write: 7, output: 13 })
+  assert.deepEqual(d.tokens_by_origin, {
+    review: { input: 7, cache_read: 120, cache_write: 7, output: 5 },
+    channel: { input: 11, cache_read: 1, cache_write: 0, output: 8 },
+  })
+  assert.ok(!('tokens_bucket' in d))
+  if (level === 3) assert.deepEqual(d.turns.map(t => [t.cache, t.cacheWrite]), [[120, 5], [0, 2], [1, 0]])
+  else assert.ok(!('turns' in d))
+})
+
+test('旧汇总不可反推，分用途只取白名单计数', async t => {
+  const { read } = await setup(t)
+  const day = (await read()).days['2026-12-31']
+  delete day.tokensByOrigin
+  day.tokens = 800
+  assert.ok(!('tokens' in daily(batches(day)[0])))
+  day.tokensByOrigin = { NEVER_SEND: { input: 7 }, ask: { cache_write: -1, output: 'NEVER_SEND', secret: 'NEVER_SEND' } }
+  const [whole] = batches(day)
+  assert.doesNotMatch(JSON.stringify(whole), /NEVER_SEND/)
+  assert.deepEqual(daily(whole).tokens, { input: 0, cache_read: 0, cache_write: 0, output: 0 })
+})
+
+test('基础和贡献更多的日包、里程碑均只用系统时区名，取不到时省略', async t => {
+  const { read } = await setup(t)
+  const day = (await read()).days['2026-12-31']
+  day.time_zone = 'NEVER_SEND'
+  const zone = t.mock.method(Intl.DateTimeFormat.prototype, 'resolvedOptions', () => ({ timeZone: 'Asia/Shanghai' }))
+  for (const level of [2, 3]) {
+    const [events] = batches({ ...day, level, turns: [] })
+    assert.deepEqual(new Set(events.map(e => e.event)), new Set(['td_milestone', 'td_day_bundle']))
+    for (const { properties } of events) {
+      assert.equal(properties.time_zone, 'Asia/Shanghai')
+      assert.ok(!('utc_offset' in properties))
+    }
+  }
+  for (const missing of [() => ({}), () => { throw new Error('unavailable') }]) {
+    zone.mock.mockImplementation(missing)
+    for (const event of batches(day).flat()) assert.ok(!('time_zone' in event.properties))
+  }
+})
+
 test('大包拆分后按白名单剥离未知字段，保留每行一次和首片总计', async t => {
   const { read } = await setup(t)
   const day = (await read()).days['2026-12-31']
   day.schema = 'NEVER_SEND'
   const [whole] = batches(day)
-  assert.equal(daily(whole).schema, 1)
+  assert.equal(daily(whole).schema, 2)
   assert.ok(whole.some(e => e.event === 'td_milestone'))
   for (const e of whole) if (e.event === 'td_milestone') assert.ok(!('schema' in e.properties))
   for (let i = 0; i < 1800; i++) day.items[i] = { trigger: 'NEVER_SEND', prompt: 'NEVER_SEND', outcome: 'clicked', kind: 'discovery' }
@@ -371,7 +420,8 @@ test('大包拆分后按白名单剥离未知字段，保留每行一次和首�
   assert.equal(chunks.reduce((sum, c) => sum + daily(c).items.length, 0), 1800)
   assert.equal(daily(chunks[0]).discovery_clicked, 1800)
   for (const chunk of chunks) {
-    assert.equal(daily(chunk).schema, 1)
+    assert.equal(daily(chunk).schema, 2)
+    assert.equal(daily(chunk).time_zone, Intl.DateTimeFormat().resolvedOptions().timeZone)
     assert.ok(Buffer.byteLength(JSON.stringify(chunk)) + 128 <= 512 * 1024)
     assert.doesNotMatch(JSON.stringify(chunk), /NEVER_SEND/)
   }

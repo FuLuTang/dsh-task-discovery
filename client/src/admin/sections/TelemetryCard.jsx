@@ -3,7 +3,8 @@ import { apiRequest } from '../../api/http.js'
 import { useAdmin } from '../context.js'
 import { useResource, useSaveState } from '../hooks.js'
 import { SaveState } from '../controls/basic.jsx'
-import { AsyncBlock } from '../controls/layout.jsx'
+import { AsyncBlock, Disclosure } from '../controls/layout.jsx'
+import { Icon } from '../../ui/Icon.jsx'
 import { PaceSlider } from './PaceCard.jsx'
 
 function LocalSamples() {
@@ -48,12 +49,23 @@ export function TelemetryCard({ cfg, write }) {
       bubbles={[1, 2, 3].map(n => t(`telemetry.bubble${n}`))} onPreview={setPreview}
       labels={['off', 'basic', 'more'].map(k => t(`telemetry.${k}`))} description={description} />
     <div aria-live="polite">{description}</div>
-    <details onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>{t('telemetry.preview')}</summary>
-      <div>{t('telemetry.privacy')}</div>
-      <div>{t(`telemetry.level${level}`)}</div>
-      <div className="tda-row-desc">{t('telemetry.local')}</div>
-      {open && <LocalSamples />}
-    </details>
+    <Disclosure label={t('telemetry.preview')} onToggle={e => setOpen(e.currentTarget.open)}>
+      <div className="tda-sharing">
+        <div className="tda-inset">
+          <strong><Icon name={level === 1 ? 'square-check' : 'send'} />{t(level === 1 ? 'telemetry.off' : 'telemetry.sent')}</strong>
+          {t(`telemetry.level${level}`)}
+        </div>
+        {level > 1 && <div className="tda-inset">
+          <strong><Icon name="square-check" />{t('telemetry.excluded')}</strong>
+          {t('telemetry.excludedItems')}
+        </div>}
+      </div>
+      {level > 1 && <div className="tda-destination">{t('telemetry.destination')}</div>}
+      {level === 3 && open && <>
+        <strong className="tda-sample-title"><Icon name="file-text" />{t('telemetry.samples')}</strong>
+        <div>{t('telemetry.local')}</div>
+        <LocalSamples />
+      </>}
+    </Disclosure>
   </div>
 }

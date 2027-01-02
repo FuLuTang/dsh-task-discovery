@@ -34,6 +34,8 @@ export function newWorkspaceEntry(id, init = {}) {
     type: init.type ?? 'general',
     description: init.description ?? '',
     classified: init.classified ?? false,
+    ...(init.setBy && { setBy: init.setBy }),
+    ...(init.recheck && { recheck: init.recheck }),
     eventIds: init.eventIds ? [...init.eventIds] : [],
   }
 }
@@ -187,6 +189,8 @@ export function repairLists(lists, eventsById) {
       type: WORKSPACE_TYPES.includes(/** @type {any} */ (ws.type)) ? ws.type : 'general',
       description: typeof ws.description === 'string' ? ws.description : '',
       classified: ws.classified === true,
+      setBy: ['user', 'agent', 'channel'].includes(ws.setBy) ? ws.setBy : undefined,
+      recheck: ws.recheck?.base != null && ws.recheck.step != null ? ws.recheck : undefined,
     })
     entry.eventIds = clean(ws.eventIds)
     workspaces[key] = entry
@@ -204,7 +208,7 @@ export function repairLists(lists, eventsById) {
  * as `removedEventIds` so the caller turns them into 'workspace-removed'
  * tombstones (they are not moved to the global list).
  * @param {TdLists} lists
- * @param {{id:string}[]} dshWorkspaces
+ * @param {{id:string, sessionCount?:number}[]} dshWorkspaces
  * @param {{internalIds?:Iterable<string>}} [opts]
  * @returns {{lists:TdLists, changed:boolean, added:string[], removed:string[], removedEventIds:string[]}}
  */
@@ -220,7 +224,7 @@ export function syncWorkspaces(lists, dshWorkspaces, { internalIds = [] } = {}) 
   /** @type {string[]} */
   const removedEventIds = []
   let changed = false
-  for (const { id } of dshWorkspaces) {
+  for (const { id, sessionCount } of dshWorkspaces) {
     const existing = Object.hasOwn(lists.workspaces, id) ? lists.workspaces[id] : undefined
     if (existing) {
       if (internal.has(id) && (existing.type !== 'excluded' || !existing.classified)) {
@@ -230,6 +234,17 @@ export function syncWorkspaces(lists, dshWorkspaces, { internalIds = [] } = {}) 
     } else {
       workspaces[id] = internal.has(id) ? newWorkspaceEntry(id, { type: 'excluded', classified: true }) : newWorkspaceEntry(id)
       added.push(id)
+      changed = true
+    }
+    const ws = workspaces[id]
+    if (internal.has(id) || ws.setBy === 'user') {
+      if (ws.recheck) {
+        workspaces[id] = { ...ws }
+        delete workspaces[id].recheck
+        changed = true
+      }
+    } else if (sessionCount !== undefined && !ws.recheck) {
+      workspaces[id] = { ...ws, recheck: { base: sessionCount, step: 2 } }
       changed = true
     }
   }
@@ -247,12 +262,13 @@ export function syncWorkspaces(lists, dshWorkspaces, { internalIds = [] } = {}) 
  * @param {TdLists} lists
  * @param {string} id
  * @param {unknown} patch {type?, description?}
- * @param {{internal?:boolean}} [opts]
- * @returns {{ok:true, lists:TdLists, workspace:TdWorkspace} | {ok:false, code:'unknown-workspace'|'invalid-input'|'internal-workspace', message:string}}
+ * @param {{internal?:boolean, setBy?:TdWorkspace['setBy'], sessionCount?:number}} [opts]
+ * @returns {{ok:true, lists:TdLists, workspace:TdWorkspace} | {ok:false, code:'unknown-workspace'|'invalid-input'|'internal-workspace'|'manual-workspace', message:string}}
  */
 export function updateWorkspace(lists, id, patch, opts = {}) {
   const ws = Object.hasOwn(lists.workspaces, id) ? lists.workspaces[id] : undefined
   if (!ws) return { ok: false, code: 'unknown-workspace', message: `Unknown workspace ${id}` }
+  if (opts.internal) return { ok: false, code: 'internal-workspace', message: "The plugin's own workspace is always excluded and read-only" }
   if (!isPlainObject(patch)) return { ok: false, code: 'invalid-input', message: 'Body must be an object' }
   for (const key of Object.keys(patch)) {
     if (key !== 'type' && key !== 'description') return { ok: false, code: 'invalid-input', message: `Unknown field ${key}` }
@@ -262,8 +278,8 @@ export function updateWorkspace(lists, id, patch, opts = {}) {
     if (!WORKSPACE_TYPES.includes(/** @type {any} */ (patch.type))) {
       return { ok: false, code: 'invalid-input', message: `type must be one of ${WORKSPACE_TYPES.join(', ')}` }
     }
-    if (opts.internal && patch.type !== 'excluded') {
-      return { ok: false, code: 'internal-workspace', message: "The plugin's own workspace is always excluded" }
+    if (ws.setBy === 'user' && opts.setBy !== 'user' && patch.type !== ws.type) {
+      return { ok: false, code: 'manual-workspace', message: 'The user set this workspace manually. Only the user can change its type in Settings.' }
     }
     next.type = /** @type {WorkspaceType} */ (patch.type)
   }
@@ -274,6 +290,11 @@ export function updateWorkspace(lists, id, patch, opts = {}) {
     next.description = patch.description
   }
   next.classified = true
+  if (ws.setBy !== 'user' && opts.setBy) next.setBy = opts.setBy
+  if (next.setBy === 'user') delete next.recheck
+  else if (opts.sessionCount !== undefined && (next.type !== ws.type || next.description !== ws.description || !ws.classified && opts.setBy === 'agent')) {
+    next.recheck = { base: opts.sessionCount, step: 2 }
+  }
   return { ok: true, lists: { ...lists, workspaces: { ...lists.workspaces, [id]: next } }, workspace: next }
 }
 

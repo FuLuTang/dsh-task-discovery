@@ -4,7 +4,7 @@
 import { createEvent, CLOSE_REASONS, ACCEPTED_DOWN_REASONS, normalizeDownReason, transitionEvent, makeFeedback, hasOpenedLink, recordShown, updateEvent } from './core/events.js'
 import { createLead, closeLead, setLeadEventId, pruneLeads } from './core/leads.js'
 import { expireOffer, reviewGaps } from './core/gaps.js'
-import { findScope, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
+import { addToList, findScope, removeFromAllLists, setList, syncWorkspaces, updateWorkspace } from './core/lists.js'
 import { builtinConversationChannel, builtinMachineChannel, channelTombstone, CONVERSATION_CHANNEL_ID, MACHINE_CHANNEL_ID, newChannel, validateChannelFields } from './core/channels.js'
 import { makeId, HOUR } from './core/util.js'
 import { advanceClock } from './core/due.js'
@@ -161,6 +161,7 @@ export function recordReportOp(store, relay, nothingNew) {
 export function createEventOp(store, { input, scope, config, position, newId = makeId, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const state = tx.state
+    if (actor === 'main-agent') checkListTarget(state.lists, scope)
     const res = createEvent({ input, scope, lists: state.lists, events: tx.events(), config, now: tx.now, id: newId('ev'), position })
     if (!res.ok) return rejected(store, res, 'list_full_rejects')
     if (!res.updated && turnSource) res.event.origin = turnSource
@@ -175,17 +176,30 @@ export function createEventOp(store, { input, scope, config, position, newId = m
   })
 }
 
+/** @param {import('./core/types.js').TdLists} lists @param {string} scope */
+function checkListTarget(lists, scope) {
+  if (scope === 'global') return
+  const ws = lists.workspaces[scope]
+  if (ws && !(ws.classified && ws.type === 'dedicated')) throw new Error('This workspace does not display its own list. Use global or a classified dedicated workspace.')
+}
+
 /**
  * Edit an active event (marks it verified).
  * @param {Store} store
- * @param {{id:string, patch:unknown} & Actor} args
+ * @param {{id:string, patch:unknown, scope?:string, listCap?:number} & Actor} args
  */
-export function updateEventOp(store, { id, patch, actor = 'system', turnSource = null }) {
+export function updateEventOp(store, { id, patch, scope, listCap, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const ev = tx.getEvent(id)
     if (!ev) return /** @type {const} */ ({ ok: false, code: 'not-found' })
+    if (scope !== undefined) checkListTarget(tx.state.lists, scope)
     const res = updateEvent(ev, patch, tx.now)
     if (!res.ok) return res
+    if (scope !== undefined && findScope(tx.state.lists, id) !== scope) {
+      const moved = addToList(removeFromAllLists(tx.state.lists, id).lists, scope, id, { listCap })
+      if (!moved.ok) return rejected(store, moved, 'list_full_rejects')
+      tx.state.lists = moved.lists
+    }
     recordChange(tx.state, res.event, ev, tx.now)
     tx.putEvent(res.event)
     tx.log({ actor, turnSource, target: 'event', targetId: id, action: 'update', summary: res.event.title })
@@ -322,6 +336,7 @@ export async function recordShownOp(store, { ids, tz, now }) {
 export function setListOp(store, { scope, eventIds, listCap, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const state = tx.state
+    if (actor === 'main-agent') checkListTarget(state.lists, scope)
     const eventsById = new Map(tx.events().map((e) => [e.id, e]))
     const res = setList(state.lists, scope, eventIds, { listCap, eventsById })
     if (!res.ok) return res
@@ -336,12 +351,13 @@ export function setListOp(store, { scope, eventIds, listCap, actor = 'system', t
 
 /**
  * @param {Store} store
- * @param {{id:string, patch:unknown, internal?:boolean} & Actor} args
+ * @param {{id:string, patch:unknown, internal?:boolean, sessionCount?:number} & Actor} args
  */
-export function updateWorkspaceOp(store, { id, patch, internal = false, actor = 'system', turnSource = null }) {
+export function updateWorkspaceOp(store, { id, patch, internal = false, sessionCount, actor = 'system', turnSource = null }) {
   return store.transact((tx) => {
     const state = tx.state
-    const res = updateWorkspace(state.lists, id, patch, { internal })
+    const setBy = actor === 'ui' ? 'user' : actor === 'main-agent' ? 'agent' : 'channel'
+    const res = updateWorkspace(state.lists, id, patch, { internal, setBy, sessionCount })
     if (!res.ok) return res
     state.lists = res.lists
     tx.log({ actor, turnSource, target: 'workspace', targetId: id, action: 'update', summary: `type=${res.workspace.type}` })
@@ -350,10 +366,27 @@ export function updateWorkspaceOp(store, { id, patch, internal = false, actor = 
 }
 
 /**
+ * A real edit already reset the counter in updateWorkspace. Only advance
+ * unchanged checks, using the count the channel actually received.
+ * @param {Store} store
+ * @param {{id:string, base:number, step:number, sessionCount:number}[]} checks
+ */
+export function finishWorkspaceChecksOp(store, checks) {
+  return store.transact(tx => {
+    for (const { id, base, step, sessionCount } of checks) {
+      const ws = tx.state.lists.workspaces[id]
+      if (ws?.recheck?.base === base && ws.recheck.step === step) {
+        ws.recheck = { base: sessionCount, step: step * 2 }
+      }
+    }
+  })
+}
+
+/**
  * Merge the DSH workspace list. Active events of removed workspaces become
  * 'workspace-removed' tombstones.
  * @param {Store} store
- * @param {{workspaces:{id:string}[], internalIds?:Iterable<string>}} args
+ * @param {{workspaces:{id:string, sessionCount?:number}[], internalIds?:Iterable<string>}} args
  */
 export function syncWorkspacesOp(store, { workspaces, internalIds = [] }) {
   return store.transact((tx) => {

@@ -41,7 +41,7 @@ import { checkScript } from './core/script-check.js'
  * @property {(channelId:string, opts:{mergeInto?:string|null, actor?:any, turnSource?:any})=>Promise<any>} deleteChannel
  * @property {(args:{from:string, to:string, scriptIds:string[], actor?:any, turnSource?:any})=>Promise<any>} moveScripts
  * @property {()=>{name:string, description:string}[]|null} listTools tools a channel can be given (null when unknown)
- * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean}[]>|{id:string, path:string, title:string, internal?:boolean}[]} listWorkspaces
+ * @property {()=>Promise<{id:string, path:string, title:string, internal?:boolean, sessionCount?:number}[]>|{id:string, path:string, title:string, internal?:boolean, sessionCount?:number}[]} listWorkspaces
  * @property {()=>any} conversation
  */
 
@@ -101,7 +101,8 @@ export function unknownToolNames(whitelist, available) {
 export const REMOTE_BRAND_NAMES = Object.freeze(['outlook', 'outlook-calendar', 'onenote', 'teams', 'onedrive', 'excel', 'word', 'powerpoint', 'sharepoint', 'microsoft-todo', 'microsoft', 'skype', 'slack', 'line', 'asana', 'todoist', 'evernote', 'wecom', 'dingtalk', 'feishu', 'lark'])
 
 /** pushGlobal parameter help (CONTRACT §19). */
-const PUSH_GLOBAL_HELP = 'Workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicking the card there opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace, such as a deadline that is close or something with consequences if left undone; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
+const PUSH_GLOBAL_HELP = 'Dedicated workspace items only (ignored on global ones). true also shows this item in every other workspace (except excluded ones); clicking the card there opens a new conversation in this item\'s workspace with the prompt filled in, and the conversations linked in the title go along as references. Use it only for what matters beyond this workspace; a discovery worth seeing in every workspace can use it too. Do not overuse it. Default false.'
+const LIST_SCOPE_HELP = 'Use the classified dedicated workspace id if the item belongs there. Otherwise use "global", even when there is a general workspace. General, unclassified and excluded workspaces do not display their own lists.'
 
 /** kind parameter help. */
 const KIND_HELP = 'reminder (default): something to do or follow up. discovery: something the user would not look at themselves but that would change what they do next once known, confirmed by reading the material rather than guessed; it may have no channelId.'
@@ -118,7 +119,7 @@ function classificationFields(required) {
 /** Field help shared by td_event_create and td_event_update: who reads each field. */
 const PROMPT_HELP = 'Pasted into the chat input when the user clicks the card; not shown on the card. Write the request in the user\'s voice so an agent with no prior context can help: what they want and the facts it needs. Precise sources, ids, paths, exact times, when the facts were checked and any limits on what the agent may do go here, and only here.'
 const DETAIL_HELP = 'Shown on the card when the user hovers. Tell them in one or two plain sentences why this matters now: what the title leaves out — what is at stake, or what stays stuck until it is done — including any uncertainty that affects their choice. The card already shows the source channel and the verification date.'
-const TITLE_HELP = `${TITLE_TIMING} Give the user one short line they recognize at a glance. When it is not obvious, say what you found or what the user gains by acting. Aim for 8–25 Chinese characters or a similar width in other languages. Link words already in the title to where the fact lives (the original page, or a conversation in another workspace), not to this plugin's conversations. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed, td_session_tail, td_channel_list); percent-encode spaces and parentheses.`
+const TITLE_HELP = `${TITLE_TIMING} Give the user a short line they recognize at a glance. When it is not obvious, say what you found or what the user gains by acting. Link words already in the title to the relevant conversation whenever there is one, even in the same workspace, so the user can resume the work. Never link to this plugin's main or channel conversations. Link to the original page when relevant. Links: [text](https://…) or [text](dsh://session/<sessionId>) (opens the conversation, not a message; session ids come from td_sessions_changed or td_session_tail); percent-encode spaces and parentheses.`
 const EVENT_WRITING = `One suggestion per task. ${CARD_DATES} When the situation changes, rewrite the title and detail from scratch for someone seeing this for the first time, and keep the prompt current.`
 
 const EVENT_ICON_HELP = 'The icon shows what the suggestion is about. The source channel is shown separately.'
@@ -219,6 +220,70 @@ export function channelView(c, dirs, tz, session = null) {
 }
 
 /**
+ * @param {Pick<MainToolDeps, 'store'|'tz'|'conversation'|'listWorkspaces'> & Partial<Pick<MainToolDeps, 'turnSource'>>} deps
+ * @returns {ToolSpec[]}
+ */
+export function workspaceTools(deps) {
+  const { store, tz } = deps
+  return [
+    {
+      name: 'td_workspace_list',
+      description: "List the user's DSH workspaces with type, description, active event count and when the user last sent a message there.",
+      parameters: {},
+      async execute() {
+        const dsh = await deps.listWorkspaces()
+        const src = deps.conversation()
+        /** @type {Record<string, number|null>} */
+        const activity = (src ? await src.workspaceActivity() : null) ?? {}
+        const { lists } = store.getState()
+        const rows = dsh.map((w) => {
+          const e = Object.hasOwn(lists.workspaces, w.id) ? lists.workspaces[w.id] : null
+          return {
+            id: w.id,
+            title: w.title,
+            path: w.path,
+            type: e?.type ?? (w.internal ? 'excluded' : 'general'),
+            classified: e?.classified ?? Boolean(w.internal),
+            setBy: e?.setBy ?? null,
+            description: e?.description ?? '',
+            active: e ? e.eventIds.length : 0,
+            lastUserMessage: activity[w.id] ? formatLocalTime(/** @type {number} */ (activity[w.id]), tz) : null,
+            ...(w.internal ? { internal: true } : {}),
+          }
+        })
+        const fit = fitList(rows, { hint: 'td_list_get with a workspace id shows one workspace' })
+        return JSON.stringify(fit.omitted ? { workspaces: fit.items, omitted: fit.omitted, more: fit.more } : fit.items)
+      },
+    },
+    {
+      name: 'td_workspace_set',
+      description: "Set a workspace's type and/or description; marks it classified. Internal workspaces are read-only. Never change a type set by the user.",
+      parameters: {
+        id: { type: 'string', required: true, description: 'Workspace id.' },
+        type: { type: 'string', enum: [...WORKSPACE_TYPES] },
+        description: { type: 'string', description: 'What the workspace is for (helps you choose lists).' },
+      },
+      async execute(a) {
+        const patch = {}
+        if (a.type !== undefined) /** @type {any} */ (patch).type = a.type
+        if (a.description !== undefined) /** @type {any} */ (patch).description = a.description
+        const dsh = await deps.listWorkspaces()
+        const hit = dsh.find((w) => w.id === a.id)
+        if (hit && !Object.hasOwn(store.getState().lists.workspaces, a.id)) {
+          await ops.syncWorkspacesOp(store, { workspaces: dsh, internalIds: dsh.filter((w) => w.internal).map((w) => w.id) })
+        }
+        const res = await ops.updateWorkspaceOp(store, {
+          id: a.id, patch, internal: Boolean(hit?.internal), sessionCount: hit?.sessionCount,
+          actor: deps.turnSource ? 'main-agent' : 'system', turnSource: deps.turnSource?.(),
+        })
+        if (!res.ok) throw opFailure(res)
+        return compact({ id: res.workspace.id, type: res.workspace.type, description: res.workspace.description, setBy: res.workspace.setBy })
+      },
+    },
+  ]
+}
+
+/**
  * @param {MainToolDeps} deps
  * @returns {ToolSpec[]}
  */
@@ -251,7 +316,7 @@ export function mainToolSpecs(deps) {
       name: 'td_event_create',
       description: `Create a suggestion in a list. When an active event already has the same anchorId, that event is updated instead (omitted fields keep their values; it stays where it is). A full list rejects the call and returns its contents. The result names related tombstones. Verify uncertain claims against the original or another reliable source. ${EVENT_WRITING}`,
       parameters: {
-        scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
+        scope: { type: 'string', required: true, description: LIST_SCOPE_HELP },
         prompt: { type: 'string', description: PROMPT_HELP },
         detail: { type: 'string', description: DETAIL_HELP },
         title: { type: 'string', required: true, description: TITLE_HELP },
@@ -287,6 +352,7 @@ export function mainToolSpecs(deps) {
       description: `Edit an active event; also marks it verified now. ${EVENT_WRITING}`,
       parameters: {
         id: { type: 'string', required: true, description: 'Event id.' },
+        scope: { type: 'string', description: `Move to this list; omit to keep the current list. ${LIST_SCOPE_HELP}` },
         ...classificationFields(false),
         prompt: { type: 'string', description: PROMPT_HELP },
         detail: { type: 'string', description: DETAIL_HELP },
@@ -300,7 +366,7 @@ export function mainToolSpecs(deps) {
         /** @type {Record<string, unknown>} */
         const patch = {}
         for (const k of ['title', 'prompt', 'detail', 'kind', 'trigger', 'action', 'urgency', 'icon', 'anchorUrl', 'pushGlobal']) if (a[k] !== undefined) patch[k] = a[k]
-        const res = await ops.updateEventOp(store, { id: a.id, patch, ...actor() })
+        const res = await ops.updateEventOp(store, { id: a.id, patch, scope: a.scope, listCap: config.get().listCap, ...actor() })
         if (!res.ok) throw opFailure(res)
         return compact({ updated: true, event: view(/** @type {TdEvent} */ (res.event)) })
       },
@@ -400,7 +466,7 @@ export function mainToolSpecs(deps) {
       name: 'td_list_set',
       description: 'Set the complete order of one list. Ids now in another list move here. Every id currently in this list must stay; to drop one, close it or move it into another list.',
       parameters: {
-        scope: { type: 'string', required: true, description: '"global" or a workspace id.' },
+        scope: { type: 'string', required: true, description: LIST_SCOPE_HELP },
         eventIds: { type: 'array', required: true, items: { type: 'string' }, description: 'Active event ids in display order.' },
       },
       async execute(a) {
@@ -623,56 +689,7 @@ Setting up a channel:
         return JSON.stringify({ results: fit.items, ...(fit.omitted ? { omitted: fit.omitted } : {}), ...(wake ? { wake } : {}) })
       },
     },
-    {
-      name: 'td_workspace_list',
-      description: "List the user's DSH workspaces with type, description, active event count and when the user last sent a message there.",
-      parameters: {},
-      async execute() {
-        const dsh = await deps.listWorkspaces()
-        const src = deps.conversation()
-        /** @type {Record<string, number|null>} */
-        const activity = (src ? await src.workspaceActivity() : null) ?? {}
-        const { lists } = store.getState()
-        const rows = dsh.map((w) => {
-          const e = Object.hasOwn(lists.workspaces, w.id) ? lists.workspaces[w.id] : null
-          return {
-            id: w.id,
-            title: w.title,
-            path: w.path,
-            type: e?.type ?? 'general',
-            classified: e?.classified ?? false,
-            description: e?.description ?? '',
-            active: e ? e.eventIds.length : 0,
-            lastUserMessage: activity[w.id] ? formatLocalTime(/** @type {number} */ (activity[w.id]), tz) : null,
-            ...(w.internal ? { internal: true } : {}),
-          }
-        })
-        const fit = fitList(rows, { hint: 'td_list_get with a workspace id shows one workspace' })
-        return JSON.stringify(fit.omitted ? { workspaces: fit.items, omitted: fit.omitted, more: fit.more } : fit.items)
-      },
-    },
-    {
-      name: 'td_workspace_set',
-      description: "Set a workspace's type and/or description; marks it classified.",
-      parameters: {
-        id: { type: 'string', required: true, description: 'Workspace id.' },
-        type: { type: 'string', enum: [...WORKSPACE_TYPES] },
-        description: { type: 'string', description: 'What the workspace is for (helps you choose lists).' },
-      },
-      async execute(a) {
-        const patch = {}
-        if (a.type !== undefined) /** @type {any} */ (patch).type = a.type
-        if (a.description !== undefined) /** @type {any} */ (patch).description = a.description
-        const dsh = await deps.listWorkspaces()
-        const hit = dsh.find((w) => w.id === a.id)
-        if (hit && !Object.hasOwn(store.getState().lists.workspaces, a.id)) {
-          await ops.syncWorkspacesOp(store, { workspaces: dsh, internalIds: dsh.filter((w) => w.internal).map((w) => w.id) })
-        }
-        const res = await ops.updateWorkspaceOp(store, { id: a.id, patch, internal: Boolean(hit?.internal), ...actor() })
-        if (!res.ok) throw opFailure(res)
-        return compact({ id: res.workspace.id, type: res.workspace.type, description: res.workspace.description })
-      },
-    },
+    ...workspaceTools(deps),
     {
       name: 'td_notes_write',
       description: `Write your notes (at most 20000 characters in all; shown to you on every turn). They hold what you know about the user's projects, plans, who does what and deadlines, each with its source and the date it was last verified. Notes are Markdown split into sections by "## Name" headings. With section, only that section's body is replaced (a new name adds it at the end; empty text removes it) and the others stay as they are; without section, text replaces the whole notes and what you leave out is gone.`,
